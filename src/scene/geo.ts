@@ -142,3 +142,64 @@ export function merge(parts: BufferGeometry[]): BufferGeometry {
   if (!out) throw new Error('geometry merge failed: attribute mismatch');
   return out;
 }
+
+/** Axis a prism is extruded along; its outline is given in the other two axes (x-axis: (z, y)). */
+export type PrismAxis = 'x' | 'y' | 'z';
+
+/**
+ * Flat-shaded prism: a convex outline extruded between two positions along an axis. Outline points
+ * are (z, y) for the x axis, (x, z) for the y axis and (x, y) for the z axis, in either winding.
+ */
+export function prism(outline: [number, number][], axis: PrismAxis, from: number, to: number): BufferGeometry {
+  const map = (a: number, b: number, c: number): [number, number, number] =>
+    axis === 'x' ? [c, b, a] : axis === 'y' ? [a, c, b] : [a, b, c];
+  // Orient the outline so that faces wind outwards: (a, b, axis) must be a right-handed frame.
+  let area = 0;
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length] as [number, number];
+    area += p[0] * q[1] - q[0] * p[1];
+  });
+  const handed = axis === 'x' ? -1 : axis === 'y' ? -1 : 1;
+  const pts = area * handed * Math.sign(to - from) > 0 ? outline : [...outline].reverse();
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => {
+    const k = pos.length / 3;
+    pos.push(...a, ...b, ...c, ...d);
+    idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  };
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i] as [number, number];
+    const q = pts[(i + 1) % n] as [number, number];
+    quad(map(p[0], p[1], from), map(q[0], q[1], from), map(q[0], q[1], to), map(p[0], p[1], to));
+  }
+  for (const [at, flip] of [[from, true], [to, false]] as const) {
+    const k = pos.length / 3;
+    for (const p of pts) pos.push(...map(p[0], p[1], at));
+    for (let i = 1; i < n - 1; i++) {
+      if (flip) idx.push(k, k + i + 1, k + i);
+      else idx.push(k, k + i, k + i + 1);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Strip of quads between two rows of points (same length); faces wind so a, b, a' is counter-clockwise. */
+export function ribbon(a: [number, number, number][], b: [number, number, number][]): BufferGeometry {
+  const pos: number[] = [];
+  for (const p of a) pos.push(...p);
+  for (const p of b) pos.push(...p);
+  const n = a.length;
+  const idx: number[] = [];
+  for (let i = 0; i < n - 1; i++) idx.push(i, i + 1, n + i, i + 1, n + i + 1, n + i);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}

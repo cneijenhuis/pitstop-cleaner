@@ -3,16 +3,22 @@ import { DEG } from '../camera/math.ts';
 
 /** Car-local layout of the glass: the car points along -z, y is up. Metres. */
 export const GLASS = {
-  /** Middle of the lower edge of the glass. */
-  base: { x: 0, y: 0.575, z: -0.9 } as Vec3,
+  /** Middle of the chord between the two lower corners of the glass. */
+  base: { x: 0, y: 0.5, z: -0.95 } as Vec3,
   /** Length along the glass from the lower to the upper edge. */
-  length: 0.75,
-  /** Rake from vertical; 60 degrees makes the glass a shallow 30 degree slope. */
-  rake: 60 * DEG,
-  widthBottom: 1.3,
-  widthTop: 1.18,
-  /** How far the middle of the glass bulges outwards compared with its edges. */
-  sag: 0.035,
+  length: 0.72,
+  /** Rake from vertical; 62 degrees makes the glass a shallow 28 degree slope. */
+  rake: 62 * DEG,
+  /** Chord widths at the base and at the roof. */
+  widthBottom: 1.16,
+  widthTop: 1.04,
+  /**
+   * How far the middle of the glass bulges outwards compared with its side edges, at the base and at
+   * the roof: the screen wraps down at its lower corners like a prototype's, and flattens towards the
+   * roof. The taper and the wrap are limited by the 15% texel-size budget.
+   */
+  sagBottom: 0.15,
+  sagTop: 0.08,
 };
 
 export interface WindscreenData {
@@ -33,7 +39,8 @@ export function glassPoint(s: number, t: number): Vec3 {
   const n = glassNormal();
   const w = GLASS.widthBottom + (GLASS.widthTop - GLASS.widthBottom) * t;
   const lateral = (0.5 - s) * w;
-  const bulge = GLASS.sag * (1 - (2 * s - 1) ** 2);
+  const sag = GLASS.sagBottom + (GLASS.sagTop - GLASS.sagBottom) * t;
+  const bulge = sag * (1 - (2 * s - 1) ** 2);
   return {
     x: GLASS.base.x + lateral + n.x * bulge,
     y: GLASS.base.y + a.y * t * GLASS.length + n.y * bulge,
@@ -41,8 +48,32 @@ export function glassPoint(s: number, t: number): Vec3 {
   };
 }
 
+/**
+ * Point on the glass (extended beyond t = 0..1 along the same surface) at a given `s` whose z equals
+ * `z`. Used to fit the canopy bodywork under the glass.
+ */
+export function glassPointAtZ(s: number, z: number): Vec3 & { t: number } {
+  const a = up();
+  let t = (z - GLASS.base.z) / (a.z * GLASS.length);
+  for (let i = 0; i < 30; i++) {
+    const p = glassPoint(s, t);
+    const dt = (z - p.z) / (a.z * GLASS.length);
+    t += dt;
+    if (Math.abs(dt) < 1e-9) break;
+  }
+  return { ...glassPoint(s, t), t };
+}
+
+/**
+ * Centre of the glass for the camera: halfway between the middle of the curved glass and its edges, so
+ * the outline stays centred on screen around it even though the glass bulges.
+ */
 export function glassCenter(): Vec3 {
-  return glassPoint(0.5, 0.5);
+  const mid = glassPoint(0.5, 0.5);
+  const edge = glassPoint(0, 0.5);
+  const n = glassNormal();
+  const k = ((mid.x - edge.x) * n.x + (mid.y - edge.y) * n.y + (mid.z - edge.z) * n.z) / 2;
+  return { x: mid.x - n.x * k, y: mid.y - n.y * k, z: mid.z - n.z * k };
 }
 
 /** Corners and edge midpoints of the glass, for framing the camera. */

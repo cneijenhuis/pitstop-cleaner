@@ -67,8 +67,8 @@ function crew(): BufferGeometry[] {
   // Four wheel-gun mechanics kneeling at the wheels, facing the car.
   out.push(...place(kneeling(), -1.62, -1.35, A));
   out.push(...place(kneeling(), 1.62, -1.35, -A));
-  out.push(...place(kneeling(), -1.66, 1.45, A));
-  out.push(...place(kneeling(), 1.66, 1.45, -A));
+  out.push(...place(kneeling(), -1.66, 1.625, A));
+  out.push(...place(kneeling(), 1.66, 1.625, -A));
   // Fuel man holding the nozzle, with the rig behind him.
   out.push(...place(standing([-0.12, 1.08, 0.36], [0.14, 1.12, 0.36]), -1.5, 0.35, A));
   out.push(colored(box(0.1, 0.1, 0.4, 0, 0, 0), STEEL).applyMatrix4(new Matrix4().makeTranslation(-1.08, 1.08, 0.38)));

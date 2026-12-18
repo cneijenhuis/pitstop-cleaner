@@ -1,5 +1,4 @@
 import { CanvasTexture, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
-import type { PlanBounds } from './geo.ts';
 
 /** Livery colours: deep teal and warm yellow on dark grey. No red anywhere. */
 export const LIVERY = {
@@ -10,8 +9,6 @@ export const LIVERY = {
   white: '#e9eef0',
   number: '27',
 };
-
-export const CAR_PLAN: PlanBounds = { x0: -1.05, x1: 1.05, z0: -2.35, z1: 2.35 };
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -30,6 +27,7 @@ function finish(c: HTMLCanvasElement, anisotropy = 4): CanvasTexture {
   return t;
 }
 
+/** Race number roundel of radius `r` (pixels), turned by `rot`. */
 function roundel(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, rot = 0): void {
   ctx.save();
   ctx.translate(cx, cy);
@@ -50,73 +48,182 @@ function roundel(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
   ctx.restore();
 }
 
-/** Small texture with just the race number roundel (for the door decals). */
-export function createRoundelTexture(): CanvasTexture {
-  const [c, ctx] = canvas(256, 256);
-  roundel(ctx, 128, 128, 120);
-  return finish(c);
+/**
+ * The livery is one atlas texture. Each lofted body part has a panel in it, addressed in surface
+ * coordinates: `g` is the girth in metres from the part's top centre line (positive on its +x side,
+ * or on its outer side for mirrored fender pods) and `z` runs along the car. A stripe at a constant
+ * `g` therefore follows the surface, and lengths keep their proportions everywhere.
+ */
+export interface Panel {
+  g0: number;
+  g1: number;
+  z0: number;
+  z1: number;
+  /** Top-left corner in atlas pixels. */
+  x: number;
+  y: number;
 }
 
-/** Top-down livery of the whole car, drawn in plan view with the nose at the top. */
-export function createLiveryTexture(): CanvasTexture {
-  const W = 512;
-  const H = 1024;
-  const [c, ctx] = canvas(W, H);
-  const b = CAR_PLAN;
-  const px = (x: number) => ((x - b.x0) / (b.x1 - b.x0)) * W;
-  const pz = (z: number) => ((z - b.z0) / (b.z1 - b.z0)) * H;
-  const m = (x: number) => W / (b.x1 - b.x0) * x; // metres to pixels
+export const ATLAS_SIZE = 1024;
+/** Atlas pixels per metre of surface. */
+export const ATLAS_SCALE = 150;
 
-  ctx.fillStyle = LIVERY.teal;
-  ctx.fillRect(0, 0, W, H);
-  // Darker teal flanks give the body some shape under the flat light.
-  for (const s of [-1, 1]) {
-    const g = ctx.createLinearGradient(px(s * 0.55), 0, px(s * 1.05), 0);
-    g.addColorStop(0, 'rgba(8,60,68,0)');
-    g.addColorStop(1, 'rgba(8,60,68,0.85)');
-    ctx.fillStyle = g;
-    ctx.fillRect(s < 0 ? 0 : px(0.55), 0, s < 0 ? px(-0.55) : W - px(0.55), H);
-  }
-  const g2 = ctx.createLinearGradient(px(-1.05), 0, px(-0.55), 0);
-  g2.addColorStop(0, 'rgba(8,60,68,0.85)');
-  g2.addColorStop(1, 'rgba(8,60,68,0)');
-  ctx.fillStyle = g2;
-  ctx.fillRect(0, 0, px(-0.55), H);
+export const PANELS = {
+  tub: { g0: -1.3, g1: 1.3, z0: -2.4, z1: 0.9, x: 0, y: 0 },
+  canopy: { g0: -1.2, g1: 1.2, z0: -1.15, z1: 1.25, x: 0, y: 500 },
+  engine: { g0: -1.1, g1: 1.1, z0: -0.1, z1: 2.4, x: 395, y: 0 },
+  rearFender: { g0: -0.85, g1: 0.85, z0: -0.3, z1: 2.42, x: 730, y: 0 },
+  frontFender: { g0: -0.85, g1: 0.85, z0: -2.42, z1: -0.3, x: 730, y: 412 },
+  sidepod: { g0: -0.7, g1: 0.7, z0: -0.8, z1: 2.42, x: 395, y: 380 },
+  lip: { g0: -1.2, g1: 1.2, z0: -2.42, z1: -1.65, x: 0, y: 870 },
+} satisfies Record<string, Panel>;
+export type PanelName = keyof typeof PANELS;
 
-  // Yellow centre stripe from the nose over the roof.
-  ctx.fillStyle = LIVERY.yellow;
-  ctx.fillRect(px(-0.16), pz(-2.4), m(0.32), pz(-0.9) - pz(-2.4));
-  ctx.fillRect(px(-0.1), pz(-0.3), m(0.2), pz(1.95) - pz(-0.3));
-  // Sweeping yellow bands over the front fenders.
-  for (const s of [-1, 1]) {
+/** Solid colour swatches for parts that need one colour only. */
+export const SWATCHES = { teal: 0, tealDark: 1, grey: 2, yellow: 3, carbon: 4 } as const;
+export type Swatch = keyof typeof SWATCHES;
+const SWATCH_X = 620;
+const SWATCH_Y = 960;
+const SWATCH_SIZE = 40;
+
+/** Atlas UV for a surface point of a panel (v = 1 is the top row of the canvas). */
+export function panelUv(p: Panel, g: number, z: number): [number, number] {
+  const gc = Math.min(p.g1, Math.max(p.g0, g));
+  const zc = Math.min(p.z1, Math.max(p.z0, z));
+  return [(p.x + (gc - p.g0) * ATLAS_SCALE) / ATLAS_SIZE, 1 - (p.y + (zc - p.z0) * ATLAS_SCALE) / ATLAS_SIZE];
+}
+
+/** UV of the middle of a swatch. */
+export function swatchUv(s: Swatch): [number, number] {
+  const k = SWATCHES[s];
+  return [(SWATCH_X + (k + 0.5) * SWATCH_SIZE) / ATLAS_SIZE, 1 - (SWATCH_Y + SWATCH_SIZE / 2) / ATLAS_SIZE];
+}
+
+/**
+ * Where a panel's surface crosses the livery's waterline: for each z, the girth of the crossing on
+ * the +x (`pos`) and -x (`neg`) side. Below it the body is dark grey with a yellow pinstripe on top.
+ */
+export interface Waterline {
+  z: number;
+  pos: number;
+  neg: number;
+}
+
+export function createLiveryTexture(waterlines: Partial<Record<PanelName, Waterline[]>>): CanvasTexture {
+  const [c, ctx] = canvas(ATLAS_SIZE, ATLAS_SIZE);
+  ctx.fillStyle = LIVERY.grey;
+  ctx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
+  const S = ATLAS_SCALE;
+  const swatchColours = [LIVERY.teal, LIVERY.tealDark, LIVERY.grey, LIVERY.yellow, '#121516'];
+  swatchColours.forEach((col, k) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(SWATCH_X + k * SWATCH_SIZE, SWATCH_Y, SWATCH_SIZE, SWATCH_SIZE);
+  });
+
+  for (const name of Object.keys(PANELS) as PanelName[]) {
+    const p: Panel = PANELS[name];
+    const X = (g: number) => p.x + (g - p.g0) * S;
+    const Y = (z: number) => p.y + (z - p.z0) * S;
+    const w = (p.g1 - p.g0) * S;
+    const h = (p.z1 - p.z0) * S;
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(px(s * 0.34), pz(-2.4));
-    ctx.lineTo(px(s * 0.55), pz(-2.4));
-    ctx.lineTo(px(s * 1.1), pz(-1.45));
-    ctx.lineTo(px(s * 1.1), pz(-1.15));
-    ctx.closePath();
-    ctx.fill();
+    ctx.rect(p.x, p.y, w, h);
+    ctx.clip();
+    ctx.fillStyle = LIVERY.teal;
+    ctx.fillRect(p.x, p.y, w, h);
+
+    // Twin yellow centre stripes on the nose, roof and engine cover; a crest stripe on the fenders.
+    const stripe = (g: number, width: number, z0: number, z1: number, col = LIVERY.yellow) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(X(g - width / 2), Y(z0), width * S, (z1 - z0) * S);
+    };
+    if (name === 'tub' || name === 'canopy' || name === 'engine') {
+      for (const s of [-1, 1]) stripe(s * 0.075, 0.045, p.z0, p.z1);
+    }
+    if (name === 'frontFender') {
+      // A slim yellow flash along the outer shoulder of the crest, from the nose to the cockpit.
+      ctx.fillStyle = LIVERY.yellow;
+      ctx.beginPath();
+      ctx.moveTo(X(0.12), Y(-2.42));
+      ctx.lineTo(X(0.22), Y(-2.42));
+      ctx.lineTo(X(0.14), Y(-1.3));
+      ctx.lineTo(X(0.1), Y(-0.3));
+      ctx.lineTo(X(0.07), Y(-0.3));
+      ctx.lineTo(X(0.09), Y(-1.3));
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (name === 'rearFender') {
+      ctx.fillStyle = LIVERY.tealDark;
+      ctx.fillRect(X(-0.85), Y(1.95), 1.7 * S, (2.42 - 1.95) * S);
+      ctx.fillStyle = LIVERY.yellow;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(X(s * 0.02), Y(-0.3));
+        ctx.lineTo(X(s * 0.12), Y(-0.3));
+        ctx.lineTo(X(s * 0.1), Y(1.9));
+        ctx.lineTo(X(s * 0.06), Y(1.9));
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (name === 'engine') {
+      ctx.fillStyle = LIVERY.tealDark;
+      ctx.fillRect(p.x, Y(1.8), w, (p.z1 - 1.8) * S);
+    }
+
+    // Dark grey below the waterline, with a yellow pinstripe just above it.
+    const wl = waterlines[name];
+    if (wl && wl.length > 1) {
+      for (const side of ['pos', 'neg'] as const) {
+        const edge = side === 'pos' ? p.g1 + 0.1 : p.g0 - 0.1;
+        const sign = side === 'pos' ? 1 : -1;
+        const band = (offset: number, col: string) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          wl.forEach((q, i) => {
+            const gx = X(q[side] - sign * offset);
+            if (i === 0) ctx.moveTo(gx, Y(q.z));
+            else ctx.lineTo(gx, Y(q.z));
+          });
+          ctx.lineTo(X(edge), Y((wl[wl.length - 1] as Waterline).z));
+          ctx.lineTo(X(edge), Y((wl[0] as Waterline).z));
+          ctx.closePath();
+          ctx.fill();
+        };
+        band(0.045, LIVERY.yellow);
+        band(0.02, LIVERY.grey);
+      }
+    }
+
+    if (name === 'tub') {
+      // Nose number, turned to read upright for someone standing in front of the car.
+      roundel(ctx, X(0), Y(-1.92), 0.17 * S, Math.PI);
+      // Dark interior of the cockpit opening under the windscreen.
+      ctx.fillStyle = '#0b1114';
+      ctx.fillRect(X(-0.45), Y(-0.98), 0.9 * S, (0.9 + 0.98) * S);
+    }
+    if (name === 'canopy') {
+      // Side windows and the race number on both doors, upright when seen from that side.
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = '#0d1a1f';
+        ctx.beginPath();
+        ctx.moveTo(X(s * 0.62), Y(-0.66));
+        ctx.lineTo(X(s * 0.64), Y(-0.08));
+        ctx.lineTo(X(s * 0.7), Y(0.32));
+        ctx.lineTo(X(s * 0.86), Y(0.18));
+        ctx.lineTo(X(s * 0.86), Y(-0.5));
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (name === 'rearFender') {
+      // Race number on the outer side of each rear fender (the left fender uses the -g half).
+      for (const s of [-1, 1]) roundel(ctx, X(s * 0.3), Y(0.62), 0.14 * S, -s * Math.PI / 2);
+    }
+    ctx.restore();
   }
-  // Dark grey rear deck and diffuser area.
-  ctx.fillStyle = LIVERY.grey;
-  ctx.fillRect(0, pz(1.78), W, H - pz(1.78));
-  ctx.fillStyle = LIVERY.yellow;
-  ctx.fillRect(0, pz(1.72), W, pz(1.78) - pz(1.72));
-  // Wing plane: yellow with a dark leading edge.
-  ctx.fillStyle = LIVERY.yellow;
-  ctx.fillRect(px(-0.9), pz(2.02), m(1.8), pz(2.36) - pz(2.02));
-  ctx.fillStyle = LIVERY.grey;
-  ctx.fillRect(px(-0.9), pz(2.02), m(1.8), pz(2.08) - pz(2.02));
-  // Race number roundels on the nose, the roof and the rear deck.
-  // The nose number is turned so it reads upright for the player standing in front of the car.
-  roundel(ctx, px(0), pz(-1.55), m(0.3), Math.PI);
-  roundel(ctx, px(0), pz(0.62), m(0.2));
-  // Dark interior seen through the windscreen.
-  const dash = ctx.createLinearGradient(0, pz(-0.95), 0, pz(-0.2));
-  dash.addColorStop(0, '#070b0d');
-  dash.addColorStop(1, '#16282d');
-  ctx.fillStyle = dash;
-  ctx.fillRect(px(-0.9), pz(-0.95), m(1.8), pz(-0.2) - pz(-0.95));
   return finish(c, 8);
 }
 

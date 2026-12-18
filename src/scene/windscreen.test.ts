@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GLASS, buildWindscreen, glassCenter } from './windscreen.ts';
+import { GLASS, buildWindscreen, glassCenter, glassPoint, glassPointAtZ } from './windscreen.ts';
 
 const SEG_U = 24;
 const SEG_V = 12;
@@ -75,11 +75,30 @@ describe('buildWindscreen', () => {
     }
   });
 
-  it('is about 1.3 m wide and 0.75 m long', () => {
+  it('is at least 1.1 m wide at the base, 1.0 m at the roof and 0.7 m long', () => {
     const left = vertex(data, 0, 0);
     const right = vertex(data, SEG_U, 0);
-    expect(dist(left.p, right.p)).toBeGreaterThan(1.25);
-    expect(GLASS.length).toBe(0.75);
+    expect(dist(left.p, right.p)).toBeGreaterThan(1.1);
+    const topL = vertex(data, 0, SEG_V);
+    const topR = vertex(data, SEG_U, SEG_V);
+    expect(dist(topL.p, topR.p)).toBeGreaterThan(1.0);
+    expect(GLASS.length).toBeGreaterThanOrEqual(0.7);
     expect(glassCenter().y).toBeGreaterThan(GLASS.base.y);
+  });
+
+  it('keeps its curvature gentle: the bulge is at most 0.15 m over a 1.16 m chord', () => {
+    expect(Math.max(GLASS.sagBottom, GLASS.sagTop) / GLASS.widthBottom).toBeLessThanOrEqual(0.13);
+  });
+});
+
+describe('glassPointAtZ', () => {
+  it('finds the point of the glass surface at a given z', () => {
+    for (const [s, t] of [[0, 0], [0.5, 0.5], [0.2, 1], [0.5, 1.3]] as const) {
+      const p = glassPoint(s, t);
+      const q = glassPointAtZ(s, p.z);
+      expect(q.t).toBeCloseTo(t, 6);
+      expect(q.y).toBeCloseTo(p.y, 6);
+      expect(q.x).toBeCloseTo(p.x, 6);
+    }
   });
 });
