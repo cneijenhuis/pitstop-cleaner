@@ -1,7 +1,7 @@
 # game-loop Specification
 
 ## Purpose
-TBD - created by archiving change project-foundation. Update Purpose after archive.
+How game time advances: fixed logic steps independent of frame rate, pausing while hidden, and a debug frame-rate readout.
 
 ## Requirements
 

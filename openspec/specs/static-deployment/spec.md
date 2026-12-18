@@ -1,7 +1,7 @@
 # static-deployment Specification
 
 ## Purpose
-TBD - created by archiving change project-foundation. Update Purpose after archive.
+How the game is built and published as a static site on GitHub Pages under a sub-path.
 
 ## Requirements
 

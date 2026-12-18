@@ -1,7 +1,7 @@
 # app-shell Specification
 
 ## Purpose
-TBD - created by archiving change project-foundation. Update Purpose after archive.
+The page shell around the game: a full-screen WebGL canvas with a DOM overlay that behaves like a native app on phones and desktops.
 
 ## Requirements
 
