@@ -7,8 +7,8 @@
 - [x] 2.2 Renderer setup with DPR cap and resize handling. Verify: unit test of the sizing function; Playwright resize keeps canvas size equal to viewport.
 
 ## 3. Game loop
-- [ ] 3.1 Fixed-step loop class with injectable clock. Verify: Vitest covers 33 ms frames, 1 s stall, pause/resume without time jump.
-- [ ] 3.2 Placeholder lit, rotating cube driven by the loop; `?debug` FPS readout. Verify: screenshot shows the cube; readout only with `?debug`.
+- [x] 3.1 Fixed-step loop class with injectable clock. Verify: Vitest covers 33 ms frames, 1 s stall, pause/resume without time jump.
+- [x] 3.2 Placeholder lit, rotating cube driven by the loop; `?debug` FPS readout. Verify: screenshot shows the cube; readout only with `?debug`.
 
 ## 4. Deployment
 - [ ] 4.1 `.github/workflows/deploy.yml`: install, typecheck, test, build, deploy to Pages on push to `main`. Verify: build served from `/pitstop-cleaner/` in a local static server loads without 404s.
