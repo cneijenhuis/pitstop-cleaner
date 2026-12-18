@@ -2,19 +2,18 @@
 
 ## Why
 
-The score has to reward three things the player can feel: being fast, cleaning a lot of the screen, and cleaning it well. It must be explainable at a glance so players know what to improve.
+The score has to reward three things the player can feel: cleaning a lot of the screen, cleaning it well, and not holding up the car. It must be explainable at a glance so players know what to improve.
 
 ## What Changes
 
-- **Score** from four parts, all computed from the round result by pure functions:
+- **Score** from three parts, all computed from the round result by pure functions:
   - **Coverage** points: how much of the screen is clean, weighted towards the driver's sight zone.
   - **Quality** points: fewer smears score more.
-  - **Time** points: seconds to spare when hopping off before the release, plus a small bonus for a quick jump when the car stops.
-  - **Penalties**: early jump, still on the car at release.
-- Exact weights in the design, tuned so that a fast-but-sloppy and a slow-but-perfect stop both score less than a good stop.
+  - **Overrun penalty**: heavy penalty points per second the car was held after the crew finished. (The early-jump stumble needs no separate penalty: it costs cleaning time.)
+- Exact weights in the design, tuned so that a sloppy on-time stop and a perfect stop with a few seconds of overrun both score less than a good on-time stop.
 - Grade from the total (for example D to S) and a short driver radio line as feedback ("Can't see a thing!" up to "Crystal clear, thanks!").
-- **Results screen** over the scene: total, grade, the four parts with their values, a before/after view of the windscreen with the sight zone, and buttons to retry the same stop or start a new one.
-- Live HUD during cleaning: remaining stop time and a coverage meter (quality is revealed at the end).
+- **Results screen** over the scene: total, grade, the three parts with their values, a before/after view of the windscreen with the sight zone, and buttons to retry the same stop or start a new one.
+- Live HUD during cleaning: the stop gauge (overrun counter after it) and a coverage meter (quality is revealed at the end).
 
 ## Capabilities
 
