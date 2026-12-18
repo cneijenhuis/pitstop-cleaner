@@ -9,14 +9,19 @@ const overlay = document.getElementById('overlay') as HTMLElement;
 const game = createScene(canvas);
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
+const app = document.getElementById('app') as HTMLElement;
+
+// Size the drawing buffer from the element the canvas actually fills, not from the window: in iOS
+// home-screen mode the reported viewport can differ from the painted area, which would stretch the image.
 function resize(): void {
-  game.resize(computeSize(window));
+  const r = app.getBoundingClientRect();
+  game.resize(computeSize({ innerWidth: r.width, innerHeight: r.height, devicePixelRatio }));
 }
 resize();
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
 window.visualViewport?.addEventListener('resize', resize);
-new ResizeObserver(resize).observe(document.documentElement);
+new ResizeObserver(resize).observe(app);
 
 let fpsText: HTMLElement | null = null;
 const fps = new FpsMeter();
