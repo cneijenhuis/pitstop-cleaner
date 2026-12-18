@@ -29,7 +29,3 @@ export function directionOf(yaw: number, pitch: number): Vec3 {
   const c = Math.cos(pitch);
   return { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: Math.cos(yaw) * c };
 }
-
-export function lerpVec(a: Vec3, b: Vec3, t: number): Vec3 {
-  return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) };
-}

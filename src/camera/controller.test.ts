@@ -75,6 +75,27 @@ describe('CameraController', () => {
     expect(c.currentPhase).toBe('standing');
   });
 
+  it('does not pop when the screen rotates mid-jump', () => {
+    for (const [a0, a1] of [[390 / 844, 844 / 390], [844 / 390, 390 / 844]] as const) {
+      const c = new CameraController(glass);
+      c.setAspect(a0);
+      c.toggle();
+      run(c, 0.3);
+      let last = c.sample(1).position;
+      let maxStep = 0;
+      for (let i = 0; i < 80; i++) {
+        if (i === 5) c.setAspect(a1);
+        c.update(STEP);
+        const p = c.sample(1).position;
+        // The resize itself re-targets the arc (a one-off shift); every other step, landing included, stays smooth.
+        if (i !== 5) maxStep = Math.max(maxStep, Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z));
+        last = p;
+      }
+      expect(c.currentPhase).toBe('hood');
+      expect(maxStep).toBeLessThan(0.2);
+    }
+  });
+
   it('ignores toggles during a jump', () => {
     const c = new CameraController(glass);
     c.toggle();

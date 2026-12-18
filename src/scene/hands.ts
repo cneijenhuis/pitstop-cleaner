@@ -17,7 +17,7 @@ const GLOVE = 0x2b3438;
 const GLOVE_PAD = 0x3c484e;
 const SLEEVE = 0x0c6a72;
 const CUFF = 0xf4b81c;
-const CLOTH = 0xf2c230;
+const CLOTH = 0xf7ce2c;
 const CLOTH_EDGE = 0xdcaa1a;
 const BODY_DARK = 0x2a3136;
 
@@ -134,9 +134,11 @@ export function createHands(environment: Texture | null): Hands {
   const rightHand = new Mesh(merge(rightHandParts()), gloveMat);
   const cloth = new Mesh(
     merge([
-      colored(box(0.115, 0.014, 0.13, 0, -0.045, -0.04).rotateY(-0.1), CLOTH),
-      colored(box(0.105, 0.01, 0.12, 0.004, -0.058, -0.035).rotateY(0.12), CLOTH_EDGE),
-      colored(box(0.11, 0.012, 0.04, 0, -0.038, -0.1).rotateX(-0.3).rotateY(-0.1), CLOTH),
+      // Cloth under the glove, a sheet draped over the fingers, and a flap hanging off the fingertips.
+      colored(box(0.115, 0.014, 0.13, 0, -0.045, -0.04).rotateY(-0.1), CLOTH_EDGE),
+      colored(box(0.12, 0.014, 0.1, 0, 0.03, -0.07).rotateX(0.18), CLOTH),
+      colored(box(0.12, 0.014, 0.05, 0, 0.012, -0.135).rotateX(0.9), CLOTH),
+      colored(box(0.05, 0.012, 0.08, -0.03, 0.046, -0.02).rotateZ(0.2), CLOTH),
     ]),
     new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
   );

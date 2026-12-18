@@ -141,6 +141,11 @@ export function createEnvironment(renderer: WebGLRenderer, p: LightingParams): T
   const pmrem = new PMREMGenerator(renderer);
   const tex = pmrem.fromScene(env, 0.02).texture;
   pmrem.dispose();
-  sky.geometry.dispose();
+  env.traverse((o) => {
+    if (o instanceof Mesh) {
+      o.geometry.dispose();
+      (o.material as MeshBasicMaterial).dispose();
+    }
+  });
   return tex;
 }

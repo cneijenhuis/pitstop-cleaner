@@ -98,6 +98,13 @@ export class CameraController {
     this.aspect = aspect;
     this.hood = hoodPoseFor(this.glass, aspect);
     this.standing = standingPose(aspect);
+    if (this.phase === 'jumping') {
+      // Re-target the running jump to the poses for the new aspect, keeping its progress.
+      const standingNow = { position: this.standing.position, yaw: this.standing.yaw + this.look.yaw, pitch: this.standing.pitch + this.look.pitch };
+      const toHood = this.jumpTarget === 'hood';
+      this.jumpFrom = toHood ? standingNow : this.hood;
+      this.jumpTo = toHood ? this.hood : this.standing;
+    }
     this.curr = this.prev = this.compute();
   }
 
