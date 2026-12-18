@@ -8,7 +8,7 @@ The score has to reward three things the player can feel: being fast, cleaning a
 
 - **Score** from four parts, all computed from the round result by pure functions:
   - **Coverage** points: how much of the screen is clean, weighted towards the driver's sight zone.
-  - **Quality** points: fewer smears, streaks and leftover fluid score more.
+  - **Quality** points: fewer smears score more.
   - **Time** points: seconds to spare when hopping off before the release, plus a small bonus for a quick jump when the car stops.
   - **Penalties**: early jump, still on the car at release.
 - Exact weights in the design, tuned so that a fast-but-sloppy and a slow-but-perfect stop both score less than a good stop.
