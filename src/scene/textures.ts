@@ -5,7 +5,7 @@ import type { PlanBounds } from './geo.ts';
 export const LIVERY = {
   teal: '#0c6a72',
   tealDark: '#084a52',
-  yellow: '#f4b81c',
+  yellow: '#e0a410',
   grey: '#232a2e',
   white: '#e9eef0',
   number: '27',

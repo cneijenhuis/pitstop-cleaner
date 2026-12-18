@@ -9,6 +9,14 @@ import { HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 
 describe('standing pose', () => {
+  it('stands further back on narrow screens at the same eye height', () => {
+    const wide = standingPose(844 / 390);
+    const narrow = standingPose(390 / 844);
+    expect(narrow.position.y).toBe(wide.position.y);
+    expect(narrow.position.z).toBeLessThan(wide.position.z);
+    expect(directionOf(narrow.yaw, narrow.pitch).z).toBeGreaterThan(0.8);
+  });
+
   it('stands at eye height facing the car', () => {
     const p = standingPose();
     expect(p.position.y).toBeCloseTo(1.7, 2);

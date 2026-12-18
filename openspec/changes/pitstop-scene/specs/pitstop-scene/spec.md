@@ -16,7 +16,7 @@ The windscreen SHALL be its own mesh with its own material and UV coordinates sp
 
 #### Scenario: UV layout
 - **WHEN** the windscreen geometry is created
-- **THEN** its UVs cover the range 0 to 1 in both directions, u increases from the car's left to right, and v increases from the base of the glass to the roof
+- **THEN** its UVs cover the range 0 to 1 in both directions, u increases from left to right on screen as seen from the hood pose (from the car's right side to its left, because the player faces the car), and v increases from the base of the glass to the roof
 
 #### Scenario: Even texel size
 - **WHEN** the world-space size of a UV step is measured at the centre and at the corners of the glass

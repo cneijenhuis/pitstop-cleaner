@@ -10,16 +10,25 @@ export interface Pose {
 /** Eye height of the standing pose in metres. */
 export const EYE_HEIGHT = 1.7;
 /** Where the standing player looks at: the middle of the nose. */
-export const STAND_TARGET: Vec3 = { x: 0, y: 0.75, z: -1.2 };
+export const STAND_TARGET: Vec3 = { x: 0, y: 0.4, z: -1.2 };
 export const STAND_POSITION: Vec3 = { x: 1.2, y: EYE_HEIGHT, z: -4.9 };
 
-/** The resting standing pose: eye height, beside the box, facing the car. */
-export function standingPose(): Pose {
-  const dx = STAND_TARGET.x - STAND_POSITION.x;
-  const dy = STAND_TARGET.y - STAND_POSITION.y;
-  const dz = STAND_TARGET.z - STAND_POSITION.z;
+/**
+ * The resting standing pose: eye height, beside the box, facing the car. On narrow (portrait) screens
+ * the player stands further back so the whole car still fits the width at the constant field of view.
+ */
+export function standingPose(aspect = 1): Pose {
+  const back = 1 + Math.max(0, 1 - aspect) * 0.75;
+  const position = {
+    x: STAND_TARGET.x + (STAND_POSITION.x - STAND_TARGET.x) * back,
+    y: STAND_POSITION.y,
+    z: STAND_TARGET.z + (STAND_POSITION.z - STAND_TARGET.z) * back,
+  };
+  const dx = STAND_TARGET.x - position.x;
+  const dy = STAND_TARGET.y - position.y;
+  const dz = STAND_TARGET.z - position.z;
   return {
-    position: { ...STAND_POSITION },
+    position,
     yaw: Math.atan2(-dx, dz),
     pitch: Math.atan2(dy, Math.hypot(dx, dz)),
   };

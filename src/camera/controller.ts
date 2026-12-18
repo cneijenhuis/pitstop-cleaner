@@ -60,6 +60,7 @@ export class CameraController {
   private look: Look = { yaw: 0, pitch: 0 };
   private jumpFrom: Pose = standingPose();
   private jumpTo: Pose = standingPose();
+  private standing: Pose = standingPose();
   private jumpT = 0;
   private jumpTarget: 'standing' | 'hood' = 'hood';
   private clock = 0;
@@ -86,6 +87,7 @@ export class CameraController {
     if (Math.abs(aspect - this.aspect) < 1e-6) return;
     this.aspect = aspect;
     this.hood = hoodPoseFor(this.glass, aspect);
+    this.standing = standingPose(aspect);
     this.curr = this.prev = this.compute();
   }
 
@@ -94,7 +96,7 @@ export class CameraController {
     if (this.phase === 'jumping') return;
     this.jumpFrom = this.basePose();
     this.jumpTarget = this.phase === 'standing' ? 'hood' : 'standing';
-    this.jumpTo = this.jumpTarget === 'hood' ? this.hood : standingPose();
+    this.jumpTo = this.jumpTarget === 'hood' ? this.hood : this.standing;
     this.jumpT = 0;
     this.phase = 'jumping';
   }
@@ -140,7 +142,7 @@ export class CameraController {
   private basePose(): Pose {
     if (this.phase === 'jumping') return jumpPose(this.jumpFrom, this.jumpTo, this.jumpT);
     if (this.phase === 'hood') return this.hood;
-    const s = standingPose();
+    const s = this.standing;
     return { position: s.position, yaw: s.yaw + this.look.yaw, pitch: s.pitch + this.look.pitch };
   }
 

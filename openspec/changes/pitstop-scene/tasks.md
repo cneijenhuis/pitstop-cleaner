@@ -11,9 +11,9 @@
 - [x] 3.2 Lighting rig driven by `lightingFor` (dusk), one shadow-casting spot light, sky env map. Verify: hood-pose screenshot shows a reflection highlight on the glass.
 
 ## 4. Camera rig, hands and input
-- [ ] 4.1 Rig applying poses, jump, look-around (standing only) and bob; tap/click/Space toggles poses. Verify: Playwright taps and screenshots mid-jump and after landing; drag in hood pose leaves the view unchanged.
-- [ ] 4.2 First-person hands with bottle and cloth. Verify: hood-pose screenshots at 390×844 and 844×390 show both hands in the lower corners covering ≤20% of the glass.
+- [x] 4.1 Rig applying poses, jump, look-around (standing only) and bob; tap/click/Space toggles poses. Verify: Playwright taps and screenshots mid-jump and after landing; drag in hood pose leaves the view unchanged.
+- [x] 4.2 First-person hands with bottle and cloth. Verify: hood-pose screenshots at 390×844 and 844×390 show both hands in the lower corners covering ≤20% of the glass.
 
 ## 5. Budget and docs
-- [ ] 5.1 Remove the placeholder cube. Verify: `renderer.info.render.calls` < 100 in both poses (read from a scratch Playwright script), `?debug` readout also shows draw calls.
+- [x] 5.1 Remove the placeholder cube. Verify: `renderer.info.render.calls` < 100 in both poses (read from a scratch Playwright script), `?debug` readout also shows draw calls.
 - [ ] 5.2 README structure section updated. Verify: `npm run typecheck && npm test && npm run build`, `openspec validate pitstop-scene --strict`.

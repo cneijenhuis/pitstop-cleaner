@@ -14,7 +14,7 @@ import { CAR_PLAN, createLiveryTexture, createRoundelTexture } from './textures.
 import { buildWindscreen, glassNormal } from './windscreen.ts';
 
 const TEAL_DARK = 0x0a4048;
-const YELLOW = 0xf4b81c;
+const YELLOW = 0xe0a410;
 const GREY = 0x202629;
 const TYRE = 0x0d0e0f;
 const RIM = 0x8a9498;
@@ -99,7 +99,7 @@ export function buildCar(): Car {
   const details: BufferGeometry[] = [
     colored(box(1.5, 0.05, 4.3, 0, 0.1, 0), GREY),
     colored(box(1.3, 0.1, 0.4, 0, 0.26, 2.3), GREY),
-    colored(box(0.8, 0.03, 0.3, 0, 0.13, -2.2), YELLOW),
+    colored(box(0.7, 0.025, 0.22, 0, 0.13, -2.25), YELLOW),
     colored(box(0.04, 0.2, 0.12, -0.35, 0.95, 2.22), GREY),
     colored(box(0.04, 0.2, 0.12, 0.35, 0.95, 2.22), GREY),
   ];
@@ -128,8 +128,8 @@ export function buildCar(): Car {
   const lamps: BufferGeometry[] = [];
   for (const s of [-1, 1]) {
     lamps.push(
-      colored(box(0.27, 0.05, 0.06, s * 0.84, 0.5, -1.93), 0xfff3d2),
-      colored(box(0.16, 0.025, 0.05, s * 0.84, 0.44, -1.95), 0xbfe9ff),
+      colored(box(0.2, 0.04, 0.05, s * 0.84, 0.5, -1.93), 0xfff3d2),
+      colored(box(0.12, 0.02, 0.04, s * 0.84, 0.445, -1.95), 0xbfe9ff),
       colored(box(0.3, 0.05, 0.04, s * 0.38, 0.5, 2.34), 0xffb347),
     );
   }

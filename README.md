@@ -9,12 +9,13 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter)
+npm test           # Vitest (loop, sizing, fps meter, camera, lighting, windscreen geometry)
 npm run typecheck
 npm run build      # static site in dist/
 ```
 
-Open the page with `?debug` to show an FPS readout in the top-left corner of the overlay.
+Open the page with `?debug` to show an FPS, draw call and triangle readout in the top-left corner of the overlay.
+Drag (touch or mouse) to look around while standing; tap, click or press Space to jump onto the nose and back.
 
 ## Structure
 
@@ -24,7 +25,18 @@ Open the page with `?debug` to show an FPS readout in the top-left corner of the
 - `src/engine/loop.ts`: fixed-step loop (1/60 s, at most 5 steps per frame, backlog dropped after a stall),
   with an injected clock so it is unit tested. `sizing.ts` (viewport and pixel ratio, capped at 2) and
   `fps.ts` are DOM-free as well.
-- `src/scene.ts`: Three.js renderer and the placeholder lit cube (named imports only, so it tree-shakes).
+- `src/scene.ts`: Three.js renderer and the frame: world pass, then a second pass for the first-person hands
+  (named imports only, so it tree-shakes). Reports draw calls for the `?debug` readout.
+- `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
+  vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
+  UVs: u left to right and v bottom to top as seen from the hood), `pit.ts` (ground, pit wall, garage front,
+  masts, gantry, crew, fuel rig), `lighting.ts` (light rig, sky dome, PMREM reflection map),
+  `time-of-day.ts` (pure `lightingFor(hours)`; only dusk, 20.5 h, is used), `hands.ts`, `textures.ts` (canvas
+  livery and ground markings), `geo.ts` (loft and merge helpers).
+- `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`,
+  `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`) and `input.ts` (DOM events).
+  The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
+  limiting screen dimension (90% targeted), and the vertical field of view stays 60 degrees.
 
 ## Deployment
 
