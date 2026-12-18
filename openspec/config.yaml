@@ -1,0 +1,47 @@
+schema: spec-driven
+
+context: |
+  Browser-based 3D game, first-person view, for mobile (touch, primary) and desktop (mouse/keyboard),
+  written in TypeScript. The player is the windscreen cleaner in the pit stop of an endurance race:
+  jump onto the car's nose, spray cleaner on the windscreen, wipe it, and get off before the car leaves.
+  Score rewards speed, how much of the screen was cleaned and how well (no streaks, no smears).
+  Stack: Vite + TypeScript, Vitest for tests, Three.js as the only runtime dependency. No UI framework:
+  HUD and menus are plain DOM over the WebGL canvas.
+  All 3D assets are original and built procedurally in code or self-hosted (no real teams, sponsors,
+  liveries, tracks or car models). Works offline once loaded.
+  Deployed as a static site to GitHub Pages from a sub-path, so asset URLs must be relative / use Vite's base.
+  Mobile constraints: 60 fps target on a recent phone (30 fps floor), touch targets >= 44px,
+  no double-tap zoom, no text selection or context menu on long-press, respect safe-area insets,
+  works in portrait and landscape and as an installed home-screen app.
+  Game logic (dirt model, cleaning, scoring, round timing) is kept DOM- and WebGL-free so it can be unit tested.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
