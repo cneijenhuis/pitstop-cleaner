@@ -6,11 +6,15 @@ To be a game you open again, it needs a start screen, difficulty choice, remembe
 
 ## What Changes
 
-- **Start menu** over the idle pit-lane scene: play, difficulty (Practice, Race, Night stint: shorter stops, dirtier screens, darker light), best score per difficulty, and a sound toggle.
+- **Start menu** over the idle pit-lane scene: play, difficulty (Practice: long stop, light dirt; Race: shorter stop, dirtier screen), best score per difficulty, and a sound toggle.
 - **How to play**: a first-run overlay showing jump, spray, wipe and hop off for the current input type (touch or mouse), dismissable and reachable again from the menu.
 - **Pause** on the system back gesture, Escape, or when the page is hidden, with resume and quit.
 - **Persistence** in `localStorage`: best scores, settings, whether the how-to was seen.
-- **Offline PWA**: web app manifest, original icon, service worker that precaches the build so the game runs without network after the first visit; home-screen mode with the overlay respecting the shorter viewport.
+- **Offline PWA**: web app manifest, app icon supplied by the user, service worker that precaches the build so the game runs without network after the first visit; home-screen mode with the overlay respecting the shorter viewport.
+
+## Out of scope
+
+- Night and changing time of day: they come with the later 24-hour race mode.
 
 ## Capabilities
 
