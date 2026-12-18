@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { HOOD_BOB, MAX_BOB, STAND_BOB, bobOffset } from './bob.ts';
+import { framingDistance, spanOf } from './framing.ts';
+import { JUMP_DURATION, jumpPose } from './jump.ts';
+import { MAX_PITCH, MAX_YAW, applyDrag } from './look.ts';
+import { DEG, directionOf } from './math.ts';
+import { PressTracker, classifyPress } from './pointer.ts';
+import { HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
+import { glassCenter, glassOutline } from '../scene/windscreen.ts';
+
+describe('standing pose', () => {
+  it('stands at eye height facing the car', () => {
+    const p = standingPose();
+    expect(p.position.y).toBeCloseTo(1.7, 2);
+    const d = directionOf(p.yaw, p.pitch);
+    expect(d.z).toBeGreaterThan(0.8); // towards the car (+z)
+  });
+});
+
+describe('look clamping', () => {
+  it('stops at 60 degrees sideways however far the drag goes', () => {
+    let look = { yaw: 0, pitch: 0 };
+    for (let i = 0; i < 100; i++) look = applyDrag(look, 50, 0, 390);
+    expect(look.yaw).toBeCloseTo(60 * DEG, 6);
+    expect(MAX_YAW).toBeCloseTo(60 * DEG, 6);
+    for (let i = 0; i < 100; i++) look = applyDrag(look, -50, 0, 390);
+    expect(look.yaw).toBeCloseTo(-60 * DEG, 6);
+  });
+
+  it('stops at 25 degrees up and down', () => {
+    let look = { yaw: 0, pitch: 0 };
+    for (let i = 0; i < 100; i++) look = applyDrag(look, 0, 50, 390); // finger down
+    expect(look.pitch).toBeCloseTo(-25 * DEG, 6);
+    for (let i = 0; i < 100; i++) look = applyDrag(look, 0, -50, 390);
+    expect(look.pitch).toBeCloseTo(25 * DEG, 6);
+    expect(MAX_PITCH).toBeCloseTo(25 * DEG, 6);
+  });
+
+  it('turns in the drag direction', () => {
+    const right = applyDrag({ yaw: 0, pitch: 0 }, 30, 0, 390);
+    expect(right.yaw).toBeGreaterThan(0);
+  });
+});
+
+describe('jump', () => {
+  const from = standingPose();
+  const aspects = [390 / 844, 844 / 390, 1280 / 800];
+  it('lasts between 0.5 and 0.8 seconds', () => {
+    expect(JUMP_DURATION).toBeGreaterThanOrEqual(0.5);
+    expect(JUMP_DURATION).toBeLessThanOrEqual(0.8);
+  });
+
+  it('starts and ends at the poses and arcs above both', () => {
+    for (const aspect of aspects) {
+      const to = hoodPoseAt(glassCenter(), aspect < 1 ? 2.9 : 0.7);
+      const a = jumpPose(from, to, 0);
+      const b = jumpPose(from, to, 1);
+      expect(a.position).toEqual(from.position);
+      expect(b.position.y).toBeCloseTo(to.position.y, 9);
+      let top = -Infinity;
+      for (let i = 0; i <= 100; i++) top = Math.max(top, jumpPose(from, to, i / 100).position.y);
+      expect(top).toBeGreaterThan(Math.max(from.position.y, to.position.y));
+    }
+  });
+
+  it('eases the view direction from one pose to the other', () => {
+    const to = hoodPoseAt(glassCenter(), 1);
+    const mid = jumpPose(from, to, 0.5);
+    expect(mid.pitch).toBeLessThan(from.pitch);
+    expect(mid.pitch).toBeGreaterThan(to.pitch);
+  });
+});
+
+describe('hood framing', () => {
+  const target = glassCenter();
+  const fovY = 60;
+  function frame(aspect: number, fill: number) {
+    const viewAt = (d: number) => {
+      const pose = hoodPoseAt(target, d);
+      return { position: pose.position, yaw: pose.yaw, pitch: pose.pitch, fovY, aspect };
+    };
+    const d = framingDistance({ points: glassOutline(), target, viewAt, fill });
+    return { d, span: spanOf(viewAt(d), glassOutline()) };
+  }
+
+  it('fills at least 85% of the width in portrait with the whole glass visible', () => {
+    const { span } = frame(390 / 844, 0.9);
+    expect(span.visible).toBe(true);
+    expect(span.width).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it('fills at least 85% of the height in landscape with the whole glass visible', () => {
+    const { span } = frame(844 / 390, 0.9);
+    expect(span.visible).toBe(true);
+    expect(span.height).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it('moves the camera back for narrower screens', () => {
+    expect(frame(390 / 844, 0.9).d).toBeGreaterThan(frame(844 / 390, 0.9).d);
+  });
+
+  it('looks down at the glass', () => {
+    expect(HOOD_PITCH).toBeLessThan(0);
+  });
+});
+
+describe('head bob', () => {
+  it('never moves more than 1.5 cm', () => {
+    for (const amp of [STAND_BOB, HOOD_BOB]) {
+      let max = 0;
+      for (let t = 0; t < 600; t += 0.037) {
+        const o = bobOffset(t, amp);
+        max = Math.max(max, Math.hypot(o.x, o.y, o.z));
+      }
+      expect(max).toBeLessThanOrEqual(MAX_BOB);
+      expect(max).toBeGreaterThan(0.002); // it does move
+    }
+  });
+
+  it('is scaled by its weight', () => {
+    const o = bobOffset(1.7, STAND_BOB, 0);
+    expect(Math.hypot(o.x, o.y, o.z)).toBe(0);
+  });
+});
+
+describe('tap versus drag', () => {
+  it('treats small quick presses as taps', () => {
+    expect(classifyPress(3, 120)).toBe('tap');
+  });
+  it('treats 10 px or more as a drag', () => {
+    expect(classifyPress(10, 120)).toBe('drag');
+    expect(classifyPress(9.9, 120)).toBe('tap');
+  });
+  it('ignores long still presses', () => {
+    expect(classifyPress(0, 400)).toBe('none');
+  });
+  it('only reports movement once the press has become a drag', () => {
+    const t = new PressTracker();
+    t.begin(100, 100, 0);
+    expect(t.move(104, 100)).toBeNull();
+    expect(t.move(112, 100)).toBeNull(); // crosses the slop, nothing applied yet
+    expect(t.move(120, 100)).toEqual({ dx: 8, dy: 0 });
+    expect(t.end(200)).toBe('drag');
+  });
+  it('a tap never reports movement', () => {
+    const t = new PressTracker();
+    t.begin(0, 0, 0);
+    expect(t.move(2, 1)).toBeNull();
+    expect(t.end(100)).toBe('tap');
+  });
+});

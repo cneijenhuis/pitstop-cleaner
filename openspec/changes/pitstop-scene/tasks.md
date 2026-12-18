@@ -1,6 +1,6 @@
 ## 1. Pure camera and lighting logic
-- [ ] 1.1 `src/scene/time-of-day.ts` with `lightingFor(t)` and the dusk preset. Verify: Vitest checks determinism and that dusk floodlight strength exceeds sun strength.
-- [ ] 1.2 `src/camera/` pure modules: poses, framing, jump arc, look clamping, bob, tap-vs-drag classification. Verify: Vitest covers 60/25 degree clamps, jump duration 0.5–0.8 s and arc above both poses, framing ≥85% at aspects 390/844 and 844/390, bob ≤1.5 cm, 10 px drag threshold.
+- [x] 1.1 `src/scene/time-of-day.ts` with `lightingFor(t)` and the dusk preset. Verify: Vitest checks determinism and that dusk floodlight strength exceeds sun strength.
+- [x] 1.2 `src/camera/` pure modules: poses, framing, jump arc, look clamping, bob, tap-vs-drag classification. Verify: Vitest covers 60/25 degree clamps, jump duration 0.5–0.8 s and arc above both poses, framing ≥85% at aspects 390/844 and 844/390, bob ≤1.5 cm, 10 px drag threshold.
 
 ## 2. Car and windscreen
 - [ ] 2.1 Procedural car with merged meshes and a canvas livery (no red). Verify: screenshot from the standing pose shows a recognisable closed-cockpit race car.
