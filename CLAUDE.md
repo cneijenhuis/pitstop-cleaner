@@ -1,0 +1,38 @@
+# Pitstop Cleaner – working notes
+
+Stack, theme and product constraints are in `openspec/config.yaml`; behaviour is in `openspec/specs/`.
+This file only holds how we work and what is easy to get wrong.
+
+## Workflow
+- A behaviour change is an OpenSpec change (proposal/specs/design/tasks, `openspec validate --strict`),
+  archived after merge. Tiny styling or debugging tweaks may go direct, but then update the main spec and
+  README if documented behaviour changed.
+- Delegated flow: I write the change, a Sonnet subagent implements it, a separate Sonnet subagent reviews
+  it. REQUEST_CHANGES goes back to the same implementer; larger fixes get a fresh re-review.
+- Never commit a running subagent's work in progress.
+- Dev branch `claude/jolly-fermat-mpei43`. Shipping = push it and also
+  `git push origin claude/jolly-fermat-mpei43:main` (GitHub Pages deploys `main` via Actions). No PRs
+  unless asked. The user owns repo and environment settings (Pages, branch rules).
+
+## OpenSpec traps
+- MODIFIED must repeat the whole requirement including every existing scenario. Keep requirement text
+  under 500 characters or `--strict` fails.
+- A renamed requirement needs RENAMED plus MODIFIED. Deltas cannot change `## Purpose`.
+
+## Browser testing
+- Chromium and Playwright are pre-installed; never run `playwright install`. For WebGL in headless
+  Chromium pass `--use-gl=swiftshader` (or `--enable-unsafe-swiftshader`). Serve `dist/` under the
+  `/pitstop-cleaner/` sub-path to catch 404s. Keep throwaway scripts out of the repo.
+
+## Facts
+- Logic (loop, sizing, later dirt/scoring) stays DOM- and WebGL-free and is unit tested with injected
+  clocks and inputs. Import Three.js with named imports so it tree-shakes.
+- Only runtime dependency: `three`. Dev: Vite, TypeScript, Vitest.
+- The user tests on an iPhone (iOS 18.5, installed PWA), not in a desktop browser. Chromium emulation
+  cannot show real iOS Safari, notch or vibration behaviour; say what was not verified.
+- Offline/PWA support is not built yet (comes with `game-shell`); the user will supply the app icon.
+
+## Preferences
+- Red is only for errors (never a fill elsewhere). Short answers. When a sensible default exists, state
+  the assumption instead of asking.
+- For creative choices (designs, looks) produce options in one contact sheet, then ask for a letter.

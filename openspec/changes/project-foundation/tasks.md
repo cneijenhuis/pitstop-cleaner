@@ -1,6 +1,6 @@
 ## 1. Project setup
-- [ ] 1.1 `package.json`, `tsconfig.json` (strict), `vite.config.ts` with `base: './'`, `three` dependency, scripts `dev`, `build`, `typecheck`, `test`, `preview`. Verify: `npm run build` and `npm run typecheck` succeed.
-- [ ] 1.2 `.gitignore`, README (what it is, how to run, how it deploys), CLAUDE.md working notes. Verify: files present.
+- [x] 1.1 `package.json`, `tsconfig.json` (strict), `vite.config.ts` with `base: './'`, `three` dependency, scripts `dev`, `build`, `typecheck`, `test`, `preview`. Verify: `npm run build` and `npm run typecheck` succeed.
+- [x] 1.2 `.gitignore`, README (what it is, how to run, how it deploys), CLAUDE.md working notes. Verify: files present.
 
 ## 2. App shell
 - [ ] 2.1 `index.html` with viewport meta (`viewport-fit=cover`, no scaling), root canvas and overlay layer, CSS for no scroll/selection/callout/zoom and safe-area padding. Verify: Playwright at 390×844 and 844×390 shows a full-viewport canvas with no scroll.
