@@ -157,6 +157,32 @@ function masts(lamps: BufferGeometry[]): BufferGeometry[] {
   return parts;
 }
 
+/** A grandstand and light towers across the track: dark shapes with lit windows for depth at dusk. */
+function distant(lamps: BufferGeometry[]): BufferGeometry[] {
+  const parts: BufferGeometry[] = [];
+  const x = 46;
+  for (let k = 0; k < 3; k++) {
+    // Stepped terraces, each a little taller and further back.
+    parts.push(colored(box(5, 4 + k * 3, 90, x + k * 5, (4 + k * 3) / 2, 0), k === 1 ? 0x2a2f40 : 0x232736));
+  }
+  parts.push(colored(box(24, 0.6, 94, x + 4, 12.3, 0), 0x1b1e2b));
+  // Lit windows and tiny crowd lights in a regular grid with some gaps.
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let row = 0; row < 3; row++) {
+    for (let z = -42; z < 42; z += 1.6) {
+      if (rnd() < 0.35) continue;
+      const y = 2.4 + row * 3;
+      lamps.push(colored(box(0.1, 0.5, 0.9, x - 2.55 + row * 5, y, z), rnd() < 0.2 ? 0xbcd6ff : 0x8a6a40));
+    }
+  }
+  for (const z of [-30, -10, 12, 34]) {
+    parts.push(colored(cylinderY(0.25, 0.4, 20, x - 6, 10, z, 6), 0x20242f));
+    for (let k = -2; k <= 2; k++) lamps.push(colored(box(0.5, 0.3, 0.7, x - 6.4, 19.4 + (k % 2) * 0.4, z + k * 0.75), 0xffffff));
+  }
+  return parts;
+}
+
 export interface PitScene {
   group: Group;
   lampMaterial: MeshBasicMaterial;
@@ -180,7 +206,7 @@ export function buildPit(): PitScene {
   outer.name = 'ground-outer';
 
   const lamps: BufferGeometry[] = [];
-  const props: BufferGeometry[] = [...wall(), ...garage(lamps), ...masts(lamps), ...fuelRig()];
+  const props: BufferGeometry[] = [...wall(), ...garage(lamps), ...masts(lamps), ...fuelRig(), ...distant(lamps)];
   const crewParts = crew();
 
   const propsMesh = new Mesh(merge(props), new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.1 }));

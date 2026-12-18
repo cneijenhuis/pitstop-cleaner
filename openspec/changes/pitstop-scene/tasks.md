@@ -16,4 +16,4 @@
 
 ## 5. Budget and docs
 - [x] 5.1 Remove the placeholder cube. Verify: `renderer.info.render.calls` < 100 in both poses (read from a scratch Playwright script), `?debug` readout also shows draw calls.
-- [ ] 5.2 README structure section updated. Verify: `npm run typecheck && npm test && npm run build`, `openspec validate pitstop-scene --strict`.
+- [x] 5.2 README structure section updated. Verify: `npm run typecheck && npm test && npm run build`, `openspec validate pitstop-scene --strict`.
