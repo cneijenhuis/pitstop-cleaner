@@ -11,4 +11,4 @@
 - [x] 3.2 Placeholder lit, rotating cube driven by the loop; `?debug` FPS readout. Verify: screenshot shows the cube; readout only with `?debug`.
 
 ## 4. Deployment
-- [ ] 4.1 `.github/workflows/deploy.yml`: install, typecheck, test, build, deploy to Pages on push to `main`. Verify: build served from `/pitstop-cleaner/` in a local static server loads without 404s.
+- [x] 4.1 `.github/workflows/deploy.yml`: install, typecheck, test, build, deploy to Pages on push to `main`. Verify: build served from `/pitstop-cleaner/` in a local static server loads without 404s.
