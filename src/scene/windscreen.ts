@@ -22,7 +22,7 @@ export interface WindscreenData {
 }
 
 const up = (): Vec3 => ({ x: 0, y: Math.cos(GLASS.rake), z: Math.sin(GLASS.rake) });
-const outward = (): Vec3 => ({ x: 0, y: Math.sin(GLASS.rake), z: -Math.cos(GLASS.rake) });
+export const glassNormal = (): Vec3 => ({ x: 0, y: Math.sin(GLASS.rake), z: -Math.cos(GLASS.rake) });
 
 /**
  * Point on the glass for (s, t) in 0..1. `s` runs across from the car's right (+x) to its left (-x),
@@ -30,7 +30,7 @@ const outward = (): Vec3 => ({ x: 0, y: Math.sin(GLASS.rake), z: -Math.cos(GLASS
  */
 export function glassPoint(s: number, t: number): Vec3 {
   const a = up();
-  const n = outward();
+  const n = glassNormal();
   const w = GLASS.widthBottom + (GLASS.widthTop - GLASS.widthBottom) * t;
   const lateral = (0.5 - s) * w;
   const bulge = GLASS.sag * (1 - (2 * s - 1) ** 2);
@@ -56,7 +56,7 @@ export function glassOutline(): Vec3[] {
  * Grid over the curved glass with UVs from arc length in both directions, so a UV step covers about
  * the same world distance everywhere (u 0..1 left to right, v 0..1 bottom to top, seen from the hood).
  */
-export function buildWindscreen(segU = 16, segV = 8): WindscreenData {
+export function buildWindscreen(segU = 24, segV = 12): WindscreenData {
   const nu = segU + 1;
   const nv = segV + 1;
   const pts: Vec3[] = [];

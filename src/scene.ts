@@ -1,48 +1,79 @@
 import {
-  AmbientLight,
-  BoxGeometry,
-  DirectionalLight,
-  Mesh,
-  MeshStandardMaterial,
-  PerspectiveCamera,
+  ACESFilmicToneMapping,
+  PCFShadowMap,
   Scene,
   WebGLRenderer,
 } from 'three';
+import { CameraRig } from './camera/rig.ts';
+import { attachInput } from './camera/input.ts';
+import { FOV_Y } from './camera/controller.ts';
 import type { CanvasSize } from './engine/sizing.ts';
+import { buildCar } from './scene/car.ts';
+import { createHands } from './scene/hands.ts';
+import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
+import { buildPit } from './scene/pit.ts';
+import { duskLighting } from './scene/time-of-day.ts';
+import { glassCenter, glassOutline } from './scene/windscreen.ts';
 
-/** Placeholder scene: a lit, rotating cube that proves the pipeline end to end. */
+export interface RenderStats {
+  calls: number;
+  triangles: number;
+}
+
+/** The pit box at dusk with the first-person camera and hands. */
 export function createScene(canvas: HTMLCanvasElement) {
-  const renderer = new WebGLRenderer({ canvas, antialias: true });
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.autoClear = false;
+  // Two passes per frame (world, hands): count draw calls across both.
+  renderer.info.autoReset = false;
+
   const scene = new Scene();
-  const camera = new PerspectiveCamera(50, 1, 0.1, 100);
-  camera.position.set(0, 0, 4);
+  const pit = buildPit();
+  const car = buildCar();
+  scene.add(pit.group, car.group);
 
-  const cube = new Mesh(new BoxGeometry(1.5, 1.5, 1.5), new MeshStandardMaterial({ color: 0x4a90d9 }));
-  scene.add(cube);
-  const sun = new DirectionalLight(0xffffff, 2.5);
-  sun.position.set(2, 3, 4);
-  scene.add(sun, new AmbientLight(0xffffff, 0.5));
+  const params = duskLighting();
+  const rig = createLightRig(scene, pit.lampMaterial);
+  applyLighting(params, rig, scene, renderer);
+  const env = createEnvironment(renderer, params);
+  scene.environment = env;
 
-  let prev = 0;
-  let curr = 0;
+  const hands = createHands(env);
+  const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
+  const detach = attachInput(canvas, camRig.controller);
+
+  let time = 0;
+  let stats: RenderStats = { calls: 0, triangles: 0 };
 
   return {
     update(dt: number) {
-      prev = curr;
-      curr += dt * 0.8;
+      time += dt;
+      camRig.update(dt);
+      hands.update(time);
     },
     render(alpha: number) {
-      const angle = prev + (curr - prev) * alpha;
-      cube.rotation.set(angle * 0.7, angle, 0);
-      renderer.render(scene, camera);
+      camRig.apply(alpha);
+      renderer.info.reset();
+      renderer.clear();
+      renderer.render(scene, camRig.camera);
+      renderer.clearDepth();
+      renderer.render(hands.scene, hands.camera);
+      stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     },
     resize(size: CanvasSize) {
       renderer.setPixelRatio(size.pixelRatio);
       renderer.setSize(size.width, size.height, false);
-      camera.aspect = size.aspect;
-      // Keep the cube fully visible in portrait by widening the vertical field of view.
-      camera.fov = size.aspect < 1 ? 50 / Math.max(size.aspect, 0.5) : 50;
-      camera.updateProjectionMatrix();
+      camRig.setAspect(size.aspect);
+      hands.resize(size.aspect, FOV_Y);
+    },
+    stats(): RenderStats {
+      return stats;
+    },
+    dispose() {
+      detach();
     },
   };
 }

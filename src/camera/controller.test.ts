@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { CameraController, FOV_Y, hoodPoseFor } from './controller.ts';
+import { spanOf } from './framing.ts';
+import { JUMP_DURATION } from './jump.ts';
+import { MAX_YAW } from './look.ts';
+import { DEG } from './math.ts';
+import { standingPose } from './pose.ts';
+import { glassCenter, glassOutline } from '../scene/windscreen.ts';
+
+const glass = { outline: glassOutline(), center: glassCenter() };
+const STEP = 1 / 60;
+
+function run(c: CameraController, seconds: number): void {
+  for (let t = 0; t < seconds; t += STEP) c.update(STEP);
+}
+
+describe('hoodPoseFor', () => {
+  it('frames the whole glass at both phone aspects', () => {
+    for (const aspect of [390 / 844, 844 / 390, 1280 / 800]) {
+      const pose = hoodPoseFor(glass, aspect);
+      const span = spanOf({ ...pose, fovY: FOV_Y, aspect }, glass.outline);
+      expect(span.visible).toBe(true);
+      expect(Math.max(span.width, span.height)).toBeGreaterThanOrEqual(0.85);
+      if (aspect < 1) expect(span.width).toBeGreaterThanOrEqual(0.85);
+      if (aspect > 2) expect(span.height).toBeGreaterThanOrEqual(0.85);
+    }
+  });
+});
+
+describe('CameraController', () => {
+  it('starts standing at eye height', () => {
+    const c = new CameraController(glass);
+    expect(c.currentPhase).toBe('standing');
+    expect(c.sample(1).position.y).toBeCloseTo(1.7, 1);
+  });
+
+  it('jumps onto the hood within 0.8 s and back', () => {
+    const c = new CameraController(glass);
+    c.setAspect(390 / 844);
+    c.toggle();
+    expect(c.currentPhase).toBe('jumping');
+    run(c, 0.8);
+    expect(c.currentPhase).toBe('hood');
+    expect(JUMP_DURATION).toBeLessThanOrEqual(0.8);
+    c.toggle();
+    run(c, 0.8);
+    expect(c.currentPhase).toBe('standing');
+  });
+
+  it('ignores toggles during a jump', () => {
+    const c = new CameraController(glass);
+    c.toggle();
+    run(c, 0.2);
+    c.toggle();
+    run(c, 0.7);
+    expect(c.currentPhase).toBe('hood');
+  });
+
+  it('turns the view when dragged while standing, up to 60 degrees', () => {
+    const c = new CameraController(glass);
+    const rest = standingPose();
+    for (let i = 0; i < 50; i++) c.drag(40, 0, 390);
+    c.update(STEP);
+    expect(c.sample(1).yaw - rest.yaw).toBeCloseTo(MAX_YAW, 2);
+    expect(MAX_YAW).toBeCloseTo(60 * DEG, 6);
+  });
+
+  it('does not turn the view on the hood', () => {
+    const c = new CameraController(glass);
+    c.toggle();
+    run(c, 1);
+    const before = c.sample(1);
+    c.drag(200, 100, 390);
+    run(c, 0.1);
+    const after = c.sample(1);
+    expect(after.yaw).toBe(before.yaw);
+    expect(after.pitch).toBe(before.pitch);
+  });
+
+  it('returns to the resting direction after a jump back', () => {
+    const c = new CameraController(glass);
+    c.drag(150, 0, 390);
+    c.toggle();
+    run(c, 1);
+    c.toggle();
+    run(c, 1);
+    expect(c.sample(1).yaw).toBeCloseTo(standingPose().yaw, 6);
+  });
+
+  it('stays within 1.5 cm of the hood pose over 5 seconds', () => {
+    const c = new CameraController(glass);
+    c.setAspect(844 / 390);
+    c.toggle();
+    run(c, 1);
+    const base = hoodPoseFor(glass, 844 / 390).position;
+    let max = 0;
+    let moved = 0;
+    for (let t = 0; t < 5; t += STEP) {
+      c.update(STEP);
+      const p = c.sample(1).position;
+      const d = Math.hypot(p.x - base.x, p.y - base.y, p.z - base.z);
+      max = Math.max(max, d);
+      moved = Math.max(moved, d);
+    }
+    expect(max).toBeLessThanOrEqual(0.015);
+    expect(moved).toBeGreaterThan(0.001);
+  });
+});

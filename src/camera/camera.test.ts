@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HOOD_BOB, MAX_BOB, STAND_BOB, bobOffset } from './bob.ts';
-import { framingDistance, spanOf } from './framing.ts';
+import { framingDistance, project, spanOf } from './framing.ts';
 import { JUMP_DURATION, jumpPose } from './jump.ts';
 import { MAX_PITCH, MAX_YAW, applyDrag } from './look.ts';
 import { DEG, directionOf } from './math.ts';
@@ -68,6 +68,22 @@ describe('jump', () => {
     const mid = jumpPose(from, to, 0.5);
     expect(mid.pitch).toBeLessThan(from.pitch);
     expect(mid.pitch).toBeGreaterThan(to.pitch);
+  });
+});
+
+describe('project', () => {
+  const view = { position: { x: 0, y: 1, z: 0 }, yaw: 0, pitch: 0, fovY: 60, aspect: 1 };
+  it('matches the camera convention: +z ahead, -x on the right, +y up', () => {
+    const right = project(view, { x: -1, y: 1, z: 4 });
+    const above = project(view, { x: 0, y: 2, z: 4 });
+    expect(right?.x).toBeGreaterThan(0);
+    expect(above?.y).toBeGreaterThan(0);
+    expect(project(view, { x: 0, y: 1, z: -4 })).toBeNull();
+  });
+  it('puts a point straight ahead at the screen centre', () => {
+    const c = project(view, { x: 0, y: 1, z: 5 });
+    expect(c?.x).toBeCloseTo(0, 9);
+    expect(c?.y).toBeCloseTo(0, 9);
   });
 });
 

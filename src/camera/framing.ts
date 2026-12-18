@@ -22,9 +22,9 @@ export interface Span {
 /** Project a world point to normalised device coordinates (-1..1), or null when behind the camera. */
 export function project(view: View, p: Vec3): { x: number; y: number } | null {
   const f = directionOf(view.yaw, view.pitch);
-  // Right = forward x up(0,1,0), normalised; up = right x forward.
+  // Right = forward x up(0,1,0), normalised (looking along +z that is -x); up = right x forward.
   const rl = Math.hypot(f.z, f.x) || 1;
-  const r = { x: f.z / rl, y: 0, z: -f.x / rl };
+  const r = { x: -f.z / rl, y: 0, z: f.x / rl };
   const u = {
     x: r.y * f.z - r.z * f.y,
     y: r.z * f.x - r.x * f.z,
@@ -69,7 +69,7 @@ export interface FramingInput {
   target: Vec3;
   /** Builds the camera position for a distance (looking at the target). */
   viewAt: (distance: number) => View;
-  /** Wanted fraction of the limiting dimension (width in portrait, height in landscape). */
+  /** Wanted fraction of the limiting screen dimension. */
   fill: number;
 }
 
@@ -79,10 +79,11 @@ export interface FramingInput {
  */
 export function framingDistance(input: FramingInput): number {
   const { viewAt, points, fill } = input;
-  const aspect = viewAt(1).aspect;
+  // The limiting dimension is whichever the glass fills more: width in portrait, height on phones in
+  // landscape, and width again on squarer desktop windows where the glass is wider than it is tall.
   const limiting = (d: number): number => {
     const s = spanOf(viewAt(d), points);
-    return aspect < 1 ? s.width : s.height;
+    return Math.max(s.width, s.height);
   };
   let lo = 0.25;
   let hi = 30;

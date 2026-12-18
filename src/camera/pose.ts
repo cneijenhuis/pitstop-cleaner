@@ -11,7 +11,7 @@ export interface Pose {
 export const EYE_HEIGHT = 1.7;
 /** Where the standing player looks at: the middle of the nose. */
 export const STAND_TARGET: Vec3 = { x: 0, y: 0.75, z: -1.2 };
-export const STAND_POSITION: Vec3 = { x: 1.5, y: EYE_HEIGHT, z: -6.4 };
+export const STAND_POSITION: Vec3 = { x: 1.2, y: EYE_HEIGHT, z: -4.9 };
 
 /** The resting standing pose: eye height, beside the box, facing the car. */
 export function standingPose(): Pose {

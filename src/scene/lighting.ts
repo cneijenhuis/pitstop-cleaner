@@ -1,0 +1,146 @@
+import {
+  AmbientLight,
+  BackSide,
+  Color,
+  DirectionalLight,
+  Float32BufferAttribute,
+  FogExp2,
+  HemisphereLight,
+  Mesh,
+  MeshBasicMaterial,
+  PMREMGenerator,
+  PointLight,
+  Scene,
+  SphereGeometry,
+  SpotLight,
+} from 'three';
+import type { Texture, WebGLRenderer } from 'three';
+import { box } from './geo.ts';
+import type { LightingParams } from './time-of-day.ts';
+
+/** Light strengths in Three.js units per unit of the pure lighting parameters. */
+const SPOT_K = 260;
+const SUN_K = 2.2;
+const POINT_WARM_K = 70;
+const POINT_COOL_K = 22;
+const SKY_RADIUS = 150;
+
+export interface LightRig {
+  sun: DirectionalLight;
+  spot: SpotLight;
+  warm: PointLight;
+  cool: PointLight;
+  hemi: HemisphereLight;
+  fill: AmbientLight;
+  sky: Mesh;
+  /** Unlit lamp material: its colour is scaled by the floodlight strength. */
+  lampMaterial: MeshBasicMaterial;
+}
+
+export function createLightRig(scene: Scene, lampMaterial: MeshBasicMaterial): LightRig {
+  const sun = new DirectionalLight(0xffffff, 1);
+  const spot = new SpotLight(0xffffff, 1, 40, 0.62, 0.75, 1.6);
+  spot.position.set(-3.2, 7.2, -2.4);
+  spot.target.position.set(0, 0.2, 0.2);
+  spot.castShadow = true;
+  spot.shadow.mapSize.set(1024, 1024);
+  spot.shadow.camera.near = 3;
+  spot.shadow.camera.far = 20;
+  spot.shadow.bias = -0.0004;
+  spot.shadow.normalBias = 0.03;
+  const warm = new PointLight(0xffc27a, 1, 16, 2);
+  warm.position.set(-5.2, 2.4, -3.2);
+  const cool = new PointLight(0x9ec0ff, 1, 14, 2);
+  cool.position.set(4.6, 2.6, -5.5);
+  const hemi = new HemisphereLight(0xffffff, 0x222222, 1);
+  const fill = new AmbientLight(0xffffff, 0.2);
+
+  const skyGeo = new SphereGeometry(SKY_RADIUS, 24, 16);
+  skyGeo.setAttribute('color', new Float32BufferAttribute(new Float32Array(skyGeo.getAttribute('position').count * 3), 3));
+  const sky = new Mesh(skyGeo, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false, toneMapped: false }));
+  sky.renderOrder = -10;
+  sky.frustumCulled = false;
+  sky.name = 'sky';
+
+  scene.add(sun, sun.target, spot, spot.target, warm, cool, hemi, fill, sky);
+  return { sun, spot, warm, cool, hemi, fill, sky, lampMaterial };
+}
+
+/** Push the pure lighting parameters into the Three.js lights, sky, fog and exposure. */
+export function applyLighting(p: LightingParams, rig: LightRig, scene: Scene, renderer: WebGLRenderer): void {
+  const [dx, dy, dz] = p.sunDirection;
+  rig.sun.color.set(p.sunColor);
+  rig.sun.intensity = p.sunIntensity * SUN_K;
+  rig.sun.position.set(dx * 50, dy * 50, dz * 50);
+  rig.spot.color.set(p.floodColor);
+  rig.spot.intensity = p.floodStrength * SPOT_K;
+  rig.warm.intensity = p.floodStrength * POINT_WARM_K;
+  rig.cool.intensity = p.floodStrength * POINT_COOL_K;
+  rig.hemi.color.set(p.skyTop).lerp(new Color(p.skyHorizon), 0.5);
+  rig.hemi.groundColor.set(p.groundColor);
+  rig.hemi.intensity = p.ambientIntensity;
+  rig.fill.color.set(p.skyHorizon);
+  rig.fill.intensity = p.ambientIntensity * 0.1;
+  rig.lampMaterial.color.set(p.floodColor).multiplyScalar(1 + p.floodStrength * 0.9);
+  scene.fog = new FogExp2(p.fogColor, p.fogDensity);
+  renderer.toneMappingExposure = p.exposure;
+
+  // Sky dome gradient: horizon colour at the bottom, sky colour above.
+  const attr = rig.sky.geometry.getAttribute('color');
+  const pos = rig.sky.geometry.getAttribute('position');
+  const top = new Color(p.skyTop);
+  const hor = new Color(p.skyHorizon);
+  const low = new Color(p.fogColor);
+  const c = new Color();
+  for (let i = 0; i < attr.count; i++) {
+    const h = pos.getY(i) / SKY_RADIUS; // -1..1
+    // Warm glow at the horizon that is gone by about 35 degrees up; below the horizon it fades to fog.
+    if (h >= 0) c.copy(hor).lerp(top, Math.pow(Math.min(1, h / 0.5), 0.75));
+    else c.copy(hor).lerp(low, Math.min(1, -h * 8));
+    attr.setXYZ(i, c.r, c.g, c.b);
+  }
+  attr.needsUpdate = true;
+}
+
+/**
+ * Small generated environment map for reflections: dusk sky with an overhead floodlight gantry and
+ * the glow of the garage, filtered once with PMREM. Cheap and needs no image files.
+ */
+export function createEnvironment(renderer: WebGLRenderer, p: LightingParams): Texture {
+  const env = new Scene();
+  const sky = new Mesh(
+    new SphereGeometry(50, 24, 16),
+    new MeshBasicMaterial({ vertexColors: true, side: BackSide }),
+  );
+  const pos = sky.geometry.getAttribute('position');
+  const cols: number[] = [];
+  const top = new Color(p.skyTop);
+  const hor = new Color(p.skyHorizon);
+  const low = new Color(p.groundColor);
+  const c = new Color();
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i) / 50;
+    if (h >= 0) c.copy(hor).lerp(top, Math.min(1, Math.pow(h, 0.5)));
+    else c.copy(hor).lerp(low, Math.min(1, -h * 4));
+    cols.push(c.r, c.g, c.b);
+  }
+  sky.geometry.setAttribute('color', new Float32BufferAttribute(cols, 3));
+  env.add(sky);
+
+  const panel = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, k: number) => {
+    const m = new Mesh(box(w, h, d, x, y, z), new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k) }));
+    env.add(m);
+  };
+  const flood = p.floodStrength;
+  // Overhead gantry lights (what the windscreen reflects from the hood) and garage glow.
+  panel(8, 0.4, 2.5, 0, 15, -3, p.floodColor, 2.6 * flood);
+  panel(3, 0.4, 8, -9, 11, 0, p.floodColor, 2 * flood);
+  panel(0.4, 5, 10, -30, 6, 0, 0xffc27a, 0.8 * flood);
+  panel(0.4, 3, 12, 30, 4, 0, 0x9ec0ff, 0.4 * flood);
+
+  const pmrem = new PMREMGenerator(renderer);
+  const tex = pmrem.fromScene(env, 0.02).texture;
+  pmrem.dispose();
+  sky.geometry.dispose();
+  return tex;
+}

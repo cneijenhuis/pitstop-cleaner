@@ -1,0 +1,34 @@
+import { PerspectiveCamera } from 'three';
+import { CameraController, FOV_Y } from './controller.ts';
+import type { Glass } from './controller.ts';
+
+/** Owns the PerspectiveCamera and applies the controller's pose to it every frame. */
+export class CameraRig {
+  readonly camera = new PerspectiveCamera(FOV_Y, 1, 0.05, 400);
+  readonly controller: CameraController;
+
+  constructor(glass: Glass) {
+    this.controller = new CameraController(glass);
+    this.camera.rotation.order = 'YXZ';
+    this.apply(1);
+  }
+
+  setAspect(aspect: number): void {
+    this.camera.aspect = aspect;
+    this.camera.fov = FOV_Y;
+    this.camera.updateProjectionMatrix();
+    this.controller.setAspect(aspect);
+  }
+
+  update(dt: number): void {
+    this.controller.update(dt);
+  }
+
+  /** Place the camera for drawing; `alpha` interpolates between the last two fixed steps. */
+  apply(alpha: number): void {
+    const p = this.controller.sample(alpha);
+    this.camera.position.set(p.position.x, p.position.y, p.position.z);
+    // Yaw 0 looks along +z (camera default is -z), a positive yaw turns right.
+    this.camera.rotation.set(p.pitch, Math.PI - p.yaw, 0, 'YXZ');
+  }
+}

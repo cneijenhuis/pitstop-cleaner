@@ -43,7 +43,10 @@ function tick(t: number): void {
   raf = requestAnimationFrame(tick);
   loop.frame();
   const v = fpsText ? fps.frame(t) : null;
-  if (fpsText && v !== null) fpsText.textContent = `${Math.round(v)} fps`;
+  if (fpsText && v !== null) {
+    const { calls, triangles } = game.stats();
+    fpsText.textContent = `${Math.round(v)} fps · ${calls} calls · ${Math.round(triangles / 1000)}k tris`;
+  }
 }
 
 function run(): void {

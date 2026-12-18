@@ -42,17 +42,17 @@ const DAY: LightingParams = {
 const DUSK_PRESET: LightingParams = {
   time: DUSK,
   sunDirection: [-0.9, 0.06, -0.4],
-  sunColor: 0xff9a5c,
-  sunIntensity: 0.45,
-  skyTop: 0x1a2a52,
-  skyHorizon: 0xe08a5a,
-  groundColor: 0x1a1d24,
-  fogColor: 0x2a3150,
-  fogDensity: 0.018,
-  ambientIntensity: 0.55,
+  sunColor: 0xff8a50,
+  sunIntensity: 0.4,
+  skyTop: 0x0b1436,
+  skyHorizon: 0xa8664f,
+  groundColor: 0x14161c,
+  fogColor: 0x3a2b3e,
+  fogDensity: 0.014,
+  ambientIntensity: 0.3,
   floodStrength: 1.6,
   floodColor: 0xfff0d6,
-  exposure: 1.1,
+  exposure: 1.0,
 };
 
 const NIGHT: LightingParams = {

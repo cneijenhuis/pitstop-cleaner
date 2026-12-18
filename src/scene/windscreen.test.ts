@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GLASS, buildWindscreen, glassCenter } from './windscreen.ts';
 
-const SEG_U = 16;
-const SEG_V = 8;
+const SEG_U = 24;
+const SEG_V = 12;
 
 function vertex(d: ReturnType<typeof buildWindscreen>, i: number, j: number) {
   const k = j * (SEG_U + 1) + i;
@@ -28,13 +28,13 @@ describe('buildWindscreen', () => {
 
   it('runs u left to right on screen from the hood and v from the base to the roof', () => {
     // The hood camera looks along +z, so screen-right is -x.
-    const left = vertex(data, 0, 4);
-    const right = vertex(data, SEG_U, 4);
+    const left = vertex(data, 0, 6);
+    const right = vertex(data, SEG_U, 6);
     expect(left.uv[0]).toBe(0);
     expect(right.uv[0]).toBe(1);
     expect(right.p[0] as number).toBeLessThan(left.p[0] as number);
-    const base = vertex(data, 8, 0);
-    const roof = vertex(data, 8, SEG_V);
+    const base = vertex(data, 12, 0);
+    const roof = vertex(data, 12, SEG_V);
     expect(base.uv[1]).toBe(0);
     expect(roof.uv[1]).toBe(1);
     expect(roof.p[1] as number).toBeGreaterThan(base.p[1] as number);

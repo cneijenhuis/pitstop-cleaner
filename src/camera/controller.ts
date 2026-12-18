@@ -1,0 +1,154 @@
+import { HOOD_BOB, STAND_BOB, bobOffset } from './bob.ts';
+import { framingDistance, project } from './framing.ts';
+import { JUMP_DURATION, jumpPose } from './jump.ts';
+import type { Look } from './look.ts';
+import { applyDrag } from './look.ts';
+import { DEG, lerp } from './math.ts';
+import type { Vec3 } from './math.ts';
+import type { Pose } from './pose.ts';
+import { hoodPoseAt, standingPose } from './pose.ts';
+
+export type Phase = 'standing' | 'hood' | 'jumping';
+
+/** Vertical field of view in degrees (constant: the hood framing moves the camera back instead). */
+export const FOV_Y = 60;
+/** Fraction of the limiting screen dimension the glass should fill on the hood (spec: at least 0.85). */
+export const HOOD_FILL = 0.9;
+const BOB_FADE_IN = 0.4;
+
+export interface Glass {
+  /** Points on the glass outline. */
+  outline: Vec3[];
+  center: Vec3;
+}
+
+/** Hood pose for a screen aspect: looks down at the glass from far enough to frame all of it. */
+export function hoodPoseFor(glass: Glass, aspect: number, fovY = FOV_Y): Pose {
+  const base = (d: number) => hoodPoseAt(glass.center, d);
+  const tanHalf = Math.tan((fovY * DEG) / 2);
+  // The position follows from the distance along the hood view direction; the camera is then tilted by
+  // `tilt` so the projected glass is centred vertically (perspective shifts it off the screen centre).
+  let tilt = 0;
+  let distance = 1;
+  for (let i = 0; i < 4; i++) {
+    const viewAt = (d: number) => {
+      const p = base(d);
+      return { position: p.position, yaw: p.yaw, pitch: p.pitch + tilt, fovY, aspect };
+    };
+    distance = framingDistance({ points: glass.outline, target: glass.center, viewAt, fill: HOOD_FILL });
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const pt of glass.outline) {
+      const q = project(viewAt(distance), pt);
+      if (q) {
+        lo = Math.min(lo, q.y);
+        hi = Math.max(hi, q.y);
+      }
+    }
+    if (Number.isFinite(lo)) tilt += Math.atan(((lo + hi) / 2) * tanHalf);
+  }
+  const p = base(distance);
+  return { position: p.position, yaw: p.yaw, pitch: p.pitch + tilt };
+}
+
+/**
+ * Pose state machine of the first-person camera: standing with look-around, the jump arc and the
+ * fixed hood view. Pure (no Three.js): `update` runs on the fixed step, `sample` interpolates.
+ */
+export class CameraController {
+  private phase: Phase = 'standing';
+  private look: Look = { yaw: 0, pitch: 0 };
+  private jumpFrom: Pose = standingPose();
+  private jumpTo: Pose = standingPose();
+  private jumpT = 0;
+  private jumpTarget: 'standing' | 'hood' = 'hood';
+  private clock = 0;
+  private settled = 0;
+  private aspect = 1;
+  private hood: Pose;
+  private prev: Pose;
+  private curr: Pose;
+
+  private readonly glass: Glass;
+
+  constructor(glass: Glass) {
+    this.glass = glass;
+    this.hood = hoodPoseFor(glass, this.aspect);
+    this.curr = this.compute();
+    this.prev = this.curr;
+  }
+
+  get currentPhase(): Phase {
+    return this.phase;
+  }
+
+  setAspect(aspect: number): void {
+    if (Math.abs(aspect - this.aspect) < 1e-6) return;
+    this.aspect = aspect;
+    this.hood = hoodPoseFor(this.glass, aspect);
+    this.curr = this.prev = this.compute();
+  }
+
+  /** Tap, click or Space: jump to the other pose. Ignored while a jump is running. */
+  toggle(): void {
+    if (this.phase === 'jumping') return;
+    this.jumpFrom = this.basePose();
+    this.jumpTarget = this.phase === 'standing' ? 'hood' : 'standing';
+    this.jumpTo = this.jumpTarget === 'hood' ? this.hood : standingPose();
+    this.jumpT = 0;
+    this.phase = 'jumping';
+  }
+
+  /** Drag deltas in pixels. Turns the view in the standing pose only. */
+  drag(dx: number, dy: number, screenWidth: number): void {
+    if (this.phase !== 'standing') return;
+    this.look = applyDrag(this.look, dx, dy, screenWidth);
+  }
+
+  update(dt: number): void {
+    this.prev = this.curr;
+    this.clock += dt;
+    if (this.phase === 'jumping') {
+      this.jumpT += dt / JUMP_DURATION;
+      if (this.jumpT >= 1) {
+        this.phase = this.jumpTarget;
+        if (this.phase === 'standing') this.look = { yaw: 0, pitch: 0 };
+        this.settled = 0;
+      }
+    } else {
+      this.settled += dt;
+    }
+    this.curr = this.compute();
+  }
+
+  /** Interpolated camera pose between the last two updates. */
+  sample(alpha: number): Pose {
+    const a = this.prev;
+    const b = this.curr;
+    return {
+      position: {
+        x: lerp(a.position.x, b.position.x, alpha),
+        y: lerp(a.position.y, b.position.y, alpha),
+        z: lerp(a.position.z, b.position.z, alpha),
+      },
+      yaw: lerp(a.yaw, b.yaw, alpha),
+      pitch: lerp(a.pitch, b.pitch, alpha),
+    };
+  }
+
+  /** Pose without head bob. */
+  private basePose(): Pose {
+    if (this.phase === 'jumping') return jumpPose(this.jumpFrom, this.jumpTo, this.jumpT);
+    if (this.phase === 'hood') return this.hood;
+    const s = standingPose();
+    return { position: s.position, yaw: s.yaw + this.look.yaw, pitch: s.pitch + this.look.pitch };
+  }
+
+  private compute(): Pose {
+    const base = this.basePose();
+    if (this.phase === 'jumping') return base;
+    const weight = Math.min(1, this.settled / BOB_FADE_IN);
+    const o = bobOffset(this.clock, this.phase === 'hood' ? HOOD_BOB : STAND_BOB, weight);
+    return { position: { x: base.position.x + o.x, y: base.position.y + o.y, z: base.position.z + o.z }, yaw: base.yaw, pitch: base.pitch };
+  }
+}
