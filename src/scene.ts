@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { CameraRig } from './camera/rig.ts';
 import { attachInput } from './camera/input.ts';
-import { FOV_Y } from './camera/controller.ts';
+import { fovFor } from './camera/controller.ts';
 import type { CanvasSize } from './engine/sizing.ts';
 import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
@@ -67,7 +67,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       renderer.setPixelRatio(size.pixelRatio);
       renderer.setSize(size.width, size.height, false);
       camRig.setAspect(size.aspect);
-      hands.resize(size.aspect, FOV_Y);
+      hands.resize(size.aspect, fovFor(size.aspect));
     },
     stats(): RenderStats {
       return stats;

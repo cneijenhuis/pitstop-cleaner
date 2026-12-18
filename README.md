@@ -36,7 +36,7 @@ Drag (touch or mouse) to look around while standing; tap, click or press Space t
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`,
   `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`) and `input.ts` (DOM events).
   The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
-  limiting screen dimension (90% targeted), and the vertical field of view stays 60 degrees.
+  limiting screen dimension (90% targeted), and the field of view is 60 degrees vertical in landscape and 50 degrees horizontal in portrait (`fovFor`).
 
 ## Deployment
 

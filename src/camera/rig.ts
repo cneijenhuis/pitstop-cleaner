@@ -1,5 +1,5 @@
 import { PerspectiveCamera } from 'three';
-import { CameraController, FOV_Y } from './controller.ts';
+import { CameraController, FOV_Y, fovFor } from './controller.ts';
 import type { Glass } from './controller.ts';
 
 /** Owns the PerspectiveCamera and applies the controller's pose to it every frame. */
@@ -15,7 +15,7 @@ export class CameraRig {
 
   setAspect(aspect: number): void {
     this.camera.aspect = aspect;
-    this.camera.fov = FOV_Y;
+    this.camera.fov = fovFor(aspect);
     this.camera.updateProjectionMatrix();
     this.controller.setAspect(aspect);
   }

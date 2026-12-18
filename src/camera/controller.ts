@@ -10,8 +10,18 @@ import { hoodPoseAt, standingPose } from './pose.ts';
 
 export type Phase = 'standing' | 'hood' | 'jumping';
 
-/** Vertical field of view in degrees (constant: the hood framing moves the camera back instead). */
+/** Vertical field of view in degrees for landscape (see `fovFor`). */
 export const FOV_Y = 60;
+
+/**
+ * Vertical field of view in degrees for a screen aspect: 60 when landscape or square; in portrait the
+ * vertical FOV that gives a 50 degree horizontal FOV (never below 60).
+ */
+export function fovFor(aspect: number): number {
+  if (aspect >= 1) return FOV_Y;
+  const v = (2 * Math.atan(Math.tan(25 * DEG) / aspect)) / DEG;
+  return Math.max(FOV_Y, v);
+}
 /** Fraction of the limiting screen dimension the glass should fill on the hood (spec: at least 0.85). */
 export const HOOD_FILL = 0.9;
 const BOB_FADE_IN = 0.4;
@@ -23,7 +33,7 @@ export interface Glass {
 }
 
 /** Hood pose for a screen aspect: looks down at the glass from far enough to frame all of it. */
-export function hoodPoseFor(glass: Glass, aspect: number, fovY = FOV_Y): Pose {
+export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect)): Pose {
   const base = (d: number) => hoodPoseAt(glass.center, d);
   const tanHalf = Math.tan((fovY * DEG) / 2);
   // The position follows from the distance along the hood view direction; the camera is then tilted by

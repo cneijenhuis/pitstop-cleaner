@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CameraController, FOV_Y, hoodPoseFor } from './controller.ts';
+import { CameraController, fovFor, hoodPoseFor } from './controller.ts';
 import { spanOf } from './framing.ts';
 import { JUMP_DURATION } from './jump.ts';
 import { MAX_YAW } from './look.ts';
@@ -18,11 +18,39 @@ describe('hoodPoseFor', () => {
   it('frames the whole glass at both phone aspects', () => {
     for (const aspect of [390 / 844, 844 / 390, 1280 / 800]) {
       const pose = hoodPoseFor(glass, aspect);
-      const span = spanOf({ ...pose, fovY: FOV_Y, aspect }, glass.outline);
+      const span = spanOf({ ...pose, fovY: fovFor(aspect), aspect }, glass.outline);
       expect(span.visible).toBe(true);
       expect(Math.max(span.width, span.height)).toBeGreaterThanOrEqual(0.85);
       if (aspect < 1) expect(span.width).toBeGreaterThanOrEqual(0.85);
       if (aspect > 2) expect(span.height).toBeGreaterThanOrEqual(0.85);
+    }
+  });
+});
+
+describe('fovFor', () => {
+  it('is 60 degrees vertical in landscape and square', () => {
+    expect(fovFor(844 / 390)).toBe(60);
+    expect(fovFor(1)).toBe(60);
+  });
+  it('gives a 50 degree horizontal FOV in portrait', () => {
+    for (const a of [390 / 844, 393 / 659]) {
+      const v = fovFor(a);
+      const h = (2 * Math.atan(Math.tan((v * DEG) / 2) * a)) / DEG;
+      expect(h).toBeCloseTo(50, 6);
+    }
+  });
+  it('never goes below 60 vertical', () => {
+    expect(fovFor(0.95)).toBeGreaterThanOrEqual(60);
+  });
+});
+
+describe('hood distance in portrait', () => {
+  it('is 1.2 to 1.8 m from the glass centre', () => {
+    for (const a of [390 / 844, 393 / 659]) {
+      const p = hoodPoseFor(glass, a).position;
+      const d = Math.hypot(p.x - glass.center.x, p.y - glass.center.y, p.z - glass.center.z);
+      expect(d).toBeGreaterThan(1.2);
+      expect(d).toBeLessThan(1.8);
     }
   });
 });

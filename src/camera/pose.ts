@@ -18,7 +18,7 @@ export const STAND_POSITION: Vec3 = { x: 1.2, y: EYE_HEIGHT, z: -4.9 };
  * the player stands further back so the whole car still fits the width at the constant field of view.
  */
 export function standingPose(aspect = 1): Pose {
-  const back = 1 + Math.max(0, 1 - aspect) * 0.75;
+  const back = 1 + Math.max(0, 0.6 - aspect) * 0.5;
   const position = {
     x: STAND_TARGET.x + (STAND_POSITION.x - STAND_TARGET.x) * back,
     y: STAND_POSITION.y,

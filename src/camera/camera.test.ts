@@ -5,6 +5,7 @@ import { JUMP_DURATION, jumpPose } from './jump.ts';
 import { MAX_PITCH, MAX_YAW, applyDrag } from './look.ts';
 import { DEG, directionOf } from './math.ts';
 import { PressTracker, classifyPress } from './pointer.ts';
+import { hoodPoseFor } from './controller.ts';
 import { HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 
@@ -51,8 +52,8 @@ describe('look clamping', () => {
 });
 
 describe('jump', () => {
-  const from = standingPose();
   const aspects = [390 / 844, 844 / 390, 1280 / 800];
+  const glass = { outline: glassOutline(), center: glassCenter() };
   it('lasts between 0.5 and 0.8 seconds', () => {
     expect(JUMP_DURATION).toBeGreaterThanOrEqual(0.5);
     expect(JUMP_DURATION).toBeLessThanOrEqual(0.8);
@@ -60,7 +61,8 @@ describe('jump', () => {
 
   it('starts and ends at the poses and arcs above both', () => {
     for (const aspect of aspects) {
-      const to = hoodPoseAt(glassCenter(), aspect < 1 ? 2.9 : 0.7);
+      const from = standingPose(aspect);
+      const to = hoodPoseFor(glass, aspect);
       const a = jumpPose(from, to, 0);
       const b = jumpPose(from, to, 1);
       expect(a.position).toEqual(from.position);
@@ -72,6 +74,7 @@ describe('jump', () => {
   });
 
   it('eases the view direction from one pose to the other', () => {
+    const from = standingPose();
     const to = hoodPoseAt(glassCenter(), 1);
     const mid = jumpPose(from, to, 0.5);
     expect(mid.pitch).toBeLessThan(from.pitch);
@@ -97,7 +100,7 @@ describe('project', () => {
 
 describe('hood framing', () => {
   const target = glassCenter();
-  const fovY = 60;
+  const fovY = 60; // landscape value
   function frame(aspect: number, fill: number) {
     const viewAt = (d: number) => {
       const pose = hoodPoseAt(target, d);
