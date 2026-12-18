@@ -8,7 +8,7 @@ The camera SHALL start in a standing pose at eye height (about 1.7 m) beside the
 - **THEN** the view turns in the drag direction and stops at 60 degrees from the resting direction
 
 ### Requirement: Hood pose framing
-On the hood the camera SHALL crouch on the car's nose looking at the windscreen with a fixed view (no look-around). The whole windscreen SHALL be visible and fill at least 85% of the screen width in portrait and at least 85% of the screen height in landscape.
+On the hood the camera SHALL crouch on the car's nose looking at the windscreen with a fixed view (no look-around). The whole windscreen SHALL be visible and fill at least 85% of the screen dimension that limits it: the width in portrait, the height on phones in landscape, and on wider-than-tall desktop windows whichever of the two the glass reaches first.
 
 #### Scenario: Portrait framing
 - **WHEN** the hood pose is shown at 390x844
