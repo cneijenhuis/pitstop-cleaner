@@ -12,7 +12,7 @@ Cleaning is only interesting if the dirt is varied and the game can measure, pre
   - **Bugs**: dense splats, must soak in fluid for a moment before they wipe off.
   - **Oil/rubber film**: dark streaky film from the car ahead, needs fluid and several passes.
 - A seeded dirt generator that splatters a believable pattern (more bugs low and in the centre, rubber film in streaks, dust everywhere) with a dirtiness level so rounds can get harder.
-- Measurements: **coverage** (how much of the screen is clean) and **quality** (how much residue, smears and leftover fluid remain), both weighted towards the driver's line of sight, which is marked as a zone on the screen.
+- Measurements: **coverage** (how much of the screen is clean) and **quality** (how much residue, smears and leftover fluid remain), both weighted towards the driver's sight zone (the area in front of the driver's eyes). The zone is not shown during play; it is only revealed on the results screen.
 - A renderer bridge that uploads the grid to a texture each frame it changes, and a windscreen shader that draws dirt, wet sheen and streaks from it.
 
 ## Capabilities
