@@ -8,10 +8,15 @@ The game lives in one place: a pit box during an endurance race, seen through th
 
 - A procedurally built, low-poly endurance prototype car (closed cockpit, curved windscreen, headlights, race number on an original livery), built in code from Three.js primitives and curves so no model files are needed.
 - The windscreen is a separate mesh with its own UV-mapped material so later changes can paint dirt and fluid onto it.
-- Pit lane and box: painted box markings, pit wall, garage front with floodlights, a few static crew silhouettes with tools (fuel rig, wheel guns). Dusk lighting with the garage lights as key light, so the windscreen gets readable reflections.
+- Pit lane and box: painted box markings, pit wall, garage front with floodlights, a few static crew silhouettes with tools (fuel rig, wheel guns). Lighting is built from a time-of-day parameter (sun position and colour, sky, floodlight strength) but this change ships one setting: dusk, with the garage lights as key light so the windscreen gets readable reflections.
 - First-person camera rig with two poses: standing in the box waiting for the car, and crouched on the car's nose looking down at the windscreen. A smooth jump animation moves between them. Small head bob and limited look-around (drag on touch, mouse on desktop) in each pose.
 - First-person hands: one holding a spray bottle, one holding a cloth, positioned in the lower corners and animated later by `spray-and-wipe`.
 - Performance budget: one shadow-casting light at most, merged static geometry, target under 100 draw calls.
+
+## Out of scope
+
+- Other times of day and weather. A later 24-hour race mode (many stops in a row, time of day moving from day to night and back) will use the time-of-day parameter; it is not built here.
+- Imported 3D models.
 
 ## Capabilities
 
