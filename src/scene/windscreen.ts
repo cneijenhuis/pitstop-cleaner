@@ -1,119 +1,223 @@
 import type { Vec3 } from '../camera/math.ts';
 import { DEG } from '../camera/math.ts';
+import { hoodSection } from './hood.ts';
+import { topAt } from './loft.ts';
 
-/** Car-local layout of the glass: the car points along -z, y is up. Metres. */
+/*
+ * The windscreen is a patch of a cone lying on its back: its top line is the raked centreline of the
+ * glass and its round section gives the bubble-canopy wrap. A cone unrolls flat without stretching,
+ * so the flat pattern of the glass gives UVs with the same texel size everywhere.
+ *
+ * Car-local metres: the car points along -z, y is up. A point on the cone is (phi, m): `phi` is the
+ * angle around the section (0 on the centreline, positive towards +x), `m` scales the distance from the
+ * apex (1 at the base of the centreline, smaller towards the roof).
+ */
 export const GLASS = {
-  /** Middle of the chord between the two lower corners of the glass. */
-  base: { x: 0, y: 0.5, z: -0.95 } as Vec3,
-  /** Length along the glass from the lower to the upper edge. */
-  length: 0.72,
-  /** Rake from vertical; 62 degrees makes the glass a shallow 28 degree slope. */
-  rake: 62 * DEG,
-  /** Chord widths at the base and at the roof. */
-  widthBottom: 1.16,
-  widthTop: 1.04,
-  /**
-   * How far the middle of the glass bulges outwards compared with its side edges, at the base and at
-   * the roof: the screen wraps down at its lower corners like a prototype's, and flattens towards the
-   * roof. The taper and the wrap are limited by the 15% texel-size budget.
-   */
-  sagBottom: 0.15,
-  sagTop: 0.08,
+  /** Lower end of the centreline, where the glass meets the hood. */
+  base: { x: 0, y: 0.682, z: -1.145 } as Vec3,
+  /** Rake of the centreline above horizontal. */
+  rake: 30 * DEG,
+  /** Length of the centreline. */
+  length: 0.53,
+  /** Section radius at the base and distance from the base to the apex (sets the taper). */
+  radius: 0.465,
+  apex: 3.0,
+  /** Angle around the section at the lower and upper corners. */
+  phiBottom: 65 * DEG,
+  phiTop: 49 * DEG,
+  /** How much further back the upper corners sit than the middle of the upper edge. */
+  topSweep: 0.035,
 };
+
+const along: Vec3 = { x: 0, y: Math.sin(GLASS.rake), z: Math.cos(GLASS.rake) };
+const out: Vec3 = { x: 0, y: Math.cos(GLASS.rake), z: -Math.sin(GLASS.rake) };
+const APEX: Vec3 = { x: 0, y: GLASS.base.y + along.y * GLASS.apex, z: GLASS.base.z + along.z * GLASS.apex };
+
+/** Vector from the apex to the cone's base section at `phi`. */
+function ray(phi: number): Vec3 {
+  const sag = GLASS.radius * (1 - Math.cos(phi));
+  return {
+    x: GLASS.radius * Math.sin(phi),
+    y: -along.y * GLASS.apex - out.y * sag,
+    z: -along.z * GLASS.apex - out.z * sag,
+  };
+}
+
+/** Point on the cone. */
+export function conePoint(phi: number, m: number): Vec3 {
+  const r = ray(phi);
+  return { x: r.x * m, y: APEX.y + r.y * m, z: APEX.z + r.z * m };
+}
+
+/** The `m` at which the generator `phi` crosses the plane at `z` (used to loft the canopy under the glass). */
+export function coneAtZ(phi: number, z: number): number {
+  return (z - APEX.z) / ray(phi).z;
+}
+
+/** Outward unit normal of the cone at `phi`. */
+export function glassNormal(phi = 0): Vec3 {
+  const r = ray(phi);
+  const c = Math.cos(phi);
+  const s = Math.sin(phi);
+  // Tangent around the section x ray, both lying in the surface.
+  const t = { x: c, y: -out.y * s, z: -out.z * s };
+  const n = { x: t.y * r.z - t.z * r.y, y: t.z * r.x - t.x * r.z, z: t.x * r.y - t.y * r.x };
+  const l = Math.hypot(n.x, n.y, n.z);
+  return { x: n.x / l, y: n.y / l, z: n.z / l };
+}
+
+/** `m` of the upper edge of the glass at `phi`. */
+export function glassTop(phi: number): number {
+  const top = 1 - GLASS.length / GLASS.apex;
+  return coneAtZ(phi, conePoint(0, top).z + GLASS.topSweep * (phi / GLASS.phiTop) ** 2);
+}
+
+/** `m` of the lower edge at `phi`: where the cone runs into the hood. */
+function glassBottom(phi: number): number {
+  let lo = glassTop(phi);
+  let hi = 1.05;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    const p = conePoint(phi, m);
+    if (p.y > topAt(hoodSection(p.z), p.x)) lo = m;
+    else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Cone coordinates for (s, t) in 0..1 (see `glassPoint`). */
+function glassCone(s: number, t: number): { phi: number; m: number } {
+  const k = 1 - 2 * s;
+  const low = glassBottom(k * GLASS.phiBottom);
+  const high = glassTop(k * GLASS.phiTop);
+  return { phi: k * (GLASS.phiBottom + (GLASS.phiTop - GLASS.phiBottom) * t), m: low + (high - low) * t };
+}
+
+/**
+ * Point on the glass for (s, t) in 0..1. `s` runs across from the car's right (+x) to its left (-x),
+ * which is left to right on screen from the hood, and `t` runs from the lower edge to the roof. `lift`
+ * moves it off the surface.
+ */
+export function glassPoint(s: number, t: number, lift = 0): Vec3 {
+  const { phi, m } = glassCone(s, t);
+  const p = conePoint(phi, m);
+  const n = glassNormal(phi);
+  return { x: p.x + n.x * lift, y: p.y + n.y * lift, z: p.z + n.z * lift };
+}
+
+// Unrolled cone: polar angle of each generator, integrated once from the centreline outwards.
+const STEPS = 256;
+const PHI_MAX = 80 * DEG;
+const unroll: number[] = [0];
+{
+  const unit = (phi: number) => {
+    const r = ray(phi);
+    const l = Math.hypot(r.x, r.y, r.z);
+    return [r.x / l, r.y / l, r.z / l] as const;
+  };
+  for (let i = 1; i <= STEPS; i++) {
+    const a = unit((PHI_MAX * (i - 1)) / STEPS);
+    const b = unit((PHI_MAX * i) / STEPS);
+    unroll.push((unroll[i - 1] as number) + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+  }
+}
+
+/** Position in the flat pattern, metres: x to the right seen from the hood (-x of the car), y up the glass. */
+function flat(phi: number, m: number): [number, number] {
+  const k = (Math.min(Math.abs(phi), PHI_MAX) / PHI_MAX) * STEPS;
+  const i = Math.min(STEPS - 1, Math.floor(k));
+  const psi = (unroll[i] as number) + ((unroll[i + 1] as number) - (unroll[i] as number)) * (k - i);
+  const r = ray(phi);
+  const rho = m * Math.hypot(r.x, r.y, r.z);
+  return [-Math.sign(phi) * rho * Math.sin(psi), -rho * Math.cos(psi)];
+}
+
+const flatAt = (s: number, t: number): [number, number] => {
+  const { phi, m } = glassCone(s, t);
+  return flat(phi, m);
+};
+
+/** Outline of the glass in (s, t), once around from the lower left corner. */
+function edge(n: number): [number, number][] {
+  const e: [number, number][] = [];
+  for (let i = 0; i < n; i++) e.push([i / n, 0]);
+  for (let i = 0; i < n; i++) e.push([1, i / n]);
+  for (let i = 0; i < n; i++) e.push([1 - i / n, 1]);
+  for (let i = 0; i < n; i++) e.push([0, 1 - i / n]);
+  return e;
+}
+
+const FLAT_EDGE = edge(48).map(([s, t]) => flatAt(s, t));
+const FLAT = {
+  half: Math.max(...FLAT_EDGE.map((p) => p[0])),
+  y0: Math.min(...FLAT_EDGE.map((p) => p[1])),
+  y1: Math.max(...FLAT_EDGE.map((p) => p[1])),
+};
+
+/** Size of the UV square on the glass in metres: the width that u spans and the length that v spans. */
+export const GLASS_UV_SIZE = { u: 2 * FLAT.half, v: FLAT.y1 - FLAT.y0 };
+
+const toUv = ([x, y]: [number, number]): [number, number] => [0.5 + x / (2 * FLAT.half), (y - FLAT.y0) / (FLAT.y1 - FLAT.y0)];
+
+/** UV of the glass at (s, t): the unrolled flat pattern, scaled to 0..1. */
+export function glassUv(s: number, t: number): [number, number] {
+  return toUv(flatAt(s, t));
+}
+
+const UV_EDGE = FLAT_EDGE.map(toUv);
+
+/**
+ * Whether (u, v) lies on the glass. The glass tapers and its lower edge is curved, so it does not fill
+ * the UV square; cells outside it must be masked out of a grid laid over the UVs.
+ */
+export function isOnGlass(u: number, v: number): boolean {
+  let inside = false;
+  for (let i = 0, j = UV_EDGE.length - 1; i < UV_EDGE.length; j = i++) {
+    const [ax, ay] = UV_EDGE[i] as [number, number];
+    const [bx, by] = UV_EDGE[j] as [number, number];
+    if (ay > v !== by > v && u < ((bx - ax) * (v - ay)) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+/** Points around the edge of the glass, for framing the camera. */
+export function glassOutline(): Vec3[] {
+  return edge(6).map(([s, t]) => glassPoint(s, t));
+}
+
+/** Centre of the box around the glass, for the camera to look at. */
+export function glassCenter(): Vec3 {
+  const pts = glassOutline();
+  const mid = (f: (p: Vec3) => number) => (Math.min(...pts.map(f)) + Math.max(...pts.map(f))) / 2;
+  return { x: 0, y: mid((p) => p.y), z: mid((p) => p.z) };
+}
 
 export interface WindscreenData {
   positions: Float32Array;
+  normals: Float32Array;
   uvs: Float32Array;
   indices: Uint16Array;
 }
 
-const up = (): Vec3 => ({ x: 0, y: Math.cos(GLASS.rake), z: Math.sin(GLASS.rake) });
-export const glassNormal = (): Vec3 => ({ x: 0, y: Math.sin(GLASS.rake), z: -Math.cos(GLASS.rake) });
-
-/**
- * Point on the glass for (s, t) in 0..1. `s` runs across from the car's right (+x) to its left (-x),
- * which is left to right on screen from the hood, and `t` runs from the lower edge to the roof.
- */
-export function glassPoint(s: number, t: number): Vec3 {
-  const a = up();
-  const n = glassNormal();
-  const w = GLASS.widthBottom + (GLASS.widthTop - GLASS.widthBottom) * t;
-  const lateral = (0.5 - s) * w;
-  const sag = GLASS.sagBottom + (GLASS.sagTop - GLASS.sagBottom) * t;
-  const bulge = sag * (1 - (2 * s - 1) ** 2);
-  return {
-    x: GLASS.base.x + lateral + n.x * bulge,
-    y: GLASS.base.y + a.y * t * GLASS.length + n.y * bulge,
-    z: GLASS.base.z + a.z * t * GLASS.length + n.z * bulge,
-  };
-}
-
-/**
- * Point on the glass (extended beyond t = 0..1 along the same surface) at a given `s` whose z equals
- * `z`. Used to fit the canopy bodywork under the glass.
- */
-export function glassPointAtZ(s: number, z: number): Vec3 & { t: number } {
-  const a = up();
-  let t = (z - GLASS.base.z) / (a.z * GLASS.length);
-  for (let i = 0; i < 30; i++) {
-    const p = glassPoint(s, t);
-    const dt = (z - p.z) / (a.z * GLASS.length);
-    t += dt;
-    if (Math.abs(dt) < 1e-9) break;
-  }
-  return { ...glassPoint(s, t), t };
-}
-
-/**
- * Centre of the glass for the camera: halfway between the middle of the curved glass and its edges, so
- * the outline stays centred on screen around it even though the glass bulges.
- */
-export function glassCenter(): Vec3 {
-  const mid = glassPoint(0.5, 0.5);
-  const edge = glassPoint(0, 0.5);
-  const n = glassNormal();
-  const k = ((mid.x - edge.x) * n.x + (mid.y - edge.y) * n.y + (mid.z - edge.z) * n.z) / 2;
-  return { x: mid.x - n.x * k, y: mid.y - n.y * k, z: mid.z - n.z * k };
-}
-
-/** Corners and edge midpoints of the glass, for framing the camera. */
-export function glassOutline(): Vec3[] {
-  const pts: Vec3[] = [];
-  for (const t of [0, 0.5, 1]) for (const s of [0, 0.5, 1]) if (!(s === 0.5 && t === 0.5)) pts.push(glassPoint(s, t));
-  return pts;
-}
-
-/**
- * Grid over the curved glass with UVs from arc length in both directions, so a UV step covers about
- * the same world distance everywhere (u 0..1 left to right, v 0..1 bottom to top, seen from the hood).
- */
-export function buildWindscreen(segU = 24, segV = 12): WindscreenData {
+/** Grid over the glass, `lift` metres above the canopy surface, with the flat pattern as UVs. */
+export function buildWindscreen(segU = 28, segV = 12, lift = 0): WindscreenData {
   const nu = segU + 1;
   const nv = segV + 1;
-  const pts: Vec3[] = [];
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) pts.push(glassPoint(i / segU, j / segV));
-  const at = (i: number, j: number) => pts[j * nu + i] as Vec3;
-  const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-
-  const uvs = new Float32Array(nu * nv * 2);
-  // u: cumulative distance along each row, normalised by that row's length.
-  for (let j = 0; j < nv; j++) {
-    const acc = [0];
-    for (let i = 1; i < nu; i++) acc.push((acc[i - 1] as number) + dist(at(i, j), at(i - 1, j)));
-    const total = acc[nu - 1] as number;
-    for (let i = 0; i < nu; i++) uvs[(j * nu + i) * 2] = (acc[i] as number) / total;
-  }
-  // v: cumulative distance along each column, normalised by that column's length.
-  for (let i = 0; i < nu; i++) {
-    const acc = [0];
-    for (let j = 1; j < nv; j++) acc.push((acc[j - 1] as number) + dist(at(i, j), at(i, j - 1)));
-    const total = acc[nv - 1] as number;
-    for (let j = 0; j < nv; j++) uvs[(j * nu + i) * 2 + 1] = (acc[j] as number) / total;
-  }
-
   const positions = new Float32Array(nu * nv * 3);
-  pts.forEach((p, k) => positions.set([p.x, p.y, p.z], k * 3));
-
+  const normals = new Float32Array(nu * nv * 3);
+  const uvs = new Float32Array(nu * nv * 2);
+  for (let j = 0; j < nv; j++) {
+    for (let i = 0; i < nu; i++) {
+      const k = j * nu + i;
+      const s = i / segU;
+      const t = j / segV;
+      const p = glassPoint(s, t, lift);
+      const n = glassNormal(glassCone(s, t).phi);
+      positions.set([p.x, p.y, p.z], k * 3);
+      normals.set([n.x, n.y, n.z], k * 3);
+      uvs.set(glassUv(s, t), k * 2);
+    }
+  }
   const indices = new Uint16Array(segU * segV * 6);
   let k = 0;
   for (let j = 0; j < segV; j++) {
@@ -122,10 +226,10 @@ export function buildWindscreen(segU = 24, segV = 12): WindscreenData {
       const b = a + 1;
       const c = a + nu;
       const d = c + 1;
-      // Counter-clockwise seen from outside (from the hood): s grows towards -x, t towards +z/up.
+      // Counter-clockwise seen from outside (from the hood): s grows towards -x, t towards the roof.
       indices.set([a, b, c, b, d, c], k);
       k += 6;
     }
   }
-  return { positions, uvs, indices };
+  return { positions, normals, uvs, indices };
 }

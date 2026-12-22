@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { archBottom, loft, resample, samples, sectionProfile, track } from './loft.ts';
+import { archBottom, cutBelow, loft, resample, samples, sectionProfile, sectionTrack, topAt, track } from './loft.ts';
 import type { LoftStation } from './loft.ts';
 
 describe('track', () => {
@@ -93,5 +93,43 @@ describe('archBottom and samples', () => {
     expect(z[z.length - 1]).toBe(1);
     for (const b of a.breaks) expect(z).toContain(+b.toFixed(5));
     expect([...z].sort((p, q) => p - q)).toEqual(z);
+  });
+});
+
+describe('elliptical arches, cut profiles and section heights', () => {
+  it('can be lower than it is long', () => {
+    const a = archBottom(1, 0.3, 0.38, 0.1, 0.3);
+    expect(a.at(1)).toBeCloseTo(0.6);
+    expect(a.at(1.37)).toBeGreaterThan(0.3);
+    expect(a.at(1.39)).toBe(0.1);
+  });
+
+  it('cuts the bottom off without changing the surface above', () => {
+    const s = { cx: 0, hw: 0.2, yb: 0.1, yt: 0.7, ym: 0.5, n: 5, nb: 14 };
+    const full = sectionProfile(s, 48);
+    const { profile, splits } = cutBelow(full, 0.62);
+    expect(Math.min(...profile.map((p) => p[1]))).toBeCloseTo(0.62);
+    expect(profile[splits[0]]![1]).toBeCloseTo(0.62);
+    expect(profile.slice(2)).toEqual(full.filter((p) => p[1] > 0.62));
+    expect(cutBelow(full, 0.05).profile).toEqual(full);
+  });
+
+  it('keeps the upper vertices of a loft where the lower edge jumps', () => {
+    const s = { cx: 0, hw: 0.2, yb: 0.1, yt: 0.7, ym: 0.5, n: 5, nb: 14 };
+    const st = [0.1, 0.33].map((yb, i) => ({ z: i, cx: 0, ...cutBelow(sectionProfile(s, 48), yb) }));
+    const half = 18;
+    const d = loft(st, { half });
+    const ring = 2 * half - 1;
+    for (let k = 8; k < half; k++) {
+      expect(d.positions[k * 3]!).toBeCloseTo(d.positions[(ring + k) * 3]!, 6);
+      expect(d.positions[k * 3 + 1]!).toBeCloseTo(d.positions[(ring + k) * 3 + 1]!, 6);
+    }
+  });
+
+  it('gives the height of the upper surface', () => {
+    const s = sectionTrack({ hw: [[0, 0.4]], yb: [[0, 0]], yt: [[0, 1]], n: [[0, 2]] })(0);
+    expect(topAt(s, 0)).toBeCloseTo(1);
+    expect(topAt(s, 0.4)).toBe(-Infinity);
+    expect(topAt(s, 0.2)).toBeCloseTo(0.5 + 0.5 * Math.sqrt(0.75));
   });
 });

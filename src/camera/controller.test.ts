@@ -5,6 +5,8 @@ import { JUMP_DURATION } from './jump.ts';
 import { MAX_YAW } from './look.ts';
 import { DEG } from './math.ts';
 import { standingPose } from './pose.ts';
+import { hoodSection } from '../scene/hood.ts';
+import { topAt } from '../scene/loft.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 
 const glass = { outline: glassOutline(), center: glassCenter() };
@@ -44,13 +46,22 @@ describe('fovFor', () => {
   });
 });
 
-describe('hood distance in portrait', () => {
-  it('is 1.2 to 1.8 m from the glass centre', () => {
+describe('hood position', () => {
+  it('is an arm length from the glass in portrait', () => {
     for (const a of [390 / 844, 393 / 659]) {
       const p = hoodPoseFor(glass, a).position;
       const d = Math.hypot(p.x - glass.center.x, p.y - glass.center.y, p.z - glass.center.z);
-      expect(d).toBeGreaterThan(1.2);
-      expect(d).toBeLessThan(1.8);
+      expect(d).toBeGreaterThan(0.6);
+      expect(d).toBeLessThan(1);
+    }
+  });
+
+  it('stays well above the hood, in front of the glass, at a crouching eye height', () => {
+    for (const a of [390 / 844, 844 / 390, 1280 / 800]) {
+      const p = hoodPoseFor(glass, a).position;
+      expect(p.y - topAt(hoodSection(p.z), p.x)).toBeGreaterThan(0.45);
+      expect(p.z).toBeLessThan(Math.min(...glass.outline.map((q) => q.z)));
+      expect(p.y).toBeLessThan(1.45);
     }
   });
 });

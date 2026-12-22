@@ -1,5 +1,6 @@
 import { BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { box, capsule, colored, cylinderX, cylinderY, limb, merge, sphere } from './geo.ts';
+import { FRONT_AXLE, REAR_AXLE } from './car.ts';
 import { createGroundTexture } from './textures.ts';
 
 export const GROUND_SIZE = 30;
@@ -15,6 +16,9 @@ const TYRE = 0x0d0e0f;
 const STEEL = 0x70787d;
 
 type V3 = [number, number, number];
+
+/** Where the fuel nozzle meets the car: its left flank behind the door. */
+const FUEL_PORT: V3 = [-0.34, 0.78, 0.3];
 
 /** Place a figure built facing +z at (x, z) turned by `yaw` (forward becomes (sin yaw, cos yaw)). */
 function place(parts: BufferGeometry[], x: number, z: number, yaw: number): BufferGeometry[] {
@@ -52,12 +56,12 @@ function kneeling(): BufferGeometry[] {
     colored(box(0.44, 0.1, 0.28, 0, 1.15, 0.05), TEAL),
     colored(sphere(0.13, 0, 1.36, 0.12, 12), HELMET),
     colored(box(0.19, 0.06, 0.08, 0, 1.35, 0.22), SUIT),
-    ...arm([-0.25, 1.12, 0.05], [-0.28, 0.92, 0.28], [-0.1, 0.78, 0.5]),
-    ...arm([0.25, 1.12, 0.05], [0.28, 0.9, 0.28], [0.1, 0.76, 0.5]),
+    ...arm([-0.25, 1.12, 0.05], [-0.3, 0.76, 0.24], [-0.02, 0.42, 0.5]),
+    ...arm([0.25, 1.12, 0.05], [0.32, 0.76, 0.24], [0.13, 0.4, 0.58]),
     // Wheel gun: body, handle and a socket pointing at the wheel.
-    colored(box(0.14, 0.14, 0.34, 0, 0.78, 0.62), STEEL),
-    colored(capsule([0, 0.74, 0.56], [0, 0.56, 0.52], 0.03, 6), SUIT),
-    colored(cylinderY(0.05, 0.05, 0.16, 0, 0, 0, 8).rotateX(Math.PI / 2).translate(0, 0.78, 0.88), YELLOW),
+    colored(box(0.12, 0.13, 0.3, 0.06, 0.34, 0.6), STEEL),
+    colored(capsule([0.06, 0.32, 0.52], [0.06, 0.16, 0.48], 0.028, 6), SUIT),
+    colored(cylinderY(0.045, 0.045, 0.13, 0, 0, 0, 8).rotateX(Math.PI / 2).translate(0.06, 0.34, 0.8), YELLOW),
   ];
 }
 
@@ -65,13 +69,13 @@ function crew(): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   const A = Math.PI / 2;
   // Four wheel-gun mechanics kneeling at the wheels, facing the car.
-  out.push(...place(kneeling(), -1.62, -1.35, A));
-  out.push(...place(kneeling(), 1.62, -1.35, -A));
-  out.push(...place(kneeling(), -1.66, 1.625, A));
-  out.push(...place(kneeling(), 1.66, 1.625, -A));
+  out.push(...place(kneeling(), -1.76, FRONT_AXLE.z + 0.06, A));
+  out.push(...place(kneeling(), 1.76, FRONT_AXLE.z - 0.06, -A));
+  out.push(...place(kneeling(), -1.76, REAR_AXLE.z + 0.06, A));
+  out.push(...place(kneeling(), 1.76, REAR_AXLE.z - 0.06, -A));
   // Fuel man holding the nozzle, with the rig behind him.
-  out.push(...place(standing([-0.12, 1.08, 0.36], [0.14, 1.12, 0.36]), -1.5, 0.35, A));
-  out.push(colored(box(0.1, 0.1, 0.4, 0, 0, 0), STEEL).applyMatrix4(new Matrix4().makeTranslation(-1.08, 1.08, 0.38)));
+  out.push(...place(standing([-0.12, 0.98, 0.36], [0.14, 1.02, 0.36]), -1.3, 0.24, A));
+  out.push(colored(limb([-1.05, 1.0, 0.27], FUEL_PORT, 0.045), STEEL));
   // Engineer at the pit wall and a mechanic with a spare wheel waiting at the garage.
   out.push(...place(standing([-0.2, 1.1, 0.3], [0.22, 1.2, 0.26]), 5.5, -2.4, -0.5));
   out.push(...place(standing([-0.18, 1.0, 0.3], [0.18, 1.0, 0.3]), -3.2, 3.2, 1.0));
@@ -91,8 +95,8 @@ function fuelRig(): BufferGeometry[] {
   const pts: V3[] = [
     [-2.0, 2.4, 0.3],
     [-1.6, 1.7, 0.36],
-    [-1.3, 1.2, 0.38],
-    [-1.08, 1.08, 0.38],
+    [-1.25, 1.12, 0.32],
+    [-1.05, 1.0, 0.27],
   ];
   for (let i = 0; i < pts.length - 1; i++) parts.push(colored(limb(pts[i] as V3, pts[i + 1] as V3, 0.032), SUIT));
   return parts;

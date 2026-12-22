@@ -85,6 +85,7 @@ export function sectionProfile(s: Section, steps = 48): P2[] {
 
 /** Resample a polyline to `count` points evenly spaced by arc length (ends kept). */
 export function resample(pts: readonly P2[], count: number): P2[] {
+  if (pts.length === 1) return Array.from({ length: count }, () => [...(pts[0] as P2)]);
   const acc = [0];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1] as P2;
@@ -106,12 +107,48 @@ export function resample(pts: readonly P2[], count: number): P2[] {
   return out;
 }
 
+/** Tracks of (z, value) keys for the fields of a section. */
+export type SectionKeys = Partial<Record<keyof Section, P2[]>>;
+
+/** Section at z from smooth tracks of each field. */
+export function sectionTrack(keys: SectionKeys): (z: number) => Section {
+  const t = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, track(v as P2[])])) as Record<
+    string,
+    (z: number) => number
+  >;
+  const at = (k: keyof Section, z: number) => t[k]?.(z);
+  return (z) => ({
+    cx: at('cx', z) ?? 0,
+    hw: at('hw', z) as number,
+    hwb: at('hwb', z),
+    yb: at('yb', z) as number,
+    yt: at('yt', z) as number,
+    ym: at('ym', z),
+    n: at('n', z) ?? 3,
+    nb: at('nb', z),
+  });
+}
+
+/** Height of a section's upper surface at `x`, or -Infinity outside its width. */
+export function topAt(s: Section, x: number): number {
+  const k = Math.abs(x - s.cx) / s.hw;
+  if (k >= 1) return -Infinity;
+  const ym = s.ym ?? (s.yb + s.yt) / 2;
+  return ym + (s.yt - ym) * (1 - k ** s.n) ** (1 / s.n);
+}
+
 export interface LoftStation {
   z: number;
   /** Centre line x of this section. */
   cx: number;
   /** Half-profile relative to cx (see module comment). */
   profile: P2[];
+  /**
+   * Profile indices of its lower corner and its widest point. With them the floor, the side below the
+   * widest line and the surface above it are sampled separately, so the upper surface keeps its
+   * vertices where the lower edge jumps at a wheel arch, and the arch lip stays sharp.
+   */
+  splits?: [number, number];
 }
 
 export interface LoftOptions {
@@ -125,6 +162,34 @@ export interface LoftOptions {
   /** Close the first and last ring with a fan to the ring's centre. */
   capStart?: boolean;
   capEnd?: boolean;
+  /** UV for the whole of each cap; the cap then has its own vertices and a crisp edge. */
+  capUv?: P2;
+}
+
+/** Points spent on the floor and on the side below the widest line of a split profile. */
+const FLOOR_POINTS = 2;
+const SIDE_SHARE = 0.25;
+
+function resampleParts(p: readonly P2[], [corner, wide]: [number, number], count: number): P2[] {
+  const side = Math.round(count * SIDE_SHARE);
+  return [
+    ...resample(p.slice(0, corner + 1), FLOOR_POINTS + 1),
+    ...resample(p.slice(corner, wide + 1), side + 1).slice(1),
+    ...resample(p.slice(wide), count - FLOOR_POINTS - side).slice(1),
+  ];
+}
+
+/** Raise the bottom of a section profile (of 48 steps) to `yb`, keeping the surface above it as it is. */
+export function cutBelow(profile: readonly P2[], yb: number): { profile: P2[]; splits: [number, number] } {
+  const WIDE = 24;
+  let k = 0;
+  while (k < profile.length - 2 && (profile[k + 1] as P2)[1] <= yb) k++;
+  if (k === 0 || yb <= (profile[0] as P2)[1] + 1e-6) return { profile: [...profile], splits: [WIDE / 2, WIDE] };
+  const a = profile[k] as P2;
+  const b = profile[k + 1] as P2;
+  const f = (yb - a[1]) / (b[1] - a[1]);
+  const lip: P2 = [a[0] + (b[0] - a[0]) * f, yb];
+  return { profile: [[0, yb], lip, ...profile.slice(k + 1)], splits: [1, Math.max(1, WIDE - k + 1)] };
 }
 
 export interface SurfaceData {
@@ -143,7 +208,7 @@ export function loft(stations: readonly LoftStation[], o: LoftOptions): SurfaceD
   const positions: number[] = [];
   const uvs: number[] = [];
   for (const st of stations) {
-    const half = resample(st.profile, H);
+    const half = st.splits ? resampleParts(st.profile, st.splits, H) : resample(st.profile, H);
     // Girth from the bottom centre along the half-profile.
     const acc = [0];
     for (let i = 1; i < H; i++) {
@@ -182,12 +247,20 @@ export function loft(stations: readonly LoftStation[], o: LoftOptions): SurfaceD
     const st = stations[s] as LoftStation;
     let cy = 0;
     for (let k = 0; k < R; k++) cy += positions[(s * R + k) * 3 + 1] as number;
+    let ring = s * R;
+    if (o.capUv) {
+      ring = positions.length / 3;
+      for (let k = 0; k < R; k++) {
+        const a = (s * R + k) * 3;
+        positions.push(positions[a] as number, positions[a + 1] as number, positions[a + 2] as number);
+        uvs.push(...o.capUv);
+      }
+    }
     const centre = positions.length / 3;
     positions.push(st.cx, cy / R, st.z);
-    const [u, v] = uvOf(0, st.z);
-    uvs.push(u, v);
+    uvs.push(...(o.capUv ?? uvOf(0, st.z)));
     for (let k = 0; k < R - 1; k++) {
-      const a = s * R + k;
+      const a = ring + k;
       if (front) indices.push(centre, a + 1, a);
       else indices.push(centre, a, a + 1);
     }
@@ -207,16 +280,17 @@ export function samples(z0: number, z1: number, step: number, extra: readonly nu
 }
 
 /**
- * Bottom of a body around a wheel arch: `floor` outside the arch, the arch circle above the axle and a
- * vertical edge below it. Returns the z values where the edge jumps, to sample on both sides of it.
+ * Bottom of a body around a wheel arch: `floor` outside the arch, an elliptical arch above the axle
+ * (`radius` along the car, `rise` above the axle, the same by default) and a vertical edge below it.
+ * Returns the z values where the edge jumps, to sample on both sides of it.
  */
-export function archBottom(axleZ: number, axleY: number, radius: number, floor: number) {
+export function archBottom(axleZ: number, axleY: number, radius: number, floor: number, rise = radius) {
   const eps = 1e-3;
   return {
     at(z: number): number {
-      const dz = Math.abs(z - axleZ);
-      if (dz >= radius) return floor;
-      return Math.max(floor, axleY + Math.sqrt(radius * radius - dz * dz));
+      const k = Math.abs(z - axleZ) / radius;
+      if (k >= 1) return floor;
+      return Math.max(floor, axleY + rise * Math.sqrt(1 - k * k));
     },
     breaks: [axleZ - radius - eps, axleZ - radius + eps, axleZ + radius - eps, axleZ + radius + eps],
   };
