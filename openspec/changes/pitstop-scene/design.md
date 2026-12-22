@@ -10,11 +10,12 @@
 ## Decisions
 
 ### Units and layout
-Metres, y up. The car points along -z with its nose at the camera's side of the box; the pit wall is on +x, the garage on -x. Car about 4.7 m long, 2.0 m wide, 1.05 m high; windscreen about 1.3 m wide and 0.75 m along the glass, raked about 60 degrees from vertical.
+Metres, y up. The car points along -z with its nose at the camera's side of the box; the pit wall is on +x, the garage on -x. Car 4.75 m long, 1.9 m wide, 1.1 m high above ground with a 3.0 m wheelbase; windscreen about 0.75 m wide at the base, 0.58 m at the roof and 0.53 m along the glass, raked 30 degrees above horizontal.
 
 ### Car geometry
-- Body from a few `ExtrudeGeometry`/`LatheGeometry` pieces and boxes built from a side profile curve, merged per material (`BufferGeometryUtils.mergeGeometries`) so the car is about 5 meshes: body paint, dark trim, wheels, lights, glass.
-- Windscreen: its own `BufferGeometry` built as a grid (24×12 segments) over a cylindrical patch, UVs assigned by arc length in both directions so texel size stays even. Its material starts as a slightly tinted, glossy `MeshStandardMaterial` (roughness about 0.05, metalness 0, environment map from a tiny generated `PMREM` of the sky so it reflects).
+- Body lofted from smooth cross-sections (`loft.ts`), merged per material into 4 meshes and about 27k triangles.
+- Proportions follow photos of real LMP2 cars (Oreca 07, Ligier JS P217, Dallara P217), compared through cameras fitted to the photos and reviewed in three rounds. The first two versions looked wrong mainly because the cockpit sat too far back (screen base at 34% of the length instead of about 26%) and the hood was too low (it must reach fender height, about 0.67 m, at the screen). The car stays a generic blend: no maker's exact nose or headlights, no logos.
+- Windscreen: its own `BufferGeometry` built as a grid over a patch of a cone, which unrolls flat, so UVs keep an even texel size on a tapered glass. The glass covers about 71% of the UV square; `isOnGlass(u, v)` masks the rest for the dirt grid. Alternative (stretching each row to u 0..1) rejected: it limits the taper to 15% and made the cockpit too wide. Its material starts as a slightly tinted, glossy `MeshStandardMaterial` (roughness about 0.05, metalness 0, environment map from a tiny generated `PMREM` of the sky so it reflects).
 - Livery: a `CanvasTexture` drawn at startup (two colour bands and the race number in a circle). Colours: deep teal and warm yellow on dark grey; no red. Alternatives (contact sheet of liveries) deferred: the user can ask for options later.
 
 ### Surroundings
@@ -26,9 +27,9 @@ Ground plane with lane markings from one generated `CanvasTexture`; pit wall and
 ### Camera rig (`src/camera/`)
 - Pure parts, unit tested: `pose.ts` (pose positions and directions), `framing.ts` (given aspect, vertical FOV and the windscreen's bounding points, compute the hood camera distance along the view axis so the glass fills ≥85% of the limiting dimension), `jump.ts` (position on a parabolic arc and eased direction for progress 0..1), `look.ts` (yaw/pitch from drag deltas with clamping), `bob.ts`.
 - `rig.ts` owns the `PerspectiveCamera` and applies the pure results each frame; the jump runs on the fixed-step `update`, interpolated in `render`.
-- FOV 60 degrees vertical in landscape. In portrait the camera keeps a 50 degree horizontal FOV (the vertical FOV widens accordingly), so on the hood it stays crouched about 1.5 m from the glass instead of rising above the car. Chosen by the user from a contact sheet of 30 (camera 2.8 m up), 50, 60 and 70 degrees horizontal.
+- FOV 60 degrees vertical in landscape. In portrait the camera keeps a 50 degree horizontal FOV (the vertical FOV widens accordingly), so on the hood it stays crouched instead of rising above the car. Chosen by the user from a contact sheet of 30 (camera 2.8 m up), 50, 60 and 70 degrees horizontal.
 - Hands are a separate overlay scene with its own fixed camera (same FOV), drawn after a depth clear so they never clip into the world. Built from capsules and simple shapes, placed by a function of aspect and FOV so they stay in the corners.
-- On the hood in portrait the camera is about 1.4 to 1.6 m from the glass centre at about y 1.9, above the roof line, leaning over the nose; in landscape it is on the hood about 0.9 m from the glass.
+- On the hood the camera is about 0.75 m from the glass centre in portrait and 0.55 m in landscape; the framing solver moves it with the glass size.
 - The `?debug` readout shows fps, draw calls (all passes) and triangles.
 
 ### Input for now

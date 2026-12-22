@@ -12,15 +12,19 @@ The scene SHALL contain an endurance prototype car built in code from primitives
 - **THEN** it contains no 3D model files and the car is created by code
 
 ### Requirement: Windscreen mesh with UVs
-The windscreen SHALL be its own mesh with its own material and UV coordinates spanning 0 to 1 over the glass, with u running left to right and v bottom to top as seen from the hood pose, so later changes can map a dirt texture onto it without distortion of more than 15% in texel size across the glass.
+The windscreen SHALL be its own mesh with its own material. Its UVs SHALL lie within 0 to 1, with u running left to right (0.5 on the centreline) and v from base to roof as seen from the hood pose, and texel size SHALL vary by at most 15% across the glass. The glass tapers, so it need not fill the UV square; a pure function SHALL tell whether a UV point lies on the glass.
 
 #### Scenario: UV layout
 - **WHEN** the windscreen geometry is created
-- **THEN** its UVs cover the range 0 to 1 in both directions, u increases from left to right on screen as seen from the hood pose (from the car's right side to its left, because the player faces the car), and v increases from the base of the glass to the roof
+- **THEN** its UVs reach 0 and 1 in both directions without exceeding them, u increases from left to right on screen as seen from the hood pose (from the car's right side to its left, because the player faces the car), and v increases from the base of the glass to the roof
 
 #### Scenario: Even texel size
 - **WHEN** the world-space size of a UV step is measured at the centre and at the corners of the glass
 - **THEN** the sizes differ by at most 15%
+
+#### Scenario: Points beside the glass
+- **WHEN** the on-glass function is asked about the centre of the UV square and about a corner that the tapered glass does not reach
+- **THEN** it answers yes for the centre and no for the corner
 
 ### Requirement: Pit box surroundings
 The scene SHALL show a pit lane with painted box markings, a pit wall on one side, a garage front with floodlights on the other, and at least three static crew silhouettes with a fuel rig and wheel guns placed around the car.

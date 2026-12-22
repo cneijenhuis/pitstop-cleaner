@@ -6,7 +6,7 @@ Cleaning is only interesting if the dirt is varied and the game can measure, pre
 
 ## What Changes
 
-- A windscreen dirt model: a 2D grid over the windscreen's UV space (resolution chosen in design, around 128×64) where each cell stores amounts of several dirt types and of cleaning fluid.
+- A windscreen dirt model: a 2D grid over the windscreen's UV space (resolution chosen in design, around 128×64) where each cell stores amounts of several dirt types and of cleaning fluid. Cells outside the tapered glass (`isOnGlass`) hold no dirt and do not count in any measurement.
 - Dirt types with different behaviour:
   - **Dust**: light film, partly comes off with a dry wipe.
   - **Bugs**: dense splats, must soak in fluid for a moment before they wipe off.
