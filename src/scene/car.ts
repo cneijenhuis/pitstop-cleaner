@@ -11,9 +11,10 @@ import {
   Vector2,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { creasedNormals } from './normals.ts';
 import { box, colored, limb, prism, ribbon } from './geo.ts';
 import { HOOD_Z, NOSE_Z, hoodSection } from './hood.ts';
-import { archBottom, cutBelow, loft, samples, sectionProfile, sectionTrack, topAt, track } from './loft.ts';
+import { archBottom, cutBelow, loft, resample, resampleParts, roundedPath, samples, sectionProfile, sectionTrack, track } from './loft.ts';
 import type { LoftStation, P2, Section } from './loft.ts';
 import { PANELS, createLiveryTexture, panelUv, swatchUv } from './textures.ts';
 import type { Panel, PanelName, SideGirth, Swatch } from './textures.ts';
@@ -42,8 +43,8 @@ const CARBON = 0x15181a;
 const TEAL_DARK = 0x0a4a52;
 const YELLOW = 0xe0a410;
 const TYRE = 0x111213;
-const RIM = 0x4a5256;
-const DISC = 0x3a3f42;
+const RIM = 0x1d2124;
+const WELL = 0x08090a;
 
 interface Part {
   stations: LoftStation[];
@@ -54,6 +55,8 @@ interface Part {
   half?: number;
   /** Colour of the flat end faces, if not the livery's. */
   capPaint?: Swatch;
+  /** Moves the finished surface along z (for faces swept back in plan). */
+  sweep?: (x: number, z: number) => number;
 }
 
 const isPanel = (p: PanelName | Swatch): p is PanelName => p in PANELS;
@@ -73,31 +76,20 @@ function partGeometry(p: Part): BufferGeometry {
     : () => swatchUv(p.paint as Swatch);
   const half = p.half ?? 14;
   const d = loft(p.stations, { half, uv, capStart: true, capEnd: true, capUv: p.capPaint && swatchUv(p.capPaint) });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(d.positions, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(d.uvs, 2));
-  g.setIndex(d.indices);
-  g.computeVertexNormals();
-  weldArchNormals(g, p.stations, 2 * half - 1);
-  return g;
+  const { sweep } = p;
+  if (sweep) for (let i = 0; i < d.positions.length; i += 3) {
+    d.positions[i + 2] = (d.positions[i + 2] as number) + sweep(d.positions[i] as number, d.positions[i + 2] as number);
+  }
+  return surface(d.positions, d.uvs, d.indices);
 }
 
-/**
- * At a wheel arch two rings lie millimetres apart. Each only sees the curvature on its own side, which
- * would show as a line across the crest: give both the average normal wherever the surface is smooth.
- */
-function weldArchNormals(g: BufferGeometry, stations: LoftStation[], ring: number): void {
-  const n = g.getAttribute('normal');
-  for (let s = 0; s < stations.length - 1; s++) {
-    if ((stations[s + 1] as LoftStation).z - (stations[s] as LoftStation).z > 0.005) continue;
-    for (let k = 0; k < ring; k++) {
-      const [a, b] = [s * ring + k, (s + 1) * ring + k];
-      const v = [n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)] as const;
-      const l = Math.hypot(...v);
-      if (l < 1.9) continue; // more than about 36 degrees apart: a real edge
-      for (const i of [a, b]) n.setXYZ(i, v[0] / l, v[1] / l, v[2] / l);
-    }
-  }
+/** Body surface with sharp shading at real edges and smooth shading elsewhere. */
+function surface(positions: number[], uvs: number[], indices: number[]): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  return creasedNormals(g, 44);
 }
 
 /** Girth from the top centre to where a half-profile first drops below `y` (or its full girth). */
@@ -114,13 +106,14 @@ function girthAt(profile: P2[], y: number): number {
 }
 
 /** Lets the livery place things by height on the side of a part: girth of the surface at (z, y). */
-const sideGirth = (stations: LoftStation[]): SideGirth => {
-  return (z, y) => {
+const sideGirth = (stations: (LoftStation & { inner?: P2[] })[]): SideGirth => {
+  return (z, y, inner = false) => {
     let k = 0;
     while (k < stations.length - 2 && (stations[k + 1] as LoftStation).z < z) k++;
-    const [a, b] = [stations[k] as LoftStation, stations[k + 1] as LoftStation];
+    const [a, b] = [stations[k], stations[k + 1]] as [(typeof stations)[0], (typeof stations)[0]];
     const f = Math.min(1, Math.max(0, (z - a.z) / (b.z - a.z)));
-    return girthAt(a.profile, y) * (1 - f) + girthAt(b.profile, y) * f;
+    const at = (s: typeof a) => girthAt((inner && s.inner) || s.profile, y);
+    return at(a) * (1 - f) + at(b) * f;
   };
 };
 
@@ -129,13 +122,41 @@ const sideGirth = (stations: LoftStation[]): SideGirth => {
 
 const TAIL_Z = 2.375;
 
-/** Low shoulders between hood and pods: they rise from the splitter to the deck beside the cockpit. */
-const shoulder = sectionTrack({
-  hw: [[-2.325, 0.46], [-2.2, 0.55], [-2.05, 0.62], [-0.85, 0.62]],
-  yt: [[-2.325, 0.075], [-2.22, 0.135], [-2.05, 0.22], [-1.75, 0.34], [-1.4, 0.44], [-1.05, 0.49], [-0.92, 0.497], [-0.85, 0.46]],
-  yb: [[-2.325, 0.05], [-0.85, 0.07]],
-  n: [[-2.325, 10], [-0.85, 10]],
-});
+/** Smooth step from 0 at `a` to 1 at `b`. */
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Height of the splitter's top face: a raised centre section with a short ramp to the low corners. */
+const splitterTop = (x: number) => 0.057 + 0.058 * (1 - smooth(0.53, 0.65, Math.abs(x)));
+/** Leading edge of the splitter: straight, with only a hint of sweep at the corners. */
+const splitterEdge = (x: number) => NOSE_Z + 0.03 * Math.abs(x / 0.93) ** 3;
+
+/**
+ * The apron: one surface from the raised splitter lip up to the deck, filling the space between the
+ * nose and the pods and curving up into the pods' inner walls.
+ */
+const apronMid = track([[-2.34, 0.114], [-2.26, 0.128], [-2.15, 0.165], [-2.0, 0.235], [-1.75, 0.34], [-1.4, 0.44], [-1.05, 0.49], [-0.85, 0.5]]);
+const apronRise = track([[-2.34, 0], [-2.22, 0.03], [-2.05, 0.095], [-1.8, 0.09], [-1.4, 0.05], [-1.0, 0.01], [-0.85, 0]]);
+const apronHeight = (x: number, z: number) => apronMid(z) + apronRise(z) * smooth(0.3, 0.6, Math.abs(x)) - 0.03 * (1 - smooth(-2.34, -2.2, z)) * smooth(0.5, 0.6, Math.abs(x));
+
+function apronGeometry(): BufferGeometry {
+  const xs = [-0.6, -0.565, -0.52, -0.46, -0.39, -0.3, -0.2, 0, 0.2, 0.3, 0.39, 0.46, 0.52, 0.565, 0.6];
+  const zs = samples(-2.34, -0.85, 0.09, [-2.3, -2.25, -2.12]);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const n = xs.length;
+  zs.forEach((z, j) =>
+    xs.forEach((x, i) => {
+      pos.push(x, apronHeight(x, z), z);
+      uv.push(...panelUv(PANELS.shoulder, x, z));
+      if (i && j) idx.push((j - 1) * n + i - 1, j * n + i - 1, (j - 1) * n + i, (j - 1) * n + i, j * n + i - 1, j * n + i);
+    }),
+  );
+  return surface(pos, uv, idx);
+}
 
 /** Deck: door sides with the number panels, a flat top at shoulder height, pinched towards the rear. */
 const deck = sectionTrack({
@@ -148,18 +169,66 @@ const deck = sectionTrack({
   nb: [[-0.98, 14], [-0.3, 14], [0.3, 5], [2.3, 6]],
 });
 
-/** Front fender pods: tall flat-topped boxes with a raked, rounded front face holding the headlight. */
-const POD_FRONT_Z = -2.05;
-const frontArch = archBottom(FRONT_AXLE.z, FRONT_AXLE.y, 0.385, 0.075, 0.322);
-const frontPod = sectionTrack({
-  cx: [[POD_FRONT_Z, 0.733], [-1.82, 0.747], [-0.95, 0.747], [-0.8, 0.735], [-0.6, 0.71]],
-  hw: [[POD_FRONT_Z, 0.15], [-2.02, 0.17], [-1.95, 0.186], [-1.82, 0.2], [-0.97, 0.198], [-0.85, 0.175], [-0.6, 0.13]],
-  yt: [[POD_FRONT_Z, 0.4], [-2.032, 0.47], [-1.99, 0.55], [-1.92, 0.625], [-1.82, 0.672], [-1.7, 0.697], [-1.48, 0.707], [-1.3, 0.7], [-1.12, 0.67], [-0.95, 0.598], [-0.82, 0.535], [-0.7, 0.485], [-0.6, 0.44]],
-  yb: [[POD_FRONT_Z, 0.075], [-0.6, 0.075]],
-  ym: [[POD_FRONT_Z, 0.32], [-1.96, 0.45], [-1.5, 0.5], [-0.95, 0.42], [-0.6, 0.35]],
-  n: [[POD_FRONT_Z, 4], [-1.9, 4.6], [-1.0, 4.6], [-0.6, 4]],
-  nb: [[POD_FRONT_Z, 9], [-0.6, 14]],
-});
+/** Points of a half ring, used for every part built from full rings. */
+const POD_HALF = 14;
+/** Thickness of the inner walls that close the wheel arches towards the car's middle. */
+const WALL = 0.04;
+
+/**
+ * Front fender pods: flat-topped boxes with crisp edges. A low foot runs forward into the apron, the
+ * face above it leans back to the crest and is swept back towards the outside. The wheel arch is cut
+ * out of the outer side only; the inner wall stays closed.
+ */
+const POD_FRONT_Z = -2.215;
+const frontArch = archBottom(FRONT_AXLE.z, FRONT_AXLE.y, 0.385, 0.055, 0.322);
+const POD_CX = 0.747;
+const pod = {
+  /** Inner and outer side (x). */
+  xi: track([[POD_FRONT_Z, 0.6], [-2.12, 0.57], [-1.95, 0.553], [-1.0, 0.553], [-0.85, 0.572], [-0.6, 0.61]]),
+  xo: track([[POD_FRONT_Z, 0.875], [-2.12, 0.902], [-2.02, 0.923], [-1.9, 0.94], [-1.0, 0.946], [-0.86, 0.93], [-0.72, 0.9], [-0.6, 0.86]]),
+  /** Height of the crest along its outer edge, and how much lower the inner edge is. */
+  yt: track([
+    [POD_FRONT_Z, 0.072], [-2.175, 0.135], [-2.14, 0.22], [-2.108, 0.33], [-2.075, 0.44], [-2.035, 0.54], [-1.99, 0.61], [-1.94, 0.651],
+    [-1.86, 0.677], [-1.7, 0.7], [-1.48, 0.709], [-1.3, 0.702], [-1.12, 0.67], [-0.95, 0.603], [-0.82, 0.54], [-0.7, 0.485], [-0.6, 0.44],
+  ]),
+  drop: track([[POD_FRONT_Z, 0], [-2.05, 0.012], [-1.85, 0.028], [-1.0, 0.02], [-0.6, 0.005]]),
+  ro: track([[POD_FRONT_Z, 0.02], [-2.0, 0.035], [-1.0, 0.04], [-0.6, 0.06]]),
+  ri: track([[POD_FRONT_Z, 0.02], [-2.0, 0.06], [-1.8, 0.08], [-0.6, 0.08]]),
+};
+
+/** Station of the pod on the car's right side, or mirrored onto its left. */
+function podStation(z: number, mirror: boolean): LoftStation {
+  const [xi, xo] = [pod.xi(z) - POD_CX, pod.xo(z) - POD_CX];
+  const yt = pod.yt(z);
+  const floor = 0.055;
+  const arch = frontArch.at(z);
+  const wall = (t: number, y0: number, y1: number) => y0 + (y1 - y0) * t;
+  const side = (y: number) => xo - (0.012 * (y - floor)) / Math.max(0.01, yt - floor); // slight tumblehome
+  const path = roundedPath([
+    { x: 0, y: arch }, { x: side(arch), y: arch },
+    ...[0.25, 0.5, 0.75].map((t) => ({ x: side(wall(t, arch, yt)), y: wall(t, arch, yt) })),
+    { x: xo - 0.012, y: yt, r: pod.ro(z), n: 8 },
+    { x: (xi + xo) / 2, y: yt - pod.drop(z) * 0.4 + 0.004 },
+    { x: xi + 0.014, y: yt - pod.drop(z), r: pod.ri(z), n: 7 },
+    { x: xi + 0.003, y: wall(0.7, floor, yt) }, { x: xi, y: wall(0.35, floor, yt) },
+    { x: xi, y: floor }, { x: xi + WALL, y: floor }, { x: xi + WALL, y: arch }, { x: 0, y: arch },
+  ]);
+  return ringStation(z, POD_CX, path, mirror);
+}
+
+/** Station from a ring that starts and ends at the bottom centre; its last three points are inside the arch. */
+function ringStation(z: number, cx: number, path: P2[], mirror: boolean): LoftStation & { inner: P2[] } {
+  const ring = mirror ? path.map(([x, y]): P2 => [-x, y]).reverse() : path;
+  const top = (path.length - 1) / 2;
+  // For the livery: the visible outer side up from the lip, and the inner side up from its foot.
+  const profile = path.slice(1, top + 1);
+  const inner = path.slice(top, -3).reverse().map(([x, y]): P2 => [-x, y]);
+  return { z, cx: mirror ? -cx : cx, ring, profile, inner };
+}
+
+/** Sweeps the front of the pods back towards the outside, by 7 cm at the outer edge and more at the foot. */
+const podSweep = (x: number, z: number) =>
+  (0.075 + 0.06 * (1 - smooth(-2.22, -2.06, z))) * Math.max(0, (Math.abs(x) - 0.57) / 0.37) ** 1.8 * (1 - smooth(-2.05, -1.79, z));
 
 /** Rear fenders: a bulbous front face over the undercut, a long flat top, dipping to the tail. */
 const rearArch = archBottom(REAR_AXLE.z, REAR_AXLE.y, 0.375, 0, 0.318);
@@ -172,6 +241,23 @@ const rearFender = sectionTrack({
   n: [[0.29, 2.4], [0.62, 3.4], [1.2, 4.2], [2.33, 4.2]],
   nb: [[0.29, 2.4], [0.7, 4], [1.2, 10], [2.33, 12]],
 });
+
+const REAR_HALF = 17;
+
+/** Station of a rear fender: the arch is cut out of the outer side only. */
+function fenderStation(z: number, mirror: boolean): LoftStation {
+  const s = rearFender(z);
+  const arch = rearArch.at(z);
+  const full = sectionProfile(s, 48);
+  const cut = cutBelow(full, arch);
+  const outer = resampleParts(cut.profile, cut.splits, REAR_HALF);
+  const inner = resample(full.slice(12), REAR_HALF - 3).reverse().slice(1).map(([x, y]): P2 => [-x, y]);
+  const [x, y] = inner[inner.length - 1] as P2;
+  const inside = Math.min(0, x + WALL);
+  const roof = Math.max(arch, y);
+  return ringStation(z, s.cx, [...outer, ...inner, [inside, y], [inside, roof], [0, Math.max(arch, s.yb)]], mirror);
+}
+
 /** Roof scoop: a narrow snorkel whose spine runs back into the engine cover and the fin. */
 const scoop = sectionTrack({
   hw: [[-0.5, 0.122], [-0.3, 0.12], [0.1, 0.095], [0.6, 0.05], [1.0, 0.02]],
@@ -214,16 +300,33 @@ function canopyProfile(z: number): P2[] {
   return [[0, 0.3], [edge[0] + 0.004, 0.3], ...(kept.length > 2 ? kept : top.slice(0, 3)).reverse()];
 }
 
+const mirrorPod = sectionTrack({
+  cx: [[-0.7, 0.835]],
+  hw: [[-0.7, 0.04], [-0.675, 0.07], [-0.65, 0.082], [-0.575, 0.086]],
+  yb: [[-0.7, 0.712], [-0.675, 0.698], [-0.65, 0.692], [-0.575, 0.69]],
+  yt: [[-0.7, 0.75], [-0.675, 0.768], [-0.65, 0.776], [-0.575, 0.779]],
+  n: [[-0.7, 3.4]],
+});
+
+/** Station of a whole superellipse; its points gather where the section curves most. */
+function fullStation(z: number, s: Section, steps: number, mirror = false): LoftStation {
+  const half = sectionProfile(s, steps);
+  const left = half.slice(0, -1).reverse().map(([x, y]): P2 => [-x, y]);
+  return { z, cx: mirror ? -s.cx : s.cx, ring: [...half, ...left], profile: half };
+}
+
 function bodyParts(): Part[] {
   const parts: Part[] = [];
-  parts.push({ stations: stationsOf(samples(HOOD_Z, -0.6, 0.075, [-1.13, -1.09, -1.02, -0.98, -0.95, -0.87, -0.84, -2.275, -2.255, -2.23]), hoodSection), paint: 'hood', half: 16 });
-  parts.push({ stations: stationsOf(samples(-2.325, -0.85, 0.095), shoulder), paint: 'shoulder', half: 9 });
-  parts.push({ stations: stationsOf(samples(-0.98, 2.3, 0.1, [-0.93]), deck), paint: 'deck', capPaint: 'carbon', half: 16 });
-  const zf = samples(POD_FRONT_Z, -0.6, 0.06, [...frontArch.breaks, -2.044, -2.032, -2.017, -1.965, -1.9, -0.92, -0.86, -0.8, -0.74]);
-  const zr = samples(0.25, 2.33, 0.075, [...rearArch.breaks, 0.275, 0.3, 0.35]);
+  const hoodZ = samples(HOOD_Z, -0.45, 0.085, [-2.28, -2.275, -2.262, -2.25, -2.225, -0.8, -0.7]);
+  parts.push({ stations: hoodZ.map((z) => fullStation(z, hoodSection(z), 16)), paint: 'hood', half: 17 });
+  parts.push({ stations: samples(-0.98, 2.3, 0.1, [-0.93]).map((z) => fullStation(z, deck(z), 18)), paint: 'deck', capPaint: 'carbon', half: 19 });
+  const zf = samples(POD_FRONT_Z, -0.6, 0.07, [...frontArch.breaks, -2.195, -2.175, -2.155, -2.13, -2.11, -2.09, -2.075, -2.055, -2.035, -2.012, -1.965, -1.94, -1.9, -0.92, -0.86, -0.74]);
+  const zr = samples(0.25, 2.33, 0.085, [...rearArch.breaks, 0.26, 0.275, 0.3, 0.35, 0.46]);
   for (const mirror of [false, true]) {
-    parts.push({ stations: stationsOf(zf, frontPod, mirror, frontArch.at), paint: 'frontPod', mirror, capPaint: 'teal', half: 18 });
-    parts.push({ stations: stationsOf(zr, rearFender, mirror, rearArch.at), paint: 'rearFender', mirror, capPaint: 'carbon', half: 17 });
+    parts.push({ stations: zf.map((z) => podStation(z, mirror)), paint: 'frontPod', mirror, capPaint: 'carbon', half: POD_HALF, sweep: podSweep });
+    parts.push({ stations: zr.map((z) => fenderStation(z, mirror)), paint: 'rearFender', mirror, capPaint: 'carbon', half: REAR_HALF });
+    // Mirror housing: a small rounded pod.
+    parts.push({ stations: samples(-0.7, -0.575, 0.025).map((z) => fullStation(z, mirrorPod(z), 8, mirror)), paint: 'teal', half: 9 });
   }
   parts.push({ stations: stationsOf(samples(-0.5, 1.0, 0.1), scoop), paint: 'tealDark', half: 9 });
   parts.push({
@@ -270,60 +373,76 @@ function finGeometry(): BufferGeometry {
     add(-FIN_HALF, q, 1);
     idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
   });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
+  return surface(pos, uv, idx);
 }
 
-/** z of the pod's front face at (x from the pod centre, y): where the pod first reaches that height. */
-function podFace(dx: number, y: number): number {
-  const inside = (z: number) => {
-    const s = frontPod(z);
-    return topAt(s, s.cx + dx) >= y;
-  };
-  let lo = POD_FRONT_Z;
-  if (inside(lo)) return lo;
-  let hi = -1.7;
-  for (let i = 0; i < 30; i++) {
-    const mid = (lo + hi) / 2;
-    if (inside(mid)) hi = mid;
-    else lo = mid;
+const POD_FACE = samples(POD_FRONT_Z, -1.7, 0.012).map((z) => podStation(z, false));
+
+/** Height of the pod's upper surface at `dx` from its centre, at one station. */
+function podTop(st: LoftStation, dx: number): number {
+  const ring = st.ring as P2[];
+  for (let i = 5; i < ring.length - 4; i++) {
+    const [a, b] = [ring[i] as P2, ring[i + 1] as P2];
+    if (dx <= a[0] && dx >= b[0] && a[0] > b[0]) return a[1] + ((b[1] - a[1]) * (a[0] - dx)) / (a[0] - b[0]);
   }
-  return hi;
+  return -1;
 }
 
-/** A rounded patch lying on the front face of a pod, lifted off it by `lift`. */
-function facePatch(side: 1 | -1, x0: number, x1: number, y0: number, y1: number, lift: number, lean = 0, round = 5, seg = 8): BufferGeometry {
+/** Point on the front of the right pod at (dx from its centre, y): where it first reaches that height. */
+function podFace(dx: number, y: number): [number, number, number] {
+  let z = -1.7;
+  for (let k = 1; k < POD_FACE.length; k++) {
+    const [a, b] = [POD_FACE[k - 1] as LoftStation, POD_FACE[k] as LoftStation];
+    const hb = podTop(b, dx);
+    if (hb < y) continue;
+    const ha = Math.max(podTop(a, dx), 0);
+    z = a.z + (b.z - a.z) * Math.min(1, Math.max(0, (y - ha) / (hb - ha)));
+    break;
+  }
+  return [POD_CX + dx, y, z + podSweep(POD_CX + dx, z)];
+}
+
+/** Corners of the headlight on the pod's front (dx, y): inner top, outer top, outer bottom, inner bottom. */
+const LAMP: [P2, P2, P2, P2] = [[-0.13, 0.612], [0.178, 0.658], [0.115, 0.36], [-0.122, 0.365]];
+
+/**
+ * Rounded patch lying on the front of a pod, lifted off it by `lift`. It covers part of the headlight's
+ * four-sided shape: `a` runs from the inner (0) to the outer edge (1), `b` from the bottom (0) to the top.
+ */
+function lampPatch(side: 1 | -1, [a0, a1]: P2, [b0, b1]: P2, lift: number, round: number, seg = 8): BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
-  const [cx, cy, w, h] = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2];
+  const mix = (p: P2, q: P2, t: number): P2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   for (let j = 0; j <= seg; j++) {
     for (let i = 0; i <= seg; i++) {
-      // Square grid pulled into a superellipse, sheared by `lean`.
-      const a = (2 * i) / seg - 1;
-      const b = (2 * j) / seg - 1;
-      const k = a || b ? Math.max(Math.abs(a), Math.abs(b)) / (Math.abs(a) ** round + Math.abs(b) ** round) ** (1 / round) : 1;
-      const y = cy + h * b * k;
-      const dx = cx + w * a * k + lean * b * k;
-      const z = podFace(dx, y);
-      pos.push(side * (frontPod(z).cx + dx), y + lift * 0.4, z - lift);
+      // Square grid pulled into a superellipse.
+      const u = (2 * i) / seg - 1;
+      const v = (2 * j) / seg - 1;
+      const k = u || v ? Math.max(Math.abs(u), Math.abs(v)) / (Math.abs(u) ** round + Math.abs(v) ** round) ** (1 / round) : 1;
+      const a = a0 + ((a1 - a0) * (u * k + 1)) / 2;
+      const b = b0 + ((b1 - b0) * (v * k + 1)) / 2;
+      const [dx, y] = mix(mix(LAMP[3], LAMP[2], a), mix(LAMP[0], LAMP[1], a), b);
+      pos.push(...podFace(dx, y));
     }
   }
   const n = seg + 1;
   for (let j = 0; j < seg; j++) {
     for (let i = 0; i < seg; i++) {
-      const a = j * n + i;
-      const q = [a, a + n, a + 1, a + 1, a + n, a + n + 1];
-      idx.push(...(side > 0 ? q : q.reverse()));
+      const q = j * n + i;
+      idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1);
     }
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  const [p, m] = [g.getAttribute('position'), g.getAttribute('normal')];
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + m.getX(i) * lift, p.getY(i) + m.getY(i) * lift, p.getZ(i) + m.getZ(i) * lift);
+  if (side < 0) {
+    for (let i = 0; i < p.count; i++) p.setX(i, -p.getX(i));
+    g.setIndex([...idx].reverse());
+    g.computeVertexNormals();
+  }
   return g;
 }
 
@@ -370,16 +489,18 @@ function wheel(axle: typeof FRONT_AXLE, side: 1 | -1): BufferGeometry[] {
   const out: BufferGeometry[] = [
     trim(place(new LatheGeometry(tyreProfile, 24)), TYRE),
     trim(place(new LatheGeometry(rimProfile, 20)), RIM),
-    trim(place(new LatheGeometry([new Vector2(0.17, h - 0.07), new Vector2(0.05, h - 0.06), new Vector2(0.05, h - 0.075), new Vector2(0.17, h - 0.08)], 12)), DISC),
+    // An opaque dark well behind the spokes, closed towards the inside too.
+    trim(place(new LatheGeometry([new Vector2(rimR - 0.012, h - 0.075), new Vector2(0.03, h - 0.06), new Vector2(0.03, h - 0.09), new Vector2(rimR - 0.012, h - 0.095)], 18)), WELL),
   ];
-  // Ten spokes in five pairs from the hub to the rim lip, set near the outer face.
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2 + (k % 2) * 0.12;
-    const spoke = box(0.022, 0.026, rimR - 0.05, 0, 0, 0)
-      .translate(0, h - 0.035, (rimR + 0.05) / 2 - 0.01)
-      .rotateY(a);
+  // Fine spokes from the hub to the rim lip, set near the outer face.
+  const SPOKES = 15;
+  for (let k = 0; k < SPOKES; k++) {
+    const spoke = box(0.012, 0.018, rimR - 0.04, 0, 0, 0)
+      .translate(0, h - 0.034, (rimR + 0.04) / 2 - 0.008)
+      .rotateY((k / SPOKES) * Math.PI * 2);
     out.push(trim(place(spoke), RIM));
   }
+  out.push(trim(place(new LatheGeometry([new Vector2(0.001, h - 0.014), new Vector2(0.045, h - 0.02), new Vector2(0.055, h - 0.055)].reverse(), 14)), RIM));
   out.push(trim(place(new LatheGeometry([new Vector2(0.001, h - 0.005), new Vector2(0.03, h - 0.012), new Vector2(0.034, h - 0.05)].reverse(), 12)), YELLOW));
   return out;
 }
@@ -408,22 +529,42 @@ function glassSeal(width: number): BufferGeometry {
 const GLASS_LIFT = 0.012;
 const INTERIOR_LIFT = 0.006;
 
-/** Leading edge of the splitter (x, z): furthest forward in the middle, swept back to its corners. */
-const SPLITTER: P2[] = Array.from({ length: 13 }, (_, i): P2 => {
-  const x = -0.93 + (1.86 * i) / 12;
-  return [x, NOSE_Z + 0.006 + 0.22 * (Math.abs(x) / 0.93) ** 3];
-});
+/** The splitter: a thin blade with a raised centre section, following `splitterTop` and `splitterEdge`. */
+function splitter(): BufferGeometry[] {
+  const xs = [-0.94, -0.8, -0.66, -0.63, -0.6, -0.57, -0.54, -0.51, -0.3, 0, 0.3, 0.51, 0.54, 0.57, 0.6, 0.63, 0.66, 0.8, 0.94];
+  const row = (dy: number, dz: number, back?: number) =>
+    xs.map((x): [number, number, number] => [x, back === undefined ? splitterTop(x) + dy : dy, back ?? splitterEdge(x) + dz]);
+  const topBack = xs.map((x): [number, number, number] => [x, splitterTop(x), -2.0]);
+  const bottomBack = xs.map((x): [number, number, number] => [x, splitterTop(x) - 0.022, -2.0]);
+  return [
+    ribbon(topBack, row(0, 0.012)), // upper face
+    ribbon(row(0, 0.012), row(-0.006, 0)), // rounded lip
+    ribbon(row(-0.006, 0), row(-0.022, 0.004)), // front edge
+    ribbon(row(-0.022, 0.004), bottomBack), // underside
+  ];
+}
+
+/** Dark shadow gap where the nose tip dips into the apron. */
+function tipGap(): BufferGeometry {
+  const zs = [-2.06, -2.12, -2.2, -2.25, -2.275, HOOD_Z];
+  const at = (z: number, side: number, up: number): [number, number, number] => {
+    const x = side * (hoodSection(z).hw + 0.004);
+    return [x, apronHeight(x, z) + up * (1 - smooth(-2.2, -2.05, z)), z - (z === HOOD_Z ? 0.004 : 0)];
+  };
+  const row = (up: number) => [...zs.map((z) => at(z, 1, up)), ...[...zs].reverse().map((z) => at(z, -1, up))];
+  return ribbon(row(-0.02), row(0.028));
+}
 
 function trimParts(): BufferGeometry[] {
   const parts: BufferGeometry[] = [];
-  // Splitter with its raised corners, floor between the axles, rear floor.
+  // Splitter, floor between the axles, rear floor.
   parts.push(
-    trim(plate([...SPLITTER, [0.93, -1.7], [-0.93, -1.7]], 0.04, 0.065), CARBON),
-    ...SPLITTER.slice(3, -3).map(([x, z], i) => {
-      const [x1, z1] = SPLITTER[i + 2] as P2;
-      return trim(plate([[x1, z1 - 0.005], [x, z - 0.005], [x, z + 0.02], [x1, z1 + 0.02]], 0.044, 0.068), YELLOW);
-    }),
-    trim(plate([[-0.6, -1.8], [0.6, -1.8], [0.6, -0.95], [-0.6, -0.95]], 0.04, 0.07), CARBON),
+    ...splitter().map((g) => trim(g, CARBON)),
+    ...[-1, 1].map((s) => trim(prism([[splitterEdge(0.94), 0.036], [-2.0, 0.035], [-2.0, 0.057], [splitterEdge(0.94) + 0.012, 0.057]], 'x', s * 0.938, s * 0.944), CARBON)),
+    trim(plate([[-0.94, -2.05], [0.94, -2.05], [0.94, -1.74], [-0.94, -1.74]], 0.035, 0.056), WELL),
+    trim(plate([[-0.6, -1.8], [0.6, -1.8], [0.6, -0.95], [-0.6, -0.95]], 0.035, 0.056), WELL),
+    trim(plate([[-0.56, -2.24], [0.56, -2.24], [0.56, -1.9], [-0.56, -1.9]], 0.035, 0.095), WELL),
+    trim(tipGap(), WELL),
     trim(plate([[-0.94, -0.97], [0.94, -0.97], [0.94, 1.22], [-0.94, 1.22]], 0.04, 0.07), CARBON),
     trim(plate([[-0.58, 1.2], [0.58, 1.2], [0.58, 1.95], [-0.58, 1.95]], 0.04, 0.07), CARBON),
   );
@@ -447,27 +588,42 @@ function trimParts(): BufferGeometry[] {
       trim(prism([[2.03, 0.72], [2.1, 0.62], [TAIL_Z, 0.58], [TAIL_Z, 1.075], [2.03, 1.075]], 'x', at(wingX), at(wingX + 0.014)), TEAL_DARK),
       trim(prism([[2.03, 0.12], [2.36, 0.12], [TAIL_Z, 0.2], [TAIL_Z, 0.6], [2.1, 0.63], [2.03, 0.56]], 'x', at(0.934), at(0.948)), CARBON),
     );
-    // Louvre over the front wheel, let into the crest.
+    // Louvres over the front wheel, dark slots lying in the crest.
     for (let k = 0; k < 4; k++) {
-      const z = -1.5 + k * 0.075;
-      parts.push(trim(box(0.2, 0.012, 0.034, at(0.745), frontPod(z).yt, z), CARBON));
+      const row = (z: number) => {
+        const st = podStation(z, false);
+        return [0.14, 0.07, 0, -0.07, -0.12].map((dx): [number, number, number] => [at(POD_CX + dx), podTop(st, dx) + 0.004, z]);
+      };
+      const [a, b] = [row(-1.53 + k * 0.075), row(-1.485 + k * 0.075)];
+      parts.push(trim(s > 0 ? ribbon(a, b) : ribbon(b, a), WELL));
     }
-    // Mirror on a stalk rising from the deck behind the pod.
+    // Mirror stalk: a short flat blade from the inner rear of the pod, and the mirror glass.
     parts.push(
-      trim(limb([at(0.76), 0.5, -0.74], [at(0.81), 0.7, -0.64], 0.017, 6), CARBON),
-      trim(prism([[0.71, 0.685], [0.91, 0.685], [0.925, 0.702], [0.92, 0.762], [0.895, 0.776], [0.725, 0.772], [0.705, 0.752]].map(([x, y]): P2 => [at(x as number), y as number]), 'z', -0.68, -0.55), TEAL_DARK),
-      trim(box(0.18, 0.06, 0.006, at(0.813), 0.729, -0.547), 0x8fa0a6),
+      trim(prism([[-0.83, 0.5], [-0.74, 0.47], [-0.6, 0.7], [-0.665, 0.705]], 'x', at(0.79), at(0.804)), CARBON),
+      trim(box(0.145, 0.062, 0.004, at(0.835), 0.734, -0.574), 0x8fa0a6),
     );
-    // Headlight: a black surround on the raked front face of the pod with a smoky lens in it.
+    // Headlight: a thin dark frame around a light lens, with a darker reflector field and three dim bars in it.
     parts.push(
-      trim(facePatch(s, -0.152, 0.152, 0.33, 0.655, 0.006, 0.006, 5.5), CARBON),
-      trim(facePatch(s, -0.134, 0.134, 0.352, 0.636, 0.01, 0.006, 5), 0x232c31),
+      trim(lampPatch(s, [-0.035, 1.03], [-0.035, 1.03], 0.004, 7, 10), CARBON),
+      trim(lampPatch(s, [0, 0.995], [0, 0.995], 0.007, 7, 10), 0x9aa8ae),
+      trim(lampPatch(s, [0.07, 0.86], [0.07, 0.92], 0.0095, 7, 6), 0x35424a),
+      ...[0.52, 0.65, 0.78].map((b) => trim(lampPatch(s, [0.16, 0.78], [b, b + 0.085], 0.012, 8, 4), 0x6d7d85)),
     );
-    // Dark lower edge of the pod front.
-    parts.push(trim(facePatch(s, -0.145, 0.145, 0.07, 0.2, 0.004, 0, 14, 6), CARBON));
-    // Dive planes on the outer front corners.
-    for (const [y, l] of [[0.17, 0.3], [0.27, 0.26]] as const) {
-      parts.push(trim(prism([[-2.1, y], [-2.1 + l, y + 0.09], [-2.1 + l, y + 0.1], [-2.1, y + 0.01]], 'x', at(0.86), at(0.95)), CARBON));
+    // Brake duct inlet low on the inner side of the front.
+    parts.push(trim(lampPatch(s, [0.02, 0.4], [-0.72, -0.34], 0.003, 4, 6), WELL));
+    // Dive planes: two thin blades sweeping up along the outer front corner.
+    for (const [y, z0, l] of [[0.17, -2.1, 0.34], [0.285, -2.03, 0.27]] as const) {
+      const blade = (dy: number, out: number) =>
+        Array.from({ length: 6 }, (_, i): [number, number, number] => {
+          const t = i / 5;
+          const z = z0 + l * t;
+          return [at(out ? 0.95 - 0.012 * (1 - t) ** 2 : 0.82), y + 0.1 * t * t + 0.015 * t + dy, z];
+        });
+      const [ti, to, bi, bo] = [blade(0.006, 0), blade(0.006, 1), blade(-0.004, 0), blade(-0.004, 1)];
+      type Row = [number, number, number][];
+      const [nose0, nose1] = [[bi[0], ti[0]] as Row, [bo[0], to[0]] as Row];
+      const faces: [Row, Row][] = [[ti, to], [to, bo], [bo, bi], [nose0, nose1], [nose1, nose0]];
+      for (const [a, b] of faces) parts.push(trim(s > 0 ? ribbon(a, b) : ribbon(b, a), CARBON));
     }
     // Tail light housing at the rear corner.
     parts.push(trim(box(0.07, 0.3, 0.05, at(0.9), 0.4, TAIL_Z - 0.03), CARBON));
@@ -520,7 +676,7 @@ export function buildCar(): Car {
   const sides: Partial<Record<PanelName, SideGirth>> = {};
   for (const p of parts) if (isPanel(p.paint) && !p.mirror) sides[p.paint] = sideGirth(p.stations);
   const body = new Mesh(
-    mergeAll([...parts.map(partGeometry), finGeometry()]),
+    mergeAll([...parts.map(partGeometry), apronGeometry(), finGeometry()]),
     new MeshStandardMaterial({ map: createLiveryTexture(sides), roughness: 0.3, metalness: 0.1 }),
   );
   body.castShadow = true;
@@ -582,12 +738,10 @@ export function buildCar(): Car {
     lamps.push(glow(g, hex));
   };
   for (const s of [-1, 1] as const) {
-    // In each lens: two rows of square projectors and a slim daytime light down the outer edge.
-    for (const x of [-0.092, -0.012]) {
-      lamp(facePatch(s, x, x + 0.068, 0.385, 0.44, 0.014, 0, 6, 4), 0xfff3dc);
-      lamp(facePatch(s, x, x + 0.068, 0.462, 0.505, 0.014, 0, 6, 4), 0x59656b);
-    }
-    lamp(facePatch(s, 0.092, 0.104, 0.385, 0.585, 0.014, 0.004, 10, 8), 0xbfe8ff);
+    // In each lens: one bright pair of round main lamps low down and a light line down the slanted outer edge.
+    lamp(lampPatch(s, [0.15, 0.41], [0.15, 0.41], 0.0125, 2.2, 6), 0xfff3dc);
+    lamp(lampPatch(s, [0.5, 0.76], [0.15, 0.41], 0.0125, 2.2, 6), 0xfff3dc);
+    lamp(lampPatch(s, [0.9, 0.955], [0.06, 0.93], 0.0105, 8, 10), 0xd8f1ff);
     lamp(box(0.035, 0.24, 0.012, s * 0.9, 0.4, TAIL_Z), 0xffb030);
   }
   lamp(box(0.1, 0.05, 0.012, 0, 0.35, TAIL_Z + 0.02), 0xffb030);

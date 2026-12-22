@@ -149,6 +149,12 @@ export interface LoftStation {
    * vertices where the lower edge jumps at a wheel arch, and the arch lip stays sharp.
    */
   splits?: [number, number];
+  /**
+   * The whole ring, for sections that differ left and right: 2 * half - 1 points relative to cx from
+   * the bottom centre around the +x side to the top (the middle point) and back down the -x side.
+   * `profile` then only serves to look up heights on the outer side.
+   */
+  ring?: P2[];
 }
 
 export interface LoftOptions {
@@ -170,7 +176,7 @@ export interface LoftOptions {
 const FLOOR_POINTS = 2;
 const SIDE_SHARE = 0.25;
 
-function resampleParts(p: readonly P2[], [corner, wide]: [number, number], count: number): P2[] {
+export function resampleParts(p: readonly P2[], [corner, wide]: [number, number], count: number): P2[] {
   const side = Math.round(count * SIDE_SHARE);
   return [
     ...resample(p.slice(0, corner + 1), FLOOR_POINTS + 1),
@@ -192,6 +198,47 @@ export function cutBelow(profile: readonly P2[], yb: number): { profile: P2[]; s
   return { profile: [[0, yb], lip, ...profile.slice(k + 1)], splits: [1, Math.max(1, WIDE - k + 1)] };
 }
 
+/** A corner of a polygon section: position, rounding radius and points spent on the rounding. */
+export interface Corner {
+  x: number;
+  y: number;
+  r?: number;
+  n?: number;
+}
+
+/** Open polyline through corners, each rounded by an arc of its radius (tangent to both edges). */
+export function roundedPath(corners: readonly Corner[]): P2[] {
+  const out: P2[] = [];
+  corners.forEach((c, i) => {
+    const a = corners[i - 1];
+    const b = corners[i + 1];
+    const n = c.n ?? 1;
+    if (!a || !b || n < 2) {
+      for (let k = 0; k < n; k++) out.push([c.x, c.y]);
+      return;
+    }
+    const la = Math.hypot(a.x - c.x, a.y - c.y);
+    const lb = Math.hypot(b.x - c.x, b.y - c.y);
+    const u: P2 = [(a.x - c.x) / la, (a.y - c.y) / la];
+    const v: P2 = [(b.x - c.x) / lb, (b.y - c.y) / lb];
+    const turn = Math.acos(Math.min(1, Math.max(-1, u[0] * v[0] + u[1] * v[1]))) / 2; // half the inner angle
+    const cut = Math.min((c.r ?? 0) / Math.tan(turn), la * 0.48, lb * 0.48);
+    const r = cut * Math.tan(turn);
+    // Centre of the arc on the bisector, and the sweep between the two tangent points.
+    const d = Math.hypot(u[0] + v[0], u[1] + v[1]) || 1;
+    const m: P2 = [c.x + ((u[0] + v[0]) / d) * (r / Math.sin(turn)), c.y + ((u[1] + v[1]) / d) * (r / Math.sin(turn))];
+    const a0 = Math.atan2(c.y + u[1] * cut - m[1], c.x + u[0] * cut - m[0]);
+    let da = Math.atan2(c.y + v[1] * cut - m[1], c.x + v[0] * cut - m[0]) - a0;
+    if (da > Math.PI) da -= 2 * Math.PI;
+    if (da < -Math.PI) da += 2 * Math.PI;
+    for (let k = 0; k < n; k++) {
+      const t = a0 + (da * k) / (n - 1);
+      out.push([m[0] + r * Math.cos(t), m[1] + r * Math.sin(t)]);
+    }
+  });
+  return out;
+}
+
 export interface SurfaceData {
   positions: number[];
   uvs: number[];
@@ -208,6 +255,18 @@ export function loft(stations: readonly LoftStation[], o: LoftOptions): SurfaceD
   const positions: number[] = [];
   const uvs: number[] = [];
   for (const st of stations) {
+    if (st.ring) {
+      const acc = [0];
+      st.ring.forEach((p, i) => {
+        const q = st.ring?.[i - 1];
+        if (q) acc.push((acc[i - 1] as number) + Math.hypot(p[0] - q[0], p[1] - q[1]));
+      });
+      st.ring.forEach((p, i) => {
+        positions.push(st.cx + p[0], p[1], st.z);
+        uvs.push(...uvOf((acc[H - 1] as number) - (acc[i] as number), st.z));
+      });
+      continue;
+    }
     const half = st.splits ? resampleParts(st.profile, st.splits, H) : resample(st.profile, H);
     // Girth from the bottom centre along the half-profile.
     const acc = [0];

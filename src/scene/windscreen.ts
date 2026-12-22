@@ -14,17 +14,19 @@ import { topAt } from './loft.ts';
  */
 export const GLASS = {
   /** Lower end of the centreline, where the glass meets the hood. */
-  base: { x: 0, y: 0.682, z: -1.145 } as Vec3,
+  base: { x: 0, y: 0.668, z: -1.145 } as Vec3,
   /** Rake of the centreline above horizontal. */
   rake: 30 * DEG,
   /** Length of the centreline. */
   length: 0.53,
   /** Section radius at the base and distance from the base to the apex (sets the taper). */
-  radius: 0.465,
+  radius: 0.48,
+  /** Height of the round section relative to its width: below 1 the glass is flatter across. */
+  flat: 0.85,
   apex: 3.0,
   /** Angle around the section at the lower and upper corners. */
-  phiBottom: 65 * DEG,
-  phiTop: 49 * DEG,
+  phiBottom: 61 * DEG,
+  phiTop: 47 * DEG,
   /** How much further back the upper corners sit than the middle of the upper edge. */
   topSweep: 0.035,
 };
@@ -35,7 +37,7 @@ const APEX: Vec3 = { x: 0, y: GLASS.base.y + along.y * GLASS.apex, z: GLASS.base
 
 /** Vector from the apex to the cone's base section at `phi`. */
 function ray(phi: number): Vec3 {
-  const sag = GLASS.radius * (1 - Math.cos(phi));
+  const sag = GLASS.radius * GLASS.flat * (1 - Math.cos(phi));
   return {
     x: GLASS.radius * Math.sin(phi),
     y: -along.y * GLASS.apex - out.y * sag,
@@ -60,7 +62,7 @@ export function glassNormal(phi = 0): Vec3 {
   const c = Math.cos(phi);
   const s = Math.sin(phi);
   // Tangent around the section x ray, both lying in the surface.
-  const t = { x: c, y: -out.y * s, z: -out.z * s };
+  const t = { x: c, y: -out.y * GLASS.flat * s, z: -out.z * GLASS.flat * s };
   const n = { x: t.y * r.z - t.z * r.y, y: t.z * r.x - t.x * r.z, z: t.x * r.y - t.y * r.x };
   const l = Math.hypot(n.x, n.y, n.z);
   return { x: n.x / l, y: n.y / l, z: n.z / l };

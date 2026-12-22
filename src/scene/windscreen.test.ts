@@ -135,6 +135,11 @@ describe('fit with the bodywork', () => {
     }
   });
 
+  it('meets the hood almost level from corner to corner', () => {
+    const ys = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1].map((s) => glassPoint(s, 0).y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.025);
+  });
+
   it('finds the cone at a given z and lifts points along the normal', () => {
     for (const phi of [0, 0.4, 1]) {
       const p = conePoint(phi, 0.9);

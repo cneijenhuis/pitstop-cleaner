@@ -72,8 +72,8 @@ export const ATLAS_SCALE = 300;
 export const PANELS = {
   canopy: { g0: -1.0, g1: 1.0, z0: -1.2, z1: 2.25, x: 0, y: 0 },
   deck: { g0: -1.4, g1: 1.4, z0: -1.02, z1: 2.32, x: 604, y: 0 },
-  rearFender: { g0: -0.85, g1: 0.85, z0: 0.2, z1: 2.36, x: 1448, y: 0 },
-  frontPod: { g0: -0.85, g1: 0.85, z0: -2.15, z1: -0.58, x: 1448, y: 652 },
+  rearFender: { g0: -0.95, g1: 0.95, z0: 0.2, z1: 2.36, x: 1448, y: 0 },
+  frontPod: { g0: -0.95, g1: 0.95, z0: -2.28, z1: -0.58, x: 1448, y: 652 },
   hood: { g0: -0.7, g1: 0.7, z0: -2.4, z1: -0.7, x: 0, y: 1040 },
   shoulder: { g0: -0.7, g1: 0.7, z0: -2.4, z1: -0.82, x: 424, y: 1040 },
   fin: { g0: -0.62, g1: 0.62, z0: -0.3, z1: 2.2, x: 848, y: 1130 },
@@ -101,7 +101,7 @@ export function swatchUv(s: Swatch): [number, number] {
 }
 
 /** Girth of a part's surface at height `y` on its side, at `z`: places side details by height. */
-export type SideGirth = (z: number, y: number) => number;
+export type SideGirth = (z: number, y: number, inner?: boolean) => number;
 
 /** Side window outline (z, y), clockwise from its lower front corner. */
 const SIDE_WINDOW: [number, number][] = [
@@ -157,25 +157,40 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
       below(line, LIVERY.yellow);
       below(line, LIVERY.grey, pin);
     };
+    /** Dark inside of the wheel arch: everything past the outer lip and the foot of the inner wall. */
+    const lining = () => {
+      for (const s of [-1, 1]) {
+        const line: [number, number][] = [];
+        for (let z = p.z0; z <= p.z1; z += 0.005) {
+          const lip = Math.min(...[-0.015, 0, 0.015].map((d) => side(z + d, -1, s < 0)));
+          line.push([s * (lip + 0.004), z]);
+        }
+        poly([...line, [s * 2, p.z1], [s * 2, p.z0]], '#0e1113');
+      }
+    };
     const stripes = (z0: number, z1: number) => {
       ctx.fillStyle = LIVERY.yellow;
       for (const s of [-1, 1]) ctx.fillRect(X(s * 0.065 - 0.02), Y(z0), 0.04 * S, (z1 - z0) * S);
     };
 
     if (name === 'hood') {
-      stripes(p.z0, p.z1);
+      stripes(-2.12, p.z1);
       roundel(ctx, X(0), Y(-1.62), 0.17 * S, Math.PI); // upright for someone standing in front of the car
     }
     if (name === 'shoulder') {
       ctx.fillStyle = LIVERY.grey;
-      ctx.fillRect(p.x, p.y, w, (-1.75 - p.z0) * S);
-      ctx.fillStyle = LIVERY.yellow;
-      ctx.fillRect(p.x, Y(-1.75), w, 0.018 * S);
+      // Carbon lip behind the splitter edge.
+      ctx.fillRect(p.x, p.y, w, (-2.15 - p.z0) * S);
     }
     if (name === 'canopy') {
       stripes(-0.62, p.z1);
       ctx.fillStyle = LIVERY.tealDark;
       ctx.fillRect(p.x, Y(1.6), w, (p.z1 - 1.6) * S);
+      ctx.fillStyle = LIVERY.tealDark;
+      for (const s of [-1, 1]) {
+        const [a, b] = [side(0.17, 0.93), side(0.17, 0.4)];
+        ctx.fillRect(X(s > 0 ? a : -b), Y(0.17), (b - a) * S, 0.01 * S);
+      }
       for (const s of [-1, 1]) {
         // Dark door window with a slim frame line around it.
         const pts = SIDE_WINDOW.map(([z, y]): [number, number] => [s * side(z, y), z]);
@@ -191,15 +206,25 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
       ctx.fillRect(p.x, Y(1.95), w, (p.z1 - 1.95) * S);
       ctx.fillStyle = LIVERY.yellow;
       ctx.fillRect(p.x, Y(2.27), w, 0.05 * S);
+      // Door shut line, carried up over the canopy.
+      ctx.fillStyle = LIVERY.tealDark;
+      for (const s of [-1, 1]) {
+        const g = side(0.17, 0.24);
+        ctx.fillRect(X(s > 0 ? 0 : -g), Y(0.17), g * S, 0.01 * S);
+      }
       for (const s of [-1, 1]) roundel(ctx, X(s * side(-0.6, 0.31)), Y(-0.57), 0.155 * S, (-s * Math.PI) / 2);
     }
     if (name === 'frontPod') {
-      band([[-2.15, 0.2], [-1.76, 0.2], [-0.99, 0.2], [-0.9, 0.12], [-0.58, 0.12]]);
-      // A slim yellow flash along the outer shoulder of the crest.
-      poly([[0.12, -1.93], [0.17, -1.93], [0.15, -0.9], [0.13, -0.58], [0.1, -0.58], [0.12, -0.9]], LIVERY.yellow);
+      lining();
+      // The foot shares the carbon lip of the apron.
+      ctx.fillStyle = LIVERY.grey;
+      ctx.fillRect(p.x, p.y, w, (-2.155 - p.z0) * S);
+      // A slim yellow flash along the outer edge of the crest, behind the headlight.
+      poly([[0.13, -1.86], [0.165, -1.82], [0.155, -0.9], [0.13, -0.58], [0.1, -0.58], [0.125, -0.9]], LIVERY.yellow);
     }
     if (name === 'rearFender') {
       band([[0.2, 0.3], [0.7, 0.36], [1.25, 0.44], [2.0, 0.5], [2.36, 0.53]]);
+      lining();
       ctx.fillStyle = LIVERY.tealDark;
       ctx.fillRect(p.x, Y(2.1), w, (p.z1 - 2.1) * S);
       poly([[0.12, 0.45], [0.15, 0.45], [0.16, 2.1], [0.12, 2.1]], LIVERY.yellow);

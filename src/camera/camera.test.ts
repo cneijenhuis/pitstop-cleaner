@@ -116,10 +116,11 @@ describe('hood framing', () => {
     expect(span.width).toBeGreaterThanOrEqual(0.85);
   });
 
-  it('fills at least 85% of the height in landscape with the whole glass visible', () => {
+  it('fills most of the height in landscape before the view is centred on the glass', () => {
     const { span } = frame(844 / 390, 0.9);
     expect(span.visible).toBe(true);
-    expect(span.height).toBeGreaterThanOrEqual(0.85);
+    // `hoodPoseFor` also centres the glass and reaches 85%: see controller.test.ts.
+    expect(span.height).toBeGreaterThanOrEqual(0.8);
   });
 
   it('moves the camera back for narrower screens', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { archBottom, cutBelow, loft, resample, samples, sectionProfile, sectionTrack, topAt, track } from './loft.ts';
+import { archBottom, cutBelow, loft, resample, roundedPath, samples, sectionProfile, sectionTrack, topAt, track } from './loft.ts';
 import type { LoftStation } from './loft.ts';
 
 describe('track', () => {
@@ -131,5 +131,34 @@ describe('elliptical arches, cut profiles and section heights', () => {
     expect(topAt(s, 0)).toBeCloseTo(1);
     expect(topAt(s, 0.4)).toBe(-Infinity);
     expect(topAt(s, 0.2)).toBeCloseTo(0.5 + 0.5 * Math.sqrt(0.75));
+  });
+});
+
+describe('roundedPath', () => {
+  const L = [{ x: 0, y: 0 }, { x: 1, y: 0, r: 0.1, n: 5 }, { x: 1, y: 1 }];
+  it('rounds a corner with an arc tangent to both edges', () => {
+    const p = roundedPath(L);
+    expect(p).toHaveLength(7);
+    expect(p[1]![0]).toBeCloseTo(0.9);
+    expect(p[1]![1]).toBeCloseTo(0);
+    expect(p[5]![0]).toBeCloseTo(1);
+    expect(p[5]![1]).toBeCloseTo(0.1);
+    for (const q of p.slice(1, 6)) expect(Math.hypot(q[0] - 0.9, q[1] - 0.1)).toBeCloseTo(0.1);
+  });
+  it('shrinks a radius that does not fit', () => {
+    const p = roundedPath([L[0]!, { x: 1, y: 0, r: 5, n: 3 }, L[2]!]);
+    expect(p[1]![0]).toBeGreaterThan(0.5);
+  });
+});
+
+describe('loft of full rings', () => {
+  it('keeps left and right different and measures girth from the top', () => {
+    const ring: [number, number][] = [[0, 0.5], [1, 0.5], [1, 1], [0, 1], [-1, 1], [-1, 0], [0, 0.5]];
+    const d = loft([0, 1].map((z) => ({ z, cx: 2, ring, profile: ring.slice(0, 4) })), { half: 4 });
+    expect(d.positions.slice(3, 6)).toEqual([3, 0.5, 0]);
+    expect(d.positions.slice(15, 18)).toEqual([1, 0, 0]);
+    expect(d.uvs[6]).toBeCloseTo(0);
+    expect(d.uvs[4]).toBeCloseTo(1);
+    expect(d.uvs[8]).toBeCloseTo(-1);
   });
 });
