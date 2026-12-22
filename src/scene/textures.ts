@@ -72,7 +72,7 @@ export const ATLAS_SCALE = 300;
 export const PANELS = {
   canopy: { g0: -1.0, g1: 1.0, z0: -1.2, z1: 2.25, x: 0, y: 0 },
   deck: { g0: -1.4, g1: 1.4, z0: -1.02, z1: 2.32, x: 604, y: 0 },
-  rearFender: { g0: -0.95, g1: 0.95, z0: 0.2, z1: 2.36, x: 1448, y: 0 },
+  rearFender: { g0: -0.95, g1: 0.95, z0: 0.08, z1: 2.36, x: 1448, y: 0 },
   frontPod: { g0: -0.95, g1: 0.95, z0: -2.28, z1: -0.58, x: 1448, y: 652 },
   hood: { g0: -0.7, g1: 0.7, z0: -2.4, z1: -0.7, x: 0, y: 1040 },
   shoulder: { g0: -0.7, g1: 0.7, z0: -2.4, z1: -0.82, x: 424, y: 1040 },
@@ -157,15 +157,16 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
       below(line, LIVERY.yellow);
       below(line, LIVERY.grey, pin);
     };
-    /** Dark inside of the wheel arch: everything past the outer lip and the foot of the inner wall. */
-    const lining = () => {
+    /** Dark inside of the wheel arch at `z0` (half length `r`): all past the outer lip and the inner wall's foot. */
+    const lining = (z0: number, r: number) => {
+      const [a, b] = [z0 - r - 0.004, z0 + r + 0.004];
       for (const s of [-1, 1]) {
         const line: [number, number][] = [];
-        for (let z = p.z0; z <= p.z1; z += 0.005) {
-          const lip = Math.min(...[-0.015, 0, 0.015].map((d) => side(z + d, -1, s < 0)));
+        for (let z = a; z <= b; z += 0.004) {
+          const lip = Math.min(...[-0.006, 0, 0.006].map((d) => side(z + d, -1, s < 0)));
           line.push([s * (lip + 0.004), z]);
         }
-        poly([...line, [s * 2, p.z1], [s * 2, p.z0]], '#0e1113');
+        poly([...line, [s * 2, b], [s * 2, a]], '#0e1113');
       }
     };
     const stripes = (z0: number, z1: number) => {
@@ -203,9 +204,7 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
     if (name === 'deck') {
       band([[-1.02, 0.12], [-0.25, 0.12], [0.0, 0.17], [0.4, 0.3], [0.9, 0.42], [2.32, 0.42]]);
       ctx.fillStyle = LIVERY.grey;
-      ctx.fillRect(p.x, Y(1.95), w, (p.z1 - 1.95) * S);
-      ctx.fillStyle = LIVERY.yellow;
-      ctx.fillRect(p.x, Y(2.27), w, 0.05 * S);
+      ctx.fillRect(p.x, Y(1.45), w, (p.z1 - 1.45) * S);
       // Door shut line, carried up over the canopy.
       ctx.fillStyle = LIVERY.tealDark;
       for (const s of [-1, 1]) {
@@ -215,19 +214,21 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
       for (const s of [-1, 1]) roundel(ctx, X(s * side(-0.6, 0.31)), Y(-0.57), 0.155 * S, (-s * Math.PI) / 2);
     }
     if (name === 'frontPod') {
-      lining();
+      lining(-1.375, 0.385);
       // The foot shares the carbon lip of the apron.
       ctx.fillStyle = LIVERY.grey;
-      ctx.fillRect(p.x, p.y, w, (-2.155 - p.z0) * S);
+      ctx.fillRect(p.x, p.y, w, (-2.197 - p.z0) * S);
       // A slim yellow flash along the outer edge of the crest, behind the headlight.
-      poly([[0.13, -1.86], [0.165, -1.82], [0.155, -0.9], [0.13, -0.58], [0.1, -0.58], [0.125, -0.9]], LIVERY.yellow);
+      poly([[0.155, -1.84], [0.16, -1.6], [0.155, -1.1], [0.128, -0.68], [0.125, -1.1], [0.132, -1.6]], LIVERY.yellow);
     }
     if (name === 'rearFender') {
-      band([[0.2, 0.3], [0.7, 0.36], [1.25, 0.44], [2.0, 0.5], [2.36, 0.53]]);
-      lining();
-      ctx.fillStyle = LIVERY.tealDark;
-      ctx.fillRect(p.x, Y(2.1), w, (p.z1 - 2.1) * S);
-      poly([[0.12, 0.45], [0.15, 0.45], [0.16, 2.1], [0.12, 2.1]], LIVERY.yellow);
+      band([[0.08, 0.28], [0.7, 0.36], [1.25, 0.44], [2.0, 0.44], [2.2, 0.47], [2.36, 0.5]]);
+      // Towards the valley the fender is bare carbon below its rounded top.
+      const inner: [number, number][] = [];
+      for (let z = 0.95; z <= p.z1; z += 0.05) inner.push([-side(z, 0.6 - 0.09 * Math.max(0, z - 1.85) / 0.5, true), z]);
+      poly([...inner, [-2, p.z1], [-2, 1.25]], LIVERY.grey);
+      lining(1.63, 0.375);
+      poly([[0.135, 0.42], [0.155, 0.8], [0.16, 1.7], [0.14, 2.26], [0.125, 1.7], [0.125, 0.8]], LIVERY.yellow);
       // Diagonal flash across the outer side.
       poly([[side(0.75, 0.66), 0.75], [side(0.95, 0.66), 0.95], [side(0.75, 0.38), 0.72], [side(0.55, 0.38), 0.52]], LIVERY.yellow);
       poly([[side(1.0, 0.66), 1.0], [side(1.06, 0.66), 1.06], [side(0.83, 0.38), 0.83], [side(0.77, 0.38), 0.77]], LIVERY.yellow);

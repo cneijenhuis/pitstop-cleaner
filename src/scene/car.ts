@@ -44,6 +44,8 @@ const TEAL_DARK = 0x0a4a52;
 const YELLOW = 0xe0a410;
 const TYRE = 0x111213;
 const RIM = 0x1d2124;
+/** Darker than the trim: the pit lamps light the wiper almost head-on. */
+const WIPER = 0x0a0c0d;
 const WELL = 0x08090a;
 
 interface Part {
@@ -139,10 +141,16 @@ const splitterEdge = (x: number) => NOSE_Z + 0.03 * Math.abs(x / 0.93) ** 3;
  */
 const apronMid = track([[-2.34, 0.114], [-2.26, 0.128], [-2.15, 0.165], [-2.0, 0.235], [-1.75, 0.34], [-1.4, 0.44], [-1.05, 0.49], [-0.85, 0.5]]);
 const apronRise = track([[-2.34, 0], [-2.22, 0.03], [-2.05, 0.095], [-1.8, 0.09], [-1.4, 0.05], [-1.0, 0.01], [-0.85, 0]]);
-const apronHeight = (x: number, z: number) => apronMid(z) + apronRise(z) * smooth(0.3, 0.6, Math.abs(x)) - 0.03 * (1 - smooth(-2.34, -2.2, z)) * smooth(0.5, 0.6, Math.abs(x));
+const apronHeight = (x: number, z: number) => {
+  const lip = 1 - smooth(-2.34, -2.2, z); // the front edge lies on the splitter, ramps included
+  const free = apronMid(z) + apronRise(z) * smooth(0.3, 0.6, Math.abs(x));
+  return free * (1 - lip) + (splitterTop(x) + 0.002) * lip;
+};
+/** Half width of the apron: its sides end inside the pods. */
+const APRON_X = 0.618;
 
 function apronGeometry(): BufferGeometry {
-  const xs = [-0.6, -0.565, -0.52, -0.46, -0.39, -0.3, -0.2, 0, 0.2, 0.3, 0.39, 0.46, 0.52, 0.565, 0.6];
+  const xs = [-APRON_X, -0.59, -0.565, -0.52, -0.46, -0.39, -0.3, -0.2, 0, 0.2, 0.3, 0.39, 0.46, 0.52, 0.565, 0.59, APRON_X];
   const zs = samples(-2.34, -0.85, 0.09, [-2.3, -2.25, -2.12]);
   const pos: number[] = [];
   const uv: number[] = [];
@@ -162,9 +170,9 @@ function apronGeometry(): BufferGeometry {
 const deck = sectionTrack({
   hw: [[-0.98, 0.9], [-0.85, 0.925], [-0.3, 0.925], [0.0, 0.88], [0.35, 0.8], [0.7, 0.72], [1.2, 0.6], [2.3, 0.55]],
   hwb: [[-0.98, 0.9], [-0.3, 0.915], [-0.05, 0.78], [0.3, 0.66], [0.8, 0.58], [2.3, 0.5]],
-  yt: [[-0.98, 0.45], [-0.9, 0.497], [-0.6, 0.515], [0.2, 0.5], [0.8, 0.52], [1.4, 0.53], [2.0, 0.5], [2.3, 0.45]],
+  yt: [[-0.98, 0.45], [-0.9, 0.497], [-0.6, 0.515], [0.2, 0.5], [0.8, 0.515], [1.1, 0.48], [1.5, 0.4], [2.1, 0.3]],
   yb: [[-0.98, 0.07], [1.6, 0.07], [2.3, 0.24]],
-  ym: [[-0.98, 0.4], [-0.4, 0.42], [0.3, 0.42], [2.3, 0.4]],
+  ym: [[-0.98, 0.4], [-0.4, 0.42], [0.3, 0.42], [0.8, 0.41], [1.5, 0.32], [2.1, 0.26]],
   n: [[-0.98, 6], [0.3, 5], [2.3, 5]],
   nb: [[-0.98, 14], [-0.3, 14], [0.3, 5], [2.3, 6]],
 });
@@ -233,13 +241,13 @@ const podSweep = (x: number, z: number) =>
 /** Rear fenders: a bulbous front face over the undercut, a long flat top, dipping to the tail. */
 const rearArch = archBottom(REAR_AXLE.z, REAR_AXLE.y, 0.375, 0, 0.318);
 const rearFender = sectionTrack({
-  cx: [[0.29, 0.7], [0.4, 0.71], [0.7, 0.735], [1.2, 0.74], [2.33, 0.74]],
-  hw: [[0.25, 0.05], [0.3, 0.11], [0.37, 0.158], [0.52, 0.188], [0.75, 0.2], [1.2, 0.205], [2.33, 0.2]],
-  yt: [[0.25, 0.4], [0.3, 0.47], [0.37, 0.55], [0.51, 0.65], [0.66, 0.705], [0.9, 0.725], [1.6, 0.728], [1.85, 0.695], [2.1, 0.642], [2.33, 0.61]],
-  yb: [[0.25, 0.37], [0.33, 0.35], [0.45, 0.31], [0.7, 0.25], [1.25, 0.2], [2.02, 0.16], [2.33, 0.18]],
-  ym: [[0.25, 0.385], [0.4, 0.44], [0.8, 0.5], [2.33, 0.45]],
-  n: [[0.29, 2.4], [0.62, 3.4], [1.2, 4.2], [2.33, 4.2]],
-  nb: [[0.29, 2.4], [0.7, 4], [1.2, 10], [2.33, 12]],
+  cx: [[0.1, 0.66], [0.25, 0.69], [0.4, 0.71], [0.7, 0.735], [1.2, 0.74], [2.0, 0.742], [2.34, 0.765]],
+  hw: [[0.1, 0.05], [0.25, 0.115], [0.38, 0.158], [0.52, 0.186], [0.75, 0.2], [1.2, 0.205], [2.0, 0.198], [2.34, 0.165]],
+  yt: [[0.1, 0.44], [0.2, 0.5], [0.3, 0.555], [0.42, 0.622], [0.54, 0.669], [0.68, 0.705], [0.9, 0.725], [1.6, 0.728], [1.85, 0.69], [2.05, 0.622], [2.2, 0.582], [2.34, 0.592]],
+  yb: [[0.1, 0.38], [0.33, 0.35], [0.45, 0.31], [0.7, 0.25], [1.25, 0.2], [2.02, 0.17], [2.15, 0.33], [2.34, 0.5]],
+  ym: [[0.1, 0.41], [0.4, 0.45], [0.8, 0.5], [2.0, 0.46], [2.34, 0.545]],
+  n: [[0.1, 2.4], [0.62, 3.4], [1.2, 4.2], [2.34, 4]],
+  nb: [[0.1, 2.4], [0.7, 4], [1.2, 10], [2.34, 8]],
 });
 
 const REAR_HALF = 17;
@@ -268,8 +276,9 @@ const scoop = sectionTrack({
 });
 
 /** Canopy behind the glass: roof line, half width at the belt and the squareness of the roof. */
-const ROOF_BASE = 0.52;
-const roofTop = track([[-0.72, 0.945], [-0.58, 0.977], [-0.4, 0.995], [-0.15, 1.0], [0.15, 0.985], [0.45, 0.93], [0.8, 0.8], [1.2, 0.68], [1.7, 0.55], [2.05, 0.46]]);
+/** Height at which the canopy's sides run into the deck; it sinks with the tail. */
+const roofBase = (z: number) => Math.min(0.52, roofTop(z) - 0.1);
+const roofTop = track([[-0.72, 0.945], [-0.58, 0.977], [-0.4, 0.995], [-0.15, 1.0], [0.15, 0.985], [0.45, 0.93], [0.8, 0.8], [1.2, 0.67], [1.7, 0.5], [2.05, 0.34]]);
 const roofWidth = track([[-0.7, 0.425], [-0.3, 0.425], [0.1, 0.41], [0.5, 0.37], [0.9, 0.29], [1.3, 0.21], [1.8, 0.13], [2.2, 0.08]]);
 const roofPower = track([[-0.7, 2.25], [0.2, 2.3], [2.2, 2]]);
 const CANOPY_START = GLASS.base.z + 0.01;
@@ -281,6 +290,7 @@ const ROOF_BLEND = 0.3;
  * upper edge it blends smoothly into the roof sections.
  */
 function canopyProfile(z: number): P2[] {
+  const base = roofBase(z);
   const top: P2[] = [];
   const N = 22;
   for (let i = 0; i <= N; i++) {
@@ -291,13 +301,14 @@ function canopyProfile(z: number): P2[] {
     const w = past * past * (3 - 2 * past);
     const e = 2 / roofPower(z);
     const rx = roofWidth(z) * Math.sin(phi) ** e;
-    const ry = ROOF_BASE + (roofTop(z) - ROOF_BASE) * Math.cos(phi) ** e;
+    const ry = base + (roofTop(z) - base) * Math.cos(phi) ** e;
     top.push([c.x + (rx - c.x) * w, c.y + (ry - c.y) * w]);
   }
   // Below the bubble the sides drop straight into the deck.
-  const kept = top.filter((p) => p[1] > ROOF_BASE - 0.06);
+  const kept = top.filter((p) => p[1] > base - 0.06);
   const edge = (kept.length > 2 ? kept : top.slice(0, 3)).at(-1) as P2;
-  return [[0, 0.3], [edge[0] + 0.004, 0.3], ...(kept.length > 2 ? kept : top.slice(0, 3)).reverse()];
+  const floor = Math.min(0.3, base - 0.1);
+  return [[0, floor], [edge[0] + 0.004, floor], ...(kept.length > 2 ? kept : top.slice(0, 3)).reverse()];
 }
 
 const mirrorPod = sectionTrack({
@@ -315,13 +326,38 @@ function fullStation(z: number, s: Section, steps: number, mirror = false): Loft
   return { z, cx: mirror ? -s.cx : s.cx, ring: [...half, ...left], profile: half };
 }
 
+/**
+ * The rear deck between the fenders: it leaves the flat deck behind the doors, sinks into an open
+ * valley on both sides of the engine cover and curves up into the fenders, ending in a free edge.
+ */
+const VALLEY_END = 2.28;
+const valleyMid = track([[0.8, 0.51], [1.0, 0.515], [1.3, 0.49], [1.65, 0.435], [2.0, 0.375], [VALLEY_END, 0.345]]);
+const valleyRise = track([[0.8, 0], [1.3, 0.025], [1.8, 0.1], [VALLEY_END, 0.15]]);
+const valleyHeight = (x: number, z: number) => valleyMid(z) + valleyRise(z) * smooth(0.12, 0.62, Math.abs(x));
+const VALLEY_X = [-0.63, -0.56, -0.48, -0.4, -0.32, -0.24, -0.15, 0, 0.15, 0.24, 0.32, 0.4, 0.48, 0.56, 0.63];
+
+function valleyGeometry(): BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const n = VALLEY_X.length;
+  samples(0.8, VALLEY_END, 0.1).forEach((z, j) =>
+    VALLEY_X.forEach((x, i) => {
+      pos.push(x, valleyHeight(x, z), z);
+      uv.push(...panelUv(PANELS.deck, x, z));
+      if (i && j) idx.push((j - 1) * n + i - 1, j * n + i - 1, (j - 1) * n + i, (j - 1) * n + i, j * n + i - 1, j * n + i);
+    }),
+  );
+  return surface(pos, uv, idx);
+}
+
 function bodyParts(): Part[] {
   const parts: Part[] = [];
   const hoodZ = samples(HOOD_Z, -0.45, 0.085, [-2.28, -2.275, -2.262, -2.25, -2.225, -0.8, -0.7]);
   parts.push({ stations: hoodZ.map((z) => fullStation(z, hoodSection(z), 16)), paint: 'hood', half: 17 });
-  parts.push({ stations: samples(-0.98, 2.3, 0.1, [-0.93]).map((z) => fullStation(z, deck(z), 18)), paint: 'deck', capPaint: 'carbon', half: 19 });
+  parts.push({ stations: samples(-0.98, 2.1, 0.1, [-0.93]).map((z) => fullStation(z, deck(z), 18)), paint: 'deck', capPaint: 'carbon', half: 19 });
   const zf = samples(POD_FRONT_Z, -0.6, 0.07, [...frontArch.breaks, -2.195, -2.175, -2.155, -2.13, -2.11, -2.09, -2.075, -2.055, -2.035, -2.012, -1.965, -1.94, -1.9, -0.92, -0.86, -0.74]);
-  const zr = samples(0.25, 2.33, 0.085, [...rearArch.breaks, 0.26, 0.275, 0.3, 0.35, 0.46]);
+  const zr = samples(0.1, 2.34, 0.08, [...rearArch.breaks, 0.13, 0.22, 0.3, 2.06, 2.14, 2.26]);
   for (const mirror of [false, true]) {
     parts.push({ stations: zf.map((z) => podStation(z, mirror)), paint: 'frontPod', mirror, capPaint: 'carbon', half: POD_HALF, sweep: podSweep });
     parts.push({ stations: zr.map((z) => fenderStation(z, mirror)), paint: 'rearFender', mirror, capPaint: 'carbon', half: REAR_HALF });
@@ -330,7 +366,7 @@ function bodyParts(): Part[] {
   }
   parts.push({ stations: stationsOf(samples(-0.5, 1.0, 0.1), scoop), paint: 'tealDark', half: 9 });
   parts.push({
-    stations: samples(CANOPY_START, 2.05, 0.075).map((z) => ({ z, cx: 0, profile: canopyProfile(z) })),
+    stations: samples(CANOPY_START, 1.95, 0.075).map((z) => ({ z, cx: 0, profile: canopyProfile(z) })),
     paint: 'canopy',
     half: 22,
   });
@@ -340,7 +376,7 @@ function bodyParts(): Part[] {
 /** Side outline (z, y) of the fin: level with the scoop, ending in a neck that carries the wing. */
 const FIN: P2[] = [
   [-0.27, 1.0], [-0.27, 1.085], [-0.24, 1.095], [1.7, 1.088], [2.05, 1.085], [2.13, 1.06], [2.17, 1.01], [2.17, 0.9],
-  [2.1, 0.9], [2.095, 0.97], [2.05, 0.995], [2.0, 0.97], [1.97, 0.88], [1.93, 0.55], [0.6, 0.55], [0.2, 0.9],
+  [2.1, 0.9], [2.095, 0.97], [2.05, 0.995], [2.0, 0.97], [1.97, 0.88], [1.95, 0.35], [0.6, 0.5], [0.2, 0.9],
 ];
 const FIN_HALF = 0.011;
 
@@ -573,20 +609,28 @@ function trimParts(): BufferGeometry[] {
   for (const x of [-0.5, -0.25, 0, 0.25, 0.5]) {
     parts.push(trim(prism([[1.9, 0.045], [TAIL_Z, 0.08], [TAIL_Z, 0.21], [1.9, 0.07]], 'x', x - 0.008, x + 0.008), CARBON));
   }
-  parts.push(trim(box(0.24, 0.12, 0.12, 0, 0.35, 2.33), CARBON));
+  parts.push(trim(box(0.2, 0.075, 0.12, 0, 0.262, 2.32), CARBON));
+
+  // Free rear edge of the deck: a slim yellow line over a dark lip, curving up into the fenders.
+  const edge = (dy: number, dz: number) => VALLEY_X.map((x): [number, number, number] => [x, valleyHeight(x, VALLEY_END) + dy, VALLEY_END + dz]);
+  parts.push(
+    trim(ribbon(edge(0.001, 0.006), edge(0.001, -0.004)), YELLOW),
+    trim(ribbon(edge(-0.014, 0.006), edge(0.001, 0.006)), YELLOW),
+    trim(ribbon(edge(-0.02, -0.25), edge(-0.014, 0.006)), WELL),
+  );
 
   // Rear wing: main plane and flap between the end plates, hung from the fin.
   const wingX = 0.885;
   parts.push(
     trim(prism([[2.05, 0.885], [2.1, 0.905], [2.2, 0.905], [2.28, 0.895], [2.18, 0.875], [2.1, 0.87]], 'x', -wingX, wingX), CARBON),
-    trim(prism([[2.27, 0.905], [2.3, 0.905], [2.365, 0.96], [2.36, 0.968], [2.3, 0.922]], 'x', -wingX, wingX), YELLOW),
+    trim(prism([[2.285, 0.904], [2.31, 0.911], [2.366, 0.956], [2.362, 0.962], [2.307, 0.919]], 'x', -wingX, wingX), YELLOW),
   );
   for (const s of [-1, 1] as const) {
     const at = (x: number) => s * x;
     // End plate above the fender, and the taller side plate closing the rear corner down to the floor.
     parts.push(
-      trim(prism([[2.03, 0.72], [2.1, 0.62], [TAIL_Z, 0.58], [TAIL_Z, 1.075], [2.03, 1.075]], 'x', at(wingX), at(wingX + 0.014)), TEAL_DARK),
-      trim(prism([[2.03, 0.12], [2.36, 0.12], [TAIL_Z, 0.2], [TAIL_Z, 0.6], [2.1, 0.63], [2.03, 0.56]], 'x', at(0.934), at(0.948)), CARBON),
+      trim(prism([[2.03, 0.62], [2.12, 0.58], [TAIL_Z, 0.57], [TAIL_Z, 1.075], [2.03, 1.075]], 'x', at(wingX), at(wingX + 0.014)), TEAL_DARK),
+      trim(prism([[2.03, 0.12], [2.36, 0.12], [TAIL_Z, 0.2], [TAIL_Z, 0.585], [2.15, 0.585], [2.03, 0.62]], 'x', at(0.934), at(0.948)), CARBON),
     );
     // Louvres over the front wheel, dark slots lying in the crest.
     for (let k = 0; k < 4; k++) {
@@ -602,29 +646,34 @@ function trimParts(): BufferGeometry[] {
       trim(prism([[-0.83, 0.5], [-0.74, 0.47], [-0.6, 0.7], [-0.665, 0.705]], 'x', at(0.79), at(0.804)), CARBON),
       trim(box(0.145, 0.062, 0.004, at(0.835), 0.734, -0.574), 0x8fa0a6),
     );
-    // Headlight: a thin dark frame around a light lens, with a darker reflector field and three dim bars in it.
+    // Headlight: a hairline frame around a near-black lens (its lights are in the lamp mesh).
     parts.push(
-      trim(lampPatch(s, [-0.035, 1.03], [-0.035, 1.03], 0.004, 7, 10), CARBON),
-      trim(lampPatch(s, [0, 0.995], [0, 0.995], 0.007, 7, 10), 0x9aa8ae),
-      trim(lampPatch(s, [0.07, 0.86], [0.07, 0.92], 0.0095, 7, 6), 0x35424a),
-      ...[0.52, 0.65, 0.78].map((b) => trim(lampPatch(s, [0.16, 0.78], [b, b + 0.085], 0.012, 8, 4), 0x6d7d85)),
+      trim(lampPatch(s, [-0.018, 1.018], [-0.018, 1.018], 0.004, 9, 10), 0x3a4348),
+      trim(lampPatch(s, [0, 1], [0, 1], 0.007, 9, 10), 0x0b0f12),
     );
     // Brake duct inlet low on the inner side of the front.
     parts.push(trim(lampPatch(s, [0.02, 0.4], [-0.72, -0.34], 0.003, 4, 6), WELL));
-    // Dive planes: two thin blades sweeping up along the outer front corner.
-    for (const [y, z0, l] of [[0.17, -2.1, 0.34], [0.285, -2.03, 0.27]] as const) {
-      const blade = (dy: number, out: number) =>
-        Array.from({ length: 6 }, (_, i): [number, number, number] => {
-          const t = i / 5;
-          const z = z0 + l * t;
-          return [at(out ? 0.95 - 0.012 * (1 - t) ** 2 : 0.82), y + 0.1 * t * t + 0.015 * t + dy, z];
+    // Dive planes: two blades wrapping the outer front corner out to the car's width, sweeping up.
+    for (const [y, z0, l] of [[0.165, -2.18, 0.42], [0.275, -2.13, 0.37]] as const) {
+      const N = 10;
+      const blade = (dy: number, out: boolean) =>
+        Array.from({ length: N + 1 }, (_, i): [number, number, number] => {
+          const t = i / N;
+          const x = out ? 0.95 - 0.12 * Math.max(0, 1 - t / 0.3) ** 2 : 0.8;
+          return [at(x), y + 0.09 * t * t + 0.02 * t + (out ? 0.012 * t : 0) + dy, z0 + l * t];
         });
-      const [ti, to, bi, bo] = [blade(0.006, 0), blade(0.006, 1), blade(-0.004, 0), blade(-0.004, 1)];
+      const [ti, to, bi, bo] = [blade(0.004, false), blade(0.004, true), blade(-0.004, false), blade(-0.004, true)];
       type Row = [number, number, number][];
-      const [nose0, nose1] = [[bi[0], ti[0]] as Row, [bo[0], to[0]] as Row];
-      const faces: [Row, Row][] = [[ti, to], [to, bo], [bo, bi], [nose0, nose1], [nose1, nose0]];
+      const ends = (i: number): [Row, Row] => [[bi[i], ti[i]] as Row, [bo[i], to[i]] as Row];
+      const [front, back] = [ends(0), ends(N)];
+      const faces: [Row, Row][] = [[ti, to], [to, bo], [bo, bi], front, [back[1], back[0]]];
       for (const [a, b] of faces) parts.push(trim(s > 0 ? ribbon(a, b) : ribbon(b, a), CARBON));
     }
+    // Skirt closing the space under the side of the apron ahead of the pod.
+    const skirt = samples(-2.34, -2.05, 0.04);
+    const upper = skirt.map((z): [number, number, number] => [at(APRON_X - 0.004), apronHeight(APRON_X, z) - 0.001, z]);
+    const lower = skirt.map((z): [number, number, number] => [at(APRON_X - 0.004), 0.04, z]);
+    parts.push(trim(ribbon(upper, lower), CARBON), trim(ribbon(lower, upper), CARBON));
     // Tail light housing at the rear corner.
     parts.push(trim(box(0.07, 0.3, 0.05, at(0.9), 0.4, TAIL_Z - 0.03), CARBON));
     // Wheels.
@@ -639,18 +688,30 @@ function trimParts(): BufferGeometry[] {
   return parts;
 }
 
-/** Arm and blade lying along the lower edge of the glass, from the pivot on the centreline to +x. */
+/**
+ * The parked wiper: a flat arm from the pivot on the centreline and a slim blade, both following the
+ * lower edge of the glass in one smooth curve and tapering to their ends.
+ */
 function wiper(): BufferGeometry[] {
   const at = (s: number, t: number, lift: number) => {
     const p = glassPoint(s, t, GLASS_LIFT + lift);
     return [p.x, p.y, p.z] as [number, number, number];
   };
-  const row = (t: number, lift: number) => Array.from({ length: 11 }, (_, i) => at(0.47 - i * 0.034, t, lift));
-  const arm = Array.from({ length: 7 }, (_, i) => at(0.51 - i * 0.045, -0.012 + i * 0.003, 0.018));
+  const STEPS = 28;
+  /** Strip with a raised spine along (s, t); `width` in metres. */
+  const strip = (path: (k: number) => P2, width: (k: number) => number, lift: number, height: number): BufferGeometry[] => {
+    const row = (side: number) =>
+      Array.from({ length: STEPS + 1 }, (_, i) => {
+        const [s, t] = path(i / STEPS);
+        return at(s, t + (side * width(i / STEPS)) / 2 / GLASS.length, lift + (side ? 0 : height));
+      });
+    return [ribbon(row(1), row(0)), ribbon(row(0), row(-1))].map((g) => trim(g, WIPER));
+  };
+  const ease = (k: number) => Math.min(1, k / 0.08, (1 - k) / 0.08);
   return [
-    trim(ribbon(row(0.024, 0.002), row(0.01, 0.014)), CARBON),
-    ...arm.slice(1).map((p, i) => trim(limb(arm[i] as [number, number, number], p, 0.005, 5), 0x3c4448)),
-    trim(limb(at(0.51, -0.014, 0), at(0.51, -0.014, 0.026), 0.013, 8), 0x3c4448),
+    ...strip((k) => [0.485 - 0.4 * k, 0.018], (k) => 0.001 + 0.007 * ease(k), 0.002, 0.006),
+    ...strip((k) => [0.505 - 0.225 * k, -0.014 + 0.032 * smooth(0.1, 1, k)], (k) => 0.012 - 0.005 * k, 0.009, 0.004),
+    trim(limb(at(0.505, -0.014, -0.004), at(0.505, -0.014, 0.016), 0.008, 12), WIPER),
   ];
 }
 
@@ -676,7 +737,7 @@ export function buildCar(): Car {
   const sides: Partial<Record<PanelName, SideGirth>> = {};
   for (const p of parts) if (isPanel(p.paint) && !p.mirror) sides[p.paint] = sideGirth(p.stations);
   const body = new Mesh(
-    mergeAll([...parts.map(partGeometry), apronGeometry(), finGeometry()]),
+    mergeAll([...parts.map(partGeometry), apronGeometry(), valleyGeometry(), finGeometry()]),
     new MeshStandardMaterial({ map: createLiveryTexture(sides), roughness: 0.3, metalness: 0.1 }),
   );
   body.castShadow = true;
@@ -738,13 +799,14 @@ export function buildCar(): Car {
     lamps.push(glow(g, hex));
   };
   for (const s of [-1, 1] as const) {
-    // In each lens: one bright pair of round main lamps low down and a light line down the slanted outer edge.
-    lamp(lampPatch(s, [0.15, 0.41], [0.15, 0.41], 0.0125, 2.2, 6), 0xfff3dc);
-    lamp(lampPatch(s, [0.5, 0.76], [0.15, 0.41], 0.0125, 2.2, 6), 0xfff3dc);
-    lamp(lampPatch(s, [0.9, 0.955], [0.06, 0.93], 0.0105, 8, 10), 0xd8f1ff);
+    // In each lens: one low bright block, split in the middle, and a thin light line along the outer and
+    // top edge.
+    for (const a of [[0.2, 0.46], [0.48, 0.74]] as P2[]) lamp(lampPatch(s, a, [0.13, 0.32], 0.0115, 40, 4), 0xfff3dc);
+    lamp(lampPatch(s, [0.935, 0.962], [0.1, 0.955], 0.0105, 40, 10), 0xd8f1ff);
+    lamp(lampPatch(s, [0.12, 0.962], [0.931, 0.955], 0.0105, 40, 10), 0xd8f1ff);
     lamp(box(0.035, 0.24, 0.012, s * 0.9, 0.4, TAIL_Z), 0xffb030);
   }
-  lamp(box(0.1, 0.05, 0.012, 0, 0.35, TAIL_Z + 0.02), 0xffb030);
+  lamp(box(0.1, 0.035, 0.012, 0, 0.262, TAIL_Z + 0.006), 0xffb030);
   const lampMesh = new Mesh(mergeAll(lamps), new MeshBasicMaterial({ vertexColors: true }));
   lampMesh.name = 'car-lamps';
 
