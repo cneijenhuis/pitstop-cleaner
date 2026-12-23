@@ -29,6 +29,8 @@ export interface HandPose {
   thumb: ThumbPose;
   /** Hollowing of the palm: how far (degrees) the little-finger side folds towards the palm. */
   cup: number;
+  /** How far (mm) the skin between thumb and index finger is pushed up, as by a bottle neck in the fist. */
+  web?: number;
 }
 
 export interface FingerSpec {
@@ -53,7 +55,7 @@ export const THUMB = {
   base: [22, 20, -7] as V3,
   /** Metacarpal, proximal and distal bone. */
   bones: [46, 33, 27] as [number, number, number],
-  girth: [30, 25, 21.5] as [number, number, number],
+  girth: [32, 27, 23.5] as [number, number, number],
 };
 
 /** A posed digit: `bones[i]` starts at joint i; `parent` is the frame before the first joint. */
@@ -124,6 +126,7 @@ export function mixPose(a: HandPose, b: HandPose, t: number): HandPose {
       flex: [n(a.thumb.flex[0], b.thumb.flex[0]), n(a.thumb.flex[1], b.thumb.flex[1])],
     },
     cup: n(a.cup, b.cup),
+    web: n(a.web ?? 0, b.web ?? 0),
   };
 }
 

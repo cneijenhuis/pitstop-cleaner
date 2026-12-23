@@ -9,18 +9,19 @@ import type { HandPose } from './hand-skeleton.ts';
  */
 export const GRIP_POSE: HandPose = {
   fingers: [
-    { flex: [30.1, 31.2, 20.6], splay: -0.3 },
+    { flex: [34.1, 34.9, 26.2], splay: 1.7 },
     { flex: [60.2, 77.5, 39.4], splay: -6.5 },
     { flex: [50.7, 78.1, 35.3], splay: -8.6 },
     { flex: [45.2, 56.1, 30], splay: -16.9 },
   ],
   thumb: { out: 22.8, palmar: 46, roll: 111.5, flex: [16.2, 42.7] },
   cup: -1.2,
+  web: 18,
 };
 
 const PULLED: HandPose = {
   ...GRIP_POSE,
-  fingers: [{ flex: [32, 43.6, 27.5], splay: -0.3 }, GRIP_POSE.fingers[1], GRIP_POSE.fingers[2], GRIP_POSE.fingers[3]],
+  fingers: [{ flex: [29.3, 56.3, 33.9], splay: 1.7 }, GRIP_POSE.fingers[1], GRIP_POSE.fingers[2], GRIP_POSE.fingers[3]],
 };
 
 /** Grip with the trigger pulled by 0..1: only the index finger moves, with the trigger. */
@@ -37,18 +38,18 @@ export const BOTTLE_IN_HAND: Frame = {
 /** Right hand lying flat on the cloth. */
 export const WIPE_POSE: HandPose = {
   fingers: [
-    { flex: [10.5, 14.8, 7], splay: 8 },
+    { flex: [10.5, 14.8, 7], splay: 4 },
     { flex: [6.8, 23.4, 8], splay: 1.5 },
-    { flex: [7.9, 17.3, 9], splay: -5 },
-    { flex: [6.7, 11.9, 8], splay: -15 },
+    { flex: [7.9, 17.3, 9], splay: -1.5 },
+    { flex: [6.7, 11.9, 8], splay: -10 },
   ],
-  thumb: { out: 36, palmar: 4.6, roll: 38, flex: [6, 12.2] },
+  thumb: { out: 36, palmar: 3.6, roll: 38, flex: [6, 12.2] },
   cup: 3,
 };
 
 /** How the forearm leaves each hand (degrees, see hand-glove.ts). */
-export const GRIP_WRIST = { side: -28, back: 4 };
-export const WIPE_WRIST = { side: -14, back: 22 };
+export const GRIP_WRIST = { side: -14, back: 0 };
+export const WIPE_WRIST = { side: -14, back: -18 };
 
 /** Height on the bottle that sits in the left placement point: the middle of the fist. */
 export const GRIP_HEIGHT = 195;

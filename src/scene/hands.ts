@@ -19,16 +19,17 @@ import {
 } from 'three';
 import type { Texture } from 'three';
 import { handLayout } from '../camera/hand-layout.ts';
+import { createHandMotion, stepHandMotion } from '../camera/hand-motion.ts';
 import type { HandPlacement } from '../camera/hand-layout.ts';
-import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, TRIGGER_TRAVEL, triggerMesh } from './hand-bottle.ts';
+import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, triggerMesh, triggerTurn } from './hand-bottle.ts';
 import { clothMesh } from './hand-cloth.ts';
-import { Glove, openness } from './hand-glove.ts';
-import { RAD, at, smoothNormals } from './hand-mesh.ts';
+import { Glove, GloveTrack, openness } from './hand-glove.ts';
+import { at, smoothNormals } from './hand-mesh.ts';
 import type { RawMesh, V3 } from './hand-mesh.ts';
 import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_TURN, WIPE_WRIST, gripPose } from './hand-poses.ts';
 import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
 import type { Capsule, HandPose } from './hand-skeleton.ts';
-import { clothNormalMap, gloveTextures } from './hand-textures.ts';
+import { clothTextures, gloveTextures } from './hand-textures.ts';
 
 /** The hand models are built in millimetres. */
 const MM = 0.001;
@@ -41,8 +42,8 @@ export interface Hands {
   /** The cloth's own node inside the right hand. */
   cloth: Group;
   resize(aspect: number, fovY: number): void;
-  /** Idle motion; `t` in seconds. */
-  update(t: number): void;
+  /** Idle motion at `t` seconds, plus the answer to the body: view direction (radians) and jump. */
+  update(t: number, dt?: number, yaw?: number, pitch?: number, jumping?: boolean): void;
   /** Pull the trigger: 0 is released, 1 fully pulled. Index finger and trigger move together. */
   setTrigger(pull: number): void;
   /** Bend the fingers of a hand into another pose. */
@@ -77,7 +78,7 @@ function mirrored(m: RawMesh, normals: Float32Array): { mesh: RawMesh; normals: 
 }
 
 /** A glove mesh whose moving vertices are rewritten when the pose changes. */
-function gloveMesh(glove: Glove, material: MeshStandardMaterial): { mesh: Mesh; pose(p: HandPose, shade?: boolean): void } {
+function gloveMesh(glove: Glove, material: MeshStandardMaterial) {
   const g = new BufferGeometry();
   const position = new BufferAttribute(glove.position, 3).setUsage(DynamicDrawUsage);
   const normal = new BufferAttribute(glove.normal, 3).setUsage(DynamicDrawUsage);
@@ -90,15 +91,28 @@ function gloveMesh(glove: Glove, material: MeshStandardMaterial): { mesh: Mesh; 
   const mesh = new Mesh(g, material);
   // The hands are always on screen, so skip bounds that would go stale with the pose.
   mesh.frustumCulled = false;
+  const range = { start: 0, count: 0 };
   return {
     mesh,
-    pose(p, shade = true) {
-      glove.setPose(p, shade);
-      for (const a of shade ? [position, normal, color] : [position, normal]) {
+    /** Any pose, with fresh contact shading. Allocates: for a change of pose, not for every frame. */
+    pose(p: HandPose) {
+      glove.setPose(p);
+      for (const a of [position, normal, color]) {
         a.clearUpdateRanges();
         a.addUpdateRange(0, glove.movingVertices * 3);
         a.needsUpdate = true;
       }
+    },
+    /** A prepared movement; cheap enough for every frame. */
+    play(track: GloveTrack, t: number) {
+      track.play(t);
+      // The renderer empties the list after an upload; the same range object is used every time.
+      range.start = track.from * 3;
+      range.count = (track.to - track.from) * 3;
+      if (!position.updateRanges.includes(range)) position.updateRanges.push(range);
+      if (!normal.updateRanges.includes(range)) normal.updateRanges.push(range);
+      position.needsUpdate = true;
+      normal.needsUpdate = true;
     },
   };
 }
@@ -129,9 +143,9 @@ export function createHands(environment: Texture | null): Hands {
   const camera = new PerspectiveCamera(60, 1, 0.05, 5);
   scene.environment = environment;
   scene.environmentIntensity = 0.5;
-  const key = new DirectionalLight(0xfff0d8, 2.4);
+  const key = new DirectionalLight(0xfff0d8, 2.7);
   key.position.set(-0.7, 1, 0.9);
-  scene.add(key, new HemisphereLight(0xa9bcf0, 0x5a4a40, 1.7));
+  scene.add(key, new HemisphereLight(0xa8b0c4, 0x5a5048, 1.5));
 
   const textures = gloveTextures();
   const gloveMat = new MeshStandardMaterial({
@@ -139,7 +153,7 @@ export function createHands(environment: Texture | null): Hands {
     map: textures.map,
     normalMap: textures.normalMap,
     normalScale: new Vector2(1, 1),
-    roughness: 0.82,
+    roughness: 0.95,
     metalness: 0,
   });
 
@@ -150,7 +164,9 @@ export function createHands(environment: Texture | null): Hands {
   bottle.name = 'spray-bottle';
   bottle.scale.setScalar(MM);
   bottle.position.y = -GRIP_HEIGHT * MM;
-  const leftGlove = gloveMesh(new Glove(gripPose(0), GRIP_WRIST, false, bottleBlockers()), gloveMat);
+  const gripGlove = new Glove(gripPose(0), GRIP_WRIST, false, bottleBlockers());
+  const squeeze = new GloveTrack(gripGlove, gripPose);
+  const leftGlove = gloveMesh(gripGlove, gloveMat);
   const b = BOTTLE_IN_HAND;
   leftGlove.mesh.applyMatrix4(
     new Matrix4().set(b.x[0], b.y[0], b.z[0], b.o[0], b.x[1], b.y[1], b.z[1], b.o[1], b.x[2], b.y[2], b.z[2], b.o[2], 0, 0, 0, 1).invert(),
@@ -194,7 +210,7 @@ export function createHands(environment: Texture | null): Hands {
   const flipped = mirrored(sheet, sheet.nor);
   cloth.add(new Mesh(
     geometryOf(flipped.mesh, flipped.normals),
-    new MeshStandardMaterial({ vertexColors: true, normalMap: clothNormalMap(), roughness: 1, metalness: 0, side: DoubleSide }),
+    new MeshStandardMaterial({ vertexColors: true, ...clothTextures(), roughness: 1, metalness: 0, side: DoubleSide }),
   ));
   wipe.add(rightGlove.mesh, cloth);
   right.add(wipe);
@@ -203,15 +219,24 @@ export function createHands(environment: Texture | null): Hands {
   right.setRotationFromEuler(new Euler(...WIPE_TURN, 'ZXY'));
   scene.add(left, right);
 
+  const motion = createHandMotion();
+  let { left: l, right: r } = handLayout(1, 60);
+  let pulled = 0;
+  function sway(g: Group, base: HandPlacement, t: number, phase: number): void {
+    // The answer to the body scales with the hands, so that it looks the same on narrow screens.
+    g.position.x = base.x + Math.sin(t * 0.9 + phase) * 0.002 + motion.x * base.scale;
+    g.position.y = base.y + Math.sin(t * 1.3 + phase) * 0.003 + motion.y * base.scale;
+  }
+
   function resize(aspect: number, fovY: number): void {
     camera.aspect = aspect;
     camera.fov = fovY;
     camera.updateProjectionMatrix();
-    const l = handLayout(aspect, fovY);
-    place(left, l.left);
-    place(right, l.right);
-    left.userData['base'] = { x: l.left.x, y: l.left.y };
-    right.userData['base'] = { x: l.right.x, y: l.right.y };
+    const layout = handLayout(aspect, fovY);
+    l = layout.left;
+    r = layout.right;
+    place(left, l);
+    place(right, r);
   }
   resize(1, 60);
 
@@ -222,20 +247,24 @@ export function createHands(environment: Texture | null): Hands {
     right,
     cloth,
     resize,
-    update(t: number) {
-      for (const [g, phase] of [[left, 0], [right, 1.7]] as const) {
-        const base = g.userData['base'] as { x: number; y: number };
-        g.position.x = base.x + Math.sin(t * 0.9 + phase) * 0.002;
-        g.position.y = base.y + Math.sin(t * 1.3 + phase) * 0.003;
-      }
+    update(t, dt = 0, yaw = 0, pitch = 0, jumping = false) {
+      stepHandMotion(motion, dt, yaw, pitch, jumping);
+      sway(left, l, t, 0);
+      sway(right, r, t, 1.7);
     },
     setTrigger(pull: number) {
       const p = Math.min(1, Math.max(0, pull));
-      triggerNode.rotation.z = -p * TRIGGER_TRAVEL * RAD;
-      leftGlove.pose(gripPose(p), false);
+      if (p === pulled) return;
+      triggerNode.rotation.z = triggerTurn(p);
+      // After another pose the whole hand has to come back to the bottle, not just the index finger.
+      if (pulled < 0) leftGlove.pose(gripPose(p));
+      else leftGlove.play(squeeze, p);
+      pulled = p;
     },
     setPose(side, pose) {
       (side === 'left' ? leftGlove : rightGlove).pose(pose);
+      // The next setTrigger puts the hand back on the bottle.
+      if (side === 'left') pulled = -1;
     },
     nozzle(position, direction) {
       nozzle.updateWorldMatrix(true, false);

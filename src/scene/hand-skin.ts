@@ -62,6 +62,9 @@ function thumbHole(): number[] {
 
 /** Distance of each digit row along the digit, 0 at the web (or hole), 1 at the tip; also the texture v. */
 const ROW_V = [0.16, 0.29, 0.39, 0.48, 0.61, 0.69, 0.77, 0.89, 0.975];
+/** The web covers the start of the fingers, most of all the little one: move the flex pad out from under it. */
+const PAD_V: Partial<Record<number, readonly number[]>> = { 0: [0.14, 0.275], 1: [0.14, 0.275], 2: [0.14, 0.275], 3: [0.12, 0.215] };
+const rowV = (digit: number, row: number): number => PAD_V[digit]?.[row] ?? (ROW_V[row] as number);
 /** Texture v of the palm rows, wrist to web. */
 const PALM_V = [0, 0.1, 0.22, 0.4, 0.6, 0.76, 0.9, 1];
 
@@ -93,8 +96,8 @@ export function gloveCage(): Cage {
     for (let r = 0; r < DIGIT_ROWS; r++) {
       const lo = rings[r] as number[];
       const hi = rings[r + 1] as number[];
-      const v0 = r === 0 ? 0 : (ROW_V[r - 1] as number);
-      const v1 = ROW_V[r] as number;
+      const v0 = r === 0 ? 0 : rowV(d, r - 1);
+      const v1 = rowV(d, r);
       for (let k = 0; k < DIGIT; k++) {
         const n = (k + 1) % DIGIT;
         quad([lo[k] as number, hi[k] as number, hi[n] as number, lo[n] as number], [uv(v0, k), uv(v1, k), uv(v1, k + 1), uv(v0, k + 1)]);
@@ -154,8 +157,8 @@ function digitRows(c: Chain, girth: readonly number[], first: number, thumb: boo
   const joint = (i: number, r: number) => {
     const half = ((c.flex[i] as number) / 2) * RAD;
     const miter = 1 / Math.cos(half) - 1;
-    const s = shape(r * 1.035);
-    s.back *= 1 + miter * 0.75;
+    const s = shape(r * (thumb ? 1.09 : 1.06));
+    s.back *= 1.04 + miter * 0.95;
     s.pad *= 1 + miter * 0.6;
     rows.push(digitRing(jointFrame(c, i), s));
   };
@@ -167,14 +170,15 @@ function digitRows(c: Chain, girth: readonly number[], first: number, thumb: boo
   const f2 = bone(first + 1);
   if (thumb) {
     rows.push(digitRing(f0, { w: ga * 1.02, back: ga * 0.86, pad: ga * 1.12 }, L0 * 0.52));
-    rows.push(digitRing(f0, shape(num(ga, gb, 0.6), 0, 0.8), L0 - 11));
+    rows.push(digitRing(f0, shape(num(ga, gb, 0.6) * 0.95, 0, 0.8), L0 - 11));
   } else {
     rows.push(digitRing(f0, shape(num(ga, gb, 0.35), 0, 0.8), 24));
     rows.push(digitRing(f0, shape(gb * 0.985, 0, 0.6), L0 - 9.5));
   }
   joint(first, gb);
-  rows.push(digitRing(f1, shape(num(gb, gc, 0.3) * 0.985, 0, 0.7), Math.min(10, L1 * 0.4)));
-  rows.push(digitRing(f1, shape(num(gb, gc, 0.65) * 0.985, 0, 0.5), L1 - 7.5));
+  const waist = thumb ? 0.92 : 0.965;
+  rows.push(digitRing(f1, shape(num(gb, gc, 0.3) * waist, 0, 0.7), thumb ? 12 : Math.min(10, L1 * 0.4)));
+  rows.push(digitRing(f1, shape(num(gb, gc, 0.65) * waist, 0, 0.5), L1 - (thumb ? 10 : 7.5)));
   joint(first + 1, num(gb, gc, 0.8));
   // Finger pad: fuller underneath, flatter on the nail side, blunt end.
   rows.push(digitRing(f2, { w: gc * 1.02, back: gc * 0.86, pad: gc * 1.06 }, 8));
@@ -230,6 +234,9 @@ function palmPoint(row: PalmRow, col: number, cup: number): V3 {
   }
   return cupped(p, cup * step(-0.5, 3.5, c) * clamp01(row.t));
 }
+
+/** Share of the web lift taken by the points round the thumb. */
+const LIFT = [0, 0, 0.1, 0.6, 1, 1, 0.5, 0];
 
 /** Place every control point for a posed skeleton. */
 export function placeCage(s: Skeleton, pose: HandPose, out: Float64Array): void {
@@ -307,6 +314,16 @@ export function placeCage(s: Skeleton, pose: HandPose, out: Float64Array): void 
     first[k] = mix(first[k] as V3, web0, w);
     second[k] = mix(second[k] as V3, web0, w * 0.22);
   });
+  const lift = pose.web ?? 0;
+  if (lift) {
+    const up = (p: V3, w: number): V3 => [p[0] + lift * w, p[1] + lift * w * 0.55, p[2]];
+    LIFT.forEach((w, k) => {
+      first[k] = up(first[k] as V3, w);
+      second[k] = up(second[k] as V3, w * 0.35);
+      set(hole[k] as number, up(get(hole[k] as number), w * 0.85));
+    });
+    for (const [c, w] of [[1, 0.35], [0, 0.45], [19, 0.35]] as const) set(palmId(5, c), up(get(palmId(5, c)), w));
+  }
   rows.forEach((r, i) => r.forEach((p, k) => set(digitId(4, i, k), p)));
   set(capId(4), cap);
   // The unused control point inside the hole.

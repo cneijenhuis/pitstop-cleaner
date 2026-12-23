@@ -10,7 +10,7 @@ import type { Subdivision } from './hand-subdivide.ts';
 export const TEAL = 0x158f93;
 export const SUIT = 0x12808a;
 export const YELLOW = 0xf4b81c;
-const TRIM = 0x3b464c;
+const TRIM = 0x363d41;
 
 /** How the forearm leaves the hand: turns in degrees about the hand's z (towards the thumb) and x (back). */
 export interface Wrist {
@@ -327,3 +327,68 @@ export class Glove {
   }
 }
 
+
+/**
+ * A movement between poses, laid out in advance: the vertices that move, at evenly spaced steps. Playing
+ * it only mixes two rows of numbers, so it can run every frame without creating garbage.
+ */
+export class GloveTrack {
+  /** First and last (exclusive) vertex touched, for a small upload. */
+  readonly from: number;
+  readonly to: number;
+  private readonly vertices: Uint16Array;
+  private readonly frames: Float32Array[] = [];
+  private readonly glove: Glove;
+
+  constructor(glove: Glove, poseAt: (t: number) => HandPose, steps = 12) {
+    this.glove = glove;
+    const n = glove.movingVertices;
+    const all: { p: Float32Array; n: Float32Array }[] = [];
+    for (let i = 0; i <= steps; i++) {
+      glove.setPose(poseAt(i / steps), false);
+      all.push({ p: glove.position.slice(0, n * 3), n: glove.normal.slice(0, n * 3) });
+    }
+    const first = all[0] as { p: Float32Array; n: Float32Array };
+    const moving: number[] = [];
+    for (let v = 0; v < n; v++) {
+      const still = all.every((f) =>
+        [0, 1, 2].every((c) => {
+          const k = v * 3 + c;
+          return Math.abs((f.p[k] as number) - (first.p[k] as number)) < 0.01 && Math.abs((f.n[k] as number) - (first.n[k] as number)) < 0.002;
+        }),
+      );
+      if (!still) moving.push(v);
+    }
+    this.vertices = Uint16Array.from(moving);
+    this.from = moving[0] ?? 0;
+    this.to = (moving[moving.length - 1] ?? -1) + 1;
+    for (const f of all) {
+      const row = new Float32Array(moving.length * 6);
+      moving.forEach((v, i) => {
+        row.set(f.p.subarray(v * 3, v * 3 + 3), i * 6);
+        row.set(f.n.subarray(v * 3, v * 3 + 3), i * 6 + 3);
+      });
+      this.frames.push(row);
+    }
+    glove.setPose(poseAt(0), false);
+  }
+
+  /** Write the glove at `t` (0..1) into its buffers. */
+  play(t: number): void {
+    const last = this.frames.length - 1;
+    const at0 = clamp01(t) * last;
+    const i = Math.min(last - 1, Math.floor(at0));
+    const k = at0 - i;
+    const a = this.frames[i] as Float32Array;
+    const b = this.frames[i + 1] as Float32Array;
+    const { position, normal } = this.glove;
+    for (let v = 0; v < this.vertices.length; v++) {
+      const o = (this.vertices[v] as number) * 3;
+      const s = v * 6;
+      for (let c = 0; c < 3; c++) {
+        position[o + c] = (a[s + c] as number) * (1 - k) + (b[s + c] as number) * k;
+        normal[o + c] = (a[s + 3 + c] as number) * (1 - k) + (b[s + 3 + c] as number) * k;
+      }
+    }
+  }
+}

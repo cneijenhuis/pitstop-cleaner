@@ -55,7 +55,8 @@ export function createScene(canvas: HTMLCanvasElement) {
     update(dt: number) {
       time += dt;
       camRig.update(dt);
-      hands.update(time);
+      const { view, currentPhase } = camRig.controller;
+      hands.update(time, dt, view.yaw, view.pitch, currentPhase === 'jumping');
     },
     render(alpha: number) {
       camRig.apply(alpha);

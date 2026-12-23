@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { bottleDistance, bottleShell, bottleSolid, headDistance, triggerDistance, triggerMesh } from './hand-bottle.ts';
+import { bottleDistance, bottleShell, bottleSolid, headDistance, triggerDistance, triggerMesh, triggerTurn } from './hand-bottle.ts';
 import { clothMesh, glassHeight, handAbove } from './hand-cloth.ts';
-import { Glove } from './hand-glove.ts';
+import { Glove, GloveTrack } from './hand-glove.ts';
 import { into } from './hand-mesh.ts';
 import type { V3 } from './hand-mesh.ts';
 import { BOTTLE_IN_HAND, GRIP_WRIST, WIPE_POSE, WIPE_WRIST, gripPose } from './hand-poses.ts';
@@ -55,6 +55,35 @@ describe('grip on the bottle', () => {
       for (const d of ['middle', 'ring', 'little', 'thumb'] as const) expect(g[d].trigger, d).toBeGreaterThan(-2);
     });
   }
+  for (const pull of [0, 0.5, 1]) {
+    it(`hooks the index finger over the front of the trigger at a pull of ${pull}`, () => {
+      const [x, , z] = into(BOTTLE_IN_HAND, poseSkeleton(gripPose(pull)).fingers[0]!.tip);
+      // The hand comes from the far side (-z); the blade is 14 mm wide, so +4 is well past its middle.
+      expect(z).toBeGreaterThan(4);
+      // In front of the blade as seen from the neck.
+      expect(x).toBeGreaterThan(30);
+    });
+  }
+  it('turns the trigger towards the neck', () => {
+    const blade = triggerMesh().pos;
+    const low = blade.indexOf(Math.min(...blade.filter((_, i) => i % 3 === 1))) - 1;
+    const [x, y] = [blade[low]!, blade[low + 1]!];
+    const a = triggerTurn(1);
+    expect(x * Math.cos(a) - y * Math.sin(a)).toBeLessThan(x - 5);
+    expect(triggerTurn(0)).toBeCloseTo(0);
+  });
+  it('plays the prepared squeeze within half a millimetre of the real pose', () => {
+    const exact = new Glove(gripPose(0), GRIP_WRIST);
+    const played = new Glove(gripPose(0), GRIP_WRIST);
+    const track = new GloveTrack(played, gripPose);
+    for (const pull of [0.04, 0.37, 0.71, 1, 0]) {
+      exact.setPose(gripPose(pull), false);
+      track.play(pull);
+      let off = 0;
+      exact.position.forEach((v, i) => (off = Math.max(off, Math.abs(v - played.position[i]!))));
+      expect(off).toBeLessThan(0.5);
+    }
+  });
   it('moves only the index finger when the trigger is pulled', () => {
     expect(gripPose(1).fingers.slice(1)).toEqual(gripPose(0).fingers.slice(1));
     expect(gripPose(1).fingers[0].flex[1]).toBeGreaterThan(gripPose(0).fingers[0].flex[1]);
@@ -92,6 +121,26 @@ describe('cloth under the hand', () => {
       gap[d] = Math.min(gap[d], z - topOf(cloth, x, y));
     });
     for (const d of DIGITS) expect(Math.abs(gap[d]), d).toBeLessThan(2);
+  });
+  it('keeps the wrist and sleeve above the glass', () => {
+    const glove = new Glove(WIPE_POSE, WIPE_WRIST, true);
+    for (let i = 0; i < glove.position.length; i += 3) {
+      const [x, y, z] = [glove.position[i]!, glove.position[i + 1]!, glove.position[i + 2]!];
+      expect(z).toBeGreaterThan(glassHeight(x, y));
+    }
+  });
+  it('shows no inner layer through the top layer', () => {
+    const top = { pos: cloth.pos, idx: cloth.idx.slice(0, cloth.topTriangles * 3) };
+    let checked = 0;
+    for (let t = cloth.topTriangles * 3; t < cloth.idx.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => cloth.pos.slice(cloth.idx[t + k]! * 3, cloth.idx[t + k]! * 3 + 3)) as [V3, V3, V3];
+      const m = [0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3) as V3;
+      const above = topOf(top, m[0], m[1]);
+      if (above === -Infinity) continue;
+      checked++;
+      expect(m[2]).toBeLessThan(above + 0.6);
+    }
+    expect(checked).toBeGreaterThan(100);
   });
   it('shows 20 to 50 mm beyond the longest finger', () => {
     const ys = cloth.pos.filter((_, i) => i % 3 === 1);

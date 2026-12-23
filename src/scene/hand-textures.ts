@@ -1,4 +1,4 @@
-import { CanvasTexture, LinearSRGBColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, LinearSRGBColorSpace, SRGBColorSpace } from 'three';
 import type { Texture } from 'three';
 import { REGION } from './hand-skin.ts';
 
@@ -64,9 +64,9 @@ function noise(c: Ctx, x: number, y: number, w: number, h: number, amount: numbe
   c.putImageData(d, x, y);
 }
 
-const BACK = '#626e75';
-const GRIP = '#515c62';
-const STITCH = '#aab6ba';
+const BACK = '#565c60';
+const GRIP = '#41474b';
+const STITCH = '#9aa3a5';
 const TEAL = '#158f93';
 
 export function gloveTextures(): { map: Texture; normalMap: Texture } {
@@ -100,7 +100,7 @@ export function gloveTextures(): { map: Texture; normalMap: Texture } {
     hgt.strokeStyle = '#404040';
     path(hgt);
     col.lineWidth = 2.5;
-    col.strokeStyle = '#30383d';
+    col.strokeStyle = '#22272a';
     col.setLineDash([]);
     path(col);
     if (!seam) return;
@@ -130,8 +130,8 @@ export function gloveTextures(): { map: Texture; normalMap: Texture } {
     for (const u of [0.45 / 8, 3.55 / 8]) line(r, [[u, thumb ? 0.24 : 0], [u, 0.93]], false);
     // Flex pad on the first bone and stretch ribs over the joints.
     if (!thumb) {
-      rect(hgt, r, 1.15 / 8, 0.12, 2.85 / 8, 0.31, '#c8c8c8', 14);
-      rect(col, r, 1.15 / 8, 0.12, 2.85 / 8, 0.31, TEAL, 14);
+      rect(hgt, r, 1.15 / 8, 0.175, 2.85 / 8, 0.335, '#c8c8c8', 14);
+      rect(col, r, 1.15 / 8, 0.175, 2.85 / 8, 0.335, TEAL, 14);
     }
     const joints = thumb ? [0.4, 0.7] : [0.39, 0.69];
     for (const j of joints) {
@@ -140,7 +140,7 @@ export function gloveTextures(): { map: Texture; normalMap: Texture } {
       }
       // Creases on the pad side.
       rect(hgt, r, 4.8 / 8, j - 0.006, 7.2 / 8, j + 0.006, '#4c4c4c', 3);
-      rect(col, r, 4.8 / 8, j - 0.004, 7.2 / 8, j + 0.004, '#343c41', 2);
+      rect(col, r, 4.8 / 8, j - 0.004, 7.2 / 8, j + 0.004, '#24292c', 2);
     }
     // Silicone grip bars on the pads.
     for (const [a, b] of [[0.76, 0.93], [0.47, 0.62]] as const) {
@@ -190,34 +190,68 @@ export function gloveTextures(): { map: Texture; normalMap: Texture } {
   return { map, normalMap: normalMap(soft, 2.6, false) };
 }
 
-/** Tiling microfibre: short loops in a loose waffle. */
-export function clothNormalMap(): Texture {
-  const n = 256;
-  const c = canvas(n, n);
-  c.fillStyle = '#707070';
-  c.fillRect(0, 0, n, n);
-  const r = random(77);
-  for (let i = 0; i < 2600; i++) {
-    const g = Math.floor(90 + r() * 130);
-    c.fillStyle = `rgb(${g},${g},${g})`;
-    const x = r() * n;
-    const y = r() * n;
-    c.beginPath();
-    c.ellipse(x, y, 2 + r() * 2.5, 1.5 + r() * 1.5, r() * 3, 0, 7);
-    c.fill();
+/** One texture for the whole folded sheet (u across 174 mm, v along 200 mm): waffle, stitched hem, wrinkles. */
+export function clothTextures(): { map: Texture; normalMap: Texture } {
+  const w = 512;
+  const h = 512;
+  const col = canvas(w, h);
+  const hgt = canvas(w, h);
+  const mx = w / 174;
+  const my = h / 200;
+  col.fillStyle = '#ffffff';
+  col.fillRect(0, 0, w, h);
+  hgt.fillStyle = '#808080';
+  hgt.fillRect(0, 0, w, h);
+  // Broad soft wrinkles running out from the fingertips and across the heel.
+  const wrinkle = (pts: number[], width: number, light: string, dark: string) => {
+    const [x0, y0, cx, cy, x1, y1] = pts.map((v, i) => (i % 2 ? h - v * my : v * mx)) as [number, number, number, number, number, number];
+    for (const [d, s] of [[0, light], [width * 0.8, dark]] as const) {
+      hgt.strokeStyle = s;
+      hgt.lineWidth = width;
+      hgt.lineCap = 'round';
+      hgt.beginPath();
+      hgt.moveTo(x0 + d, y0 + d * 0.4);
+      hgt.quadraticCurveTo(cx + d, cy + d * 0.4, x1 + d, y1 + d * 0.4);
+      hgt.stroke();
+    }
+  };
+  hgt.filter = 'blur(5px)';
+  for (const p of [
+    [112, 160, 122, 178, 140, 196], [98, 172, 100, 186, 92, 199], [70, 176, 60, 186, 44, 197], [48, 150, 30, 160, 6, 168],
+    [128, 110, 146, 118, 170, 112], [34, 108, 20, 104, 3, 112], [36, 70, 20, 60, 4, 62], [126, 60, 148, 52, 172, 58], [118, 140, 140, 150, 170, 150],
+  ]) wrinkle(p, 11, '#d8d8d8', '#404040');
+  hgt.filter = 'none';
+  // Waffle of 5 mm cells: raised ribs, darker pockets.
+  const cell = 5;
+  for (let y = 0; y < 200; y += cell) {
+    for (let x = 0; x < 174; x += cell) {
+      col.fillStyle = 'rgba(120,70,0,0.16)';
+      hgt.fillStyle = 'rgba(0,0,0,0.13)';
+      for (const c of [col, hgt]) {
+        c.beginPath();
+        c.roundRect((x + 1.1) * mx, (y + 1.1) * my, (cell - 2.0) * mx, (cell - 2.0) * my, 3);
+        c.fill();
+      }
+    }
   }
-  c.strokeStyle = 'rgba(60,60,60,0.55)';
-  c.lineWidth = 3;
-  for (let i = 0; i < n; i += 32) {
-    c.beginPath();
-    c.moveTo(i, 0);
-    c.lineTo(i, n);
-    c.moveTo(0, i);
-    c.lineTo(n, i);
-    c.stroke();
+  // Overlocked hem along the sides and the back edge.
+  for (const [x, y, a, b] of [[0, 0, 5, 200], [169, 0, 5, 200], [0, 194, 174, 6]] as const) {
+    col.fillStyle = '#f4e2ae';
+    col.fillRect(x * mx, y * my, a * mx, b * my);
+    hgt.fillStyle = '#a8a8a8';
+    hgt.fillRect(x * mx, y * my, a * mx, b * my);
   }
-  const t = normalMap(c, 1.6, true);
-  t.wrapS = RepeatWrapping;
-  t.wrapT = RepeatWrapping;
-  return t;
+  hgt.setLineDash([5, 4]);
+  col.setLineDash([5, 4]);
+  for (const c of [hgt, col]) {
+    c.strokeStyle = c === hgt ? '#404040' : '#fff2c4';
+    c.lineWidth = 2;
+    c.strokeRect(6 * mx, -20, (174 - 12) * mx, h - 7 * my + 20);
+  }
+  noise(hgt, 0, 0, w, h, 26, 21);
+  noise(col, 0, 0, w, h, 14, 22);
+  const map = new CanvasTexture(col.canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  return { map, normalMap: normalMap(hgt, 2.2, false) };
 }

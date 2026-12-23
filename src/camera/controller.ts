@@ -93,6 +93,11 @@ export class CameraController {
     return this.phase;
   }
 
+  /** The pose of the last update, without interpolation. */
+  get view(): Readonly<Pose> {
+    return this.curr;
+  }
+
   setAspect(aspect: number): void {
     if (Math.abs(aspect - this.aspect) < 1e-6) return;
     this.aspect = aspect;
