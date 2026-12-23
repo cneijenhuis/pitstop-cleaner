@@ -31,38 +31,38 @@ describe('sound levels', () => {
     expect(soundLevels(tools({ action: 'spray' }), { ...moving, speed: 0 })).toEqual({ ...SILENT, hiss: 1 });
   });
 
-  it('rubs softly and squeaks on wet glass, scratches over dry dirt', () => {
+  it('rubs softly and swishes on wet glass, scratches over dry dirt', () => {
     const onWet = soundLevels(tools(wet), moving);
     const onDry = soundLevels(tools(dry), moving);
     expect(onWet.rub).toBeGreaterThan(0.3);
-    expect(onWet.squeak).toBeGreaterThan(0.3);
+    expect(onWet.swish).toBeGreaterThan(0.3);
     expect(onWet.scratch).toBe(0);
     expect(onDry.scratch).toBeGreaterThan(0.3);
-    expect([onDry.rub, onDry.squeak]).toEqual([0, 0]);
+    expect([onDry.rub, onDry.swish]).toEqual([0, 0]);
     expect(onDry.scratchHz).toBeGreaterThan(2 * onWet.rubHz);
   });
 
-  it('does not squeak on dry glass, and does not scratch where no dirt is met', () => {
+  it('does not swish on dry glass, and does not scratch where no dirt is met', () => {
     const clean = soundLevels(tools({ dryness: 1 }), moving);
-    expect([clean.squeak, clean.scratch]).toEqual([0, 0]);
+    expect([clean.swish, clean.scratch]).toEqual([0, 0]);
     expect(clean.rub).toBeGreaterThan(0);
   });
 
-  it('grows and rises with speed, and stays below 2 kHz when squeaking', () => {
+  it('grows and rises with speed, and stays below 2 kHz when swishing', () => {
     let last = soundLevels(tools(wet), { ...moving, speed: STILL_SPEED + 10 });
     for (let speed = 150; speed <= FULL_SPEED * 4; speed += 150) {
       const next = soundLevels(tools(wet), { ...moving, speed, turns: 1 });
       expect(next.rub).toBeGreaterThanOrEqual(last.rub);
-      expect(next.squeakHz).toBeGreaterThanOrEqual(last.squeakHz);
-      expect(next.squeakHz).toBeLessThan(2000);
+      expect(next.swishHz).toBeGreaterThanOrEqual(last.swishHz);
+      expect(next.swishHz).toBeLessThan(2000);
       expect(next.rub).toBeLessThanOrEqual(1);
       last = next;
     }
   });
 
-  it('squeaks only for a part of the way', () => {
+  it('swishes only for a part of the way', () => {
     let on = 0;
-    for (let path = 0; path < 2000; path += 10) if (soundLevels(tools(wet), { ...moving, path }).squeak > 0) on++;
+    for (let path = 0; path < 2000; path += 10) if (soundLevels(tools(wet), { ...moving, path }).swish > 0) on++;
     expect(on / 200).toBeGreaterThan(0.25);
     expect(on / 200).toBeLessThan(0.6);
   });
@@ -92,20 +92,20 @@ describe('sound over time', () => {
     expect(s.step(DT, tools({ speed: 0 }))).toEqual(SILENT);
   });
 
-  it('keeps squeaking for a while with the cloth that took up the fluid', () => {
+  it('keeps swishing for a while with the cloth that took up the fluid', () => {
     const s = new SoundState();
     s.step(DT, tools(wet));
-    const squeaks = (seconds: number) => {
+    const swishes = (seconds: number) => {
       let n = 0;
-      for (let i = 0; i < seconds * 60; i++) if (s.step(DT, tools()).squeak > 0) n++;
+      for (let i = 0; i < seconds * 60; i++) if (s.step(DT, tools()).swish > 0) n++;
       return n;
     };
-    expect(squeaks(1.5)).toBeGreaterThan(0);
-    squeaks(2);
-    expect(squeaks(2)).toBe(0);
+    expect(swishes(1.5)).toBeGreaterThan(0);
+    swishes(2);
+    expect(swishes(2)).toBe(0);
   });
 
-  it('squeaks anew at another pitch after a turn', () => {
+  it('swishes anew at another pitch after a turn', () => {
     const s = new SoundState();
     const run = (x: number, steps: number) => {
       let out = SILENT;
@@ -113,11 +113,11 @@ describe('sound over time', () => {
       return out;
     };
     const there = run(1, 40);
-    expect(there.squeak).toBe(0);
+    expect(there.swish).toBe(0);
     const back = run(-1, 6);
-    expect(back.squeak).toBeGreaterThan(0);
+    expect(back.swish).toBeGreaterThan(0);
     const again = run(1, 6);
-    expect(again.squeakHz).not.toBe(back.squeakHz);
+    expect(again.swishHz).not.toBe(back.swishHz);
   });
 });
 
@@ -137,8 +137,8 @@ describe('with the real tools', () => {
     }
     const [a, b] = [stroke(dirty), stroke(soaked)];
     expect(a.scratch).toBeGreaterThan(0.5);
-    expect(a.squeak).toBe(0);
+    expect(a.swish).toBe(0);
     expect(b.scratch).toBeLessThan(0.05);
-    expect(b.squeak).toBeGreaterThan(0.3);
+    expect(b.swish).toBeGreaterThan(0.3);
   });
 });

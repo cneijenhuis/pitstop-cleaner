@@ -9,7 +9,10 @@ function param(value = 0) {
     value,
     target: value,
     writes: 0,
-    setTargetAtTime(v: number) {
+    /** Time of the latest ramp. */
+    from: 0,
+    setTargetAtTime(v: number, at = 0) {
+      this.from = at;
       this.target = v;
       this.writes++;
     },
@@ -70,7 +73,7 @@ function setup(resume = works, create?: () => AudioContext) {
     page.hidden = hidden;
     page.dispatchEvent(new Event('visibilitychange'));
   };
-  /** The loudness of hiss, rub, scratch and squeak as last set (gains 1 to 4; 0 is the master). */
+  /** The loudness of hiss, rub, scratch and swish as last set (gains 1 to 4; 0 is the master). */
   const levels = () => gains.slice(1, 5).map((g) => g.target);
   return { sound, ctx, gains, createContext, vibrate, gesture, hide, levels };
 }
@@ -121,6 +124,15 @@ describe('playing and stopping', () => {
     expect(s.levels()[0]).toBeGreaterThan(0);
     s.sound.update(1 / 60, idle);
     expect(s.levels()).toEqual([0, 0, 0, 0]);
+  });
+
+  it('lets a squirt sound even when a slow frame runs all its steps at once', () => {
+    const s = setup();
+    s.gesture();
+    // The context's clock stands still between the two.
+    s.sound.update(1 / 60, spray);
+    s.sound.update(1 / 60, idle);
+    expect(s.gains[1]!.from).toBeGreaterThanOrEqual(0.1);
   });
 
   it('writes nothing while nothing changes', () => {

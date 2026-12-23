@@ -6,7 +6,7 @@ import { SILENT } from './levels.ts';
 import type { Levels } from './levels.ts';
 
 /** Gain of each sound at level 1. */
-const GAIN = { hiss: 0.09, rub: 0.17, scratch: 0.14, squeak: 0.12 };
+const GAIN = { hiss: 0.09, rub: 0.17, scratch: 0.14, swish: 0.12 };
 /** Time constants (s): soft going up; going down fast enough to be silent within 0.1 s. */
 const ATTACK = 0.015;
 const RELEASE = 0.012;
@@ -39,7 +39,7 @@ export function noise(length: number): Float32Array<ArrayBuffer> {
 export class SoundEngine {
   private readonly master: GainNode;
   private readonly gains: Record<keyof typeof GAIN, GainNode>;
-  private readonly filters: { rub: BiquadFilterNode; scratch: BiquadFilterNode; squeak: BiquadFilterNode };
+  private readonly filters: { rub: BiquadFilterNode; scratch: BiquadFilterNode; swish: BiquadFilterNode };
   private last: Levels = SILENT;
   private puffed = 0;
 
@@ -72,12 +72,12 @@ export class SoundEngine {
 
     this.master = gain(volume);
     this.master.connect(ctx.destination);
-    this.gains = { hiss: gain(0), rub: gain(0), scratch: gain(0), squeak: gain(0) };
+    this.gains = { hiss: gain(0), rub: gain(0), scratch: gain(0), swish: gain(0) };
     this.filters = {
       rub: filter('lowpass', SILENT.rubHz),
       scratch: filter('bandpass', SILENT.scratchHz, 1.1),
       // Broad on purpose: noise through a narrow filter whistles.
-      squeak: filter('bandpass', SILENT.squeakHz, 1.8),
+      swish: filter('bandpass', SILENT.swishHz, 1.8),
     };
     const white = source();
 
@@ -92,7 +92,7 @@ export class SoundEngine {
     chain(white, filter('highpass', 2200), filter('lowpass', 7500), flutter, this.gains.hiss, this.master);
 
     chain(white, this.filters.rub, this.gains.rub, this.master);
-    chain(white, this.filters.squeak, this.gains.squeak, this.master);
+    chain(white, this.filters.swish, this.gains.swish, this.master);
 
     // Scratch: a band of noise, broken into grains by the same noise played very slowly.
     const grains = gain(0.55);
@@ -139,7 +139,7 @@ export class SoundEngine {
       }
       this.last = { ...this.last, [key]: value };
     }
-    for (const [key, hz] of [['rub', levels.rubHz], ['scratch', levels.scratchHz], ['squeak', levels.squeakHz]] as const) {
+    for (const [key, hz] of [['rub', levels.rubHz], ['scratch', levels.scratchHz], ['swish', levels.swishHz]] as const) {
       const name = `${key}Hz` as const;
       // A silent sound needs no tuning; keep its last pitch while it fades.
       if (levels[key] === 0 || Math.abs(hz - this.last[name]) < 8) continue;

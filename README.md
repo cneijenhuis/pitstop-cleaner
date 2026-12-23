@@ -23,14 +23,17 @@ Standing: drag (touch or mouse) to look around; tap, click or press Space to jum
 On the nose:
 
 - Touch: a finger on the glass uses the active tool (cloth at first). Tap the bottle hand or the cloth hand to
-  choose, or hold the bottle with one thumb and drag with the other hand to spray for as long as it is held.
-- Mouse: left button wipes, right button or held Space sprays at the cursor; whichever was pressed last counts.
+  choose. The cloth wipes for as long as you drag. The bottle has a pump: each tap sprays one squirt, and holding
+  or dragging adds nothing. You can also hold the bottle with one thumb and tap with the other hand.
+- Mouse: drag with the left button to wipe; each right click or press of Space sprays once at the cursor, also
+  in the middle of a wipe.
+- Up to five squirts a second; one tap made sooner is kept and sprayed next. About 15 squirts cover the glass.
 - "Hop off" (top right) or E jumps back.
 
 Spray first and give the fluid time: dust loosens almost at once, rubber within a second, bugs within 2.5
 seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe again to repair it.
 
-You hear it: the spray hisses, a cloth on wet glass rubs softly with a wet swish now and then, on dry dirt it
+You hear it: each squirt hisses briefly, a cloth on wet glass rubs softly with a wet swish now and then, on dry dirt it
 scratches. Sound starts with the first touch or key (it asks to play in the iPhone's silent mode too, which
 pauses other music); where the browser
 can vibrate, which iOS cannot, a tool starts with a short pulse.

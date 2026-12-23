@@ -12,11 +12,11 @@ export interface Levels {
   scratch: number;
   scratchHz: number;
   /** The wet swish that swells now and then over the rub, and the middle of its band (Hz). Too broad for a pitch. */
-  squeak: number;
-  squeakHz: number;
+  swish: number;
+  swishHz: number;
 }
 
-export const SILENT: Levels = { hiss: 0, rub: 0, rubHz: 900, scratch: 0, scratchHz: 2600, squeak: 0, squeakHz: 1100 };
+export const SILENT: Levels = { hiss: 0, rub: 0, rubHz: 900, scratch: 0, scratchHz: 2600, swish: 0, swishHz: 1100 };
 
 /** A stroke slower than this is a resting hand (mm/s); at the second it sounds its loudest. */
 export const STILL_SPEED = 25;
@@ -24,18 +24,18 @@ export const FULL_SPEED = 900;
 /** Dirt per cell (see `ToolState.grime`): the traces left behind are not heard, a little more scratches in full. */
 const TRACE_GRIME = 0.01;
 const FULL_GRIME = 0.05;
-/** The squeak comes in patches: once per this much path (mm), for this share of it. */
-const SQUEAK_EVERY = 520;
-const SQUEAK_SHARE = 0.45;
+/** The swish comes in patches: once per this much path (mm), for this share of it. */
+const SWISH_EVERY = 520;
+const SWISH_SHARE = 0.45;
 
 export interface Motion {
   /** Speed of the hand, held over steps without a pointer report (mm/s). */
   speed: number;
-  /** Path since the last turn (mm): where in its patches the squeak is. */
+  /** Path since the last turn (mm): where in its patches the swish is. */
   path: number;
-  /** Turns made: neighbouring strokes squeak at different pitches. */
+  /** Turns made: neighbouring strokes swish at different pitches. */
   turns: number;
-  /** Fluid the cloth has picked up, 0 to 1: a wet cloth still squeaks on the glass it has just cleared. */
+  /** Fluid the cloth has picked up, 0 to 1: a wet cloth still swishes on the glass it has just cleared. */
   damp: number;
 }
 
@@ -51,8 +51,8 @@ export function soundLevels(tools: Readonly<ToolState>, motion: Motion): Levels 
   const rough = clamp(tools.dryness) * clamp((tools.grime - TRACE_GRIME) / (FULL_GRIME - TRACE_GRIME));
   const wet = clamp(Math.max(tools.wetness, motion.damp) * 2);
 
-  const phase = (motion.path % SQUEAK_EVERY) / SQUEAK_EVERY;
-  const patch = smooth(clamp(phase / 0.08)) * smooth(clamp((SQUEAK_SHARE - phase) / 0.12));
+  const phase = (motion.path % SWISH_EVERY) / SWISH_EVERY;
+  const patch = smooth(clamp(phase / 0.08)) * smooth(clamp((SWISH_SHARE - phase) / 0.12));
   const pitch = motion.turns % 2 ? 1.16 : 1;
 
   return {
@@ -61,8 +61,8 @@ export function soundLevels(tools: Readonly<ToolState>, motion: Motion): Levels 
     rubHz: 800 + 900 * pace,
     scratch: loud * rough,
     scratchHz: 2300 + 1500 * pace,
-    squeak: loud * wet * (1 - rough) * (1 - rough) * patch,
-    squeakHz: (850 + 650 * Math.sqrt(pace)) * pitch,
+    swish: loud * wet * (1 - rough) * (1 - rough) * patch,
+    swishHz: (850 + 650 * Math.sqrt(pace)) * pitch,
   };
 }
 
@@ -90,7 +90,7 @@ export class SoundState {
       motion.speed = tools.speed;
       this.grime = tools.grime;
       const { x, y } = tools.direction;
-      // A turn back, or round a corner, starts the squeak anew.
+      // A turn back, or round a corner, starts the swish anew.
       if (this.heading && this.heading.x * x + this.heading.y * y < 0.2) {
         motion.turns++;
         motion.path = 0;
