@@ -25,11 +25,11 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 - The hose is connected only while refuelling; before and after it hangs at the rig.
 
 ### No timer, and the card
-- First built with a ring that ran empty and counted the overrun; removed after the user's test: a countdown on the screen is not wanted. The time is told by the crew's work, the hose leaving, the car coming down, a beep for each of the last five seconds, the engine and the pat on the car.
+- First built with a ring that ran empty and counted the overrun; removed after the user's test: a countdown on the screen is not wanted. The time is told by the crew's work, the hose leaving, the car coming down, the engine and the pat on the car.
 - Plain DOM over the canvas, updated at most ten times a second.
 
 ### Sound
-- Engine, air guns, fuel flow and the beeps of the last five seconds are part of `pit-sounds`, which goes live together with this change.
+- Engine, air guns and fuel flow are part of `pit-sounds`, which goes live together with this change.
 
 ### Bugs and soaking
 - First played as it is (2.5 s). If waiting feels like dead time under the clock, candidates are 1.5 s, or bugs that need a second pass instead of waiting. Decided by the user after a test.

@@ -35,7 +35,7 @@ Drawing the dirt SHALL add no draw calls. The grid SHALL be sent to the graphics
 - **THEN** no dirt data is uploaded after the first frame and the draw calls equal those of a clean windscreen
 
 ### Requirement: Windscreen for this session
-Each page load SHALL show a new dirty windscreen at medium dirtiness. The address parameters `seed` and `dirt` SHALL select a fixed seed and a dirtiness from 0 to 1. Invalid values SHALL be ignored.
+Each round SHALL show a new dirty windscreen at medium dirtiness. The address parameters `seed` and `dirt` SHALL select a fixed seed and a dirtiness from 0 to 1. Invalid values SHALL be ignored.
 
 #### Scenario: Fixed windscreen
 - **WHEN** the page is opened twice with `?seed=7&dirt=0.8`
@@ -44,3 +44,7 @@ Each page load SHALL show a new dirty windscreen at medium dirtiness. The addres
 #### Scenario: Invalid parameters
 - **WHEN** the page is opened with `?dirt=abc`
 - **THEN** it loads normally with medium dirtiness
+
+#### Scenario: Fixed seed over several rounds
+- **WHEN** several rounds are played with `?seed=7`
+- **THEN** each has the same windscreen

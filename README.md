@@ -57,7 +57,7 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
 The pit lane is heard too: a quiet background of other garages and of the crowd across the main straight, with a
 distant air gun, a clank or a cheer now and then, and every 5 to 20 seconds one to five race cars passing on the
 straight. Once the round hands its moment to the sound, our own stop is heard with it: the car driving in, the air
-jacks, the four wheel guns, the wheels, the fuel, a beep in each of the last five seconds, and the engine firing
+jacks, the four wheel guns, the wheels, the fuel, and the engine firing
 for the departure. All of it steps back a little while a tool is used.
 
 ## Structure
@@ -111,7 +111,7 @@ for the departure. All of it steps back a little while a tool is used.
   - pure: `schedule.ts` (seeded events and groups of cars), `pass.ts` (pitch, loudness and side of a passing car),
     `own-car.ts` (our engine from the round's moment), `crew-cues.ts` (what is heard when, from
     `src/round/stop-plan.ts`), `motors.ts` (harmonics of the engines), `stereo.ts`, `samples.ts` (gun, knocks, fuel,
-    beeps, sample by sample) and `balance.ts` (group levels, ducking, limiter curve);
+    sample by sample) and `balance.ts` (group levels, ducking, limiter curve);
   - nodes: `background.ts`, `traffic.ts`, `stop-sounds.ts`, `motor-voice.ts` (one engine) and `nodes.ts`.
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
   UVs: dust, bugs, rubber, smear, fluid, soak), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,

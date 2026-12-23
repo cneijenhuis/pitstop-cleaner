@@ -1,5 +1,5 @@
 /*
- * Short sounds, worked out sample by sample: air gun, fuel flow, knocks and beeps. Pure; each starts and ends
+ * Short sounds, worked out sample by sample: air gun, fuel flow, and knocks. Pure; each starts and ends
  * at silence (the fuel loops instead) and peaks at 1 or less.
  */
 import { mulberry32 } from '../dirt/random.ts';
@@ -119,14 +119,4 @@ export function starter(rate: number, seconds = 0.3): Samples {
     out[i] = chug * (low(teeth) * 0.7 + low(random() * 2 - 1) * 0.9);
   }
   return finish(out, rate, 0.9, 0.006);
-}
-
-/** A beep of the stop's last seconds; the one for "time up" is lower pitched and long. */
-export function beep(rate: number, hz: number, seconds: number): Samples {
-  const out = new Float32Array(Math.round(seconds * rate));
-  for (let i = 0; i < out.length; i++) {
-    const t = i / rate;
-    out[i] = Math.sin(TAU * hz * t) + 0.25 * Math.sin(TAU * 3 * hz * t);
-  }
-  return finish(out, rate, 0.9, 0.005);
 }

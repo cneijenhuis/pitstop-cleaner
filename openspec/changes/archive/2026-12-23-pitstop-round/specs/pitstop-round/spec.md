@@ -29,11 +29,11 @@ Jumping on SHALL be possible from the moment the car stands still. Trying it whi
 - **THEN** they stumble and land on the hood one second later than with a perfect jump, the round records the stumble, and a note says why
 
 ### Requirement: Stop length
-The crew's work SHALL take a set time per stop, 30 seconds by default, counted from the moment the car stands still. The time left SHALL NOT be shown on the screen, neither as a number nor as a gauge: the player judges it by the work of the crew. The last five seconds SHALL be announced by beeps, and the car SHALL be let down before the end. Nothing about the result SHALL be shown during the stop.
+The crew's work SHALL take a set time per stop, 30 seconds by default, counted from the moment the car stands still. The time left SHALL NOT be shown on the screen, neither as a number nor as a gauge: the player judges it by the work of the crew. The end SHALL be announced by the fuel hose leaving two to three seconds before it and the car being let down, clear without sound. Nothing about the result SHALL be shown during the stop.
 
 #### Scenario: Knowing the time
-- **WHEN** the player is cleaning and five seconds are left
-- **THEN** a beep sounds every second, the fuel hose is taken away and the car is let down, and no timer is on the screen
+- **WHEN** the player is cleaning with the sound off and three seconds are left
+- **THEN** the fuel hose is taken away and then the car is let down, and no timer is on the screen
 
 ### Requirement: Hopping on and off
 The player SHALL be able to hop off at any time while the car stands. While the crew is still working they SHALL be able to jump back on. Leaving early SHALL bring no advantage. If the player is not on the car when the crew is done, the car SHALL be released.

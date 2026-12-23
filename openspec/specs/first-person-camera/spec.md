@@ -6,11 +6,15 @@ What the player sees and controls as the windscreen cleaner: standing beside the
 ## Requirements
 
 ### Requirement: Standing pose with look-around
-The camera SHALL start in a standing pose at eye height (about 1.7 m) beside the pit box, facing the car. Dragging on touch or with the mouse SHALL turn the view, limited to 60 degrees left or right and 25 degrees up or down from the resting direction.
+The camera SHALL start in a standing pose at eye height (about 1.7 m) beside the car's path, facing the car, at least 50 cm clear of it when it drives in or out. Dragging on touch or with the mouse SHALL turn the view, limited to 60 degrees left or right and 25 degrees up or down from the resting direction.
 
 #### Scenario: Drag to look
 - **WHEN** the player drags horizontally across the screen in the standing pose
 - **THEN** the view turns in the drag direction and stops at 60 degrees from the resting direction
+
+#### Scenario: Car drives past
+- **WHEN** the car arrives or leaves
+- **THEN** it stays in view without passing through the player
 
 ### Requirement: Hood pose framing
 On the hood the camera SHALL crouch on the car's nose looking at the windscreen with a fixed view (no look-around). The whole windscreen SHALL be visible and fill at least 85% of the screen dimension that limits it: the width in portrait, the height on phones in landscape, and on wider-than-tall desktop windows whichever of the two the glass reaches first.
@@ -28,7 +32,7 @@ On the hood the camera SHALL crouch on the car's nose looking at the windscreen 
 - **THEN** the view does not turn
 
 ### Requirement: Jump transition
-Moving between poses SHALL be a smooth jump of 0.5 to 0.8 seconds along an arc that rises above both poses, easing the view direction from one pose to the other. Until a round flow exists, a tap or click without dragging, or the Space key, SHALL jump onto the hood, and a hop-off button of at least 44 px or the E key SHALL jump back. The button SHALL only show on the hood and SHALL NOT cover the windscreen.
+Moving between poses SHALL be a smooth jump of 0.5 to 0.8 seconds along an arc that rises above both poses, easing the view direction from one pose to the other. While the round allows it, a tap or click without dragging, or the Space key, SHALL jump onto the hood, and a hop-off button of at least 44 px or the E key SHALL jump back. The button SHALL only show on the hood and SHALL NOT cover the windscreen.
 
 #### Scenario: Jump onto the hood
 - **WHEN** the player taps in the standing pose

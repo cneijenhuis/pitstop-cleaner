@@ -5,7 +5,7 @@
 import { touchdown, WHEEL_DOWN, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 
-export type Shot = 'clunk' | 'thud' | 'knock' | 'starter' | 'beep' | 'timeUp';
+export type Shot = 'clunk' | 'thud' | 'knock' | 'starter';
 export type Lasting = 'liftUp' | 'liftDown' | 'gun' | 'fuel';
 
 /** A place by the car: metres towards +x and +z of its middle. */
@@ -70,7 +70,5 @@ export function crewCues(plan: StopPlan): { shots: ShotCue[]; lasting: LastingCu
   });
   last(plan.fuel, 'fuel', FUEL_AT);
   shot(plan.ignition, 'starter', 1, MIDDLE);
-  for (let left = 5; left >= 1; left--) shot(plan.done - left, 'beep');
-  shot(plan.done, 'timeUp');
   return { shots: shots.sort((a, b) => a.at - b.at), lasting };
 }

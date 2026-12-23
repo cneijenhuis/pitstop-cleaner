@@ -109,7 +109,7 @@ const SOUNDS: [title: string, sounds: [name: string, sound: Sound][]][] = [
     ['Wheels: guns loosen, wheels off', stop(['stopped', 1.05, 2.9])],
     ['Fuel flowing', stop(['stopped', 5, 10])],
     ['One wheel on and tightened', stop(['stopped', 13, 16])],
-    ['Beeps, car let down, engine starts', stop(['stopped', 27.5, 32])],
+    ['Car let down, engine starts', stop(['stopped', 27.5, 32])],
     ['Car drives away', stop(['stopped', 31, 31.4], ['leaving', 0, 3], ['over', 0, 1.5])],
   ]],
   ['Tools', [

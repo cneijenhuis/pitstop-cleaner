@@ -8,7 +8,7 @@ Only the tools can be heard so far. A real pit lane is never quiet: other garage
 
 - **Background**: a constant, quiet bed of pit noise: other mechanics and garages (murmur, now and then a distant air gun, a clank, a tool put down) and the fans in the grandstand across the main straight, with a cheer from time to time.
 - **Passing cars** on the main straight every now and then, alone or several close together, with the typical drop in pitch as they go by, moving from one side to the other.
-- **Our own stop**: the car's engine as it drives in, stops and leaves, the air guns of our mechanics, the fuel flow, and the beeps of the last five seconds.
+- **Our own stop**: the car's engine as it drives in, stops and leaves, the air guns of our mechanics and the fuel flow. Beeps for the last five seconds were built and removed at the user's wish: the hose leaving is sign enough.
 - The tools stay clearly audible over all of it.
 
 ## Out of scope

@@ -9,7 +9,7 @@ import { motorParts } from './motor-voice.ts';
 import { ownEngine } from './own-car.ts';
 import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
 import { PitSounds } from './pit.ts';
-import { beep, clank, clunk, fuel, gun, knock, putDown, starter, thud } from './samples.ts';
+import { clank, clunk, fuel, gun, knock, putDown, starter, thud } from './samples.ts';
 import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, trafficSchedule } from './schedule.ts';
 import { LATE, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
@@ -157,7 +157,6 @@ describe('cues of the crew', () => {
       plan.wheels.flatMap((w) => [w.loosen.from, w.tighten.from]).sort(),
     );
     expect(lasting.find((c) => c.sound === 'fuel')).toMatchObject(plan.fuel);
-    expect(shots.filter((s) => s.sound === 'beep').map((s) => s.at)).toEqual([5, 4, 3, 2, 1].map((n) => stop - n));
     expect(shots.find((s) => s.sound === 'thud')!.at).toBe(touchdown(plan));
     // The tyres are down then, and not a moment before.
     const lift = (t: number) => carLift({ phase: 'stopped', t, stop });
@@ -324,13 +323,6 @@ describe('sounds of the stop', () => {
     expect(s.playing()).toEqual([]);
   });
 
-  it('beeps "time up" when the car is released at once', () => {
-    const s = setup();
-    s.run('stopped', 29.5, 29.99);
-    const made = s.step(moment('leaving', 0));
-    expect(made.some((x) => Math.abs((x.buffer as { duration: number } | null)?.duration! - 0.6) < 0.01)).toBe(true);
-  });
-
   it('is silent without a round', () => {
     const s = setup();
     expect(s.step(undefined)).toEqual([]);
@@ -363,7 +355,6 @@ describe('samples', () => {
     ['put down', putDown(rate)],
     ['gun', gun(rate)],
     ['starter', starter(rate)],
-    ['beep', beep(rate, 1050, 0.11)],
   ])('%s starts and ends in silence and stays within range', (_, data) => {
     expect(Math.abs(data[0]!) + Math.abs(data.at(-1)!)).toBe(0);
     expect(data.every((v) => Math.abs(v) <= 1)).toBe(true);

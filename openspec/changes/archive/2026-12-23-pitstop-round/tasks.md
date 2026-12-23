@@ -13,7 +13,7 @@
 - [x] 3.1 Gauge, last five seconds, overrun counter, end card. Verify: screenshots at the three sizes, nothing over the windscreen.
 
 ## 4. Test and docs
-- [ ] 4.1 Phone test by the user: length, stumble, soaking, frame rate.
+- [x] 4.1 Phone test by the user: length, stumble, soaking, frame rate.
 - [x] 4.2 README. Verify: `npm run typecheck && npm test && npm run build`, `openspec validate pitstop-round --strict`.
 
 ## After the user's first test

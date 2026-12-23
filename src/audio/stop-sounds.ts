@@ -15,7 +15,7 @@ import { cycleHz, MOTORS } from './motors.ts';
 import { buffer, filter, gain, loop, panner, release } from './nodes.ts';
 import { ownEngine } from './own-car.ts';
 import type { OwnEngine } from './own-car.ts';
-import { beep, clunk, fuel, gun, knock, starter, thud } from './samples.ts';
+import { clunk, fuel, gun, knock, starter, thud } from './samples.ts';
 import { panAt } from './stereo.ts';
 
 /** A short sound later than this after its time is not played at all (s). */
@@ -25,7 +25,7 @@ const DRIFT = 0.1;
 /** Where the player listens from: on the nose of the car. */
 const EAR = { x: 0, z: -0.5 };
 
-const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5, beep: 0.22, timeUp: 0.26 };
+const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5 };
 /** Gain of the own engine at level 1, and of its tyres. */
 const ENGINE = 0.65;
 const TYRES = 0.2;
@@ -63,8 +63,6 @@ export class StopSounds {
       thud: make(thud(rate)),
       knock: make(knock(rate)),
       starter: make(starter(rate)),
-      beep: make(beep(rate, 1050, 0.11)),
-      timeUp: make(beep(rate, 700, 0.6)),
     };
     this.gunSample = make(gun(rate));
     this.fuelSample = make(fuel(rate));
@@ -103,8 +101,6 @@ export class StopSounds {
     }
     const same = phase === this.phase && t >= this.t;
     if (same && t === this.t) return this.drive(now, moment, yaw);
-    // The car was released as the time ran out: that is when "time up" is due.
-    const timeUp = this.phase === 'stopped' && phase === 'leaving' && this.t < stop && stop - this.t <= LATE && t <= LATE;
     if (this.phase !== null && (!same || Math.abs(now - t - this.offset) > DRIFT)) {
       const next = same || (this.phase === 'arriving' && phase === 'stopped') || (this.phase === 'stopped' && phase === 'leaving') || (this.phase === 'leaving' && phase === 'over');
       // The round going on keeps the engine; anything else drops it too.
@@ -117,7 +113,6 @@ export class StopSounds {
     this.phase = phase;
     this.t = t;
 
-    if (timeUp) this.shot(this.cues.shots[this.cues.shots.length - 1]!, now, yaw);
     if (phase === 'stopped') {
       for (const cue of this.cues.shots) if (cue.at > after && cue.at <= t && t - cue.at <= LATE) this.shot(cue, now, yaw);
       const pat = lastPat(moment);
@@ -144,8 +139,7 @@ export class StopSounds {
     const source = this.ctx.createBufferSource();
     source.buffer = this.shots[cue.sound];
     source.playbackRate.value = cue.rate;
-    const beeping = cue.sound === 'beep' || cue.sound === 'timeUp';
-    const to = panner(this.ctx, beeping ? 0 : this.side(cue.place, yaw), this.out);
+    const to = panner(this.ctx, this.side(cue.place, yaw), this.out);
     const level = gain(this.ctx, SHOT_GAIN[cue.sound] * cue.level, to.input);
     source.connect(level);
     source.start(now);

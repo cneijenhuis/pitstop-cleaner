@@ -1,5 +1,5 @@
 /* The round's few things on screen, as plain DOM over the canvas: a hint and the end card. The time
- * left is not shown: the crew and the beeps tell it, as in a real stop. */
+ * left is not shown: the crew tells it, as in a real stop. */
 import { CARD_GUARD } from '../round/round.ts';
 import type { Round, RoundRecord } from '../round/round.ts';
 

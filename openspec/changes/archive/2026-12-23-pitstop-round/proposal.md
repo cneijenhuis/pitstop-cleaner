@@ -8,7 +8,7 @@ The cleaning needs the pressure of a real stop: the car arrives, you jump on, th
 
 - **Round flow** as a pure state machine: *ready* (tap to start) → *arriving*: the car drives into the box and stops → *stopped*: the crew works while the player jumps on, cleans and hops off → *leaving* → *over*, with a button for the next stop.
 - **Early jump**: trying to jump before the car has stopped makes you stumble; you land on the nose about a second later than you could have.
-- **Stop length**: the crew's work takes 30 seconds, told by the crew's work and beeps, not by a timer on the screen. Hopping off early brings nothing; you may jump back on while the crew still works.
+- **Stop length**: the crew's work takes 30 seconds, told by the crew's work, not by a timer on the screen. Hopping off early brings nothing; you may jump back on while the crew still works.
 - **Overrunning**: the car is never released while you are on it. Once the crew is done, every extra second is recorded for the score. After 15 seconds the crew pulls you off.
 - The car drives in and out, and the crew moves: they wait, step up to the car, work, and step back when done. Their sounds come with `pit-sounds`.
 - The car is lifted on its air jacks at the beginning of the stop and let down at the end; the player on the hood goes up and down with it.
