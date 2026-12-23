@@ -79,7 +79,7 @@ interface End {
   corners: [number, number];
 }
 const TUFT: End = { from: 33, length: 90, half: 50, depth: 10, pleats: 1.3, phase: 2.4, stiff: 40, corners: [0.5, 0.05] };
-const TAIL: End = { from: -56, length: 138, half: 50, depth: 12, pleats: 2.5, phase: 2.2, stiff: 24, corners: [0.3, -0.06] };
+const TAIL: End = { from: -56, length: 118, half: 50, depth: 12, pleats: 2.5, phase: 2.2, stiff: 24, corners: [0.3, -0.06] };
 /** Share of the cloth's length that is the tuft at the thumb, and that ends where the tail starts. */
 const SHARE: [number, number] = [0.33, 0.55];
 /** Half width and depth of the cloth squeezed in the fist. */

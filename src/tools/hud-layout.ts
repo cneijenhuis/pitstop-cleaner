@@ -26,14 +26,15 @@ export function toolButtons(width: number, height: number, fovY: number, active:
     restingPlace(base, tool === active ? 1 : -1, hand);
     const perMetre = height / 2 / (-hand.z * tan);
     const size = Math.max(MIN_TARGET, HAND_WIDTH * hand.scale * perMetre * COVER);
-    // The placement is the top of the fist: the button reaches a little further down than up.
-    const x = width / 2 + hand.x * perMetre - size / 2;
-    const y = height / 2 - hand.y * perMetre - size * 0.4;
+    // The placement is the fist. The cloth's button is larger: it also covers the cloth hanging out of it.
+    const [aside, up, w, h] = tool === 'cloth' ? [0.65, 0.4, 1.2, 1.25] : [0.5, 0.4, 1, 1];
+    const x = width / 2 + hand.x * perMetre - size * aside;
+    const y = height / 2 - hand.y * perMetre - size * up;
     return {
-      left: Math.min(width - size, Math.max(0, x)),
-      top: Math.min(height - size, Math.max(0, y)),
-      width: size,
-      height: size,
+      left: Math.min(width - size * w, Math.max(0, x)),
+      top: Math.min(height - size * h, Math.max(0, y)),
+      width: size * w,
+      height: size * h,
     };
   };
   return { bottle: rect(layout.left, 'spray'), cloth: rect(layout.right, 'cloth') };
