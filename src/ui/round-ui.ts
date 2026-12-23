@@ -41,8 +41,14 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
   const next = element('button', 'next', card);
   next.type = 'button';
   next.textContent = 'Next stop';
-  // The round refuses it while the card is new.
+  // A finger or pen presses on its release, since no click comes while another finger is down (as for hop
+  // off); keyboard and mouse click. The round refuses the input while the card is new, and a second time.
   next.addEventListener('click', onNext);
+  next.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const r = next.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) onNext();
+  });
 
   const shown = { hint: '', fill: -1, level: '', text: '', card: false, ready: false };
   return {

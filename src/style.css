@@ -186,3 +186,10 @@ body {
 #overlay .card .next[aria-disabled='true'] {
   opacity: 0.5;
 }
+
+/* Upright, the hands reach higher up the screen. */
+@media (orientation: portrait) {
+  #overlay .hint {
+    bottom: calc(env(safe-area-inset-bottom) + 31%);
+  }
+}
