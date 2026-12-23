@@ -5,8 +5,8 @@
 import { SILENT } from './levels.ts';
 import type { Levels } from './levels.ts';
 
-/** Gain of each sound at level 1. The narrow squeak passes only a sliver of the noise and needs more. */
-const GAIN = { hiss: 0.09, rub: 0.2, scratch: 0.14, squeak: 0.6 };
+/** Gain of each sound at level 1. */
+const GAIN = { hiss: 0.09, rub: 0.17, scratch: 0.14, squeak: 0.12 };
 /** Time constants (s): soft going up; going down fast enough to be silent within 0.1 s. */
 const ATTACK = 0.015;
 const RELEASE = 0.012;
@@ -76,7 +76,8 @@ export class SoundEngine {
     this.filters = {
       rub: filter('lowpass', SILENT.rubHz),
       scratch: filter('bandpass', SILENT.scratchHz, 1.1),
-      squeak: filter('bandpass', SILENT.squeakHz, 28),
+      // Broad on purpose: noise through a narrow filter whistles.
+      squeak: filter('bandpass', SILENT.squeakHz, 1.8),
     };
     const white = source();
 

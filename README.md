@@ -30,7 +30,7 @@ On the nose:
 Spray first and give the fluid time: dust loosens almost at once, rubber within a second, bugs within 2.5
 seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe again to repair it.
 
-You hear it: the spray hisses, a cloth on wet glass rubs softly and squeaks now and then, on dry dirt it
+You hear it: the spray hisses, a cloth on wet glass rubs softly with a wet swish now and then, on dry dirt it
 scratches. Sound starts with the first touch or key (it asks to play in the iPhone's silent mode too, which
 pauses other music); where the browser
 can vibrate, which iOS cannot, a tool starts with a short pulse.

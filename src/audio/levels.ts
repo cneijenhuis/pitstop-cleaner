@@ -5,18 +5,18 @@ import type { ToolState } from '../tools/tools.ts';
 export interface Levels {
   /** The spray's hiss. */
   hiss: number;
-  /** The soft, low rub of the cloth on wet or clean glass, and the upper end of its noise (Hz). */
+  /** The soft rub of the cloth on wet or clean glass, and the upper end of its noise (Hz). */
   rub: number;
   rubHz: number;
   /** The harsh rub over dry dirt, and the middle of its band (Hz). */
   scratch: number;
   scratchHz: number;
-  /** The squeak of wet glass, and its pitch (Hz). */
+  /** The wet swish that swells now and then over the rub, and the middle of its band (Hz). Too broad for a pitch. */
   squeak: number;
   squeakHz: number;
 }
 
-export const SILENT: Levels = { hiss: 0, rub: 0, rubHz: 500, scratch: 0, scratchHz: 2600, squeak: 0, squeakHz: 1100 };
+export const SILENT: Levels = { hiss: 0, rub: 0, rubHz: 900, scratch: 0, scratchHz: 2600, squeak: 0, squeakHz: 1100 };
 
 /** A stroke slower than this is a resting hand (mm/s); at the second it sounds its loudest. */
 export const STILL_SPEED = 25;
@@ -58,7 +58,7 @@ export function soundLevels(tools: Readonly<ToolState>, motion: Motion): Levels 
   return {
     hiss: 0,
     rub: loud * (1 - rough),
-    rubHz: 450 + 500 * pace,
+    rubHz: 800 + 900 * pace,
     scratch: loud * rough,
     scratchHz: 2300 + 1500 * pace,
     squeak: loud * wet * (1 - rough) * (1 - rough) * patch,

@@ -26,7 +26,7 @@ The right hand SHALL hold the cloth in a closed grip whenever it is not touching
 - **THEN** the hand continues from its current shape without a jump
 
 ### Requirement: Sounds and vibration
-Each squirt SHALL make a short hiss, wiping wet glass a soft squeak that follows the speed of the stroke, and wiping dry dirt a rougher rub. Sounds SHALL be made without downloaded files, start only after the first touch or key, and stop within 0.1 seconds after the tool and when the page is hidden. Where vibration is supported, starting a tool SHALL give a short pulse.
+Each squirt SHALL make a short hiss, wiping wet glass a soft, wet swish without a pitch that follows the speed of the stroke, and wiping dry dirt a rougher rub. Sounds SHALL be made without downloaded files, start only after the first touch or key, and stop within 0.1 seconds after the tool and when the page is hidden. Where vibration is supported, starting a tool SHALL give a short pulse.
 
 #### Scenario: Hearing the mistake
 - **WHEN** the player wipes a dry area and then a soaked one

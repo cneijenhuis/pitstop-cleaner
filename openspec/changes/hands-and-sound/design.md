@@ -15,7 +15,7 @@
 - Radius (100 to 150 mm) and overlap are tuned with the scripted stop: about 15 squirts cover the glass.
 
 ## Sound
-- Web Audio, made in code: filtered noise for hiss and rub, a gliding resonant filter for the squeak. No files, works offline. `src/audio/` maps the state of the tools (action, speed, dryness) to levels in a pure function; a thin layer drives the audio nodes.
+- Web Audio, made in code: filtered noise for hiss and rub, a broad gliding filter for the wet swish (a narrow one, meant as a squeak, sounded like whistling to the user). No files, works offline. `src/audio/` maps the state of the tools (action, speed, dryness) to levels in a pure function; a thin layer drives the audio nodes.
 - The audio context starts with the first touch or key and is suspended while the page is hidden. The user heard nothing on the iPhone, most likely because of silent mode, so the game sets `navigator.audioSession.type` to `playback` where it exists. That also pauses music from other apps; the sound switch in `game-shell` should give it back.
 - Quiet by default: the engine and crew join later (`pitstop-round`).
 
