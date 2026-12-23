@@ -180,22 +180,26 @@ const CODE = `
 		// Long thin runs up the glass, along the airflow.
 		float runs = texture2D( dirtNoise, mm / vec2( 95.0, 1300.0 ) ).r - 0.5;
 		// Lines as thin as a hair, 2 to 3 cm long, along the airflow.
-		float hairs = texture2D( dirtNoise, ( mm + 5.0 * n.rg ) / vec2( 120.0, 2600.0 ) + 0.37 ).b;
+		float hairs = texture2D( dirtNoise, ( mm + vec2( 30.0 * patches + 0.8 * n.r, 0.0 ) ) / vec2( 120.0, 2600.0 ) + 0.37 ).b;
 		// Streaks across the glass, as a cloth or the wiper leaves them.
 		float wipes = texture2D( dirtNoise, vec2( 0.97 * mm.x + 0.26 * mm.y, 0.97 * mm.y - 0.26 * mm.x ) / vec2( 1500.0, 110.0 ) ).g - 0.5;
 		vec4 cells = dirtAt( vUv + ( n.rg - 0.5 ) * 6.0 / ${SIZE_MM} );
 
 		// A heavy uneven haze, never as fine as picture noise.
-		float d = cells.r * max( 0.3, 1.0 + 0.4 * runs + 2.0 * patches + 1.1 * ( n.a - 0.5 ) + 0.5 * ( n.g - 0.5 ) );
+		float d = cells.r * max( 0.3, 1.0 + 0.5 * runs + 1.4 * patches + 0.5 * ( n.a - 0.5 ) + 0.25 * ( n.g - 0.5 ) );
 		float dustA = 0.82 * ( 1.0 - exp( - 2.0 * d ) );
-		// Rubber: crumbs of 1 to 3 mm, the more there is the closer together, over a faint smudge.
+		// Rubber: small ragged flecks where there is much of it, a faint smudge around. No cloud of dots: that looks like mould.
 		float r = cells.b;
-		float crumbs = smoothstep( 0.96 - 0.7 * r, 1.06 - 0.7 * r, 1.0 - n.b );
-		float rubberA = smoothstep( 0.03, 0.15, r ) * max( 0.85 * crumbs, 0.5 * smoothstep( 0.1, 0.6, r ) );
+		float flecks = smoothstep( 0.33, 0.45, r + 0.35 * ( 0.5 - n.b ) * smoothstep( 0.0, 0.2, r ) );
+		float rubberA = max( 0.75 * flecks, 0.25 * smoothstep( 0.08, 0.4, r ) );
 		// Bugs: a spray of specks around a tiny pale middle, thrown out in rays, and hair-thin lines above it.
 		// The amount falls off from the middle, so its slope points there and tells the angle around it.
 		float b = cells.g;
-		float angle = atan( dFdy( b ), dFdx( b ) + 1e-6 );
+		// Turned from the screen onto the glass, so that the rays stay put when the camera moves.
+		vec2 mx = dFdx( mm );
+		vec2 my = dFdy( mm );
+		vec2 slope = vec2( my.y * dFdx( b ) - mx.y * dFdy( b ), mx.x * dFdy( b ) - my.x * dFdx( b ) ) * sign( mx.x * my.y - mx.y * my.x );
+		float angle = atan( slope.y, slope.x + 1e-6 );
 		float rays = sin( angle * 5.0 + 40.0 * patches ) * 0.5 + sin( angle * 9.0 + 90.0 * patches ) * 0.5;
 		float thick = b * ( 0.95 + 0.7 * rays );
 		float spray = smoothstep( 0.9 - 0.5 * thick, 1.1 - 0.5 * thick, n.b );

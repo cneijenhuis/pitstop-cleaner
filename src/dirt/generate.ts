@@ -236,14 +236,14 @@ function rubberSmudges(r: Rand, dirtiness: number): Smudge[] {
   const count = Math.round(40 + 260 * dirtiness);
   return Array.from({ length: count }, () => {
     const [x, y] = cellCentre(GLASS_CELLS[Math.floor(r() * GLASS_CELLS.length)]!);
-    const smudge = r() < 0.16;
+    const smudge = r() < 0.1;
     const q = r();
-    const width = smudge ? between(r, 4, 8) : 2.5 + 5 * q * q;
+    const width = smudge ? between(r, 3, 5) : 2.5 + 5 * q * q;
     return {
       x: x + (r() - 0.5) * CELL_MM.u,
       y: y + (r() - 0.5) * CELL_MM.v,
       width,
-      length: smudge ? between(r, 12, 32) : width * between(r, 1, 1.4),
+      length: smudge ? between(r, 10, 20) : width * between(r, 1, 1.4),
       lean: between(r, -0.6, 0.6),
       strength: smudge ? between(r, 0.3, 0.75) : between(r, 0.6, 1),
       seed: (r() * 4294967296) >>> 0,
@@ -269,7 +269,7 @@ export function paintSmudge(out: Float32Array, { x, y, length, width, lean, stre
 const MEAN = {
   dust: (d: number) => d * (0.46 + 0.2 * d),
   bugs: (d: number) => 0.036 * d,
-  rubber: (d: number) => 0.032 * d,
+  rubber: (d: number) => 0.026 * d,
 };
 
 /** A separate random seed per type, so that one does not shift another. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
-import { MARK_MAX, SMUDGE_MAX, generate, paintMark, paintSmudge, placeDirt } from './generate.ts';
+import { generate, paintMark, paintSmudge, placeDirt } from './generate.ts';
 import { CELL_COUNT, CELL_MM, DirtGrid, FIELDS, GLASS_CELLS, GRID_H, GRID_W } from './grid.ts';
 import { BLOCKING, weightedDirt } from './measure.ts';
 import { createSightZone, driverZone } from './sight-zone.ts';
@@ -60,7 +60,7 @@ describe('same stop again', () => {
     // Changing the generator changes this number; update it on purpose only.
     // Every cell weighing the same, so that moving the driver or the zone does not change the number.
     const zone = { weight: new Float32Array(CELL_COUNT).fill(1) };
-    expect(checksum(generate(7, 0.6, zone))).toBe(2284428908);
+    expect(checksum(generate(7, 0.6, zone))).toBe(1685327663);
   });
 
   it('holds amounts in steps of 1/255', () => {
@@ -94,6 +94,9 @@ describe('harder stops', () => {
     for (const f of FIELDS) expect(g[f].every((v) => v === 0)).toBe(true);
   });
 });
+
+/** Limits of the spec, written out so that the generator's own constants cannot loosen them. */
+const [MARK_MAX, SMUDGE_MAX] = [20, 40];
 
 describe('dirt types', () => {
   it('has dust on at least 90% of the glass, thin and uneven', () => {
