@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, camera, lighting, windscreen geometry)
+npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry)
 npm run typecheck
 npm run build      # static site in dist/
 ```

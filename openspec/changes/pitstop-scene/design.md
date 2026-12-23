@@ -28,7 +28,10 @@ Ground plane with lane markings from one generated `CanvasTexture`; pit wall and
 - Pure parts, unit tested: `pose.ts` (pose positions and directions), `framing.ts` (given aspect, vertical FOV and the windscreen's bounding points, compute the hood camera distance along the view axis so the glass fills ≥85% of the limiting dimension), `jump.ts` (position on a parabolic arc and eased direction for progress 0..1), `look.ts` (yaw/pitch from drag deltas with clamping), `bob.ts`.
 - `rig.ts` owns the `PerspectiveCamera` and applies the pure results each frame; the jump runs on the fixed-step `update`, interpolated in `render`.
 - FOV 60 degrees vertical in landscape. In portrait the camera keeps a 50 degree horizontal FOV (the vertical FOV widens accordingly), so on the hood it stays crouched instead of rising above the car. Chosen by the user from a contact sheet of 30 (camera 2.8 m up), 50, 60 and 70 degrees horizontal.
-- Hands are a separate overlay scene with its own fixed camera (same FOV), drawn after a depth clear so they never clip into the world. Built from capsules and simple shapes, placed by a function of aspect and FOV so they stay in the corners.
+- Hands are a separate overlay scene with its own fixed camera (same FOV), drawn after a depth clear so they never clip into the world. Placed by a function of aspect and FOV so they stay in the corners.
+- Hand model: a skeleton with joint angles drives one closed glove skin (`hand-*.ts`), mirrored for the right hand, so later changes can animate it. `setTrigger(0..1)` plays a precomputed track without per-frame allocations; `setPose` allocates and is not for every frame. `nozzle()` gives the spray origin; the cloth is its own node. Budget: 14k triangles (6 left) and 6 draw calls.
+- The hands dip at take-off and landing and lag slightly behind a turn (`hand-motion.ts`, pure, fixed steps with interpolation).
+- Known limit: the cloth shows slits between its layers from the little-finger side. Not visible while the hand is fixed to the camera; revisit when wiping tilts it.
 - On the hood the camera is about 0.75 m from the glass centre in portrait and 0.55 m in landscape; the framing solver moves it with the glass size.
 - The `?debug` readout shows fps, draw calls (all passes) and triangles.
 

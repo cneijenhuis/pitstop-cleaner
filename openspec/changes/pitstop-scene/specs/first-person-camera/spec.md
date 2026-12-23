@@ -50,3 +50,7 @@ Two gloved hands SHALL be attached to the camera: the left holding a spray bottl
 #### Scenario: Hands in portrait on the hood
 - **WHEN** the hood pose is shown at 390x844
 - **THEN** the bottle and cloth hands are visible in the lower corners and cover at most 20% of the windscreen
+
+#### Scenario: Hands follow the body
+- **WHEN** the player jumps on or off the hood
+- **THEN** the hands dip briefly at take-off and landing, stay in view and settle back in their corners
