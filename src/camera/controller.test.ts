@@ -12,8 +12,27 @@ import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 const glass = { outline: glassOutline(), center: glassCenter() };
 const STEP = 1 / 60;
 
+/** Where each controller's player is headed, as the round would say it step by step. */
+const jumps = new WeakMap<CameraController, { to: 'hood' | 'standing'; t: number }>();
+
 function run(c: CameraController, seconds: number): void {
-  for (let t = 0; t < seconds; t += STEP) c.update(STEP);
+  for (let t = 0; t < seconds; t += STEP) {
+    const jump = jumps.get(c);
+    if (jump) {
+      jump.t += STEP;
+      if (jump.t < JUMP_DURATION) c.follow({ at: 'jumping', to: jump.to, progress: jump.t / JUMP_DURATION });
+      else {
+        jumps.delete(c);
+        c.follow(jump.to === 'hood' ? { at: 'hood' } : { at: 'standing', stumble: null });
+      }
+    }
+    c.update(STEP);
+  }
+}
+
+function leap(c: CameraController, to: 'hood' | 'standing' = 'hood'): void {
+  jumps.set(c, { to, t: 0 });
+  c.follow({ at: 'jumping', to, progress: 0 });
 }
 
 describe('hoodPoseFor', () => {
@@ -76,12 +95,12 @@ describe('CameraController', () => {
   it('jumps onto the hood within 0.8 s and back', () => {
     const c = new CameraController(glass);
     c.setAspect(390 / 844);
-    c.toggle();
+    leap(c);
     expect(c.currentPhase).toBe('jumping');
     run(c, 0.8);
     expect(c.currentPhase).toBe('hood');
     expect(JUMP_DURATION).toBeLessThanOrEqual(0.8);
-    c.toggle();
+    leap(c, 'standing');
     run(c, 0.8);
     expect(c.currentPhase).toBe('standing');
   });
@@ -90,13 +109,13 @@ describe('CameraController', () => {
     for (const [a0, a1] of [[390 / 844, 844 / 390], [844 / 390, 390 / 844]] as const) {
       const c = new CameraController(glass);
       c.setAspect(a0);
-      c.toggle();
+      leap(c);
       run(c, 0.3);
       let last = c.sample(1).position;
       let maxStep = 0;
       for (let i = 0; i < 80; i++) {
         if (i === 5) c.setAspect(a1);
-        c.update(STEP);
+        run(c, STEP / 2);
         const p = c.sample(1).position;
         // The resize itself re-targets the arc (a one-off shift); every other step, landing included, stays smooth.
         if (i !== 5) maxStep = Math.max(maxStep, Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z));
@@ -107,13 +126,25 @@ describe('CameraController', () => {
     }
   });
 
-  it('ignores toggles during a jump', () => {
+  it('trips forward and down in a stumble and comes back, without rolling or turning', () => {
     const c = new CameraController(glass);
-    c.toggle();
-    run(c, 0.2);
-    c.toggle();
-    run(c, 0.7);
-    expect(c.currentPhase).toBe('hood');
+    const rest = standingPose();
+    c.update(STEP);
+    let low = 1.7;
+    let near = Infinity;
+    for (let i = 0; i <= 60; i++) {
+      c.follow({ at: 'standing', stumble: i < 60 ? i / 60 : null });
+      c.update(STEP);
+      const { position, yaw } = c.view;
+      expect(yaw).toBe(rest.yaw);
+      low = Math.min(low, position.y);
+      near = Math.min(near, Math.abs(position.x));
+    }
+    expect(rest.position.y - low).toBeGreaterThan(0.15);
+    expect(rest.position.y - low).toBeLessThan(0.3);
+    expect(rest.position.x - near).toBeGreaterThan(0.1);
+    expect(c.view.position.y).toBeCloseTo(rest.position.y, 1);
+    expect(c.view.pitch).toBeCloseTo(rest.pitch, 6);
   });
 
   it('turns the view when dragged while standing, up to 60 degrees', () => {
@@ -127,7 +158,7 @@ describe('CameraController', () => {
 
   it('does not turn the view on the hood', () => {
     const c = new CameraController(glass);
-    c.toggle();
+    leap(c);
     run(c, 1);
     const before = c.sample(1);
     c.drag(200, 100, 390);
@@ -140,9 +171,9 @@ describe('CameraController', () => {
   it('returns to the resting direction after a jump back', () => {
     const c = new CameraController(glass);
     c.drag(150, 0, 390);
-    c.toggle();
+    leap(c);
     run(c, 1);
-    c.toggle();
+    leap(c, 'standing');
     run(c, 1);
     expect(c.sample(1).yaw).toBeCloseTo(standingPose().yaw, 6);
   });
@@ -150,7 +181,7 @@ describe('CameraController', () => {
   it('stays within 1.5 cm of the hood pose over 5 seconds', () => {
     const c = new CameraController(glass);
     c.setAspect(844 / 390);
-    c.toggle();
+    leap(c);
     run(c, 1);
     const base = hoodPoseFor(glass, 844 / 390).position;
     let max = 0;

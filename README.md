@@ -9,16 +9,31 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, dirt and how it is drawn, stop timetable, sound)
+npm test           # Vitest (loop, sizing, fps meter, round, stop timetable, gauge, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound)
 npm run typecheck
 npm run build      # static site in dist/
 ```
 
 Open the page with `?debug` to show an FPS, draw call and triangle readout in the top-left corner of the overlay.
 
+## A pit stop
+
+1. "Tap to start": tap, click or press Space. The car takes 4 seconds to drive into the box.
+2. Once it stands, tap again to jump onto the nose. Trying while it still drives in makes you stumble, and you
+   land one second later than you could have.
+3. The crew works for 30 seconds. The ring beside "Hop off" runs empty and turns yellow for the last five.
+4. Hop off before it is empty. You may jump back on while the crew still works. Staying on holds the car: the
+   ring counts the overrun up, and after 15 seconds the crew pulls you off. A jump just before the end is
+   allowed; its landing already counts as overrun.
+5. When the car has left, a card shows how much is cleaned, how much is smeared and the overrun. "Next stop"
+   (or Enter or Space) brings a new windscreen.
+
+The car is lifted on its air jacks after it has stopped and let down before the crew is done; the player on
+the nose goes up and down with it.
+
 ## Controls
 
-Standing: drag (touch or mouse) to look around; tap, click or press Space to jump onto the nose.
+Standing: drag (touch or mouse) to look around; tap, click or press Space to start and to jump onto the nose.
 
 On the nose:
 
@@ -57,9 +72,13 @@ for the departure. All of it steps back a little while a tool is used.
 - `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
   vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
   UVs: u left to right and v bottom to top as seen from the hood), `pit.ts` (ground, pit wall, garage front,
-  masts, gantry, crew, fuel rig), `lighting.ts` (light rig, sky dome, PMREM reflection map),
+  masts, gantry, fuel rig, and the lane on to both sides), `lighting.ts` (light rig, sky dome, PMREM reflection map),
   `time-of-day.ts` (pure `lightingFor(hours)`; only dusk, 20.5 h, is used), `textures.ts` (canvas
   livery and ground markings), `geo.ts` (loft and merge helpers).
+- `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: the way of the car), `headlights.ts`, `wheels.ts`
+  (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop),
+  `crew.ts` (figures, guns, wheels in their hands, hose), `crew-body.ts` (figure and joints) and `bones.ts` (many moving parts in
+  one draw call). `play.shadowsChanged` tells when the shadow map has to be drawn again.
 - `src/scene/cockpit.ts`: what is behind the glass (dark tub, dashboard, `steering.ts`, seat, cage) and `driver.ts` with
   `driver-helmet.ts`: the strapped-in driver, a node `driver` with the child node `driver-head`. `driver-eye.ts` holds the one
   shared eye position. `cockpit-mesh.ts` has the mesh and baked-shading helpers, `canopy.ts` the canopy surface and the outline
@@ -74,6 +93,9 @@ for the departure. All of it steps back a little while a tool is used.
   At work: `hand-reach.ts` (hand on the glass, bottle aimed at it), `hand-arm.ts` (bending wrist and sleeve),
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
+- `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
+  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/ui/`: the hint, the
+  gauge (`gauge.ts`, pure) and the end card (`round-ui.ts`).
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
   `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
   are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools),
@@ -95,14 +117,15 @@ for the departure. All of it steps back a little while a tool is used.
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
   (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
-  on jumps and lag on turns, `swing` = loose ends of the cloth, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`),
+  on jumps and lag on turns, `swing` = loose ends of the cloth, `stumble`, `controller` = draws the poses the round asks for, in the car's coordinates) plus `rig.ts` (owns the `PerspectiveCamera`),
   `input.ts` (canvas and key events) and `hud.ts` (the buttons over the hands and hop off).
   The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
   limiting screen dimension (90% targeted), and the field of view is 60 degrees vertical in landscape and 50 degrees horizontal in portrait (`fovFor`).
 
 ## Address parameters
 
-- `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one per page load.
+- `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
+- `?stop=45`: seconds the crew works, 10 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).

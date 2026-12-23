@@ -14,7 +14,7 @@ function setup(phase: Phase) {
   const document = Object.assign(new EventTarget(), { hidden: false });
   vi.stubGlobal('window', window);
   vi.stubGlobal('document', document);
-  const target = { currentPhase: phase, toggle: vi.fn(), drag: vi.fn() };
+  const target = { currentPhase: phase, tap: vi.fn(), hopOff: vi.fn(), confirm: vi.fn(), drag: vi.fn() };
   const controls = new Controls();
   const detach = attachInput(canvas as unknown as HTMLElement, target, controls);
   const fire = (to: EventTarget, type: string, props: object = {}) => {
@@ -38,16 +38,16 @@ describe('input', () => {
     s.pointer('pointerdown', 100);
     s.pointer('pointerup', 100);
     s.key('keydown', 'Space');
-    expect(s.target.toggle).toHaveBeenCalledTimes(2);
+    expect(s.target.tap).toHaveBeenCalledTimes(2);
     s.pointer('pointerdown', 100);
     s.pointer('pointermove', 130);
     s.pointer('pointermove', 160);
     s.pointer('pointerup', 160);
-    expect(s.target.toggle).toHaveBeenCalledTimes(2);
+    expect(s.target.tap).toHaveBeenCalledTimes(2);
     expect(s.target.drag).toHaveBeenCalledWith(30, 0, 400);
     // E does nothing beside the car.
     s.key('keydown', 'KeyE');
-    expect(s.target.toggle).toHaveBeenCalledTimes(2);
+    expect(s.target.tap).toHaveBeenCalledTimes(2);
   });
 
   it('uses a tool, not a jump, for a tap or Space on the hood; E hops off', () => {
@@ -64,9 +64,25 @@ describe('input', () => {
     expect(s.controls.take().squirts).toEqual([]);
     s.key('keyup', 'Space');
     expect(s.controls.take().action).toBeNull();
-    expect(s.target.toggle).not.toHaveBeenCalled();
+    expect(s.target.tap).not.toHaveBeenCalled();
     s.key('keydown', 'KeyE');
-    expect(s.target.toggle).toHaveBeenCalledTimes(1);
+    expect(s.target.hopOff).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms with Enter or Space where no tool is in use, never with a tap', () => {
+    const s = setup('standing');
+    s.pointer('pointerdown', 100);
+    s.pointer('pointerup', 100);
+    expect(s.target.confirm).not.toHaveBeenCalled();
+    s.key('keydown', 'Enter');
+    s.key('keydown', 'Space');
+    expect(s.target.confirm).toHaveBeenCalledTimes(2);
+    // A focused button takes the key itself, and a held key confirms nothing more.
+    s.fire(s.window, 'keydown', { code: 'Enter', repeat: false, target: { tagName: 'BUTTON' } });
+    s.fire(s.window, 'keydown', { code: 'Enter', repeat: true });
+    s.target.currentPhase = 'hood';
+    s.key('keydown', 'Space');
+    expect(s.target.confirm).toHaveBeenCalledTimes(2);
   });
 
   it('leaves Space on a focused button to the button', () => {
@@ -77,7 +93,7 @@ describe('input', () => {
       const down = s.fire(s.window, 'keydown', { code: 'Space', repeat: false, target: button });
       const up = s.fire(s.window, 'keyup', { code: 'Space', target: button });
       expect([down.defaultPrevented, up.defaultPrevented]).toEqual([false, false]);
-      expect(s.target.toggle).not.toHaveBeenCalled();
+      expect(s.target.tap).not.toHaveBeenCalled();
       expect(s.controls.take().squirts).toEqual([]);
     }
   });

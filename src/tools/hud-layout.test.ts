@@ -11,7 +11,7 @@ const SIZES = [[390, 844], [844, 390], [1280, 800]] as const;
 function outline(width: number, height: number) {
   const controller = new CameraController({ outline: glassOutline(), center: glassCenter() });
   controller.setAspect(width / height);
-  controller.toggle();
+  controller.follow({ at: 'hood' });
   for (let i = 0; i < 60; i++) controller.update(1 / 60);
   const view = { ...controller.view, fovY: fovFor(width / height), aspect: width / height };
   const n = 200;

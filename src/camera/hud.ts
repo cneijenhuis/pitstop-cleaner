@@ -39,7 +39,7 @@ export function createHud(
   const hopOff = () => {
     if (target.currentPhase !== 'hood') return;
     controls.release();
-    target.toggle();
+    target.hopOff();
   };
   hop.addEventListener('click', hopOff);
   hop.addEventListener('pointerup', (e) => {

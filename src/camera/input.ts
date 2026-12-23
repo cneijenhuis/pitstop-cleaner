@@ -4,13 +4,18 @@ import type { Phase } from './controller.ts';
 
 export interface InputTarget {
   readonly currentPhase: Phase;
-  toggle(): void;
+  /** A tap, click or Space beside the car: starts the round, or jumps on. */
+  tap(): void;
+  /** E: jump back off the car. */
+  hopOff(): void;
+  /** Enter or Space where no tool is in use: the next stop, once the round is over. */
+  confirm(): void;
   drag(dx: number, dy: number, screenWidth: number): void;
 }
 
 /**
  * Pointer and keyboard input on the canvas and the keys. Standing: drag turns the view, a tap or click
- * without dragging, or Space, jumps on. On the hood pointers use the tools, each press of Space sprays once and E hops off.
+ * without dragging, or Space, starts the round or jumps on. On the hood pointers use the tools, each press of Space sprays once and E hops off.
  * The tool state ignores what happens outside the hood pose (the scene releases it). Returns a function
  * that removes the listeners.
  */
@@ -23,9 +28,9 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const jump = () => {
+  const tap = () => {
     controls.release();
-    target.toggle();
+    target.tap();
   };
 
   const down = (e: PointerEvent) => {
@@ -48,18 +53,29 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
     else controls.lift(e.pointerId, e.type !== 'pointerup');
     if (e.pointerId !== looking) return;
     looking = null;
-    if (e.type === 'pointerup' && tracker.end(e.timeStamp) === 'tap' && target.currentPhase === 'standing') jump();
+    if (e.type === 'pointerup' && tracker.end(e.timeStamp) === 'tap' && target.currentPhase === 'standing') tap();
   };
   const keydown = (e: KeyboardEvent) => {
     if (e.code === 'KeyE') {
-      if (!e.repeat && target.currentPhase === 'hood') jump();
+      if (!e.repeat && target.currentPhase === 'hood') {
+        controls.release();
+        target.hopOff();
+      }
+      return;
+    }
+    const focused = (e.target as { tagName?: string } | null)?.tagName === 'BUTTON';
+    if (e.code === 'Enter') {
+      if (!e.repeat && !focused) target.confirm();
       return;
     }
     // Space on a focused button presses that button.
-    if (e.code !== 'Space' || (e.target as { tagName?: string } | null)?.tagName === 'BUTTON') return;
+    if (e.code !== 'Space' || focused) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (target.currentPhase === 'standing') jump();
+    if (target.currentPhase === 'standing') {
+      tap();
+      target.confirm();
+    }
     else if (target.currentPhase === 'hood') controls.space(true);
   };
   const keyup = (e: KeyboardEvent) => {

@@ -12,7 +12,7 @@ const SIZES = [[390, 844], [844, 390], [1280, 800]] as const;
 function hood(width: number, height: number) {
   const rig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   rig.setAspect(width / height);
-  rig.controller.toggle();
+  rig.controller.follow({ at: 'hood' });
   for (let i = 0; i < 75; i++) rig.update(1 / 60);
   rig.apply(1);
   rig.camera.updateMatrixWorld();

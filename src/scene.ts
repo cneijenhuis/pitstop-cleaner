@@ -1,5 +1,6 @@
 import {
   ACESFilmicToneMapping,
+  Matrix4,
   PCFShadowMap,
   Scene,
   WebGLRenderer,
@@ -10,11 +11,18 @@ import { attachInput } from './camera/input.ts';
 import { fovFor } from './camera/controller.ts';
 import { generate } from './dirt/generate.ts';
 import type { DirtParams } from './dirt/params.ts';
+import { soil } from './dirt/generate.ts';
+import { coverage, quality } from './dirt/measure.ts';
+import { DEFAULT_STOP, Round } from './round/round.ts';
+import { carLift, stopPlan } from './round/stop-plan.ts';
+import type { InputTarget } from './camera/input.ts';
+import { createRoundUi } from './ui/round-ui.ts';
 import type { CanvasSize } from './engine/sizing.ts';
 import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
+import { createPlay } from './scene/play.ts';
 import { duskLighting } from './scene/time-of-day.ts';
 import { addDirt } from './scene/windscreen-material.ts';
 import { Controls } from './tools/controls.ts';
@@ -32,11 +40,17 @@ export interface RenderStats {
  * The pit box at dusk with the first-person camera and hands, and a windscreen as dirty as `dirt` says.
  * The tool buttons go into `overlay`.
  */
-export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay?: HTMLElement) {
+export function createScene(
+  canvas: HTMLCanvasElement,
+  dirt: DirtParams,
+  overlay?: HTMLElement,
+  /** `stop`: seconds the crew works. `nextSeed`: the windscreen of the following stop. */
+  options: { stop?: number; nextSeed?: () => number } = {},
+) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  // The shadow casters never move: render the shadow map once instead of every frame.
+  // Rendered only when something with a shadow has moved (see `play.shadowsChanged`).
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -48,6 +62,7 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
   const pit = buildPit();
   const car = buildCar();
   scene.add(pit.group, car.group);
+  const play = createPlay(car, pit);
 
   const params = duskLighting();
   const rig = createLightRig(scene, pit.lampMaterial);
@@ -63,11 +78,43 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
   const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   const controls = new Controls();
   const tools = new Tools(grid);
-  const detach = attachInput(canvas, camRig.controller, controls);
+  const round = new Round({ stop: options.stop ?? DEFAULT_STOP, dirtiness: dirt.dirtiness, seed: dirt.seed }, () => ({
+    coverage: coverage(grid),
+    quality: quality(grid),
+  }));
+  const plan = stopPlan(round.settings.stop);
+  /** How high the car stands, now and one step earlier. */
+  let lift = 0;
+  let prevLift = 0;
+  /** Takes the car's coordinates, in which the glass, the hands and the tools live, to the camera's. */
+  const carView = new Matrix4();
+  const raised = new Matrix4();
+  /** The end card's button: the same pit box, a fresh windscreen in the same grid and textures. */
+  function nextStop(): void {
+    if (!round.next((options.nextSeed ?? (() => dirt.seed))())) return;
+    soil(grid, round.settings.seed, round.settings.dirtiness);
+    camRig.controller.reset();
+    lift = prevLift = 0;
+    tools.reset();
+    controls.release();
+    controls.select('cloth');
+  }
+  const player: InputTarget = {
+    get currentPhase() {
+      return camRig.controller.currentPhase;
+    },
+    // Before the start a tap starts the round, and is never also a jump.
+    tap: () => (round.phase === 'ready' ? round.start() : round.jump()),
+    hopOff: () => round.hopOff(),
+    confirm: nextStop,
+    drag: (dx, dy, width) => camRig.controller.drag(dx, dy, width),
+  };
+  const detach = attachInput(canvas, player, controls);
   let size = { width: 1, height: 1, fovY: fovFor(1) };
   // The pose of the last step, head bob included: what the picture shows, to within a fraction of a step.
   const screen = (): ScreenView => ({ pose: camRig.controller.view, ...size });
-  const hud = overlay && createHud(overlay, controls, camRig.controller, (at: ScreenPoint) => screenToGlass(screen(), at) !== null);
+  const hud = overlay && createHud(overlay, controls, player, (at: ScreenPoint) => screenToGlass(screen(), at) !== null);
+  const ui = overlay && createRoundUi(overlay, round, nextStop);
 
   /** Hands the tools what the player did since the last step, on the glass. */
   function useTools(dt: number): void {
@@ -94,11 +141,30 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
     /** What the tools are doing, for the look, the sound and the hands. */
     tools: tools.state,
     /** The tool a finger on the glass uses now: the chosen one, or the bottle while it is held. */
+    /** Where the round stands: all that the car, the crew and the sounds need. */
+    get round() {
+      return round.moment;
+    },
+    /** Where the view points (radians): for sounds that come from a side. */
+    get yaw() {
+      return camRig.controller.view.yaw;
+    },
+    /** What the finished stop came to, and null before that. */
+    get record() {
+      return round.record;
+    },
+    /** The player's inputs, as the screen and the keys give them. */
+    player,
     get activeTool() {
       return controls.bottleHeld ? 'spray' : controls.active;
     },
     update(dt: number) {
       time += dt;
+      round.step(dt);
+      camRig.controller.follow(round.stance);
+      prevLift = lift;
+      lift = carLift(round.moment, plan);
+      play.step(dt, round.moment);
       camRig.update(dt);
       useTools(dt);
       const { view, currentPhase } = camRig.controller;
@@ -106,11 +172,16 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
       hands.use(dt, currentPhase === 'hood' ? this.activeTool : null, tools.state);
     },
     render(alpha: number) {
-      camRig.apply(alpha);
+      const height = prevLift + (lift - prevLift) * alpha;
+      play.apply(alpha);
+      if (play.shadowsChanged) renderer.shadowMap.needsUpdate = true;
+      camRig.apply(alpha, height);
       camRig.camera.updateMatrixWorld();
-      hands.apply(alpha, camRig.camera.matrixWorldInverse);
+      carView.copy(camRig.camera.matrixWorldInverse).multiply(raised.makeTranslation(0, height, 0));
+      hands.apply(alpha, carView);
       drawnDirt.update();
       hud?.update(size.width, size.height, size.fovY);
+      ui?.update();
       renderer.info.reset();
       renderer.clear();
       renderer.render(scene, camRig.camera);
@@ -133,6 +204,7 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
     dispose() {
       detach();
       hud?.dispose();
+      ui?.dispose();
     },
   };
 }
