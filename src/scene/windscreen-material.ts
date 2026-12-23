@@ -155,7 +155,9 @@ const code = ({ warp, dust, rubber, bugs, smear }: DirtLook) => `
 		float core = smoothstep( ${f(bugs.core[0])}, ${f(bugs.core[1])}, cells.g + 0.5 * ( n.r - 0.5 ) );
 		float rim = 1.0 - smoothstep( ${f(bugs.to)}, ${f(bugs.to + 0.25)}, b );
 		vec3 bugColor = mix( mix( ${rgb(bugs.color)}, ${rgb(bugs.rim)}, rim ), ${rgb(bugs.coreColor)}, core );
-		float s = cells.a * ( 0.6 + 1.2 * runs );
+		// Streaks across the glass, as a cloth leaves them.
+		float wipes = texture2D( dirtNoise, vec2( 0.97 * mm.x + 0.26 * mm.y, 0.97 * mm.y - 0.26 * mm.x ) / vec2( 1500.0, 110.0 ) ).g - 0.5;
+		float s = cells.a * ( 0.6 + 1.5 * wipes );
 
 		vec4 layers = vec4( diffuseColor.rgb * diffuseColor.a, diffuseColor.a );
 		dirtOver( layers, ${rgb(dust.color)} * ( 1.0 + ${f(dust.mottle)} * ( grain + patches ) ), dustA );
@@ -163,7 +165,7 @@ const code = ({ warp, dust, rubber, bugs, smear }: DirtLook) => `
 		dirtOver( layers, ${rgb(rubber.color)}, rubberA );
 		dirtOver( layers, bugColor, bugA );
 		// Even a thin film takes the shine off the glass.
-		float dirt = 1.0 - ( 1.0 - min( 1.0, 2.6 * dustA ) ) * ( 1.0 - rubberA ) * ( 1.0 - bugA ) * ( 1.0 - 0.5 * clamp( s, 0.0, 1.0 ) );
+		float dirt = 1.0 - ( 1.0 - min( 1.0, 4.5 * dustA ) ) * ( 1.0 - rubberA ) * ( 1.0 - bugA ) * ( 1.0 - 0.5 * clamp( s, 0.0, 1.0 ) );
 		diffuseColor = vec4( layers.rgb / layers.a, layers.a );
 		glassClean = pow( 1.0 - dirt, 3.0 );
 	}`;

@@ -174,10 +174,16 @@ const UV_EDGE = FLAT_EDGE.map(toUv);
  */
 export function isOnGlass(u: number, v: number): boolean {
   let inside = false;
+  // Plain indexing: this runs for every cell of the grid while the page loads.
   for (let i = 0, j = UV_EDGE.length - 1; i < UV_EDGE.length; j = i++) {
-    const [ax, ay] = UV_EDGE[i] as [number, number];
-    const [bx, by] = UV_EDGE[j] as [number, number];
-    if (ay > v !== by > v && u < ((bx - ax) * (v - ay)) / (by - ay) + ax) inside = !inside;
+    const a = UV_EDGE[i]!;
+    const b = UV_EDGE[j]!;
+    const ay = a[1];
+    const by = b[1];
+    if (ay > v === by > v) continue;
+    const ax = a[0];
+    const bx = b[0];
+    if (u < ((bx - ax) * (v - ay)) / (by - ay) + ax) inside = !inside;
   }
   return inside;
 }

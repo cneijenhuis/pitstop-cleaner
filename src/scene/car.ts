@@ -613,21 +613,38 @@ function wheel(axle: typeof FRONT_AXLE, side: 1 | -1): BufferGeometry[] {
 /** A plate in the x-z plane from a plan outline (x, z), between heights y0 and y1. */
 const plate = (outline: P2[], y0: number, y1: number) => prism(outline, 'y', y0, y1);
 
-/** Seal around the glass: a strip along its edge, from the glass down onto the bodywork. */
+/**
+ * Seal all around the glass: a slope from the bodywork up to the edge of the glass, a lip lying on it, and a
+ * black border under the glass like the printed one of a real windscreen. Lip and border cover the bodywork
+ * that the glass overlaps, which would shine through as a pale line. The lip hides the dirt below it (about
+ * 6 % of it), so it is only as wide as needed.
+ */
 function glassSeal(width: number): BufferGeometry {
   const N = 64;
   const edge: { s: number; t: number; ds: number; dt: number }[] = [];
   const side = 1 / (2 * GLASS.radius * GLASS.phiBottom); // metres to s, roughly
   const up = 1 / GLASS.length;
-  for (let i = 0; i <= 12; i++) edge.push({ s: 0, t: 1 - i / 12, ds: -side, dt: i === 12 ? -up : 0 });
+  for (let i = 0; i <= 12; i++) edge.push({ s: 0, t: 1 - i / 12, ds: -side, dt: i === 0 ? up * 0.7 : i === 12 ? -up : 0 });
   for (let i = 1; i < N; i++) edge.push({ s: i / N, t: 0, ds: 0, dt: -up });
-  for (let i = 0; i <= 12; i++) edge.push({ s: 1, t: i / 12, ds: side, dt: i === 0 ? -up : 0 });
-  const row = (grow: number, lift: number) =>
+  for (let i = 0; i <= 12; i++) edge.push({ s: 1, t: i / 12, ds: side, dt: i === 0 ? -up : i === 12 ? up * 0.7 : 0 });
+  const TOP = 24;
+  for (let i = 1; i <= TOP; i++) edge.push({ s: 1 - i / TOP, t: 1, ds: i === TOP ? -side : 0, dt: up * 0.7 });
+  const row = (grow: (e: (typeof edge)[number]) => number, lift: number) =>
     edge.map((e) => {
-      const p = glassPoint(e.s + e.ds * grow, e.t + e.dt * grow, lift);
+      const g = grow(e);
+      const p = glassPoint(e.s + e.ds * g, e.t + e.dt * g, lift);
       return [p.x, p.y, p.z] as [number, number, number];
     });
-  return ribbon(row(width, 0.004), row(-0.006, GLASS_LIFT + 0.002));
+  const rim = row(() => 0, GLASS_LIFT + 0.002);
+  // The overlap is widest at the sides, also along the roof and the base towards the corners.
+  const inwards = (e: (typeof edge)[number], middle: number, side: number) => {
+    const out = Math.max(0, Math.abs(2 * e.s - 1) - 0.4) / 0.6;
+    return -(middle + (side - middle) * Math.min(1, 1.6 * out));
+  };
+  const lip = row((e) => inwards(e, 0.008, 0.042), GLASS_LIFT + 0.002);
+  const inner = row((e) => inwards(e, e.t === 0 ? 0.006 : 0.018, 0.05), GLASS_LIFT - 0.003);
+  const outer = row(() => 0.008, GLASS_LIFT - 0.003);
+  return mergeGeometries([ribbon(row(() => width, 0.004), rim), ribbon(rim, lip), ribbon(outer, inner)]);
 }
 
 /** Height of the glass above the canopy surface. */

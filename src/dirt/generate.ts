@@ -325,7 +325,7 @@ function rubberLayer(r: Rand, dirtiness: number): Float32Array {
 
 /** Weighted mean amount of each type on the glass at a dirtiness. */
 const MEAN = {
-  dust: (d: number) => d * (0.52 - 0.14 * d),
+  dust: (d: number) => d * (0.32 + 0.19 * d),
   bugs: (d: number) => 0.085 * d,
   rubber: (d: number) => d * (0.085 - 0.02 * d),
 };

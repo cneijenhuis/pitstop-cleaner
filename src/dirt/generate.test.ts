@@ -60,7 +60,7 @@ describe('same stop again', () => {
     // Changing the generator changes this number; update it on purpose only.
     // Every cell weighing the same, so that moving the driver or the zone does not change the number.
     const zone = { weight: new Float32Array(CELL_COUNT).fill(1) };
-    expect(checksum(generate(7, 0.6, zone))).toBe(1403794609);
+    expect(checksum(generate(7, 0.6, zone))).toBe(237563651);
   });
 
   it('holds amounts in steps of 1/255', () => {

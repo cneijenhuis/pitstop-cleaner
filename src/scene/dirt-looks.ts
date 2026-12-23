@@ -16,32 +16,32 @@ export interface DirtLook {
   smear: { color: Rgb; opacity: number };
 }
 
-const smear: DirtLook['smear'] = { color: [0.05, 0.05, 0.045], opacity: 0.35 };
+const smear: DirtLook['smear'] = { color: [0.085, 0.09, 0.085], opacity: 0.4 };
 
 /** Three proposals; the user picks one and the others go. */
 export const DIRT_LOOKS = {
-  /** Realistic and fine: a thin pale film, cream splats, soft brown-grey streaks. */
+  /** Realistic and fine: a thin pale film with wind runs, small soft cream splats, thready brown-grey streaks. */
   A: {
     warp: 2.2,
-    dust: { color: [0.092, 0.09, 0.08], opacity: 0.6, gain: 1.7, grain: 0.35, runs: 0.7, clots: 0.5, patches: 0.9, mottle: 0.25 },
-    rubber: { color: [0.008, 0.007, 0.005], opacity: 0.88, from: 0.03, to: 0.24, threads: 1.6, grain: 0.6 },
-    bugs: { color: [0.13, 0.12, 0.05], rim: [0.17, 0.155, 0.09], coreColor: [0.03, 0.026, 0.008], opacity: 0.92, from: 0.16, to: 0.5, core: [0.8, 1.05], grain: 0.4 },
+    dust: { color: [0.092, 0.09, 0.08], opacity: 0.6, gain: 1.7, grain: 0.35, runs: 0.9, clots: 0.4, patches: 0.9, mottle: 0.2 },
+    rubber: { color: [0.008, 0.007, 0.0055], opacity: 0.9, from: 0.03, to: 0.26, threads: 5, grain: 0.6 },
+    bugs: { color: [0.13, 0.12, 0.05], rim: [0.16, 0.148, 0.085], coreColor: [0.03, 0.026, 0.008], opacity: 0.85, from: 0.2, to: 0.62, core: [0.8, 1.05], grain: 0.6 },
     smear,
   },
-  /** Graphic: an even light film, yellow-green splats with dark cores, crisp black streaks. */
+  /** Graphic: an even light film, bold yellow splats with dark cores, solid dark streaks. */
   B: {
     warp: 2.6,
-    dust: { color: [0.075, 0.082, 0.08], opacity: 0.5, gain: 1.9, grain: 0, runs: 0.2, clots: 0, patches: 0.4, mottle: 0 },
-    rubber: { color: [0.002, 0.002, 0.002], opacity: 0.96, from: 0.1, to: 0.17, threads: 0.7, grain: 0 },
-    bugs: { color: [0.17, 0.23, 0.015], rim: [0.27, 0.32, 0.09], coreColor: [0.014, 0.02, 0.004], opacity: 1, from: 0.24, to: 0.32, core: [0.8, 0.98], grain: 0 },
+    dust: { color: [0.078, 0.08, 0.072], opacity: 0.5, gain: 1.9, grain: 0.15, runs: 0.4, clots: 0, patches: 0.7, mottle: 0.08 },
+    rubber: { color: [0.004, 0.0036, 0.003], opacity: 0.96, from: 0.05, to: 0.2, threads: 1.3, grain: 0.4 },
+    bugs: { color: [0.2, 0.2, 0.045], rim: [0.2, 0.2, 0.07], coreColor: [0.035, 0.034, 0.008], opacity: 1, from: 0.2, to: 0.34, core: [0.75, 1.02], grain: 0.3 },
     smear,
   },
-  /** Heavy grime: thick clotted road dirt with wind runs, broad sooty streaks. */
+  /** Heavy grime: thick dry grey-brown road dirt, finely speckled and streaked by the wind, broad sooty streaks. */
   C: {
     warp: 3,
-    dust: { color: [0.062, 0.05, 0.028], opacity: 0.92, gain: 2.2, grain: 0.5, runs: 1.1, clots: 2.6, patches: 2, mottle: 0.35 },
-    rubber: { color: [0.004, 0.0035, 0.0025], opacity: 0.96, from: 0.03, to: 0.22, threads: 1.4, grain: 0.8 },
-    bugs: { color: [0.2, 0.18, 0.06], rim: [0.25, 0.23, 0.13], coreColor: [0.02, 0.016, 0.005], opacity: 1, from: 0.16, to: 0.36, core: [0.75, 1], grain: 0.5 },
+    dust: { color: [0.064, 0.061, 0.053], opacity: 0.82, gain: 2.5, grain: 0.7, runs: 0.9, clots: 0.6, patches: 1.8, mottle: 0.3 },
+    rubber: { color: [0.004, 0.0036, 0.003], opacity: 0.97, from: 0.03, to: 0.2, threads: 1.4, grain: 0.8 },
+    bugs: { color: [0.18, 0.165, 0.07], rim: [0.2, 0.185, 0.11], coreColor: [0.02, 0.017, 0.007], opacity: 1, from: 0.16, to: 0.36, core: [0.75, 1], grain: 0.5 },
     smear,
   },
 } satisfies Record<string, DirtLook>;
