@@ -23,15 +23,11 @@ The dirt grid, its look and the hands exist; nothing changes the grid yet. The h
 - Mist: one small particle mesh, one draw call, only while spraying. It belongs to the bottle, not the fluid on the glass.
 
 ### Hands
-- Second cloth shape (bunched in the fist) and a second pose for the right hand, blended over 0.18 s; both are built once and mixed by morphing or by swapping at the moment the motion hides it. The hand budget rises from 14,000 to 18,000 triangles (scene now 66,000).
 - Wiping: the hand sits on the glass, oriented to its normal, the forearm towards the lower right. Hands are drawn in their own pass on top of the scene, so nothing clips, but the pose must look plausible.
-- First a simple version (the current hand follows the stroke), so that the feel can be tested on the phone before the modelling work.
-
-### Sound
-- Web Audio, made in code: filtered noise for hiss and rub, a gliding filtered tone for the squeak. No files to load, so it works offline. The iPhone's silent switch mutes it; that is accepted.
+- The grip on the cloth, the trigger finger and sounds follow in `hands-and-sound`.
 
 ## Risks
 
 - The finger hides the spot being cleaned on a phone. The cloth is wider than a fingertip; if that is not enough, the tool gets a small offset above the finger. Decide after a phone test.
 - Whole glass wet and soaking changes many cells per frame: only wet cells are visited, soak stops at 1.
-- Feel, sound and vibration can only be judged on the user's iPhone.
+- Feel can only be judged on the user's iPhone.

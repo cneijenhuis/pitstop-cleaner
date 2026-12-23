@@ -12,12 +12,7 @@
 ## 3. First playable version
 - [x] 3.1 Look of fluid, soaking and smears. Verify: contact sheet dry, wet, soaking, wiped, smeared; cost under 3 ms per frame.
 - [x] 3.2 Existing hands follow the tools; mist. Verify: frames of a spray and a wipe in all three sizes.
-- [ ] 3.3 Phone test by the user: feel, soaking times, finger hiding the spot.
+- [x] 3.3 Phone test by the user: feel, soaking times, finger hiding the spot.
 
-## 4. Hands and sound
-- [ ] 4.1 Bunched cloth, closed grip, flat wiping hand and the change between them. Verify: review rounds against photos; Vitest for the budget of 18,000 triangles.
-- [ ] 4.2 Bottle hand aims and squeezes the trigger. Verify: frames of a spray stroke.
-- [ ] 4.3 Sounds and vibration. Verify: Vitest for starting and stopping with a fake audio context; the user judges the sound.
-
-## 5. Docs
-- [ ] 5.1 README controls and structure. Verify: `npm run typecheck && npm test && npm run build`, `openspec validate spray-and-wipe --strict`.
+## 4. Docs
+- [x] 4.1 README controls and structure. Verify: `npm run typecheck && npm test && npm run build`, `openspec validate spray-and-wipe --strict`.

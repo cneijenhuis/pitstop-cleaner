@@ -6,7 +6,7 @@ The windscreen's dirt as pure logic: a grid of cells, three dirt types, a seeded
 ## Requirements
 
 ### Requirement: Dirt grid
-The windscreen's state SHALL be a grid of square cells of at most 6 mm over the windscreen's UV space. Each cell SHALL store the amounts of dust, bugs, rubber, smearing and cleaning fluid, each from 0 to 1. Cells off the visible glass, including those under its seal, SHALL always be empty and SHALL NOT count in any measurement. The model SHALL NOT depend on the DOM or WebGL.
+The windscreen's state SHALL be a grid of square cells of at most 6 mm over the windscreen's UV space. Each cell SHALL store the amounts of dust, bugs, rubber, smearing, cleaning fluid and soaking, each from 0 to 1. Cells off the visible glass, including those under its seal, SHALL always be empty and SHALL NOT count in any measurement. The model SHALL NOT depend on the DOM or WebGL.
 
 #### Scenario: Cells off the visible glass
 - **WHEN** a windscreen is generated at the highest dirtiness
@@ -15,6 +15,10 @@ The windscreen's state SHALL be a grid of square cells of at most 6 mm over the 
 #### Scenario: Amount limits
 - **WHEN** several bug marks and rubber smudges overlap in one cell
 - **THEN** no amount in that cell exceeds 1 or falls below 0
+
+#### Scenario: Soaking is not dirt
+- **WHEN** cells are wet and soaking
+- **THEN** coverage and quality are the same as before they were sprayed
 
 ### Requirement: Dirt types
 A dirty windscreen SHALL combine three types: dust as a thin uneven film over the whole glass, bugs as small marks of at most 20 mm, most of them under 10 mm, some with a thin trace towards the roof, and rubber as small dark specks and short smudges scattered over the glass. No type SHALL form long stripes. Bugs SHALL be densest in the lower and middle part of the glass.

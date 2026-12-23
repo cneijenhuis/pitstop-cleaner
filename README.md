@@ -15,6 +15,7 @@ npm run build      # static site in dist/
 ```
 
 Open the page with `?debug` to show an FPS, draw call and triangle readout in the top-left corner of the overlay.
+
 ## Controls
 
 Standing: drag (touch or mouse) to look around; tap, click or press Space to jump onto the nose.
