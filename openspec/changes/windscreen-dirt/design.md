@@ -2,7 +2,7 @@
 
 ## Context
 
-The windscreen is a tapered patch of a cone, unrolled flat into UVs of 878 × 531 mm; the glass covers about 71% of that area. It is nearly black at dusk, with a dark cockpit under it. The phone runs the current scene at 60 fps.
+The windscreen is a tapered patch of a cone, unrolled flat into UVs of 878 × 531 mm; the glass covers about 71% of that area. It is clear, with the dimly lit cockpit and the driver behind it (`cockpit`). The phone runs the current scene at 60 fps.
 
 ## Goals / Non-goals
 
@@ -27,9 +27,9 @@ The windscreen is a tapered patch of a cone, unrolled flat into UVs of 878 × 53
 
 ### Rendering
 - The four visible fields (dust, bugs, rubber, smear) go into one RGBA8 texture of 176 × 106 with linear filtering; about 75 kB, uploaded only when a version counter changes. Fluid gets its own texture in `spray-and-wipe`.
-- The windscreen keeps its standard material, extended through `onBeforeCompile`. Dirt mixes in its own colour, raises roughness and opacity. No extra mesh or pass.
+- The windscreen keeps its standard material, extended through `onBeforeCompile`. The dirt patch is chained after the glass patch: it sets the dirt colour and opacity and lowers `glassClean`, about `pow(1 - dirt, 3)`, so that dirty glass loses its mirrored lights. No extra mesh or pass.
 - A small tiling noise texture, made in code, shifts the lookup by less than a cell and sharpens the edges, so the 5 mm grid gives crisp irregular splats.
-- Colours: dust pale grey-beige; bugs cream to yellow-green with a dark core; rubber warm brown-grey and fully matt. Risk: dark streaks on black glass vanish. They are therefore lighter than the glass and visible mainly because they kill the reflection. This needs judging by eye, so the look is chosen from a contact sheet with three variants.
+- Colours: dust pale grey-beige; bugs cream to yellow-green with a dark core; rubber warm brown-grey and fully matt. Risk: dark streaks vanish in front of the dark dashboard and passenger side, and pale dust burns out to white (start with a dark dust colour, about 0.05 linear). This needs judging by eye, so the look is chosen from a contact sheet with three variants.
 
 ### Wiring
 - `scene.ts` creates the windscreen from the seed and dirtiness and hands the grid to the material. `src/dirt/params.ts` parses the address parameters (pure). Medium dirtiness is 0.6.
