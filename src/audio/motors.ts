@@ -18,13 +18,20 @@ export interface Motor {
   rough?: number;
 }
 
+/**
+ * Chosen by ear. The ones that sounded synthetic all fired more than 460 times a second (V10, V12, a V8 at 7000),
+ * however rough they were made: keep new ones below `FIRING_MOST`.
+ */
+export const FIRING_MOST = 455;
 export const MOTORS: Record<EngineKind, Motor> = {
-  // A deep V8 GT.
-  v8: { cylinders: 8, rpm: 7000, rasp: 0.45, formant: 900 },
   // A hoarse turbocharged V6 prototype.
   v6: { cylinders: 6, rpm: 7800, rasp: 0.9, formant: 1500 },
-  // A high one with ten cylinders.
-  v10: { cylinders: 10, rpm: 8600, rasp: 0.3, formant: 2100 },
+  // Another one, rougher.
+  v6rough: { cylinders: 6, rpm: 7800, rasp: 0.9, formant: 1500, rough: 45 },
+  // A flat six GT.
+  flat6: { cylinders: 6, rpm: 9000, rasp: 0.7, formant: 1200, rough: 35 },
+  // A very deep V8; also the own car.
+  v8: { cylinders: 8, rpm: 5800, rasp: 0.65, formant: 700, rough: 25 },
 };
 
 /** Cycles per second at these revs. */

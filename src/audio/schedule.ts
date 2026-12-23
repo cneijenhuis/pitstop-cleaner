@@ -17,7 +17,7 @@ export interface PitEvent {
   side: number;
 }
 
-export type EngineKind = 'v8' | 'v6' | 'v10';
+export type EngineKind = 'v6' | 'flat6' | 'v8' | 'v6rough';
 
 export interface PassingCar {
   /** When it is level with the box. */
@@ -40,7 +40,7 @@ export const GROUP_GAP = { least: 5, most: 20 };
 export const CAR_GAP = { least: 0.6, most: 1.5 };
 export const GROUP_MOST = 5;
 
-const KINDS: readonly EngineKind[] = ['v8', 'v6', 'v10'];
+const KINDS: readonly EngineKind[] = ['v6', 'flat6', 'v8', 'v6rough'];
 const GARAGE: readonly EventKind[] = ['gun', 'clank', 'putdown', 'gun', 'clank'];
 
 /** The events of the background in order of time. */

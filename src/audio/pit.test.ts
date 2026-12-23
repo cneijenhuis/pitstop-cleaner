@@ -4,7 +4,7 @@ import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { stopPlan } from '../round/stop-plan.ts';
 import { limiterCurve, CEILING } from './balance.ts';
 import { crewCues } from './crew-cues.ts';
-import { firingHz, MOTORS } from './motors.ts';
+import { firingHz, FIRING_MOST, MOTORS } from './motors.ts';
 import { motorParts } from './motor-voice.ts';
 import { ownEngine } from './own-car.ts';
 import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
@@ -102,10 +102,18 @@ describe('a passing car', () => {
     expect(panAt(0, 5, 0)).toBeCloseTo(0);
   });
 
-  it('has engines that fire at different rates', () => {
+  it('has four engines, none firing so fast that it sounds synthetic', () => {
     expect(firingHz(MOTORS.v8, 7000)).toBeCloseTo(466.7, 0);
-    const rates = Object.values(MOTORS).map((m) => firingHz(m, m.rpm));
-    expect(new Set(rates.map(Math.round)).size).toBe(3);
+    expect(Object.keys(MOTORS)).toHaveLength(4);
+    for (const m of Object.values(MOTORS)) expect(firingHz(m, m.rpm)).toBeLessThan(FIRING_MOST);
+    // The own car revs higher than when passing at speed.
+    let most = 0;
+    for (let t = 0; t < 3; t += 0.01) most = Math.max(most, ownEngine({ phase: 'leaving', t, stop: 30 }, stopPlan(30)).rpm);
+    expect(firingHz(MOTORS.v8, most)).toBeLessThan(FIRING_MOST);
+    const heard = new Set<string>();
+    const next = trafficSchedule(3);
+    for (let i = 0; i < 30; i++) for (const car of next()) heard.add(car.kind);
+    expect(heard).toEqual(new Set(Object.keys(MOTORS)));
   });
 });
 

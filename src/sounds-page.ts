@@ -91,17 +91,11 @@ const background = (seconds: number): Sound => ({ ctx, noise }, out) => {
 };
 
 const SOUNDS: [title: string, sounds: [name: string, sound: Sound][]][] = [
-  ['Passing cars, as in the game', [
-    ['V8, deep', pass(MOTORS.v8)],
-    ['V6 turbo, hoarse', pass(MOTORS.v6)],
-    ['V10, high', pass(MOTORS.v10)],
-  ]],
-  ['New ideas instead of the high one', [
-    ['V10, lower and rougher', pass({ cylinders: 10, rpm: 7000, rasp: 0.9, formant: 1400, rough: 45 })],
-    ['Flat six (like a Porsche)', pass({ cylinders: 6, rpm: 9000, rasp: 0.7, formant: 1200, rough: 35 })],
-    ['V12, high and rough', pass({ cylinders: 12, rpm: 7600, rasp: 0.85, formant: 1700, rough: 60 })],
-    ['V8, very deep (like a Corvette)', pass({ cylinders: 8, rpm: 5800, rasp: 0.65, formant: 700, rough: 25 })],
-    ['V6 turbo, rougher', pass({ ...MOTORS.v6, rough: 45 })],
+  ['Passing cars', [
+    ['V6 turbo', pass(MOTORS.v6)],
+    ['V6 turbo, rougher', pass(MOTORS.v6rough)],
+    ['Flat six', pass(MOTORS.flat6)],
+    ['V8, very deep (also our own car)', pass(MOTORS.v8)],
   ]],
   ['Background', [
     ['Crowd and garages (40 s, with single sounds and cheers)', background(40)],
@@ -109,7 +103,7 @@ const SOUNDS: [title: string, sounds: [name: string, sound: Sound][]][] = [
     ['Clank (louder than in the game)', sample(clank, 0.2, 0.6)],
     ['Tool put down (louder than in the game)', sample(putDown, 0.2, 0.6)],
   ]],
-  ['Our own car and crew (not in the game yet)', [
+  ['Our own car and crew', [
     ['Car drives in and stops', stop(['arriving', 0, 4], ['stopped', 0, 0.2])],
     ['Air jacks lift the car', stop(['stopped', 0.2, 0.95])],
     ['Wheels: guns loosen, wheels off', stop(['stopped', 1.05, 2.9])],
