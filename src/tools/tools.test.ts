@@ -155,6 +155,8 @@ describe('spray', () => {
       if (i === 10) tools.squirt({ x: 440, y: 420 });
       tools.step(DT, true, at(i + 1), [[at(i), at(i + 1)]]);
       actions.push(tools.state.action![0]!);
+      // Also when the way of the squirt is caught up in one step: the sound follows the speed.
+      if (tools.state.action === 'wipe') expect(tools.state.speed).toBeCloseTo(600, 3);
     }
     expect(actions.join('')).toBe('w'.repeat(10) + 's'.repeat(9) + 'w'.repeat(21));
     const other = new Tools(whole);

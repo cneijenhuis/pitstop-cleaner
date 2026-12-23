@@ -40,6 +40,8 @@ export class Tools {
   private recovering = 0;
   /** The cloth's way during a squirt, wiped when it is over. */
   private deferred: (readonly [GlassPoint, GlassPoint])[] = [];
+  /** Seconds the squirt has held them up. */
+  private deferredTime = 0;
 
   constructor(private readonly grid: DirtGrid) {
     this.wet = new WetCells(grid);
@@ -59,6 +61,7 @@ export class Tools {
     this.squirting = this.waiting = null;
     this.recovering = 0;
     this.deferred = [];
+    this.deferredTime = 0;
   }
 
   /**
@@ -69,14 +72,19 @@ export class Tools {
   step(dt: number, wiping: boolean, aim: GlassPoint | null = null, strokes: readonly (readonly [GlassPoint, GlassPoint])[] = []): void {
     const squirt = this.recovering > 1e-9 ? null : this.squirting;
     this.recovering = Math.max(0, this.recovering - dt);
+    /** What the strokes took, for the speed. */
+    let time = dt;
     const action: Action | null = squirt ? 'spray' : wiping ? 'wipe' : null;
     if (squirt) {
       if (wiping) this.deferred.push(...strokes);
+      this.deferredTime += dt;
       strokes = [];
     } else if (this.deferred.length) {
       strokes = [...this.deferred, ...strokes];
       this.deferred = [];
+      time += this.deferredTime;
     }
+    if (!squirt) this.deferredTime = 0;
     const state = this.state;
     state.action = action;
     state.aim = squirt ? squirt.at : action ? aim : null;
@@ -107,16 +115,16 @@ export class Tools {
       }
     } else {
       // The whole squirt is the same however long the steps are.
-      const time = Math.min(dt, squirt.left);
-      spray(this.grid, squirt.at, time / SQUIRT_TIME, this.wet.add);
-      squirt.left -= time;
+      const part = Math.min(dt, squirt.left);
+      spray(this.grid, squirt.at, part / SQUIRT_TIME, this.wet.add);
+      squirt.left -= part;
       if (squirt.left < 1e-9) {
         this.squirting = this.waiting && { at: this.waiting, left: SQUIRT_TIME };
         this.waiting = null;
         this.recovering = SQUIRT_GAP;
       }
     }
-    state.speed = dt > 0 ? travelled / dt : 0;
+    state.speed = time > 0 ? travelled / time : 0;
     // A resting cloth keeps what it lies on: nothing.
     state.wetness = wetness;
     // `met` counts cloth lengths per cell; over all cells that is the swept area divided by one cell's.

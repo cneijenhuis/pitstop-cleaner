@@ -108,6 +108,14 @@ describe('hud', () => {
     expect(drag(s.bottle)[0]).toBeNull();
   });
 
+  it('lets the other thumb pump through the raised bottle while one holds it', () => {
+    const s = setup();
+    s.onGlass.mockReturnValue(true);
+    s.fire(s.bottle, 'pointerdown', { pointerId: 1 });
+    s.fire(s.bottle, 'pointerdown', { pointerId: 2 });
+    expect(s.controls.take().squirts).toHaveLength(1);
+  });
+
   it('selects without touching the glass when a finger only taps a hand', () => {
     const s = setup();
     s.onGlass.mockReturnValue(true);

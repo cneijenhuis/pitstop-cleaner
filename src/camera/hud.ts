@@ -69,8 +69,9 @@ export function createHud(
       } else if (e.pointerType === 'mouse') {
         if (e.button === 0) controls.select(tool);
       } else if (tool === 'spray') {
-        // With the spray in use, the raised bottle must not shield the glass it hides: a tap there pumps.
-        if (controls.active === 'spray' && onGlass(point(e))) controls.press(e.pointerId, point(e));
+        // With the spray in use or the bottle held, the raised bottle must not shield the glass it hides: a tap
+        // there pumps.
+        if ((controls.active === 'spray' || controls.bottleHeld) && onGlass(point(e))) controls.press(e.pointerId, point(e));
         else controls.holdBottle(e.pointerId);
       } else {
         // A finger may start its stroke on the hand: the raised hand hides a corner of the glass, and one can
