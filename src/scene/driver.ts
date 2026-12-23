@@ -128,17 +128,20 @@ function restraint(): BufferGeometry[] {
   return parts;
 }
 
-/** Standing collar of the suit: closes the gap between shoulders and helmet, higher at the back. */
+/**
+ * Standing collar of the suit: closes the gap between shoulders and helmet, higher at the back. Its foot
+ * runs out inside the torso at a flat angle, so that no edge shows on the chest.
+ */
 function collar(): BufferGeometry[] {
   const ring = (r: number, y: number, tip: number): V3[] =>
-    Array.from({ length: 16 }, (_, k) => {
-      const a = (k / 16) * Math.PI * 2; // 0 at the front
+    Array.from({ length: 22 }, (_, k) => {
+      const a = (k / 22) * Math.PI * 2; // 0 at the front
       return [X + r * Math.sin(a), y - tip * Math.cos(a), EZ + 0.128 - r * 1.04 * Math.cos(a)];
     });
   const [low, high] = [EY - 0.19, EY - 0.115];
   return [
-    paint(sheet([ring(0.105, low, 0.03), ring(0.088, (low + high) / 2, 0.016), ring(0.08, high, 0.008)], true, true), SUIT, litShade),
-    paint(sheet([ring(0.081, high - 0.006, 0.008), ring(0.081, high + 0.004, 0.008), ring(0.068, high + 0.003, 0.008), ring(0.064, high - 0.03, 0.008)], true, true), YELLOW, (p, n) => 0.2 + 0.8 * daylight(p, n)),
+    paint(sheet([ring(0.088, low, 0.022), ring(0.083, (low + high) / 2, 0.014), ring(0.08, high, 0.008)], true, true), SUIT, litShade),
+    paint(sheet([ring(0.081, high - 0.006, 0.008), ring(0.081, high + 0.004, 0.008), ring(0.068, high + 0.003, 0.008)], true, true), YELLOW, (p, n) => 0.2 + 0.8 * daylight(p, n)),
   ];
 }
 

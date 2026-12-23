@@ -18,18 +18,21 @@ export const CANOPY_START = GLASS.base.z + 0.01;
 /** Distance behind the glass over which the cone under it blends into the roof. */
 const ROOF_BLEND = 0.3;
 
+/** The same few sections are asked for thousands of times while cutting the opening: keep them. */
+const profiles = new Map<number, P2[]>();
+
 /**
  * Half-profile of the canopy at z. Under the glass it follows the glass surface exactly; behind the
  * upper edge it blends smoothly into the roof sections.
+ * The result is shared: do not change it.
  */
-const profiles = new Map<number, P2[]>();
-/** The same few sections are asked for thousands of times while cutting the opening: keep them. */
 export function canopyProfile(z: number): P2[] {
   let p = profiles.get(z);
   if (!p) profiles.set(z, (p = profileAt(z)));
   return p;
 }
 
+/** Computes the section that `canopyProfile` keeps. */
 function profileAt(z: number): P2[] {
   const base = roofBase(z);
   const top: P2[] = [];
