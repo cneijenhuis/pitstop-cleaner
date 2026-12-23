@@ -51,14 +51,15 @@ describe('points lost', () => {
 
 describe('the driver on the radio', () => {
   const said = (coverage: number, quality: number, overrun: number, zoneCoverage = coverage, restCoverage = coverage) =>
-    subject({ zoneCoverage, restCoverage }, stop(coverage, quality, overrun));
+    subject({ coverage, zoneCoverage, restCoverage }, stop(coverage, quality, overrun));
 
   it('names the costliest fault', () => {
     expect(said(0.99, 1, 4)).toBe('held');
     expect(said(0.98, 0.95, 0)).toBe('smears');
     expect(said(0.96, 1, 0, 0.9, 0.98)).toBe('sight');
     expect(said(0.96, 1, 0, 0.98, 0.95)).toBe('dirt');
-    expect(said(0, 1, 0)).toBe('dirt');
+    expect(said(0, 1, 0)).toBe('filthy');
+    expect(said(0.5, 1, 0, 0.3, 0.6)).toBe('filthy');
     // Held a second, but most was lost to the dirt.
     expect(said(0.9, 1, 1)).toBe('dirt');
   });
@@ -71,7 +72,7 @@ describe('the driver on the radio', () => {
 
   it('says the same for the same stop, and has several lines for each', () => {
     const points = stop(0.96);
-    const zone = { zoneCoverage: 0.96, restCoverage: 0.96 };
+    const zone = { coverage: 0.96, zoneCoverage: 0.96, restCoverage: 0.96 };
     expect(radioLine(zone, points, 7)).toBe(radioLine(zone, points, 7));
     expect(new Set([0, 1, 2].map((seed) => radioLine(zone, points, seed))).size).toBe(3);
     for (const lines of Object.values(LINES)) expect(lines.length).toBeGreaterThanOrEqual(3);

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CARD_GUARD, Round } from '../round/round.ts';
+import { radioLine } from '../score/radio.ts';
 import { score } from '../score/score.ts';
-import { PICTURE_H, PICTURE_W } from './glass-picture.ts';
+import { PICTURE_H, PICTURE_W, glassPixels } from './glass-picture.ts';
 import { createRoundUi, resultParts } from './round-ui.ts';
 import type { Results } from './round-ui.ts';
 
@@ -85,7 +86,7 @@ describe('the round on screen', () => {
     expect(screen.hidden).toBe(false);
     const points = score({ ...measured, overrun: 0 });
     expect([total.textContent, grade.textContent]).toEqual([String(points.total), 'D']);
-    expect(radio.textContent).toMatch(/^“.+”$/);
+    expect(radio.textContent).toBe(`“${radioLine(measured, points, round.settings.seed)}”`);
     expect(list.children.map((c) => c.textContent)).toContain('50%');
     expect([same, next].map((b) => b.attributes['aria-disabled'])).toEqual(['true', 'true']);
     run(CARD_GUARD + 0.05);
@@ -105,7 +106,10 @@ describe('the round on screen', () => {
       constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {}
     });
     const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured);
-    const { ui, canvas, before, after } = setup(round);
+    const { ui, actions, canvas, before, after } = setup(round);
+    // Dirt before and none after: the two pictures differ.
+    actions.before.dust.fill(0.5);
+    const drawn = () => (putImageData.mock.calls.at(-1)![0] as ImageData).data;
     const putImageData = vi.fn();
     const ignore = () => {};
     canvas.context = { putImageData, setLineDash: ignore, beginPath: ignore, ellipse: ignore, lineTo: ignore, closePath: ignore, stroke: ignore, strokeText: ignore, fillText: ignore };
@@ -120,9 +124,11 @@ describe('the round on screen', () => {
     release(before, 'touch');
     before.dispatchEvent(new Event('click'));
     expect(putImageData).toHaveBeenCalledTimes(2);
+    expect(drawn()).toEqual(glassPixels(actions.before));
     expect([before.attributes['aria-pressed'], canvas.attributes['aria-label']]).toEqual(['true', expect.stringContaining('before')]);
     after.dispatchEvent(new Event('click'));
     expect(putImageData).toHaveBeenCalledTimes(3);
+    expect(drawn()).toEqual(glassPixels(actions.after));
   });
 
   it('says so when the player jumps too early', () => {

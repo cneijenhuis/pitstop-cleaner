@@ -56,11 +56,12 @@ function drawZones(context: CanvasRenderingContext2D, { u, v, radiusU, radiusV, 
   context.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
   context.stroke();
 
-  context.font = '600 19px system-ui, -apple-system, sans-serif';
+  // Pale, so that a speck under the words can still be seen.
+  context.font = '500 17px system-ui, -apple-system, sans-serif';
   context.textAlign = 'center';
-  context.lineWidth = 4;
-  context.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-  context.fillStyle = '#fff';
+  context.lineWidth = 2;
+  context.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  context.fillStyle = 'rgba(255, 255, 255, 0.75)';
   const label = (text: string, at: number, down: number) => {
     context.strokeText(text, at, down);
     context.fillText(text, at, down);
