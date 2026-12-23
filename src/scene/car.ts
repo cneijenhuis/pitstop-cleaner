@@ -629,11 +629,16 @@ export function glassSeal(): BufferGeometry {
     });
   const rim = row(0, GLASS_LIFT + 0.002);
   const foot = row(0, GLASS_LIFT - 0.004);
+  // Its normals point down, away from the lamps: their sheen would turn the black border beige under the dirt.
+  const border = [ribbon(rim, foot), ribbon(foot, row(-0.018, GLASS_LIFT - 0.004))];
+  for (const g of border) {
+    const n = g.getAttribute('normal');
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -1, 0);
+  }
   return mergeGeometries([
     ribbon(row(0.016, 0.004), rim),
     ribbon(rim, row(-SEAL_LIP, GLASS_LIFT + 0.001)),
-    ribbon(rim, foot),
-    ribbon(foot, row(-0.018, GLASS_LIFT - 0.004)),
+    ...border,
   ]);
 }
 
