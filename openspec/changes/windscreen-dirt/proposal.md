@@ -6,24 +6,28 @@ Cleaning is only interesting if the dirt is varied and the game can measure, pre
 
 ## What Changes
 
-- A windscreen dirt model: a 2D grid over the windscreen's UV space (resolution chosen in design, around 128×64) where each cell stores amounts of several dirt types and of cleaning fluid. Cells outside the tapered glass (`isOnGlass`) hold no dirt and do not count in any measurement.
-- Dirt types with different behaviour:
-  - **Dust**: light film, partly comes off with a dry wipe.
-  - **Bugs**: dense splats, must soak in fluid for a moment before they wipe off.
-  - **Oil/rubber film**: dark streaky film from the car ahead, needs fluid and several passes.
-- A seeded dirt generator that splatters a believable pattern (more bugs low and in the centre, rubber film in streaks, dust everywhere) with a dirtiness level so rounds can get harder.
-- Measurements: **coverage** (how much of the screen is clean) and **quality** (how much smearing is left; leftover fluid does not count), both weighted towards the driver's sight zone (the area in front of the driver's eyes). The zone is not shown during play; it is only revealed on the results screen.
-- A renderer bridge that uploads the grid to a texture each frame it changes, and a windscreen shader that draws dirt, smears and the wet sheen from it.
+- A windscreen dirt model: a grid of about 5 mm cells over the windscreen's UV space where each cell stores amounts of several dirt types, smearing and cleaning fluid. Cells outside the tapered glass (`isOnGlass`) hold nothing and do not count in any measurement.
+- Three dirt types that look clearly different:
+  - **Dust**: a light film over the whole glass.
+  - **Bugs**: dense splats with a tail pointing up the glass.
+  - **Rubber film**: dark, matt, oily streaks from the cars ahead.
+- A seeded generator that splatters a believable pattern with a dirtiness level from 0 to 1. The same seed and level always give the same windscreen; different seeds at the same level are about equally dirty.
+- Measurements for the later score: **coverage** (share of the starting dirt that is gone) and **quality** (how little is smeared), both weighted towards the driver's sight zone. The zone is not shown during play, only on the results screen.
+- The windscreen is drawn with this dirt, from both poses, at no extra draw call. Every page load gives a new pattern; `?seed=` and `?dirt=` fix it for testing.
+
+## Out of scope
+
+How each type reacts to fluid and wiping, and how fluid and smears look, come with `spray-and-wipe`, where they can be made and judged. The fields for them exist from the start.
 
 ## Capabilities
 
 ### New Capabilities
-- `windscreen-dirt`: Dirt types and their properties, the seeded generator, the driver's sight zone and the coverage/quality measurements.
-- `windscreen-rendering`: How the dirt and fluid grid is shown on the windscreen mesh.
+- `windscreen-dirt`: Dirt grid, dirt types, the seeded generator, the driver's sight zone and the coverage/quality measurements.
+- `windscreen-rendering`: How the dirt grid is shown on the windscreen mesh.
 
 ### Modified Capabilities
 None.
 
 ## Impact
 
-`src/dirt/` (pure model, fully unit tested), `src/scene/windscreen-material.ts`. Depends on `pitstop-scene` for the mesh. Tools that change the grid come in `spray-and-wipe`.
+`src/dirt/` (pure model, fully unit tested), `src/scene/windscreen-material.ts`, the windscreen's material in `src/scene/car.ts`, wiring in `src/scene.ts`. Tools that change the grid come in `spray-and-wipe`.

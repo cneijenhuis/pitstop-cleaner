@@ -8,7 +8,7 @@ The score has to reward three things the player can feel: cleaning a lot of the 
 
 - **Score** from three parts, all computed from the round result by pure functions:
   - **Coverage** points: how much of the screen is clean, weighted towards the driver's sight zone.
-  - **Quality** points: fewer smears score more.
+  - **Quality** points: fewer smears score more, but only in proportion to coverage, so an untouched windscreen scores 0.
   - **Overrun penalty**: heavy penalty points per second the car was held after the crew finished. (The early-jump stumble needs no separate penalty: it costs cleaning time.)
 - The total is shown as points from 0 to 100: coverage and quality together make up the 100, the overrun penalty is subtracted, and the total never goes below 0.
 - Exact weights in the design, tuned so that a sloppy on-time stop and a perfect stop with a few seconds of overrun both score less than a good on-time stop.
