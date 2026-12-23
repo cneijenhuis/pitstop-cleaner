@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generate } from '../dirt/generate.ts';
-import { CELL_MM, DirtGrid, GLASS_CELLS, GRID_W, cellAt, cellCentre } from '../dirt/grid.ts';
+import { CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GRID_W, cellAt, cellCentre } from '../dirt/grid.ts';
 import { coverage, markStart } from '../dirt/measure.ts';
 import type { GlassPoint } from './glass-hit.ts';
 import { CARELESS_STOP, GOOD_STOP, play, rows } from './scripted-stop.ts';
@@ -339,5 +339,30 @@ describe('direction of a smear', () => {
     const c = cellAt(MID.x, MID.y);
     tools.step(1 / 60, 'wipe', null, [[MID, { ...MID }]]);
     expect(grid.strokeX[c]!).toBeLessThan(0.1);
+  });
+});
+
+describe('what the sound hears of a wipe', () => {
+  const stroke: [GlassPoint, GlassPoint][] = [[MID, { x: MID.x + 20, y: MID.y }]];
+
+  it('reports the fluid ahead of the cloth and the dirt it meets', () => {
+    const tools = new Tools(evenly());
+    tools.step(DT, 'wipe', null, stroke);
+    expect(tools.state.wetness).toBe(0);
+    expect(tools.state.grime).toBeGreaterThan(0.05);
+    expect(tools.state.grime).toBeLessThan(2);
+    const soaked = evenly();
+    for (const c of GLASS_CELLS) soaked.set('fluid', c, 1);
+    const wetTools = new Tools(soaked);
+    wetTools.step(DT, 'wipe', null, stroke);
+    expect(wetTools.state.wetness).toBeCloseTo(1, 1);
+    wetTools.step(DT, 'wipe', null, []);
+    expect([wetTools.state.wetness, wetTools.state.grime]).toEqual([0, 0]);
+  });
+
+  it('meets nothing on clean glass', () => {
+    const tools = new Tools(new DirtGrid(new Float32Array(CELL_COUNT).fill(1)));
+    tools.step(DT, 'wipe', null, stroke);
+    expect(tools.state.grime).toBe(0);
   });
 });

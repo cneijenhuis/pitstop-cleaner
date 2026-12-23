@@ -1,0 +1,101 @@
+/*
+ * Sound and vibration for the tools. The audio context is made, and woken, only inside a user gesture, as
+ * iOS demands; it sleeps while the page is hidden. Whatever the browser lacks or refuses is left out
+ * without a word.
+ */
+import type { Action, ToolState } from '../tools/tools.ts';
+import { SoundEngine } from './engine.ts';
+import { SoundState } from './levels.ts';
+
+const GESTURES = ['pointerdown', 'touchend', 'keydown'] as const;
+
+/** Vibration (ms) when a tool starts, after it has rested for at least this long (s). */
+const PULSE = 15;
+const QUIET = 0.5;
+
+export interface SoundHost {
+  createContext: () => AudioContext;
+  /** Hears the gestures. */
+  events: Pick<Window, 'addEventListener' | 'removeEventListener'>;
+  page: Pick<Document, 'addEventListener' | 'removeEventListener' | 'hidden'>;
+  vibrate?: (ms: number) => unknown;
+}
+
+function browser(): SoundHost {
+  // Older iOS knows the prefixed name only.
+  const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+  return {
+    createContext: () => new (w.AudioContext ?? w.webkitAudioContext!)(),
+    events: window,
+    page: document,
+    vibrate: typeof navigator.vibrate === 'function' ? (ms) => navigator.vibrate(ms) : undefined,
+  };
+}
+
+export function createSound(host: SoundHost = browser()) {
+  const state = new SoundState();
+  let ctx: AudioContext | null = null;
+  let engine: SoundEngine | null = null;
+  let volume = 1;
+  let failed = false;
+  let action: Action | null = null;
+  /** Seconds since a tool was last in use. */
+  let rested = QUIET;
+
+  const ignore = () => {};
+  const wake = () => {
+    if (failed || host.page.hidden) return;
+    try {
+      if (!ctx) {
+        ctx = host.createContext();
+        engine = new SoundEngine(ctx, volume);
+      }
+      // 'suspended', or 'interrupted' on iOS after a call or another app.
+      if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume()?.catch(ignore);
+    } catch {
+      failed = true;
+      engine = null;
+    }
+  };
+  const visibility = () => {
+    if (!host.page.hidden || !ctx) return;
+    try {
+      engine?.silence(ctx.currentTime);
+      if (ctx.state !== 'closed') void ctx.suspend()?.catch(ignore);
+    } catch {
+      // Silence either way.
+    }
+  };
+  for (const type of GESTURES) host.events.addEventListener(type, wake, true);
+  host.page.addEventListener('visibilitychange', visibility);
+
+  return {
+    /** Call after each game step with what the tools are doing. */
+    update(dt: number, tools: Readonly<ToolState>): void {
+      if (tools.action && !action && rested >= QUIET) {
+        try {
+          host.vibrate?.(PULSE);
+        } catch {
+          // No pulse.
+        }
+      }
+      action = tools.action;
+      rested = action ? 0 : rested + dt;
+      const levels = state.step(dt, tools);
+      if (engine && ctx?.state === 'running') engine.apply(levels, ctx.currentTime);
+    },
+    /** Master volume, 0 (mute) to 1. */
+    set volume(value: number) {
+      volume = Math.min(1, Math.max(0, value));
+      if (ctx) engine?.setVolume(volume, ctx.currentTime);
+    },
+    get volume() {
+      return volume;
+    },
+    dispose(): void {
+      for (const type of GESTURES) host.events.removeEventListener(type, wake, true);
+      host.page.removeEventListener('visibilitychange', visibility);
+      if (ctx && ctx.state !== 'closed') void ctx.close()?.catch(ignore);
+    },
+  };
+}
