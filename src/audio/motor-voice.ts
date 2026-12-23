@@ -41,7 +41,7 @@ export function motorVoice(ctx: BaseAudioContext, parts: MotorParts, motor: Moto
   const level = gain(ctx, 0, place.input);
   const bright = filter(ctx, 'lowpass', 2000, 0.6, level);
   const formant = filter(ctx, 'peaking', motor.formant, 0.8, bright);
-  formant.gain.value = 7;
+  formant.gain.value = 5.5;
   const body = filter(ctx, 'highpass', 140, 0.7, formant);
   const shaper = ctx.createWaveShaper();
   shaper.curve = parts.clip;
@@ -53,14 +53,14 @@ export function motorVoice(ctx: BaseAudioContext, parts: MotorParts, motor: Moto
   osc.frequency.value = cycleHz(motor.rpm);
   osc.connect(drive);
   // The exhaust: noise let through in step with the wave.
-  const raspy = gain(ctx, 0.35 * motor.rasp, drive);
-  const pulses = gain(ctx, 1.4 * motor.rasp, raspy.gain);
+  const raspy = gain(ctx, 0.7 * motor.rasp, drive);
+  const pulses = gain(ctx, 2.6 * motor.rasp, raspy.gain);
   osc.connect(pulses);
   const hiss = filter(ctx, 'bandpass', motor.formant * 1.4, 0.5, raspy);
   const white = loop(ctx, parts.noise, hiss, 1, seed * 1.7, at);
 
   // No two turns are alike: the noise read very slowly wobbles pitch and loudness.
-  const cents = gain(ctx, 28, osc.detune);
+  const cents = gain(ctx, 38, osc.detune);
   const tremble = gain(ctx, 0.16, drive.gain);
   const wobble = loop(ctx, parts.noise, cents, 0.0011, seed * 3.1, at);
   wobble.connect(tremble);

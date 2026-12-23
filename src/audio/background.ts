@@ -14,7 +14,7 @@ const AHEAD = 0.3;
 /** Bands of the crowd: middle (Hz), width, pace of the noise, gain. */
 const CROWD = [
   [420, 0.8, 0.83, 0.3],
-  [700, 0.9, 1, 0.34],
+  [700, 0.9, 1.07, 0.34],
   [1150, 0.9, 1.19, 0.3],
   [1900, 1, 0.91, 0.17],
 ] as const;

@@ -4,9 +4,9 @@
  */
 
 /** Gain of each group, before the master volume. */
-export const GROUPS = { background: 0.3, cars: 0.2, own: 0.5 };
+export const GROUPS = { background: 0.085, cars: 0.155, own: 0.45 };
 /** Gain of background and passing cars while a tool is used, as a share of the above. */
-export const DUCK = { background: 0.65, cars: 0.75 };
+export const DUCK = { background: 0.65, cars: 0.6 };
 /** A tool counts as in use this long after its last action (s): squirts must not make the rest pump. */
 export const DUCK_HOLD = 0.8;
 

@@ -203,7 +203,7 @@ function fakeContext() {
 
 function setup() {
   const fake = fakeContext();
-  const parts = motorParts({ duration: 11 } as AudioBuffer);
+  const parts = motorParts({ duration: 23 } as AudioBuffer);
   const out = fake.ctx.createGain();
   const stop = new StopSounds(fake.ctx, parts, out);
   let now = 1;

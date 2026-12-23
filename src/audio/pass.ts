@@ -29,13 +29,13 @@ export function revs(car: PassingCar, t: number): number {
 
 /** Loudness, 0 to 1: a sharp crest at the pass on a longer swell; silent at both ends. */
 export function loudness(t: number): number {
-  const near = 0.72 * bell(t, 0.36) ** 1.2;
-  const far = 0.28 * Math.exp(-Math.abs(t) / (t < 0 ? 1.5 : 1.8));
+  const near = 0.76 * bell(t, 0.33) ** 1.3;
+  const far = 0.24 * Math.exp(-Math.abs(t) / (t < 0 ? 1.5 : 1.8));
   return (near + far) * ramp((t + LEAD) / 0.6) * ramp((TAIL - t) / 1);
 }
 
 /** Cutoff (Hz) of what the air lets through: it opens as the car comes near. */
-export const brightness = (t: number) => 1000 + 6500 * bell(t, 0.6);
+export const brightness = (t: number) => 1000 + 5000 * bell(t, 0.6);
 /** Tyres and wind, heard close by only. */
 export const rush = (t: number) => bell(t, 0.28) * ramp((t + LEAD) / 0.6) * ramp((TAIL - t) / 1);
 

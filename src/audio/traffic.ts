@@ -9,7 +9,7 @@ import { straightPan } from './stereo.ts';
 
 /** Points of each planned curve. */
 const POINTS = 240;
-const RUSH = 0.35;
+const RUSH = 0.28;
 
 export class Traffic {
   private readonly next: () => PassingCar[];
@@ -46,7 +46,8 @@ export class Traffic {
 
   private send(car: PassingCar, at: number, now: number, yaw: number): void {
     const motor = MOTORS[car.kind];
-    const from = Math.max(now, at - LEAD);
+    // A little ahead: the audio clock may run on while this is planned, and a curve must not start behind it.
+    const from = Math.max(now + 0.05, at - LEAD);
     const length = at + TAIL - from;
     const curve = (value: (t: number) => number) => {
       const out = new Float32Array(POINTS);

@@ -33,7 +33,7 @@ export function buffer(ctx: BaseAudioContext, samples: Float32Array<ArrayBuffer>
 }
 
 /** Long enough that nobody hears it come round, above all read at several paces. */
-export const NOISE_SECONDS = 11;
+export const NOISE_SECONDS = 23;
 export const noiseBuffer = (ctx: BaseAudioContext) => buffer(ctx, noise(NOISE_SECONDS * ctx.sampleRate));
 
 /** A looping source, started at `at` from `offset` seconds into its buffer. */

@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, dirt and how it is drawn, sound)
+npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, dirt and how it is drawn, stop timetable, sound)
 npm run typecheck
 npm run build      # static site in dist/
 ```
@@ -37,6 +37,12 @@ You hear it: each squirt hisses briefly, a cloth on wet glass rubs softly with a
 scratches. Sound starts with the first touch or key (it asks to play in the iPhone's silent mode too, which
 pauses other music); where the browser
 can vibrate, which iOS cannot, a tool starts with a short pulse.
+
+The pit lane is heard too: a quiet background of other garages and of the crowd across the main straight, with a
+distant air gun, a clank or a cheer now and then, and every 5 to 20 seconds one to five race cars passing on the
+straight. Once the round hands its moment to the sound, our own stop is heard with it: the car driving in, the air
+jacks, the four wheel guns, the wheels, the fuel, a beep in each of the last five seconds, and the engine firing
+for the departure. All of it steps back a little while a tool is used.
 
 ## Structure
 
@@ -74,10 +80,16 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
   `reach.ts` (a hand's way between corner and aimed point), `hud-layout.ts`,
   `values.ts` (the tuned numbers) and `scripted-stop.ts` (a scripted player for tests and tuning). The DOM side
   is `src/camera/input.ts` and `hud.ts`.
-- `src/audio/`: sound made in code, no files. `levels.ts` (pure: what the tools do to loudness and pitch),
-  `engine.ts` (one looped noise buffer through Web Audio filters; the same for the live and an offline context)
-  and `sound.ts` (context made and woken inside a gesture, asleep while hidden, vibration, a master `volume`
-  for the sound switch to come). `src/main.ts` feeds it after every step.
+- `src/audio/`: sound made in code, no files. For the tools: `levels.ts` (pure: what the tools do to loudness and
+  pitch) and `engine.ts` (one looped noise buffer through Web Audio filters). `sound.ts` makes and wakes the context
+  inside a gesture, sleeps while the page is hidden, vibrates and holds the master `volume` for the sound switch to
+  come; `src/main.ts` feeds it after every step. Around them, stepped by `pit.ts` and the same for a live and an
+  offline context:
+  - pure: `schedule.ts` (seeded events and groups of cars), `pass.ts` (pitch, loudness and side of a passing car),
+    `own-car.ts` (our engine from the round's moment), `crew-cues.ts` (what is heard when, from
+    `src/round/stop-plan.ts`), `motors.ts` (harmonics of the engines), `stereo.ts`, `samples.ts` (gun, knocks, fuel,
+    beeps, sample by sample) and `balance.ts` (group levels, ducking, limiter curve);
+  - nodes: `background.ts`, `traffic.ts`, `stop-sounds.ts`, `motor-voice.ts` (one engine) and `nodes.ts`.
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
   UVs: dust, bugs, rubber, smear, fluid, soak), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`

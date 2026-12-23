@@ -24,7 +24,10 @@ const DRIFT = 0.1;
 /** Where the player listens from: on the nose of the car. */
 const EAR = { x: 0, z: -0.5 };
 
-const SHOT_GAIN: Record<Shot, number> = { clunk: 0.3, thud: 0.6, knock: 0.3, starter: 0.35, beep: 0.16, timeUp: 0.2 };
+const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5, beep: 0.22, timeUp: 0.26 };
+/** Gain of the own engine at level 1, and of its tyres. */
+const ENGINE = 0.65;
+const TYRES = 0.2;
 
 interface Running {
   cue: LastingCue;
@@ -167,10 +170,10 @@ export class StopSounds {
       // It spins up as it bites.
       source.playbackRate.setValueAtTime(cue.rate * 0.8, now);
       source.playbackRate.linearRampToValueAtTime(cue.rate, now + 0.12);
-      envelope(0.3, 0.012, 0.03);
+      envelope(1.05, 0.012, 0.03);
     } else if (cue.sound === 'fuel') {
       source = loop(ctx, this.fuelSample, level, 1, 0, now);
-      envelope(0.11, 0.15, 0.12);
+      envelope(0.22, 0.15, 0.12);
     } else {
       // Compressed air: broad noise whose colour rises as the jacks push up, and falls as they let go.
       const rising = cue.sound === 'liftUp';
@@ -181,7 +184,7 @@ export class StopSounds {
       band.frequency.exponentialRampToValueAtTime(rising ? high : low, Math.max(end, now + 0.02));
       source = loop(ctx, this.parts.noise, edge, 1, rising ? 0 : 4, now);
       between.push(band, edge);
-      envelope(0.55, 0.025, 0.14);
+      envelope(1, 0.025, 0.14);
     }
     source.stop(end + 0.03);
     release(source, ...between);
@@ -214,9 +217,9 @@ export class StopSounds {
     }
     const m = this.motor;
     if (Math.abs(car.rpm - sent.rpm) > 15) m.pitch.setTargetAtTime(cycleHz((sent.rpm = car.rpm)), now, 0.03);
-    if (Math.abs(car.level - sent.level) > 0.01) m.level.setTargetAtTime((sent.level = car.level), now, 0.02);
+    if (Math.abs(car.level - sent.level) > 0.01) m.level.setTargetAtTime(ENGINE * (sent.level = car.level), now, 0.02);
     if (Math.abs(car.bright - sent.bright) > 40) m.bright.setTargetAtTime((sent.bright = car.bright), now, 0.05);
-    if (Math.abs(car.rush - sent.rush) > 0.02) m.rush.setTargetAtTime(0.25 * (sent.rush = car.rush), now, 0.05);
+    if (Math.abs(car.rush - sent.rush) > 0.02) m.rush.setTargetAtTime(TYRES * (sent.rush = car.rush), now, 0.05);
     const pan = panAt(-EAR.x, car.z - EAR.z, yaw, 1.5);
     if (Math.abs(pan - sent.pan) > 0.03) m.pan?.setTargetAtTime((sent.pan = pan), now, 0.05);
   }
