@@ -164,6 +164,16 @@ describe('round', () => {
     expect(round.stance).toEqual({ at: 'standing', stumble: null });
   });
 
+  it('goes on with the same stumble when tapped again during it', () => {
+    const { round, run } = setup();
+    round.start();
+    run(1);
+    round.jump();
+    run(STUMBLE_TIME / 2);
+    round.jump();
+    expect(round.stance).toEqual({ at: 'standing', stumble: expect.closeTo(0.5, 5) });
+  });
+
   it('lets the car leave a player who never jumped as soon as the crew is done', () => {
     const { round, arrive, run } = setup(10);
     arrive();

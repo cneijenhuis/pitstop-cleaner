@@ -32,7 +32,8 @@ export interface Play {
  */
 export function createPlay(car: Car, pit: PitScene): Play {
   const crew = createCrew(car.wheels);
-  pit.group.add(crew.mesh);
+  // The wheels are placed in the world: those on the ground stay when the car is away.
+  pit.group.add(crew.mesh, car.wheels.mesh);
   const headlights = createHeadlights();
   car.group.add(headlights.mesh);
 
@@ -60,6 +61,10 @@ export function createPlay(car: Car, pit: PitScene): Play {
       const w = plan.wheels[i]!;
       const isNew = since >= w.tighten.to;
       if (!isNew && since > w.off.from) continue;
+      if (!place.visible) {
+        car.wheels.hide(isNew ? i + 4 : i);
+        continue;
+      }
       wheel.x = side * axle.x;
       wheel.y = carNow.wheelY[i]!;
       wheel.z = place.z + axle.z;
@@ -85,7 +90,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
     const since = phase === 'stopped' ? t : phase === 'leaving' ? plan.done + held + t : phase === 'over' ? plan.done + held + 10 : 0;
     const { up, down } = plan;
     const out = phase === 'stopped' ? Math.min(1, Math.max(0, (t - up.from) / JACK_TIME + 1)) * (1 - Math.min(1, Math.max(0, (t - down.to) / JACK_TIME))) : 0;
-    car.wheels.jacks(place.z, out);
+    car.wheels.jacks(place.z, place.visible ? out : null);
     crew.show(phase, t, since, carNow, idle - (1 - blend) * step);
     mounted(since);
 

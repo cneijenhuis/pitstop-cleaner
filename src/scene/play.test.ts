@@ -239,8 +239,29 @@ describe('what it costs', () => {
   it('stays within 25,000 more triangles than before anything moved, and adds a single mesh', () => {
     const before = 37_697 + 13_408; // car with its driver, and pit with the standing crew
     expect(triangles(car.group) + triangles(pit.group)).toBeLessThan(before + 25_000);
-    expect(pit.group.children).toHaveLength(5);
-    expect(car.wheels.mesh.parent).toBe(car.group);
+    // The wheels only moved over from the car.
+    expect(pit.group.children).toHaveLength(6);
+    expect(car.group.children).not.toContain(car.wheels.mesh);
+  });
+
+  it('has the new tyres lying ready, and the old ones left behind, while the car is away', () => {
+    const size = (bone: number) => {
+      let [low, high] = [Infinity, -Infinity];
+      vertices(car.wheels.mesh, (p, b) => {
+        if (b === bone) [low, high] = [Math.min(low, p.x), Math.max(high, p.x)];
+      });
+      return high - low;
+    };
+    expect(car.wheels.mesh.parent).toBe(pit.group);
+    show('ready', 0);
+    expect(car.group.visible).toBe(false);
+    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.3, size(i + 4) > 0.3]).toEqual([false, true]);
+    expect(size(8)).toBeLessThan(0.01); // the jacks belong to the car
+    show('stopped', 30);
+    expect(size(8)).toBeGreaterThan(0.3);
+    show('leaving', LEAVE_TIME);
+    show('over', 0.5);
+    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.3, size(i + 4) > 0.3]).toEqual([true, false]);
   });
 
   it('asks for shadows every frame while the car drives by, at most every second one while it stands, and never while nobody moves', () => {

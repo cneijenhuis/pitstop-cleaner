@@ -37,9 +37,10 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
     canvas.setPointerCapture(e.pointerId);
     if (e.pointerType === 'mouse') controls.mouse(point(e), e.buttons);
     else if (target.currentPhase === 'hood') controls.press(e.pointerId, point(e));
-    if (target.currentPhase !== 'standing' || looking !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // The latest finger counts: one that rests on the screen must not block the jump.
+    if (target.currentPhase !== 'standing' || (e.pointerType === 'mouse' && e.button !== 0)) return;
     looking = e.pointerId;
-    tracker.begin(e.clientX, e.clientY, e.timeStamp);
+    tracker.begin(e.clientX, e.clientY);
   };
   const move = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') controls.mouse(point(e), e.buttons);
@@ -53,7 +54,7 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
     else controls.lift(e.pointerId, e.type !== 'pointerup');
     if (e.pointerId !== looking) return;
     looking = null;
-    if (e.type === 'pointerup' && tracker.end(e.timeStamp) === 'tap' && target.currentPhase === 'standing') tap();
+    if (e.type === 'pointerup' && tracker.end() === 'tap' && target.currentPhase === 'standing') tap();
   };
   const keydown = (e: KeyboardEvent) => {
     if (e.code === 'KeyE') {

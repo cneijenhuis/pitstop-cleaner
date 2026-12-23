@@ -221,6 +221,24 @@ describe('scene wiring of the round', () => {
     }
   });
 
+  it('lifts the view and the hands of a player on the hood with the car', () => {
+    const scene = arrived(10);
+    const { game, player, steps } = scene;
+    game.resize(size);
+    player.tap();
+    /** The hands' view of the car's coordinates: the same however high the car stands. */
+    const view = () => {
+      game.render(1);
+      return [...(seen.apply.mock.lastCall![1] as Matrix4).elements];
+    };
+    steps(3 * 60);
+    const up = view();
+    // Down again before the crew is done.
+    steps(Math.round(6.8 * 60));
+    const down = view();
+    up.forEach((v, i) => expect(v).toBeCloseTo(down[i]!, 1.6));
+  });
+
   it('comes out the same twice, from the same settings and inputs', () => {
     const run = () => {
       const scene = arrived(10);

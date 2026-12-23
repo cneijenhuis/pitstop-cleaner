@@ -170,28 +170,25 @@ describe('head bob', () => {
 });
 
 describe('tap versus drag', () => {
-  it('treats small quick presses as taps', () => {
-    expect(classifyPress(3, 120)).toBe('tap');
+  it('treats small presses as taps, however long they last', () => {
+    expect(classifyPress(3)).toBe('tap');
   });
   it('treats 10 px or more as a drag', () => {
-    expect(classifyPress(10, 120)).toBe('drag');
-    expect(classifyPress(9.9, 120)).toBe('tap');
-  });
-  it('ignores long still presses', () => {
-    expect(classifyPress(0, 400)).toBe('none');
+    expect(classifyPress(10)).toBe('drag');
+    expect(classifyPress(9.9)).toBe('tap');
   });
   it('only reports movement once the press has become a drag', () => {
     const t = new PressTracker();
-    t.begin(100, 100, 0);
+    t.begin(100, 100);
     expect(t.move(104, 100)).toBeNull();
     expect(t.move(112, 100)).toBeNull(); // crosses the slop, nothing applied yet
     expect(t.move(120, 100)).toEqual({ dx: 8, dy: 0 });
-    expect(t.end(200)).toBe('drag');
+    expect(t.end()).toBe('drag');
   });
   it('a tap never reports movement', () => {
     const t = new PressTracker();
-    t.begin(0, 0, 0);
+    t.begin(0, 0);
     expect(t.move(2, 1)).toBeNull();
-    expect(t.end(100)).toBe('tap');
+    expect(t.end()).toBe('tap');
   });
 });

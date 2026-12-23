@@ -1,15 +1,14 @@
 export const TAP_MAX_DISTANCE = 10;
-export const TAP_MAX_MS = 300;
 
 export type Gesture = 'tap' | 'drag';
 
 /**
- * Classify a finished press: a tap moved less than 10 px and lasted less than 300 ms; anything that
- * moved 10 px or more is a drag. `maxDistance` is the farthest the pointer got from where it went down.
+ * Classify a finished press: a tap moved less than 10 px, however long it took (a jump must not fail because the
+ * finger rested); anything that moved 10 px or more is a drag. `maxDistance` is the farthest the pointer got
+ * from where it went down.
  */
-export function classifyPress(maxDistance: number, durationMs: number): Gesture | 'none' {
-  if (maxDistance >= TAP_MAX_DISTANCE) return 'drag';
-  return durationMs < TAP_MAX_MS ? 'tap' : 'none';
+export function classifyPress(maxDistance: number): Gesture {
+  return maxDistance >= TAP_MAX_DISTANCE ? 'drag' : 'tap';
 }
 
 /** Tracks one press and reports when it has become a drag. */
@@ -18,14 +17,12 @@ export class PressTracker {
   private startY = 0;
   private lastX = 0;
   private lastY = 0;
-  private startT = 0;
   private maxDist = 0;
   private dragging = false;
 
-  begin(x: number, y: number, t: number): void {
+  begin(x: number, y: number): void {
     this.startX = this.lastX = x;
     this.startY = this.lastY = y;
-    this.startT = t;
     this.maxDist = 0;
     this.dragging = false;
   }
@@ -45,7 +42,7 @@ export class PressTracker {
     return { dx, dy };
   }
 
-  end(t: number): Gesture | 'none' {
-    return classifyPress(this.maxDist, t - this.startT);
+  end(): Gesture {
+    return classifyPress(this.maxDist);
   }
 }

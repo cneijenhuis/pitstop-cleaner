@@ -18,7 +18,7 @@ A round SHALL run through ready, arriving, stopped, leaving and over. It SHALL s
 - **THEN** the stop continues with the same time left
 
 ### Requirement: Jump timing and stumble
-Jumping on SHALL be possible from the moment the car stands still. Trying it while the car is still arriving SHALL make the player stumble, visibly, and land on the hood one second later than a jump at the moment of stopping would have. Further attempts during the stumble SHALL do nothing.
+Jumping on SHALL be possible from the moment the car stands still. Trying it while the car is still arriving SHALL make the player stumble, visibly, and land on the hood one second later than a jump at the moment of stopping would have. A short note SHALL say that it was too early. Further attempts during the stumble SHALL do nothing.
 
 #### Scenario: Perfect jump
 - **WHEN** the player taps just after the car has stopped
@@ -26,7 +26,7 @@ Jumping on SHALL be possible from the moment the car stands still. Trying it whi
 
 #### Scenario: Too early
 - **WHEN** the player taps one second before the car stops
-- **THEN** they stumble and land on the hood one second later than with a perfect jump, and the round records the stumble
+- **THEN** they stumble and land on the hood one second later than with a perfect jump, the round records the stumble, and a note says why
 
 ### Requirement: Stop length
 The crew's work SHALL take a set time per stop, 30 seconds by default, counted from the moment the car stands still. A gauge SHALL show how much of it is left, readable at a glance while cleaning, without covering the windscreen. The last five seconds SHALL be clearly announced by sight and sound. Nothing else about the result SHALL be shown during the stop.

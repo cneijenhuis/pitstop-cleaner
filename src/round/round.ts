@@ -103,6 +103,11 @@ export class Round {
     return this.hoodTime > 0 || this.place !== 'standing';
   }
 
+  /** The player has just tried to jump on before the car stood still. */
+  get tooEarly(): boolean {
+    return this.stumbled !== null && this.stumbled < STUMBLE_TIME + 0.4;
+  }
+
   /** Seconds of overrun so far. */
   get overrun(): number {
     return this.late;
@@ -168,7 +173,7 @@ export class Round {
     const { stop } = this.settings;
     if (this.place === 'hood') this.hoodTime += dt;
     // Overrun counts for every step that began away from the ground beside the car, the landing one too.
-    if (this.place !== 'standing' && this.t > stop) this.late = Math.min(PULL_OFF, this.t - stop);
+    if (this.place !== 'standing' && this.t > stop + EPS) this.late = Math.min(PULL_OFF, this.t - stop);
     if (this.place === 'jumping') {
       this.jumped += dt;
       if (this.jumped >= JUMP_DURATION - EPS) this.place = this.to;

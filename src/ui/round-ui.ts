@@ -41,6 +41,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
   const next = element('button', 'next', card);
   next.type = 'button';
   next.textContent = 'Next stop';
+  next.setAttribute('aria-disabled', 'true');
   // A finger or pen presses on its release, since no click comes while another finger is down (as for hop
   // off); keyboard and mouse click. The round refuses the input while the card is new, and a second time.
   next.addEventListener('click', onNext);
@@ -55,7 +56,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
     /** Call once per frame; the DOM is only written when something changed. */
     update(): void {
       const moment = round.moment;
-      const words = moment.phase === 'ready' ? 'Tap to start' : round.canJump && !round.hasJumped ? 'Tap to jump on' : '';
+      const words = moment.phase === 'ready' ? 'Tap to start' : round.tooEarly ? 'Too early!' : round.canJump && !round.hasJumped ? 'Tap to jump on' : '';
       if (words !== shown.hint) {
         shown.hint = words;
         hint.textContent = words;

@@ -95,8 +95,8 @@ export interface Wheels extends Pick<BoneMesh, 'mesh'> {
    */
   place(wheel: number, at: WheelPlace, spin?: number): void;
   hide(wheel: number): void;
-  /** The feet of the jacks are this far out: 0 drawn in, 1 on the ground. */
-  jacks(z: number, out: number): void;
+  /** The feet of the jacks are this far out: 0 drawn in, 1 on the ground; null while there is no car. */
+  jacks(z: number, out: number | null): void;
 }
 
 /** Heading of someone who stands at the side and looks at the wheel. */
@@ -145,7 +145,7 @@ export function buildWheels(): Wheels {
       setBone(bones[wheel]!, x, y, z, gx * -cs + ux * ss, uy * ss, gz * -cs + uz * ss, gx * ss + ux * cs, uy * cs, gz * ss + uz * cs, ax, ay, az);
     },
     hide: (wheel) => hideBone(bones[wheel]!),
-    jacks: (z, out) => setBone(bones[8]!, 0, JACK_IN * (1 - out), z, 1, 0, 0, 0, 1, 0, 0, 0, 1),
+    jacks: (z, out) => out === null ? hideBone(bones[8]!) : setBone(bones[8]!, 0, JACK_IN * (1 - out), z, 1, 0, 0, 0, 1, 0, 0, 0, 1),
   };
   CORNERS.forEach(({ axle, side }, k) => {
     wheels.place(k, { x: side * axle.x, y: axle.y, z: axle.z, yaw: facing(side), tilt: 0 });
