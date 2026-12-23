@@ -39,7 +39,7 @@ body {
   pointer-events: auto;
 }
 
-.fps {
+#overlay .fps {
   white-space: pre;
   position: absolute;
   top: calc(env(safe-area-inset-top) + 8px);
