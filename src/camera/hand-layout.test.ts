@@ -1,17 +1,133 @@
+import { Euler, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { bottleShell, bottleSolid } from '../scene/hand-bottle.ts';
+import { clothMesh } from '../scene/hand-cloth.ts';
+import { Glove } from '../scene/hand-glove.ts';
+import { into } from '../scene/hand-mesh.ts';
+import type { V3 } from '../scene/hand-mesh.ts';
+import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_TURN, WIPE_WRIST, gripPose } from '../scene/hand-poses.ts';
+import { handCapsules, poseSkeleton } from '../scene/hand-skeleton.ts';
+import { glassCenter, glassOutline } from '../scene/windscreen.ts';
+import { fovFor, hoodPoseFor } from './controller.ts';
+import { project } from './framing.ts';
 import { HAND_DEPTH, HAND_WIDTH, handLayout } from './hand-layout.ts';
+import type { HandPlacement } from './hand-layout.ts';
+
+const VIEWS = [['portrait', 390, 844], ['landscape', 844, 390], ['desktop', 1280, 800]] as const;
+
+/** All triangles of a hand with its prop, in mm around its placement point. */
+const models = (() => {
+  const points = (pos: ArrayLike<number>, idx: ArrayLike<number>, f: (p: V3) => V3): Vector3[] =>
+    Array.from(idx, (i) => new Vector3(...f([pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!])));
+  const lift = (p: V3): V3 => [p[0], p[1] - GRIP_HEIGHT, p[2]];
+  const grip = new Glove(gripPose(0), GRIP_WRIST);
+  const wipe = new Glove(WIPE_POSE, WIPE_WRIST, true);
+  const solid = bottleSolid();
+  const shell = bottleShell();
+  const cloth = clothMesh(handCapsules(poseSkeleton(WIPE_POSE)));
+  return {
+    left: [
+      ...points(grip.position, grip.index, (p) => lift(into(BOTTLE_IN_HAND, p))),
+      ...points(solid.pos, solid.idx, lift),
+      ...points(shell.pos, shell.idx, lift),
+    ],
+    right: [
+      ...points(wipe.position, wipe.index, (p) => [p[0], p[1] - WIPE_CENTRE, p[2]]),
+      ...points(cloth.pos, cloth.idx, (p) => [-p[0], p[1] - WIPE_CENTRE, p[2]]),
+    ],
+  };
+})();
+
+const W = 200;
+
+/** Mark the screen cells covered by a placed model; returns its box in 0..1 of the screen. */
+function draw(mask: Uint8Array, H: number, tris: Vector3[], place: HandPlacement, turn: V3, aspect: number, fov: number) {
+  const m = new Matrix4().makeRotationFromEuler(new Euler(...turn, 'ZXY'));
+  m.scale(new Vector3().setScalar(place.scale * 0.001)).setPosition(place.x, place.y, place.z);
+  const k = 1 / Math.tan((fov * Math.PI) / 360);
+  const v = tris.map((p) => {
+    const q = p.clone().applyMatrix4(m);
+    const w = Math.max(0.05, -q.z);
+    return [((((q.x * k) / aspect / w) + 1) / 2) * W, ((1 - (q.y * k) / w) / 2) * H] as const;
+  });
+  const box = { x0: Infinity, x1: -Infinity, y0: Infinity };
+  for (let t = 0; t < v.length; t += 3) {
+    const [a, b, c] = [v[t]!, v[t + 1]!, v[t + 2]!];
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))); y <= Math.min(H - 1, Math.max(a[1], b[1], c[1])); y++) {
+      for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))); x <= Math.min(W - 1, Math.max(a[0], b[0], c[0])); x++) {
+        const px = x + 0.5;
+        const py = y + 0.5;
+        const e = (p: readonly [number, number], q: readonly [number, number]) => ((q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0])) / area;
+        if (e(a, b) < 0 || e(b, c) < 0 || e(c, a) < 0) continue;
+        mask[y * W + x] = 1;
+        box.x0 = Math.min(box.x0, x / W);
+        box.x1 = Math.max(box.x1, (x + 1) / W);
+        box.y0 = Math.min(box.y0, y / H);
+      }
+    }
+  }
+  return box;
+}
+
+function inside(poly: { x: number; y: number }[], x: number, y: number): boolean {
+  let odd = false;
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length]!;
+    if (a.y > y !== b.y > y && x < a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x)) odd = !odd;
+  });
+  return odd;
+}
 
 describe('handLayout', () => {
-  for (const [name, aspect] of [['portrait', 390 / 844], ['landscape', 844 / 390], ['desktop', 1280 / 800]] as const) {
+  for (const [name, w, h] of VIEWS) {
+    const aspect = w / h;
+    const fov = fovFor(aspect);
+    const l = handLayout(aspect, fov);
+
     it(`puts the hands in the lower corners and inside the screen (${name})`, () => {
-      const l = handLayout(aspect, 60);
-      const halfH = HAND_DEPTH * Math.tan(Math.PI / 6);
-      const halfW = halfH * aspect;
+      const halfW = HAND_DEPTH * Math.tan((fov * Math.PI) / 360) * aspect;
       expect(l.left.x).toBeLessThan(0);
       expect(l.right.x).toBeGreaterThan(0);
       expect(l.left.y).toBeLessThan(0);
-      expect(Math.abs(l.left.x) + (HAND_WIDTH * l.left.scale) / 2).toBeLessThanOrEqual(halfW);
+      expect(l.right.y).toBeLessThan(0);
       expect(l.left.z).toBe(-HAND_DEPTH);
+      for (const p of [l.left, l.right]) expect(Math.abs(p.x) + (HAND_WIDTH * p.scale) / 4).toBeLessThanOrEqual(halfW);
+    });
+
+    it(`keeps the drawn hands low, apart and off the windscreen (${name})`, () => {
+      const H = Math.round(W / aspect);
+      const mask = new Uint8Array(W * H);
+      const left = draw(mask, H, models.left, l.left, GRIP_TURN, aspect, fov);
+      const right = draw(mask, H, models.right, l.right, WIPE_TURN, aspect, fov);
+      expect(left.x1).toBeLessThan(0.45);
+      expect(right.x0).toBeGreaterThan(0.55);
+      expect(Math.min(left.y0, right.y0)).toBeGreaterThan(0.5);
+
+      const pose = hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect);
+      const glass = glassOutline().map((p) => project({ ...pose, fovY: fov, aspect }, p)!);
+      const span = (v: number[]) => ({ mid: (Math.min(...v) + Math.max(...v)) / 2, half: (Math.max(...v) - Math.min(...v)) / 2 });
+      const sx = span(glass.map((p) => p.x));
+      const sy = span(glass.map((p) => p.y));
+      let total = 0;
+      let hidden = 0;
+      let middle = 0;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const nx = ((x + 0.5) / W) * 2 - 1;
+          const ny = 1 - ((y + 0.5) / H) * 2;
+          if (!inside(glass, nx, ny)) continue;
+          total++;
+          if (!mask[y * W + x]) continue;
+          hidden++;
+          // The middle: up to half the way from the centre to the edges of the glass.
+          if (Math.abs(nx - sx.mid) < sx.half / 2 && Math.abs(ny - sy.mid) < sy.half / 2) middle++;
+        }
+      }
+      expect(total).toBeGreaterThan(1000);
+      expect(hidden / total).toBeLessThan(0.2);
+      expect(middle).toBe(0);
     });
   }
 

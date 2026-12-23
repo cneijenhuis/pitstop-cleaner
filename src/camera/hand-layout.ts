@@ -14,21 +14,28 @@ export interface HandLayout {
 
 /** Distance of the hands from the eye in metres. */
 export const HAND_DEPTH = 0.5;
-/** Width of a hand model at scale 1 (metres), used to keep both hands inside narrow portrait screens. */
-export const HAND_WIDTH = 0.13;
+/**
+ * Width of a hand with its bottle or cloth at scale 1 (metres), without the forearm: used to keep both
+ * hands apart on narrow portrait screens.
+ */
+export const HAND_WIDTH = 0.19;
+/** Largest hands on a narrow screen: the share of the screen width one hand may take. */
+const HAND_SHARE = 0.36;
 
 /**
- * Place the hands in camera space so they sit in the lower corners for any aspect: pushed towards
- * the outer edges in landscape, pulled in and scaled down in portrait.
+ * Place the hands in camera space so they sit in the lower corners for any aspect: pushed towards the
+ * outer edges in landscape, pulled in and scaled down in portrait. The placement point is the middle of
+ * the fist on the left and the knuckles on the right; cuffs and sleeves run off the lower corners.
  */
 export function handLayout(aspect: number, fovY: number): HandLayout {
   const halfH = HAND_DEPTH * Math.tan((fovY * DEG) / 2);
   const halfW = halfH * aspect;
-  const scale = Math.min(1, (halfW * 0.5) / HAND_WIDTH);
-  const nx = aspect < 1 ? 0.6 : 0.74;
-  const ny = aspect < 1 ? -0.8 : -0.68;
+  const scale = Math.min(1, (halfW * 2 * HAND_SHARE) / HAND_WIDTH);
+  const portrait = aspect < 1;
+  const ny = portrait ? -0.6 : -0.5;
+  const nx = portrait ? 0.5 : 0.72;
   return {
     left: { x: -nx * halfW, y: ny * halfH, z: -HAND_DEPTH, scale },
-    right: { x: nx * halfW, y: ny * halfH, z: -HAND_DEPTH, scale },
+    right: { x: (portrait ? 0.56 : nx) * halfW, y: (ny - 0.02) * halfH, z: -HAND_DEPTH, scale },
   };
 }

@@ -1,96 +1,127 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   DirectionalLight,
+  DoubleSide,
+  DynamicDrawUsage,
+  Euler,
+  Float32BufferAttribute,
   Group,
   HemisphereLight,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
+  Object3D,
   PerspectiveCamera,
   Scene,
+  Vector2,
+  Vector3,
 } from 'three';
 import type { Texture } from 'three';
 import { handLayout } from '../camera/hand-layout.ts';
 import type { HandPlacement } from '../camera/hand-layout.ts';
-import { box, capsule, colored, cylinderY, limb, merge } from './geo.ts';
+import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, TRIGGER_TRAVEL, triggerMesh } from './hand-bottle.ts';
+import { clothMesh } from './hand-cloth.ts';
+import { Glove, openness } from './hand-glove.ts';
+import { RAD, at, smoothNormals } from './hand-mesh.ts';
+import type { RawMesh, V3 } from './hand-mesh.ts';
+import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_TURN, WIPE_WRIST, gripPose } from './hand-poses.ts';
+import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
+import type { Capsule, HandPose } from './hand-skeleton.ts';
+import { clothNormalMap, gloveTextures } from './hand-textures.ts';
 
-const GLOVE = 0x2b3438;
-const GLOVE_PAD = 0x3c484e;
-const SLEEVE = 0x0c6a72;
-const CUFF = 0xf4b81c;
-const CLOTH = 0xf7ce2c;
-const CLOTH_EDGE = 0xdcaa1a;
-const BODY_DARK = 0x2a3136;
-
-type V3 = [number, number, number];
-
-/** Forearm in a teal sleeve with a yellow cuff, from the wrist `w` towards the lower screen edge. */
-function forearm(w: V3, elbow: V3): BufferGeometry[] {
-  const dir = [elbow[0] - w[0], elbow[1] - w[1], elbow[2] - w[2]];
-  const len = Math.hypot(dir[0] as number, dir[1] as number, dir[2] as number);
-  const cuffEnd: V3 = [w[0] + ((dir[0] as number) / len) * 0.035, w[1] + ((dir[1] as number) / len) * 0.035, w[2] + ((dir[2] as number) / len) * 0.035];
-  return [
-    colored(limb(cuffEnd, elbow, 0.043, 12), SLEEVE),
-    colored(limb(w, cuffEnd, 0.047, 12), CUFF),
-  ];
-}
-
-/** Left hand: fist round a bottle that stands upright in the grip (we see the back of the hand). */
-function leftHandParts(): BufferGeometry[] {
-  const parts: BufferGeometry[] = [
-    colored(capsule([-0.03, 0.07, 0.012], [0.03, 0.07, 0.012], 0.043, 10), GLOVE),
-    colored(capsule([-0.03, 0.045, 0.02], [0.03, 0.045, 0.02], 0.03, 10), GLOVE),
-    ...forearm([0.0, 0.03, 0.035], [-0.045, -0.36, 0.24]),
-  ];
-  // Four fingers wrapping round the bottle body (radius 0.03 at z = -0.05), one above the other.
-  for (let i = 0; i < 4; i++) {
-    const y = 0.033 + i * 0.0245;
-    const r = 0.0125;
-    parts.push(
-      colored(capsule([-0.03, y, 0.03], [-0.046, y, -0.02], r, 6), i % 2 ? GLOVE_PAD : GLOVE),
-      colored(capsule([-0.046, y, -0.02], [-0.03, y, -0.078], r, 6), GLOVE),
-    );
-  }
-  // Thumb along the right side of the bottle.
-  parts.push(
-    colored(capsule([0.038, 0.05, 0.015], [0.046, 0.1, -0.035], 0.0135, 6), GLOVE),
-    colored(capsule([0.046, 0.1, -0.035], [0.034, 0.125, -0.07], 0.012, 6), GLOVE_PAD),
-  );
-  return parts;
-}
-
-/** Right hand: flat glove over a folded cloth, fingers pointing away from the camera. */
-function rightHandParts(): BufferGeometry[] {
-  const parts: BufferGeometry[] = [
-    colored(capsule([-0.03, 0.0, 0.03], [0.03, 0.0, 0.03], 0.04, 10), GLOVE),
-    colored(capsule([-0.032, 0.0, -0.015], [0.032, 0.0, -0.015], 0.036, 10), GLOVE_PAD),
-    ...forearm([0.0, -0.01, 0.07], [0.04, -0.2, 0.36]),
-    // Thumb tucked on the inner side.
-    colored(capsule([-0.04, -0.005, 0.02], [-0.065, -0.02, -0.03], 0.0145, 6), GLOVE),
-  ];
-  for (let i = 0; i < 4; i++) {
-    const x = -0.0285 + i * 0.019;
-    const l = i === 0 || i === 3 ? 0.058 : 0.068;
-    parts.push(
-      colored(capsule([x, 0.0, -0.035], [x, -0.012, -0.035 - l * 0.55], 0.0105, 6), i % 2 ? GLOVE_PAD : GLOVE),
-      colored(capsule([x, -0.012, -0.035 - l * 0.55], [x, -0.04, -0.035 - l], 0.0098, 6), GLOVE),
-    );
-  }
-  return parts;
-}
+/** The hand models are built in millimetres. */
+const MM = 0.001;
 
 export interface Hands {
   scene: Scene;
   camera: PerspectiveCamera;
   left: Group;
   right: Group;
+  /** The cloth's own node inside the right hand. */
+  cloth: Group;
   resize(aspect: number, fovY: number): void;
   /** Idle motion; `t` in seconds. */
   update(t: number): void;
+  /** Pull the trigger: 0 is released, 1 fully pulled. Index finger and trigger move together. */
+  setTrigger(pull: number): void;
+  /** Bend the fingers of a hand into another pose. */
+  setPose(side: 'left' | 'right', pose: HandPose): void;
+  /** The nozzle outlet in the hands' camera space (metres), and the direction it points. */
+  nozzle(position: Vector3, direction?: Vector3): Vector3;
 }
 
 function place(group: Group, p: HandPlacement): void {
   group.position.set(p.x, p.y, p.z);
   group.scale.setScalar(p.scale);
+}
+
+function geometryOf(m: RawMesh, normals?: Float32Array): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(m.pos, 3));
+  g.setAttribute('normal', new BufferAttribute(normals ?? smoothNormals(m.pos, m.idx), 3));
+  g.setAttribute('uv', new Float32BufferAttribute(m.uv, 2));
+  g.setAttribute('color', new Float32BufferAttribute(m.col, 3));
+  g.setIndex(m.idx);
+  return g;
+}
+
+/** Mirror a mesh in x: left-hand coordinates to the right hand. */
+function mirrored(m: RawMesh, normals: Float32Array): { mesh: RawMesh; normals: Float32Array } {
+  const idx = [...m.idx];
+  for (let t = 0; t < idx.length; t += 3) [idx[t + 1], idx[t + 2]] = [idx[t + 2] as number, idx[t + 1] as number];
+  return {
+    mesh: { ...m, pos: m.pos.map((v, i) => (i % 3 ? v : -v)), idx },
+    normals: normals.map((v, i) => (i % 3 ? v : -v)),
+  };
+}
+
+/** A glove mesh whose moving vertices are rewritten when the pose changes. */
+function gloveMesh(glove: Glove, material: MeshStandardMaterial): { mesh: Mesh; pose(p: HandPose, shade?: boolean): void } {
+  const g = new BufferGeometry();
+  const position = new BufferAttribute(glove.position, 3).setUsage(DynamicDrawUsage);
+  const normal = new BufferAttribute(glove.normal, 3).setUsage(DynamicDrawUsage);
+  const color = new BufferAttribute(glove.color, 3).setUsage(DynamicDrawUsage);
+  g.setAttribute('position', position);
+  g.setAttribute('normal', normal);
+  g.setAttribute('color', color);
+  g.setAttribute('uv', new BufferAttribute(glove.uv, 2));
+  g.setIndex(new BufferAttribute(glove.index, 1));
+  const mesh = new Mesh(g, material);
+  // The hands are always on screen, so skip bounds that would go stale with the pose.
+  mesh.frustumCulled = false;
+  return {
+    mesh,
+    pose(p, shade = true) {
+      glove.setPose(p, shade);
+      for (const a of shade ? [position, normal, color] : [position, normal]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, glove.movingVertices * 3);
+        a.needsUpdate = true;
+      }
+    },
+  };
+}
+
+/** The bottle neck, body and head as blockers for the contact shading, in left-hand coordinates. */
+function bottleBlockers(): Capsule[] {
+  const p = (x: number, y: number): V3 => at(BOTTLE_IN_HAND, x, y, 0);
+  return [
+    { a: p(0, 160), b: p(0, 225), ra: 17, rb: 16 },
+    { a: p(0, 60), b: p(0, 130), ra: 35, rb: 30 },
+    { a: p(-30, 248), b: p(28, 252), ra: 8, rb: 11 },
+  ];
+}
+
+/** Darken bottle parts where the hand covers them. `origin` moves mesh points to bottle coordinates. */
+function shadeBottle(m: RawMesh, normals: Float32Array, hand: readonly Capsule[], origin: V3 = [0, 0, 0], depth = 0.75): void {
+  const inHand = (x: number, y: number, z: number): V3 => at(BOTTLE_IN_HAND, x, y, z);
+  for (let i = 0; i < m.pos.length; i += 3) {
+    const p = inHand((m.pos[i] as number) + origin[0], (m.pos[i + 1] as number) + origin[1], (m.pos[i + 2] as number) + origin[2]);
+    const n = at({ ...BOTTLE_IN_HAND, o: [0, 0, 0] }, normals[i] as number, normals[i + 1] as number, normals[i + 2] as number);
+    const o = openness(p, n, hand);
+    for (let c = 0; c < 3; c++) m.col[i + c] = (m.col[i + c] as number) * (1 - depth + depth * o);
+  }
 }
 
 export function createHands(environment: Texture | null): Hands {
@@ -100,52 +131,76 @@ export function createHands(environment: Texture | null): Hands {
   scene.environmentIntensity = 0.5;
   const key = new DirectionalLight(0xfff0d8, 2.4);
   key.position.set(-0.7, 1, 0.9);
-  scene.add(key, new HemisphereLight(0xa9bcf0, 0x3a2c22, 1.6));
+  scene.add(key, new HemisphereLight(0xa9bcf0, 0x5a4a40, 1.7));
 
-  const gloveMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
+  const textures = gloveTextures();
+  const gloveMat = new MeshStandardMaterial({
+    vertexColors: true,
+    map: textures.map,
+    normalMap: textures.normalMap,
+    normalScale: new Vector2(1, 1),
+    roughness: 0.82,
+    metalness: 0,
+  });
 
-  // Left hand with the spray bottle.
+  // Left hand: the group stands on the bottle (nozzle +x, up +y), the hand is placed round it.
   const left = new Group();
   left.name = 'hand-left';
-  const leftHand = new Mesh(merge(leftHandParts()), gloveMat);
   const bottle = new Group();
   bottle.name = 'spray-bottle';
-  const plastic = new MeshStandardMaterial({ color: 0xd4eaee, roughness: 0.2, metalness: 0, transparent: true, opacity: 0.6 });
-  const liquid = new MeshStandardMaterial({ color: 0x4fc3cf, roughness: 0.3, metalness: 0 });
-  const darkMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 });
-  const body = new Mesh(cylinderY(0.03, 0.032, 0.2, 0, 0.075, -0.05, 18), plastic);
-  const fluid = new Mesh(cylinderY(0.025, 0.027, 0.115, 0, 0.032, -0.05, 14), liquid);
-  const head = new Mesh(
-    merge([
-      colored(cylinderY(0.016, 0.027, 0.032, 0, 0.19, -0.05, 14), BODY_DARK),
-      colored(capsule([0, 0.212, -0.05], [0, 0.212, -0.105], 0.019, 10), BODY_DARK),
-      colored(cylinderY(0.008, 0.008, 0.025, 0, 0, 0, 8).rotateX(Math.PI / 2).translate(0, 0.212, -0.135), CUFF),
-      colored(capsule([0, 0.19, -0.075], [0, 0.155, -0.05], 0.007, 6), CUFF),
-    ]),
-    darkMat,
+  bottle.scale.setScalar(MM);
+  bottle.position.y = -GRIP_HEIGHT * MM;
+  const leftGlove = gloveMesh(new Glove(gripPose(0), GRIP_WRIST, false, bottleBlockers()), gloveMat);
+  const b = BOTTLE_IN_HAND;
+  leftGlove.mesh.applyMatrix4(
+    new Matrix4().set(b.x[0], b.y[0], b.z[0], b.o[0], b.x[1], b.y[1], b.z[1], b.o[1], b.x[2], b.y[2], b.z[2], b.o[2], 0, 0, 0, 1).invert(),
   );
-  bottle.add(body, fluid, head);
-  left.add(leftHand, bottle);
-  left.rotation.set(0.18, 0.0, -0.12);
 
-  // Right hand with the cloth.
+  const grip = handCapsules(poseSkeleton(gripPose(0)));
+  const plastic = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0 });
+  const solid = bottleSolid();
+  const solidNormals = smoothNormals(solid.pos, solid.idx);
+  shadeBottle(solid, solidNormals, grip);
+  const trigger = triggerMesh();
+  const triggerNormals = smoothNormals(trigger.pos, trigger.idx);
+  shadeBottle(trigger, triggerNormals, grip, TRIGGER_PIVOT);
+  const shell = bottleShell();
+  const shellNormals = smoothNormals(shell.pos, shell.idx);
+  shadeBottle(shell, shellNormals, grip, [0, 0, 0], 0.35);
+  const triggerNode = new Mesh(geometryOf(trigger, triggerNormals), plastic);
+  triggerNode.name = 'trigger';
+  triggerNode.position.set(...TRIGGER_PIVOT);
+  const shellMesh = new Mesh(
+    geometryOf(shell, shellNormals),
+    new MeshStandardMaterial({ vertexColors: true, color: 0xd9eef2, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
+  );
+  const nozzle = new Object3D();
+  nozzle.name = 'nozzle';
+  nozzle.position.set(...NOZZLE_TIP);
+  bottle.add(leftGlove.mesh, new Mesh(geometryOf(solid, solidNormals), plastic), triggerNode, shellMesh, nozzle);
+  left.add(bottle);
+
+  // Right hand, flat on the cloth. Built in left-hand coordinates and mirrored.
   const right = new Group();
   right.name = 'hand-right';
-  const rightHand = new Mesh(merge(rightHandParts()), gloveMat);
-  const cloth = new Mesh(
-    merge([
-      // Cloth under the glove, a sheet draped over the fingers, and a flap hanging off the fingertips.
-      colored(box(0.115, 0.014, 0.13, 0, -0.045, -0.04).rotateY(-0.1), CLOTH_EDGE),
-      colored(box(0.12, 0.014, 0.1, 0, 0.03, -0.07).rotateX(0.18), CLOTH),
-      colored(box(0.12, 0.014, 0.05, 0, 0.012, -0.135).rotateX(0.9), CLOTH),
-      colored(box(0.05, 0.012, 0.08, -0.03, 0.046, -0.02).rotateZ(0.2), CLOTH),
-    ]),
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
-  );
+  const wipe = new Group();
+  wipe.scale.setScalar(MM);
+  const rightGlove = gloveMesh(new Glove(WIPE_POSE, WIPE_WRIST, true), gloveMat);
+  rightGlove.mesh.position.y = -WIPE_CENTRE;
+  const cloth = new Group();
   cloth.name = 'cloth';
-  right.add(rightHand, cloth);
-  right.rotation.set(0.5, 0.0, 0.1);
+  cloth.position.y = -WIPE_CENTRE;
+  const sheet = clothMesh(handCapsules(poseSkeleton(WIPE_POSE)));
+  const flipped = mirrored(sheet, sheet.nor);
+  cloth.add(new Mesh(
+    geometryOf(flipped.mesh, flipped.normals),
+    new MeshStandardMaterial({ vertexColors: true, normalMap: clothNormalMap(), roughness: 1, metalness: 0, side: DoubleSide }),
+  ));
+  wipe.add(rightGlove.mesh, cloth);
+  right.add(wipe);
 
+  left.setRotationFromEuler(new Euler(...GRIP_TURN, 'ZXY'));
+  right.setRotationFromEuler(new Euler(...WIPE_TURN, 'ZXY'));
   scene.add(left, right);
 
   function resize(aspect: number, fovY: number): void {
@@ -165,6 +220,7 @@ export function createHands(environment: Texture | null): Hands {
     camera,
     left,
     right,
+    cloth,
     resize,
     update(t: number) {
       for (const [g, phase] of [[left, 0], [right, 1.7]] as const) {
@@ -172,6 +228,19 @@ export function createHands(environment: Texture | null): Hands {
         g.position.x = base.x + Math.sin(t * 0.9 + phase) * 0.002;
         g.position.y = base.y + Math.sin(t * 1.3 + phase) * 0.003;
       }
+    },
+    setTrigger(pull: number) {
+      const p = Math.min(1, Math.max(0, pull));
+      triggerNode.rotation.z = -p * TRIGGER_TRAVEL * RAD;
+      leftGlove.pose(gripPose(p), false);
+    },
+    setPose(side, pose) {
+      (side === 'left' ? leftGlove : rightGlove).pose(pose);
+    },
+    nozzle(position, direction) {
+      nozzle.updateWorldMatrix(true, false);
+      direction?.set(1, 0, 0).transformDirection(nozzle.matrixWorld);
+      return nozzle.getWorldPosition(position);
     },
   };
 }
