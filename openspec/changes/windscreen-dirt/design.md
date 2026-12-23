@@ -21,7 +21,7 @@ The windscreen is a tapered patch of a cone, unrolled flat into UVs of 878 × 53
 ### Generator
 - A small integer random generator (mulberry32) from the seed; no `Math.random`, no engine-dependent functions in anything that decides a cell.
 - Dust: base amount from the dirtiness, varied by smooth value noise, a little thicker towards the edges and corners.
-- Bugs: 8 to 45 splats by dirtiness. Each has an irregular core, a few droplets and a tail towards the roof, because the air pushes it up the glass. Positions are drawn from a density that favours the lower middle.
+- Bugs: 8 to 45 splats by dirtiness. Each has an irregular core and a few droplets; most have a tail towards the roof, some only a short smear or none, because the air pushes it up the glass. Positions are drawn from a density that favours the lower middle.
 - Rubber: 3 to 14 streaks of 1 to 4 cm width along the airflow, broken up by noise.
 - Fairness: after placing, the amounts of each type are scaled to the target total for that dirtiness (limited, so nothing exceeds 1), which keeps seeds within 15%.
 
