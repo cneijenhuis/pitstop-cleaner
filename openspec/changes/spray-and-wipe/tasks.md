@@ -2,12 +2,12 @@
 
 ## 1. Tool logic
 - [x] 1.1 Field `soak` in `src/dirt/grid.ts`. Verify: Vitest that measurements ignore it and limits hold.
-- [ ] 1.2 `src/tools/`: screen point to glass, spray, soaking, wipe, smears. Verify: Vitest for every scenario of `cleaning-tools` that needs no input, including frame-rate independence and gaps.
-- [ ] 1.3 Tune against the scripted good and careless stop. Verify: Vitest for both; report the numbers.
+- [x] 1.2 `src/tools/`: screen point to glass, spray, soaking, wipe, smears. Verify: Vitest for every scenario of `cleaning-tools` that needs no input, including frame-rate independence and gaps.
+- [x] 1.3 Tune against the scripted good and careless stop. Verify: Vitest for both; report the numbers.
 
 ## 2. Controls
-- [ ] 2.1 Tool state and input mapping (pure state, thin DOM layer): touch with one and two fingers, mouse, Space. Verify: Vitest for the state; Playwright for touch and mouse.
-- [ ] 2.2 Hop-off button and E key; a tap on the hood no longer jumps. Verify: Vitest, Playwright, screenshots at 390x844, 844x390 and 1280x800.
+- [x] 2.1 Tool state and input mapping (pure state, thin DOM layer): touch with one and two fingers, mouse, Space. Verify: Vitest for the state; Playwright for touch and mouse.
+- [x] 2.2 Hop-off button and E key; a tap on the hood no longer jumps. Verify: Vitest, Playwright, screenshots at 390x844, 844x390 and 1280x800.
 
 ## 3. First playable version
 - [ ] 3.1 Look of fluid, soaking and smears. Verify: contact sheet dry, wet, soaking, wiped, smeared; cost under 3 ms per frame.

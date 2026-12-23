@@ -1,50 +1,90 @@
+import type { Controls } from '../tools/controls.ts';
 import { PressTracker } from './pointer.ts';
+import type { Phase } from './controller.ts';
 
 export interface InputTarget {
+  readonly currentPhase: Phase;
   toggle(): void;
   drag(dx: number, dy: number, screenWidth: number): void;
 }
 
 /**
- * Pointer and keyboard input: drag turns the view (the controller ignores it on the hood), a tap or
- * click without dragging, or the Space key, toggles the pose. Returns a function that removes it.
+ * Pointer and keyboard input on the canvas and the keys. Standing: drag turns the view, a tap or click
+ * without dragging, or Space, jumps on. On the hood pointers and Space use the tools and E hops off.
+ * The tool state ignores what happens outside the hood pose (the scene releases it). Returns a function
+ * that removes the listeners.
  */
-export function attachInput(canvas: HTMLElement, target: InputTarget): () => void {
+export function attachInput(canvas: HTMLElement, target: InputTarget, controls: Controls): () => void {
   const tracker = new PressTracker();
-  let active: number | null = null;
+  /** The pointer that may turn the view or jump. */
+  let looking: number | null = null;
+
+  const point = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const jump = () => {
+    controls.release();
+    target.toggle();
+  };
 
   const down = (e: PointerEvent) => {
-    if (active !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    active = e.pointerId;
-    tracker.begin(e.clientX, e.clientY, e.timeStamp);
     canvas.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse') controls.mouse(point(e), e.buttons);
+    else if (target.currentPhase === 'hood') controls.press(e.pointerId, point(e));
+    if (target.currentPhase !== 'standing' || looking !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    looking = e.pointerId;
+    tracker.begin(e.clientX, e.clientY, e.timeStamp);
   };
   const move = (e: PointerEvent) => {
-    if (e.pointerId !== active) return;
+    if (e.pointerType === 'mouse') controls.mouse(point(e), e.buttons);
+    else controls.move(e.pointerId, point(e));
+    if (e.pointerId !== looking) return;
     const d = tracker.move(e.clientX, e.clientY);
     if (d) target.drag(d.dx, d.dy, canvas.clientWidth);
   };
   const up = (e: PointerEvent) => {
-    if (e.pointerId !== active) return;
-    active = null;
-    if (e.type === 'pointerup' && tracker.end(e.timeStamp) === 'tap') target.toggle();
+    if (e.pointerType === 'mouse') controls.mouse(point(e), e.type === 'pointerup' ? e.buttons : 0);
+    else controls.lift(e.pointerId, e.timeStamp, e.type !== 'pointerup');
+    if (e.pointerId !== looking) return;
+    looking = null;
+    if (e.type === 'pointerup' && tracker.end(e.timeStamp) === 'tap' && target.currentPhase === 'standing') jump();
   };
-  const key = (e: KeyboardEvent) => {
+  const keydown = (e: KeyboardEvent) => {
+    if (e.code === 'KeyE') {
+      if (!e.repeat && target.currentPhase === 'hood') jump();
+      return;
+    }
     if (e.code !== 'Space') return;
     e.preventDefault();
-    if (!e.repeat) target.toggle();
+    if (e.repeat) return;
+    if (target.currentPhase === 'standing') jump();
+    else if (target.currentPhase === 'hood') controls.space(true);
+  };
+  const keyup = (e: KeyboardEvent) => {
+    if (e.code !== 'Space') return;
+    e.preventDefault();
+    controls.space(false);
+  };
+  const lost = () => {
+    looking = null;
+    controls.blur();
+  };
+  const hidden = () => {
+    if (document.hidden) lost();
   };
 
-  canvas.addEventListener('pointerdown', down);
-  canvas.addEventListener('pointermove', move);
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
-  window.addEventListener('keydown', key);
+  const onCanvas = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
+  for (const [type, listener] of Object.entries(onCanvas)) canvas.addEventListener(type, listener as EventListener);
+  window.addEventListener('keydown', keydown);
+  window.addEventListener('keyup', keyup);
+  window.addEventListener('blur', lost);
+  document.addEventListener('visibilitychange', hidden);
   return () => {
-    canvas.removeEventListener('pointerdown', down);
-    canvas.removeEventListener('pointermove', move);
-    canvas.removeEventListener('pointerup', up);
-    canvas.removeEventListener('pointercancel', up);
-    window.removeEventListener('keydown', key);
+    for (const [type, listener] of Object.entries(onCanvas)) canvas.removeEventListener(type, listener as EventListener);
+    window.removeEventListener('keydown', keydown);
+    window.removeEventListener('keyup', keyup);
+    window.removeEventListener('blur', lost);
+    document.removeEventListener('visibilitychange', hidden);
   };
 }

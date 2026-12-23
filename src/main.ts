@@ -8,7 +8,7 @@ import { createScene } from './scene.ts';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
 // A new windscreen for every page load, unless the address fixes it.
-const game = createScene(canvas, parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32)));
+const game = createScene(canvas, parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32)), overlay);
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const app = document.getElementById('app') as HTMLElement;
@@ -28,6 +28,8 @@ new ResizeObserver(resize).observe(app);
 let fpsText: HTMLElement | null = null;
 const fps = new FpsMeter();
 if (new URLSearchParams(location.search).has('debug')) {
+  // For browser checks: the dirt and what the tools do.
+  Object.assign(window, { pitstop: game });
   fpsText = document.createElement('div');
   fpsText.className = 'fps';
   fpsText.textContent = '-- fps';

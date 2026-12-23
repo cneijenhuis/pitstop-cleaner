@@ -26,6 +26,7 @@ import { PANELS, createLiveryTexture, createRoughnessTexture, panelUv, swatchUv 
 import type { Panel, PanelName, SideGirth, Swatch } from './textures.ts';
 import {
   GLASS,
+  GLASS_LIFT,
   buildWindscreen,
   SEAL_LIP,
   glassPoint,
@@ -641,9 +642,6 @@ export function glassSeal(): BufferGeometry {
     ...border,
   ]);
 }
-
-/** Height of the glass above the canopy surface. */
-const GLASS_LIFT = 0.012;
 
 /** The splitter: a thin blade with a raised centre section, following `splitterTop` and `splitterEdge`. */
 function splitter(): BufferGeometry[] {

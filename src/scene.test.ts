@@ -2,8 +2,9 @@ import { BufferGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Perspectiv
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraController } from './camera/controller.ts';
 import { createScene } from './scene.ts';
+import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ update: vi.fn(), apply: vi.fn(), controller: null as unknown }));
+const seen = vi.hoisted(() => ({ update: vi.fn(), apply: vi.fn(), controller: null as unknown, controls: null as unknown }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -13,6 +14,8 @@ vi.mock('three', async (original) => ({
     info = { reset() {}, render: { calls: 0, triangles: 0 } };
     clear() {}
     clearDepth() {}
+    setPixelRatio() {}
+    setSize() {}
     render() {}
   },
 }));
@@ -22,13 +25,14 @@ vi.mock('./scene/car.ts', () => ({
 vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ group: new Object3D() }) }));
 vi.mock('./scene/lighting.ts', () => ({ applyLighting() {}, createEnvironment: () => null, createLightRig() {} }));
 vi.mock('./camera/input.ts', () => ({
-  attachInput: (_: unknown, controller: unknown) => {
+  attachInput: (_: unknown, controller: unknown, controls: unknown) => {
     seen.controller = controller;
+    seen.controls = controls;
     return () => {};
   },
 }));
 vi.mock('./scene/hands.ts', () => ({
-  createHands: () => ({ scene: new Scene(), camera: new PerspectiveCamera(), update: seen.update, apply: seen.apply }),
+  createHands: () => ({ scene: new Scene(), camera: new PerspectiveCamera(), update: seen.update, apply: seen.apply, resize() {} }),
 }));
 
 describe('scene wiring of the hands', () => {
@@ -67,5 +71,53 @@ describe('scene wiring of the dirt', () => {
     expect(scene(7, 0.6).bugs).toEqual(grid.bugs);
     expect(scene(8, 0.6).bugs).not.toEqual(grid.bugs);
     expect(scene(7, 0).startDirt).toBe(0);
+  });
+});
+
+describe('scene wiring of the tools', () => {
+  function start() {
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
+    game.resize({ width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 });
+    const controller = seen.controller as CameraController;
+    const controls = seen.controls as Controls;
+    const steps = (n: number) => {
+      for (let i = 0; i < n; i++) game.update(1 / 60);
+    };
+    const dirt = () => game.grid.dust.reduce((s, v) => s + v, 0);
+    return { game, controller, controls, steps, dirt };
+  }
+
+  it('sprays and wipes what the finger points at on the hood', () => {
+    const { game, controller, controls, steps, dirt } = start();
+    game.resize({ width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 });
+    controller.toggle();
+    steps(60);
+    controls.mouse({ x: 195, y: 420 }, 2);
+    steps(30);
+    expect(game.tools.action).toBe('spray');
+    expect(game.grid.fluid.some((v) => v === 1)).toBe(true);
+    controls.mouse({ x: 195, y: 420 }, 0);
+    const before = dirt();
+    controls.press(1, { x: 140, y: 420 });
+    controls.move(1, { x: 260, y: 420 });
+    steps(1);
+    expect(game.tools.action).toBe('wipe');
+    expect(dirt()).toBeLessThan(before - 5);
+  });
+
+  it('leaves the dirt alone standing and jumping, and needs a new press after the landing', () => {
+    const { controller, controls, steps, dirt, game } = start();
+    const before = dirt();
+    controls.press(1, { x: 140, y: 420 });
+    controls.move(1, { x: 260, y: 420 });
+    steps(1);
+    controller.toggle();
+    controls.press(2, { x: 140, y: 420 });
+    steps(60);
+    controls.move(2, { x: 260, y: 420 });
+    steps(1);
+    expect(dirt()).toBe(before);
+    expect(game.tools.action).toBeNull();
+    expect(game.activeTool).toBe('cloth');
   });
 });

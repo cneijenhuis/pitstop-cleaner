@@ -15,7 +15,19 @@ npm run build      # static site in dist/
 ```
 
 Open the page with `?debug` to show an FPS, draw call and triangle readout in the top-left corner of the overlay.
-Drag (touch or mouse) to look around while standing; tap, click or press Space to jump onto the nose and back.
+## Controls
+
+Standing: drag (touch or mouse) to look around; tap, click or press Space to jump onto the nose.
+
+On the nose:
+
+- Touch: a finger on the glass uses the active tool (cloth at first). Tap the bottle hand or the cloth hand to
+  choose, or hold the bottle with one thumb and drag with the other hand to spray for as long as it is held.
+- Mouse: left button wipes, right button or held Space sprays at the cursor; whichever was pressed last counts.
+- "Hop off" (top right) or E jumps back.
+
+Spray first and give the fluid time: dust loosens almost at once, rubber within a second, bugs within 2.5
+seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe again to repair it.
 
 ## Structure
 
@@ -44,12 +56,18 @@ Drag (touch or mouse) to look around while standing; tap, click or press Space t
   angles to bones), `hand-poses.ts` (grip and wiping pose), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
   `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
+- `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
+  `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
+  are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools), `hud-layout.ts`,
+  `values.ts` (the tuned numbers) and `scripted-stop.ts` (a scripted player for tests and tuning). The DOM side
+  is `src/camera/input.ts` and `hud.ts`. Fluid and soak are not drawn yet.
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
   UVs: dust, bugs, rubber, smear, fluid, soak), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
   (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
-  on jumps and lag on turns, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`) and `input.ts` (DOM events).
+  on jumps and lag on turns, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`),
+  `input.ts` (canvas and key events) and `hud.ts` (the buttons over the hands and hop off).
   The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
   limiting screen dimension (90% targeted), and the field of view is 60 degrees vertical in landscape and 50 degrees horizontal in portrait (`fovFor`).
 

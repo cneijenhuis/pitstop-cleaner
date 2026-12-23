@@ -192,6 +192,9 @@ function contains(outline: [number, number][], u: number, v: number): boolean {
   return inside;
 }
 
+/** Height of the drawn glass above the cone, along its normal. */
+export const GLASS_LIFT = 0.012;
+
 /** How far the lip of the seal reaches in over the edge of the glass, metres (roughly, see `sealOutline`). */
 export const SEAL_LIP = 0.008;
 
@@ -220,6 +223,46 @@ const VISIBLE_EDGE = sealOutline(-SEAL_LIP).map(([s, t]) => glassUv(s, t));
  */
 export function isOnVisibleGlass(u: number, v: number): boolean {
   return contains(VISIBLE_EDGE, u, v);
+}
+
+/**
+ * UV where a ray from outside first meets the glass `lift` metres above the cone, or null if it misses.
+ * The point need not be on the glass (see `isOnGlass`).
+ */
+export function glassHit(origin: Vec3, dir: Vec3, lift = 0): [u: number, v: number] | null {
+  let hit = coneHit(origin, dir);
+  // The lift runs along the normal, which only depends on the angle: shift the ray back by it and repeat.
+  for (let n = 0; n < 3 && hit && lift; n++) {
+    const up = glassNormal(hit.phi);
+    hit = coneHit({ x: origin.x - up.x * lift, y: origin.y - up.y * lift, z: origin.z - up.z * lift }, dir);
+  }
+  return hit && toUv(flat(hit.phi, hit.m));
+}
+
+/**
+ * Where a ray first meets the cone. With m the distance from the apex (linear along the ray), the cone is
+ * x^2 + (w / flat)^2 + 2 radius m w / flat = 0, where w is the offset along the outward axis: a quadratic.
+ */
+function coneHit(origin: Vec3, dir: Vec3): { phi: number; m: number } | null {
+  const q: Vec3 = { x: origin.x, y: origin.y - APEX.y, z: origin.z - APEX.z };
+  const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const [m0, m1] = [-dot(along, q) / GLASS.apex, -dot(along, dir) / GLASS.apex];
+  const [w0, w1] = [dot(out, q) / GLASS.flat, dot(out, dir) / GLASS.flat];
+  const R = GLASS.radius;
+  const a = dir.x * dir.x + w1 * w1 + 2 * R * m1 * w1;
+  const b = 2 * (q.x * dir.x + w0 * w1 + R * (m0 * w1 + m1 * w0));
+  const c = q.x * q.x + w0 * w0 + 2 * R * m0 * w0;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0 || Math.abs(a) < 1e-12) return null;
+  const roots = [(-b - Math.sqrt(disc)) / (2 * a), (-b + Math.sqrt(disc)) / (2 * a)].sort((x, y) => x - y);
+  for (const t of roots) {
+    const m = m0 + m1 * t;
+    if (t <= 0 || m <= 0) continue;
+    const phi = Math.atan2((q.x + dir.x * t) / (m * R), 1 + (w0 + w1 * t) / (m * R));
+    // The far side of the section is not glass.
+    if (Math.abs(phi) <= PHI_MAX) return { phi, m };
+  }
+  return null;
 }
 
 /** Points around the edge of the glass, for framing the camera. */
