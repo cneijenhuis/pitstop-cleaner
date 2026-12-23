@@ -1,4 +1,4 @@
-import { CanvasTexture, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 
 /** Livery colours: deep teal and warm yellow on dark grey. No red anywhere. */
 export const LIVERY = {
@@ -108,6 +108,33 @@ const SIDE_WINDOW: [number, number][] = [
   [-0.56, 0.66], [-0.51, 0.8], [-0.44, 0.885], [-0.35, 0.915], [-0.05, 0.915], [0.04, 0.885], [0.06, 0.8], [0.01, 0.69], [-0.05, 0.66],
 ];
 
+/** End of the carbon lip on the shoulder (z). */
+const LIP_END = -2.21;
+
+/** Roughness over the livery atlas: gloss paint, a satin nose (it faces the lamps) and matt carbon. */
+export function createRoughnessTexture(): CanvasTexture {
+  const size = 512;
+  const k = size / ATLAS_SIZE;
+  const [c, ctx] = canvas(size, size);
+  const grey = (roughness: number) => `rgb(${Array(3).fill(Math.round(roughness * 255)).join()})`;
+  ctx.fillStyle = grey(0.3);
+  ctx.fillRect(0, 0, size, size);
+  for (const [p, lipEnd] of [[PANELS.hood, PANELS.hood.z0], [PANELS.shoulder, LIP_END]] as [Panel, number][]) {
+    const Y = (z: number) => (p.y + (z - p.z0) * ATLAS_SCALE) * k;
+    const width = (p.g1 - p.g0) * ATLAS_SCALE * k;
+    const satin = ctx.createLinearGradient(0, Y(-1.8), 0, Y(-1.0));
+    satin.addColorStop(0, grey(0.62));
+    satin.addColorStop(1, grey(0.3));
+    ctx.fillStyle = satin;
+    ctx.fillRect(p.x * k, Y(p.z0), width, Y(p.z1) - Y(p.z0));
+    ctx.fillStyle = grey(0.85);
+    ctx.fillRect(p.x * k, Y(p.z0), width, Y(lipEnd) - Y(p.z0));
+  }
+  const t = finish(c, 1);
+  t.colorSpace = NoColorSpace;
+  return t;
+}
+
 export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>): CanvasTexture {
   const [c, ctx] = canvas(ATLAS_SIZE, ATLAS_SIZE);
   ctx.fillStyle = LIVERY.grey;
@@ -175,13 +202,12 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
     };
 
     if (name === 'hood') {
-      stripes(-2.12, p.z1);
-      roundel(ctx, X(0), Y(-1.62), 0.17 * S, Math.PI); // upright for someone standing in front of the car
+      roundel(ctx, X(0), Y(-1.42), 0.135 * S, Math.PI); // upright for someone standing in front of the car
     }
     if (name === 'shoulder') {
       ctx.fillStyle = LIVERY.grey;
       // Carbon lip behind the splitter edge.
-      ctx.fillRect(p.x, p.y, w, (-2.15 - p.z0) * S);
+      ctx.fillRect(p.x, p.y, w, (LIP_END - p.z0) * S);
     }
     if (name === 'canopy') {
       stripes(-0.62, p.z1);
@@ -215,9 +241,9 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
     }
     if (name === 'frontPod') {
       lining(-1.375, 0.385);
-      // The foot shares the carbon lip of the apron.
+      // A hairline of carbon where the foot meets the splitter.
       ctx.fillStyle = LIVERY.grey;
-      ctx.fillRect(p.x, p.y, w, (-2.197 - p.z0) * S);
+      ctx.fillRect(p.x, p.y, w, (-2.1085 - p.z0) * S);
       // A slim yellow flash along the outer edge of the crest, behind the headlight.
       poly([[0.155, -1.84], [0.16, -1.6], [0.155, -1.1], [0.128, -0.68], [0.125, -1.1], [0.132, -1.6]], LIVERY.yellow);
     }

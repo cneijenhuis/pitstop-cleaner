@@ -18,7 +18,9 @@ const STEEL = 0x70787d;
 type V3 = [number, number, number];
 
 /** Where the fuel nozzle meets the car: its left flank behind the door. */
-const FUEL_PORT: V3 = [-0.34, 0.78, 0.3];
+const FUEL_PORT: V3 = [-0.337, 0.78, 0.3];
+/** Outward direction of the bodywork there. */
+const FUEL_PORT_NORMAL: V3 = [-0.86, 0.49, 0.13];
 
 /** Place a figure built facing +z at (x, z) turned by `yaw` (forward becomes (sin yaw, cos yaw)). */
 function place(parts: BufferGeometry[], x: number, z: number, yaw: number): BufferGeometry[] {
@@ -65,6 +67,18 @@ function kneeling(): BufferGeometry[] {
   ];
 }
 
+/** The nozzle from the fuel man's hand: a slim pipe with a dark coupling, plugged into a dark filler ring. */
+function fuelNozzle(hand: V3): BufferGeometry[] {
+  const along = (from: V3, dir: V3, d: number): V3 => [from[0] + dir[0] * d, from[1] + dir[1] * d, from[2] + dir[2] * d];
+  const back: V3 = [hand[0] - FUEL_PORT[0], hand[1] - FUEL_PORT[1], hand[2] - FUEL_PORT[2]];
+  const coupling = along(FUEL_PORT, back, 0.18);
+  return [
+    colored(limb(along(FUEL_PORT, FUEL_PORT_NORMAL, -0.015), along(FUEL_PORT, FUEL_PORT_NORMAL, 0.014), 0.06, 16), TYRE),
+    colored(limb(FUEL_PORT, coupling, 0.044, 10), SUIT),
+    colored(limb(hand, coupling, 0.03), STEEL),
+  ];
+}
+
 function crew(): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   const A = Math.PI / 2;
@@ -75,7 +89,7 @@ function crew(): BufferGeometry[] {
   out.push(...place(kneeling(), 1.76, REAR_AXLE.z - 0.06, -A));
   // Fuel man holding the nozzle, with the rig behind him.
   out.push(...place(standing([-0.12, 0.98, 0.36], [0.14, 1.02, 0.36]), -1.3, 0.24, A));
-  out.push(colored(limb([-1.05, 1.0, 0.27], FUEL_PORT, 0.045), STEEL));
+  out.push(...fuelNozzle([-1.05, 1.0, 0.27]));
   // Engineer at the pit wall and a mechanic with a spare wheel waiting at the garage.
   out.push(...place(standing([-0.2, 1.1, 0.3], [0.22, 1.2, 0.26]), 5.5, -2.4, -0.5));
   out.push(...place(standing([-0.18, 1.0, 0.3], [0.18, 1.0, 0.3]), -3.2, 3.2, 1.0));
