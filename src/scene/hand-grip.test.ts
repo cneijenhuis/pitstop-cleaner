@@ -61,6 +61,20 @@ describe('grip on the bottle', () => {
   });
 });
 
+/** Height of the upper face of a mesh at (x, y), or -Infinity beside it. */
+function topOf(m: { pos: number[]; idx: number[] }, x: number, y: number): number {
+  let top = -Infinity;
+  for (let t = 0; t < m.idx.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => m.pos.slice(m.idx[t + k]! * 3, m.idx[t + k]! * 3 + 3)) as [V3, V3, V3];
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-6) continue;
+    const u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area;
+    const v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
+    if (u >= 0 && v >= 0 && u + v <= 1) top = Math.max(top, a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]));
+  }
+  return top;
+}
+
 describe('cloth under the hand', () => {
   const hand = handCapsules(poseSkeleton(WIPE_POSE));
   const cloth = clothMesh(hand);
@@ -69,6 +83,15 @@ describe('cloth under the hand', () => {
       const { low } = handAbove(cloth.pos[i]!, cloth.pos[i + 1]!, hand);
       if (low !== null && low > glassHeight(cloth.pos[i]!, cloth.pos[i + 1]!) + 6) expect(cloth.pos[i + 2]!).toBeLessThan(low + 2);
     }
+  });
+  it('is touched by every fingertip and the palm within 2 mm', () => {
+    const glove = new Glove(WIPE_POSE, WIPE_WRIST);
+    const gap = Object.fromEntries(DIGITS.map((d) => [d, Infinity])) as Record<Digit, number>;
+    owner.forEach((d, i) => {
+      const [x, y, z] = [glove.position[i * 3]!, glove.position[i * 3 + 1]!, glove.position[i * 3 + 2]!];
+      gap[d] = Math.min(gap[d], z - topOf(cloth, x, y));
+    });
+    for (const d of DIGITS) expect(Math.abs(gap[d]), d).toBeLessThan(2);
   });
   it('shows 20 to 50 mm beyond the longest finger', () => {
     const ys = cloth.pos.filter((_, i) => i % 3 === 1);

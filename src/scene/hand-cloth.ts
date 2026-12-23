@@ -18,13 +18,16 @@ export const CLOTH = {
   /** Height of the loose stack and the least it is pressed to. */
   loose: 15,
   pressed: 6,
+  /** Height of the glass at the wrist and its slope towards the fingertips. */
+  glass: -31,
+  slope: -0.059,
 };
 
 /** The glass under the cloth: a gentle plane in hand coordinates with a droop to the sides. */
 export function glassHeight(x: number, y: number): number {
   const dx = (x - 2) / 100;
   const dy = (y - 110) / 120;
-  return -38.5 - 0.035 * y - 4.5 * dx * dx - 3 * dy * dy;
+  return CLOTH.glass + CLOTH.slope * y - 4.5 * dx * dx - 3 * dy * dy;
 }
 
 /** Lowest point of the hand above (x, y), or null beside it; and the distance to the hand in plan. */

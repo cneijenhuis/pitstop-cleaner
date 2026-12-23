@@ -37,12 +37,12 @@ export const BOTTLE_IN_HAND: Frame = {
 /** Right hand lying flat on the cloth. */
 export const WIPE_POSE: HandPose = {
   fingers: [
-    { flex: [6, 13, 7], splay: 8 },
-    { flex: [4, 18, 8], splay: 1.5 },
-    { flex: [6, 17, 9], splay: -5 },
-    { flex: [10, 12, 8], splay: -15 },
+    { flex: [10.5, 14.8, 7], splay: 8 },
+    { flex: [6.8, 23.4, 8], splay: 1.5 },
+    { flex: [7.9, 17.3, 9], splay: -5 },
+    { flex: [6.7, 11.9, 8], splay: -15 },
   ],
-  thumb: { out: 36, palmar: 7, roll: 38, flex: [6, 16] },
+  thumb: { out: 36, palmar: 4.6, roll: 38, flex: [6, 12.2] },
   cup: 3,
 };
 
