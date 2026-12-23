@@ -11,8 +11,8 @@ This file only holds how we work and what is easy to get wrong.
   it. REQUEST_CHANGES goes back to the same implementer; larger fixes get a fresh re-review.
 - Never commit a running subagent's work in progress.
 - Dev branch `claude/jolly-fermat-mpei43`. Shipping = push it and also
-  `git push origin claude/jolly-fermat-mpei43:main` (GitHub Pages deploys `main` via Actions). No PRs
-  unless asked. The user owns repo and environment settings (Pages, branch rules).
+  `git push origin claude/jolly-fermat-mpei43:main` (GitHub Pages deploys `main` via Actions). Always ship a
+  checked, testable version without asking first: the user can only test on the live site. No PRs unless asked. The user owns repo and environment settings (Pages, branch rules).
 
 ## OpenSpec traps
 - MODIFIED must repeat the whole requirement including every existing scenario. Keep requirement text
