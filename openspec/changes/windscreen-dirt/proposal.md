@@ -30,4 +30,4 @@ None.
 
 ## Impact
 
-`src/dirt/` (pure model, fully unit tested), `src/scene/windscreen-material.ts`, the windscreen's material in `src/scene/car.ts`, wiring in `src/scene.ts`. Tools that change the grid come in `spray-and-wipe`.
+`src/dirt/` (pure model, fully unit tested), `src/scene/windscreen-material.ts`, the windscreen's material in `src/scene/car.ts`, wiring in `src/scene.ts`. The rendering part comes after `cockpit`, because the look depends on what is behind the glass. Tools that change the grid come in `spray-and-wipe`.

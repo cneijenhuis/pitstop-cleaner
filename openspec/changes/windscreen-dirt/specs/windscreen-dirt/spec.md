@@ -40,11 +40,15 @@ A pure function SHALL create the windscreen from a seed and a dirtiness from 0 t
 - **THEN** the weighted total dirt is 0 at the start and rises with every step
 
 ### Requirement: Driver's sight zone
-The model SHALL define a sight zone: a rounded area in front of the driver's eyes covering 20% to 35% of the glass, offset from the centreline to the driver's side. Cells in it SHALL count three times as much as other cells in all measurements, fading to normal weight at its edge. The zone SHALL NOT be shown while cleaning.
+The model SHALL define a sight zone: a rounded area in front of the driver's eyes covering 20% to 35% of the glass, centred where the driver's line of sight leaves through the windscreen and derived from the shared eye position. Cells in it SHALL count three times as much as other cells in all measurements, fading to normal weight at its edge. The zone SHALL NOT be shown while cleaning.
 
 #### Scenario: Dirt in front of the driver
 - **WHEN** the same amount of dirt is removed once inside the zone and once near the opposite edge of the glass
 - **THEN** coverage rises three times as much for the dirt inside the zone
+
+#### Scenario: Follows the driver
+- **WHEN** the eye position moves 5 cm sideways
+- **THEN** the centre of the zone moves the same way
 
 #### Scenario: Hidden during play
 - **WHEN** the player looks at the windscreen from either pose

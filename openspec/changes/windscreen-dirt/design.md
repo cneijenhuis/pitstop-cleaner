@@ -16,7 +16,7 @@ The windscreen is a tapered patch of a cone, unrolled flat into UVs of 878 × 53
 - One `Float32Array` per field: dust, bugs, rubber, smear, fluid. A precomputed mask and weight per cell.
 - How much each type blocks the view, used by measurements and fairness: dust 0.35, rubber 0.7, bugs 1.
 - The game keeps the weighted starting total. Coverage = 1 − current / starting total. Consequence for `scoring-and-results`: an untouched windscreen has quality 1, so quality must only earn points in proportion to coverage.
-- Sight zone: an ellipse of about 25% of the glass, centred 14 cm from the centreline on the driver's side, slightly above mid-height. The driver sits on the car's left, which is on the right of the screen for the player facing the car. Weight 3 inside, fading to 1 over 3 cm.
+- Sight zone: an ellipse of about 25% of the glass, centred where a line from `DRIVER_EYE` (`src/scene/driver-eye.ts`), straight ahead and 5 degrees down, crosses the glass. The driver sits on the car's left, which is on the right of the screen for the player facing the car; the player can see the driver (`cockpit`), but nothing marks the zone. Weight 3 inside, fading to 1 over 3 cm.
 
 ### Generator
 - A small integer random generator (mulberry32) from the seed; no `Math.random`, no engine-dependent functions in anything that decides a cell.
