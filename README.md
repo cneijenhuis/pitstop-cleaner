@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, round, stop timetable, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound)
+npm test           # Vitest (loop, sizing, fps meter, round, score, stop timetable, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound)
 npm run typecheck
 npm run build      # static site in dist/
 ```
@@ -21,15 +21,29 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 1. "Tap to start": tap, click or press Space. The car takes 4 seconds to drive into the box.
 2. Once it stands, tap again to jump onto the nose. Trying while it still drives in makes you stumble, and you
    land one second later than you could have.
-3. The crew works for 30 seconds. The ring beside "Hop off" runs empty and turns yellow for the last five.
-4. Hop off before it is empty. You may jump back on while the crew still works. Staying on holds the car: the
-   ring counts the overrun up, and after 15 seconds the crew pulls you off. A jump just before the end is
+3. The crew works for 30 seconds. No time is shown: the pit tells it, the car coming down and the fuel hose
+   coming off near the end.
+4. Hop off before the crew is done. You may jump back on while they still work. Staying on holds the car, and
+   after 15 seconds of that the crew pulls you off. A jump just before the end is
    allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
-5. When the car has left, a card shows how much is cleaned, how much is smeared and the overrun. "Next stop"
-   (or Enter or Space) brings a new windscreen.
+5. When the car has left, the results show (see below). "Next stop" (or Enter or Space) brings a new
+   windscreen, "Same again" the same one.
 
 The car is lifted on its air jacks after it has stopped and let down before the crew is done; the player on
 the nose goes up and down with it.
+
+## Results
+
+Points from 0 to 100, a grade (S from 95, A from 85, B from 70, C from 50, else D) and one line from the driver
+on the radio about the costliest fault.
+
+- Clean glass: 50 points at 90% cleaned, 75 at 96%, 88 at 98%, 100 from 99.8%.
+- Smears count as if that share of the glass were still dirty.
+- Every second of overrun that has begun costs 10 points.
+
+A picture shows the whole windscreen after and before the stop, with the driver's two sight zones: straight
+ahead (dirt counts three times) and the wider one for corners, crests and dips (twice). The rest counts once.
+The zones are never shown while cleaning, nor is anything else about time or result.
 
 ## Controls
 
@@ -95,8 +109,9 @@ for the departure. All of it steps back a little while a tool is used.
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
-  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/ui/`: the hint
-  and the end card (`round-ui.ts`); the time left is not shown, only heard and seen in the box.
+  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/score/`: points and grade (`score.ts`) and the
+  radio line (`radio.ts`). `src/ui/`: the hint and the results (`round-ui.ts`) with the picture of the glass
+  (`glass-picture.ts`); the time left is not shown, only heard and seen in the box.
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
   `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
   are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools),
@@ -115,7 +130,7 @@ for the departure. All of it steps back a little while a tool is used.
   - nodes: `background.ts`, `traffic.ts`, `stop-sounds.ts`, `motor-voice.ts` (one engine) and `nodes.ts`.
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
   UVs: dust, bugs, rubber, smear, fluid, soak), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
-  `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
+  `sight-zone.ts` (the driver's two sight zones from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
   (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
   on jumps and lag on turns, `swing` = loose ends of the cloth, `stumble`, `controller` = draws the poses the round asks for, in the car's coordinates) plus `rig.ts` (owns the `PerspectiveCamera`),

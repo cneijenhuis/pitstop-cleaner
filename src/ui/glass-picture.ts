@@ -31,7 +31,7 @@ export const PICTURE_COLORS = {
 
 /** Below this a cell of bug or rubber is not worth a mark. */
 const FAINT = 0.04;
-/** With fewer marked cells than this the glass is nearly clean, and what is left is drawn larger. */
+/** With fewer marked cells than this the glass is nearly clean: what is left is drawn larger and stronger. */
 const FEW = 150;
 /** How strongly a mark reaches its neighbours, by squared distance in cells: round, not square. */
 const ROUND: Record<number, number> = { 0: 1, 1: 0.8, 2: 0.45 };
@@ -65,13 +65,13 @@ function glassMask(): Uint8Array {
 }
 
 /** A single cell of bug or rubber grown to its neighbours, so that it can be found, and faint ones raised. */
-function marks(cells: Float32Array, reach: Record<number, number>): Float32Array {
+function marks(cells: Float32Array, reach: Record<number, number>, least: number): Float32Array {
   const out = new Float32Array(cells.length);
   for (let j = 0; j < GRID_H; j++) {
     for (let i = 0; i < GRID_W; i++) {
       const value = cells[j * GRID_W + i]!;
       if (value < FAINT) continue;
-      const shown = 0.45 + 0.55 * value;
+      const shown = least + (1 - least) * value;
       for (let b = Math.max(0, j - 2); b <= Math.min(GRID_H - 1, j + 2); b++) {
         for (let a = Math.max(0, i - 2); a <= Math.min(GRID_W - 1, i + 2); a++) {
           const k = b * GRID_W + a;
@@ -102,9 +102,9 @@ export function glassPixels(cells: PictureCells): Uint8ClampedArray<ArrayBuffer>
   const on = glassMask();
   let marked = 0;
   for (let c = 0; c < cells.bugs.length; c++) if (cells.bugs[c]! >= FAINT || cells.rubber[c]! >= FAINT) marked++;
-  const reach = marked < FEW ? LARGE : ROUND;
-  const bugs = marks(cells.bugs, reach);
-  const rubber = marks(cells.rubber, reach);
+  const [reach, least] = marked < FEW ? [LARGE, 0.75] : [ROUND, 0.45];
+  const bugs = marks(cells.bugs, reach, least);
+  const rubber = marks(cells.rubber, reach, least);
   const color = [0, 0, 0];
   const over = (rgb: Rgb, alpha: number) => {
     for (let c = 0; c < 3; c++) color[c] = color[c]! + (rgb[c]! - color[c]!) * alpha;

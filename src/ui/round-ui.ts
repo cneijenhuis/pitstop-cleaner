@@ -14,7 +14,7 @@ export interface Results {
   /** The windscreen as it was made and as it is now. */
   before: PictureCells;
   after: PictureCells;
-  zone: Pick<SightZone, 'u' | 'v' | 'radiusU' | 'radiusV'>;
+  zone: Pick<SightZone, 'u' | 'v' | 'radiusU' | 'radiusV' | 'outline'>;
   /** The next stop with a new windscreen. */
   next(): void;
   /** The same stop again. */
@@ -34,6 +34,41 @@ export function resultParts(record: Readonly<RoundRecord>, { clean, smears, over
     // Rounded up, as the points are: a second that has begun shows.
     ['Overrun', overrun < 0 ? `${(Math.ceil(record.overrun * 10 - 1e-4) / 10).toFixed(1)} s` : 'none', lost(overrun)],
   ];
+}
+
+/** The two sight zones over the picture: the direct one stronger, each named with what it counts. */
+function drawZones(context: CanvasRenderingContext2D, { u, v, radiusU, radiusV, outline }: Results['zone']): void {
+  const x = u * PICTURE_W;
+  const y = (1 - v) * PICTURE_H;
+  const rx = (radiusU / (GLASS_UV_SIZE.u * 1000)) * PICTURE_W;
+  const ry = (radiusV / (GLASS_UV_SIZE.v * 1000)) * PICTURE_H;
+  context.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  context.lineWidth = 2;
+  context.setLineDash([8, 7]);
+  context.beginPath();
+  for (const [pu, pv] of outline) context.lineTo(pu * PICTURE_W, (1 - pv) * PICTURE_H);
+  context.closePath();
+  context.stroke();
+  context.setLineDash([]);
+  context.strokeStyle = '#fff';
+  context.lineWidth = 3;
+  context.beginPath();
+  context.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+  context.stroke();
+
+  context.font = '600 19px system-ui, -apple-system, sans-serif';
+  context.textAlign = 'center';
+  context.lineWidth = 4;
+  context.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+  context.fillStyle = '#fff';
+  const label = (text: string, at: number, down: number) => {
+    context.strokeText(text, at, down);
+    context.fillText(text, at, down);
+  };
+  // Inside their zones: the roof and the base of the glass leave no room outside.
+  label('straight ahead ×3', x, y + 0.6 * ry);
+  const left = Math.min(...outline.map((p) => p[0])) * PICTURE_W;
+  label('corners ×2', (left + x - rx) / 2, y);
 }
 
 export function createRoundUi(overlay: HTMLElement, round: Round, results: Results) {
@@ -59,6 +94,8 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
   };
 
   const hint = element('div', 'hint', overlay);
+  // Without words there is no empty pill.
+  hint.hidden = true;
   const screen = element('div', 'results', overlay);
   screen.hidden = true;
   const panel = element('div', 'panel', screen);
@@ -84,30 +121,11 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
 
   let view: 'before' | 'after' = 'after';
   function draw(): void {
-    canvas.setAttribute('aria-label', `The windscreen ${view} the stop, with the driver's sight zone`);
+    canvas.setAttribute('aria-label', `The windscreen ${view} the stop, with the driver's two sight zones`);
     const context = canvas.getContext('2d');
     if (!context) return;
     context.putImageData(new ImageData(glassPixels(results[view]), PICTURE_W, PICTURE_H), 0, 0);
-    const { u, v, radiusU, radiusV } = results.zone;
-    const x = u * PICTURE_W;
-    const y = (1 - v) * PICTURE_H;
-    const rx = (radiusU / (GLASS_UV_SIZE.u * 1000)) * PICTURE_W;
-    const ry = (radiusV / (GLASS_UV_SIZE.v * 1000)) * PICTURE_H;
-    context.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    context.lineWidth = 2.5;
-    context.setLineDash([9, 8]);
-    context.beginPath();
-    context.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
-    context.stroke();
-    context.font = '600 19px system-ui, -apple-system, sans-serif';
-    context.textAlign = 'center';
-    context.lineWidth = 4;
-    context.setLineDash([]);
-    context.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    context.fillStyle = '#fff';
-    // Just inside its lower edge: above it the glass may end.
-    context.strokeText('Sight zone', x, y + ry - 10);
-    context.fillText('Sight zone', x, y + ry - 10);
+    drawZones(context, results.zone);
   }
   function show(which: 'before' | 'after'): void {
     view = which;

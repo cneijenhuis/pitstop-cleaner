@@ -9,27 +9,71 @@ import { CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellCentre } from './
  * the player looking in from above sees the visor. The level line still crosses inside the zone.
  */
 export const SIGHT_PITCH = 10 * DEG;
-/** Share of the glass cells inside the zone. */
+/** Share of the glass cells inside the direct zone, where the driver looks straight ahead. */
 export const ZONE_SHARE = 0.25;
-/** Weight inside the zone; outside, it falls to 1 over `ZONE_FADE_MM`. */
-export const ZONE_WEIGHT = 2;
+export const ZONE_WEIGHT = 3;
+/**
+ * The wider zone, looked through in corners and over crests and dips, including the direct one: its share
+ * of the glass cells and its weight. Outside it, a cell counts once.
+ */
+export const WIDE_SHARE = 0.57;
+export const WIDE_WEIGHT = 2;
+/** Over this distance outside a zone its weight falls to the next. */
 export const ZONE_FADE_MM = 30;
-/** Width of the ellipse relative to its height. */
+/** The wider zone keeps this far from the roof and the base of the glass. */
+export const WIDE_STRIP_MM = 30;
+/** Width of the direct ellipse relative to its height. */
 const ASPECT = 1.35;
+/** The same for the wider zone: much longer sideways. */
+const WIDE_ASPECT = 2;
+/** How far the wider zone's centre lies from the direct one's towards the middle of the car, 0 to 1. */
+const WIDE_SHIFT = 0.6;
 
 export interface SightZone {
-  /** Centre in UV. */
+  /** Centre of the direct zone in UV. */
   u: number;
   v: number;
   /** Centre on the glass, car-local metres. */
   point: Vec3;
-  /** Semi-axes on the unrolled glass in millimetres. */
+  /** Semi-axes of the direct zone on the unrolled glass in millimetres. */
   radiusU: number;
   radiusV: number;
-  /** 1 for cells inside the ellipse. */
+  /** 1 for cells inside the direct zone. */
   inside: Uint8Array;
+  /** 1 for cells inside the wider zone, the direct one among them. */
+  wide: Uint8Array;
+  /** The wider zone's centre in UV. */
+  wideU: number;
+  wideV: number;
+  /** Once around the wider zone, in UV. */
+  outline: readonly (readonly [u: number, v: number])[];
   /** Weight of every cell, 1 to `ZONE_WEIGHT`. */
   weight: Float32Array;
+}
+
+/** Lower and upper edge of the glass in millimetres, for every column. */
+const EDGES = (() => {
+  const low = new Float64Array(GRID_W).fill(Infinity);
+  const high = new Float64Array(GRID_W).fill(-Infinity);
+  for (const c of GLASS_CELLS) {
+    const i = c % GRID_W;
+    const y = cellCentre(c)[1];
+    low[i] = Math.min(low[i]!, y - CELL_MM.v / 2);
+    high[i] = Math.max(high[i]!, y + CELL_MM.v / 2);
+  }
+  return { low, high };
+})();
+
+/** How far (x, y) in millimetres lies from the nearer of roof and base; negative off the glass. */
+function fromEdge(x: number, y: number): number {
+  const i = Math.min(GRID_W - 1, Math.max(0, Math.floor(x / CELL_MM.u)));
+  return Math.min(y - EDGES.low[i]!, EDGES.high[i]! - y);
+}
+
+/** 1 up to the zone, falling to 0 over `ZONE_FADE_MM` outside it, in steps of 1/64. */
+function fade(outside: number): number {
+  const f = 1 - Math.min(1, Math.max(0, outside / ZONE_FADE_MM));
+  return Math.round(f * f * (3 - 2 * f) * 64) / 64;
 }
 
 /** Where a line forward from the eye crosses the windscreen mesh, with the UV the mesh has there. */
@@ -78,22 +122,56 @@ export function createSightZone(eye: Vec3 = DRIVER_EYE): SightZone {
   const radiusU = radiusV * ASPECT;
 
   const inside = new Uint8Array(CELL_COUNT);
-  const weight = new Float32Array(CELL_COUNT).fill(1);
+  /** How far each cell lies outside the direct zone, along the ray from its centre. */
+  const beyond = new Float64Array(CELL_COUNT);
   for (const c of GLASS_CELLS) {
     const x = dx(c);
     const y = dy(c);
     const r = Math.sqrt((x / radiusU) ** 2 + (y / radiusV) ** 2);
-    if (r <= 1) {
-      inside[c] = 1;
-      weight[c] = ZONE_WEIGHT;
-      continue;
-    }
-    // Distance to the ellipse, measured along the ray from its centre.
-    const outside = Math.sqrt(x * x + y * y) * (1 - 1 / r);
-    const f = 1 - Math.min(1, outside / ZONE_FADE_MM);
-    weight[c] = 1 + Math.round((ZONE_WEIGHT - 1) * f * f * (3 - 2 * f) * 64) / 64;
+    if (r <= 1) inside[c] = 1;
+    else beyond[c] = Math.sqrt(x * x + y * y) * (1 - 1 / r);
   }
-  return { u, v, point, radiusU, radiusV, inside, weight };
+
+  // The wider zone: a rounded box around a centre nearer the middle of the car, as tall as its share asks.
+  const wx = Math.round(cx + (GRID_W * CELL_MM.u * 0.5 - cx) * WIDE_SHIFT);
+  const wy = cy;
+  /** 1 on the outline of the shape of height `ry`, more outside, as a cube of the distance from the centre. */
+  const shape = (x: number, y: number, ry: number) => Math.abs((x - wx) / (WIDE_ASPECT * ry)) ** 3 + Math.abs((y - wy) / ry) ** 3;
+  const member = (x: number, y: number, ry: number) => shape(x, y, ry) <= 1 && fromEdge(x, y) >= WIDE_STRIP_MM;
+  const holds = (c: number, ry: number) => inside[c] === 1 || member(...cellCentre(c), ry);
+  let [lo, hi] = [0, 600];
+  for (let n = 0; n < 16; n++) {
+    const mid = (lo + hi) / 2;
+    let count = 0;
+    for (const c of GLASS_CELLS) if (holds(c, mid)) count++;
+    if (count < GLASS_CELLS.length * WIDE_SHARE) lo = mid;
+    else hi = mid;
+  }
+  const ry = Math.round(hi);
+
+  const wide = new Uint8Array(CELL_COUNT);
+  const weight = new Float32Array(CELL_COUNT).fill(1);
+  for (const c of GLASS_CELLS) {
+    const [x, y] = cellCentre(c);
+    let outside = 0;
+    if (holds(c, ry)) wide[c] = 1;
+    else {
+      const r = Math.cbrt(shape(x, y, ry));
+      const past = r > 1 ? Math.hypot(x - wx, y - wy) * (1 - 1 / r) : 0;
+      outside = Math.max(past, WIDE_STRIP_MM - fromEdge(x, y));
+    }
+    const near = inside[c] === 1 ? 1 : fade(beyond[c]!);
+    weight[c] = 1 + (WIDE_WEIGHT - 1) * Math.max(fade(outside), near) + (ZONE_WEIGHT - WIDE_WEIGHT) * near;
+  }
+
+  const outline = Array.from({ length: 180 }, (_, k): [number, number] => {
+    const a = (k * Math.PI) / 90;
+    const [ax, ay] = [Math.cos(a), Math.sin(a)];
+    let far = 0;
+    while (member(wx + ax * (far + 2), wy + ay * (far + 2), ry)) far += 2;
+    return [(wx + ax * far) / (GRID_W * CELL_MM.u), (wy + ay * far) / (GRID_H * CELL_MM.v)];
+  });
+  return { u, v, point, radiusU, radiusV, inside, wide, wideU: wx / (GRID_W * CELL_MM.u), wideV: wy / (GRID_H * CELL_MM.v), outline, weight };
 }
 
 let driver: SightZone | undefined;

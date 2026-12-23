@@ -1,19 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
 import { buildWindscreen, glassPoint, glassUv, isOnVisibleGlass } from '../scene/windscreen.ts';
-import { CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellAt } from './grid.ts';
+import { CELL_MM, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W, cellAt } from './grid.ts';
 import { SIGHT_PITCH, createSightZone, driverZone, sightPoint } from './sight-zone.ts';
 
 const zone = driverZone();
 const column = (c: number) => (c % GRID_W) + 0.5;
 
 describe('sight zone', () => {
-  it('covers 20% to 35% of the glass, also for another eye position', () => {
+  const shareOf = (cells: Uint8Array) => GLASS_CELLS.filter((c) => cells[c] === 1).length / GLASS_CELLS.length;
+
+  it('covers 20% to 30% of the glass directly and 50% to 65% with the wider zone, also for another eye position', () => {
     for (const dx of [0, -0.05, 0.05, 0.18]) {
       const z = createSightZone({ ...DRIVER_EYE, x: DRIVER_EYE.x + dx });
-      const share = GLASS_CELLS.filter((c) => z.inside[c] === 1).length / GLASS_CELLS.length;
-      expect(share).toBeGreaterThanOrEqual(0.2);
-      expect(share).toBeLessThanOrEqual(0.35);
+      expect(shareOf(z.inside)).toBeGreaterThanOrEqual(0.2);
+      expect(shareOf(z.inside)).toBeLessThanOrEqual(0.3);
+      expect(shareOf(z.wide)).toBeGreaterThanOrEqual(0.5);
+      expect(shareOf(z.wide)).toBeLessThanOrEqual(0.65);
+      // Nested.
+      expect(GLASS_CELLS.every((c) => z.inside[c] === 0 || z.wide[c] === 1)).toBe(true);
+    }
+  });
+
+  it('has a wider zone that lies sideways, towards the middle of the car', () => {
+    expect(zone.wideU).toBeLessThan(zone.u);
+    expect(zone.wideU).toBeGreaterThanOrEqual(0.5);
+    const [us, vs] = [zone.outline.map((p) => p[0]), zone.outline.map((p) => p[1])];
+    const across = (Math.max(...us) - Math.min(...us)) * GRID_W * CELL_MM.u;
+    const up = (Math.max(...vs) - Math.min(...vs)) * GRID_H * CELL_MM.v;
+    expect(across).toBeGreaterThan(1.6 * up);
+    for (const [u, v] of zone.outline) expect(isOnVisibleGlass(u, v)).toBe(true);
+  });
+
+  it("leaves the passenger's side and the strips at roof and base out of both zones", () => {
+    for (const c of GLASS_CELLS) {
+      const i = c % GRID_W;
+      // The driver sits on the right of the picture: the passenger on the left.
+      const passenger = i + 0.5 < 0.18 * GRID_W;
+      // Within 10 mm of the roof or the base.
+      const strip = [-2, 2].some((rows) => GLASS_MASK[c + rows * GRID_W] !== 1);
+      if (passenger || strip) expect([zone.inside[c], zone.wide[c]]).toEqual([0, 0]);
+      if (passenger && column(c) < 0.14 * GRID_W) expect(zone.weight[c]).toBe(1);
     }
   });
 
@@ -73,19 +100,29 @@ describe('sight zone', () => {
     };
     expect(mean(left.inside)).toBeGreaterThan(mean(zone.inside) + 3);
     expect(mean(right.inside)).toBeLessThan(mean(zone.inside) - 3);
+    // The wider zone goes with it, only less far.
+    expect(left.wideU).toBeGreaterThan(zone.wideU);
+    expect(right.wideU).toBeLessThan(zone.wideU);
+    expect(mean(left.wide)).toBeGreaterThan(mean(zone.wide));
+    expect(mean(right.wide)).toBeLessThan(mean(zone.wide));
   });
 
-  it('weighs cells 2 inside, fading to 1 over 3 cm outside', () => {
-    let between = 0;
+  it('weighs cells 3 straight ahead, 2 in the wider zone and 1 outside, fading between', () => {
+    let [between, outer] = [0, 0];
     for (const c of GLASS_CELLS) {
       const w = zone.weight[c]!;
       expect(w).toBeGreaterThanOrEqual(1);
-      expect(w).toBeLessThanOrEqual(2);
-      if (zone.inside[c]) expect(w).toBe(2);
-      else if (w > 1) between++;
+      expect(w).toBeLessThanOrEqual(3);
+      if (zone.inside[c]) expect(w).toBe(3);
+      else if (zone.wide[c]) expect(w).toBeGreaterThanOrEqual(2);
+      if (w !== 1 && w !== 2 && w !== 3) between++;
+      if (w === 1) outer++;
     }
-    const inside = GLASS_CELLS.filter((c) => zone.inside[c] === 1).length;
-    expect(between).toBeGreaterThan(inside * 0.1);
-    expect(between).toBeLessThan(inside * 0.5);
+    expect(between).toBeGreaterThan(GLASS_CELLS.length * 0.05);
+    expect(outer).toBeGreaterThan(GLASS_CELLS.length * 0.2);
+    // No step from one cell to the next.
+    for (const c of GLASS_CELLS) {
+      for (const n of [c + 1, c + GRID_W]) if (GLASS_MASK[n] === 1) expect(Math.abs(zone.weight[n]! - zone.weight[c]!)).toBeLessThan(0.6);
+    }
   });
 });

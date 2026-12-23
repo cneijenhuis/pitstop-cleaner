@@ -16,7 +16,7 @@ export const LINES: Record<Subject, readonly string[]> = {
   held: ['I was ready ages ago. Get off.', 'We just lost places while you polished.', 'Lovely. Now ask what the clock says.'],
   smears: ['It is all streaks. Spray before you wipe.', 'You have buttered my window.', 'Every light is going to smear. Great.'],
   sight: ['That is right in front of my eyes.', 'Clean everywhere but where I look.', 'Guess where I have to look. Yes, there.'],
-  dirt: ['I can still see bugs out here.', 'You missed a bit, mate.', 'Still some muck on there.'],
+  dirt: ['I can still see bugs out here.', 'You left me plenty of bugs.', 'Still some muck on there.'],
   spotless: ['Glass? What glass. Perfect.', 'Beautiful. I can see tomorrow.', 'Outstanding. Do not ever leave us.'],
   good: ['Very good. That will do nicely.', 'Clear enough to attack. Nice one.', 'Good job. Back out we go.'],
   fair: ['Okay. I can work with that.', 'It will do until the next stop.', 'Not bad. Not your best.'],

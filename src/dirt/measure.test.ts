@@ -10,24 +10,26 @@ const clean = (g: DirtGrid) => {
   for (const c of GLASS_CELLS) for (const f of DIRT) g.set(f, c, 0);
 };
 
-/** A cell deep inside the zone and one near the opposite edge of the glass. */
+/** A cell deep in the direct zone, one in the wider zone only, and one near the passenger's edge. */
 const near = Math.round(zone.v * 106 - 0.5) * GRID_W + Math.round(zone.u * GRID_W - 0.5);
 const far = GLASS_CELLS.find((c) => Math.floor(c / GRID_W) === Math.floor(near / GRID_W))! + 2;
+const mid = Math.floor(near / GRID_W) * GRID_W + Math.round(0.34 * GRID_W);
 
 describe('coverage and quality', () => {
-  it('counts dirt in front of the driver twice', () => {
-    expect(zone.weight[near]).toBe(2);
-    expect(zone.weight[far]).toBe(1);
+  it('counts dirt three times straight ahead of the driver, twice in the wider zone', () => {
+    expect([zone.weight[near], zone.weight[mid], zone.weight[far]]).toEqual([3, 2, 1]);
     const g = new DirtGrid(zone.weight);
-    g.set('bugs', near, 1);
-    g.set('bugs', far, 1);
+    const all = [near, mid, far];
+    for (const c of all) g.set('bugs', c, 1);
     markStart(g);
-    g.set('bugs', near, 0);
-    const inside = coverage(g);
-    g.set('bugs', near, 1);
-    g.set('bugs', far, 0);
-    expect(inside).toBeCloseTo(2 * coverage(g), 9);
-    expect(inside).toBeCloseTo(2 / 3, 9);
+    const gained = all.map((c) => {
+      g.set('bugs', c, 0);
+      const share = coverage(g);
+      g.set('bugs', c, 1);
+      return share;
+    });
+    expect(gained[0]).toBeCloseTo(3 * gained[2]!, 9);
+    expect(gained[1]).toBeCloseTo(2 * gained[2]!, 9);
   });
 
   it('counts each type by how much it blocks the view', () => {
@@ -67,7 +69,7 @@ describe('coverage and quality', () => {
     expect(one).toBeLessThan(1);
     g.set('smear', far, 0);
     g.set('smear', near, 1);
-    expect(1 - quality(g)).toBeCloseTo(2 * (1 - one), 9);
+    expect(1 - quality(g)).toBeCloseTo(3 * (1 - one), 9);
     for (const c of GLASS_CELLS) g.set('smear', c, 1);
     expect(quality(g)).toBeCloseTo(0, 9);
     expect(coverage(g)).toBe(0);

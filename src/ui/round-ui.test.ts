@@ -43,7 +43,7 @@ class Fake extends EventTarget {
 }
 
 const cells = () => ({ dust: new Float32Array(176 * 106), bugs: new Float32Array(176 * 106), rubber: new Float32Array(176 * 106) });
-const results = (): Results => ({ before: cells(), after: cells(), zone: { u: 0.5, v: 0.5, radiusU: 200, radiusV: 150 }, next: vi.fn(), same: vi.fn() });
+const results = (): Results => ({ before: cells(), after: cells(), zone: { u: 0.5, v: 0.5, radiusU: 200, radiusV: 150, outline: [[0.2, 0.2], [0.8, 0.8]] }, next: vi.fn(), same: vi.fn() });
 const measured = { coverage: 0.5, quality: 0.9, zoneCoverage: 0.5, restCoverage: 0.5 };
 
 /** The overlay with its display, and the parts of the results screen. */
@@ -108,7 +108,7 @@ describe('the round on screen', () => {
     const { ui, canvas, before, after } = setup(round);
     const putImageData = vi.fn();
     const ignore = () => {};
-    canvas.context = { putImageData, setLineDash: ignore, beginPath: ignore, ellipse: ignore, stroke: ignore, strokeText: ignore, fillText: ignore };
+    canvas.context = { putImageData, setLineDash: ignore, beginPath: ignore, ellipse: ignore, lineTo: ignore, closePath: ignore, stroke: ignore, strokeText: ignore, fillText: ignore };
     expect([canvas.width, canvas.height]).toEqual([PICTURE_W, PICTURE_H]);
     round.start();
     for (let i = 0; i < 18 * 60; i++) {
