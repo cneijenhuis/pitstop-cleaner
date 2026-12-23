@@ -70,8 +70,8 @@ describe('dirt texture', () => {
     grid.set('soak', c, 0.4);
     update();
     const data = wet.image.data as Uint8Array;
-    expect(Array.from(data.slice(c * 2, c * 2 + 2))).toEqual([255, 102]);
-    expect(data.reduce((sum, v) => sum + v, 0)).toBe(255 + 102);
+    expect(Array.from(data.slice(c * 4, c * 4 + 2))).toEqual([255, 102]);
+    expect(data.reduce((sum, v, k) => sum + (k % 4 < 2 ? v : 0), 0)).toBe(255 + 102);
     expect([dirt.version, wet.version]).toEqual([dirtFirst, wetFirst + 1]);
     grid.set('dust', c, 0);
     update();
@@ -113,9 +113,11 @@ describe('dirt shader', () => {
     for (const [r, g] of Object.values(DIRT_COLORS)) expect(r).toBeLessThan(1.4 * g);
   });
 
-  it('reads no more textures than needed: eleven in all', () => {
+  it('reads no more textures than needed: twelve per pixel', () => {
     expect(shaderOf().match(/texture2D\( dirtCells/g)).toHaveLength(4);
+    // One of these is in streaks(), which is called twice: six noise reads per pixel.
     expect(shaderOf().match(/texture2D\( dirtNoise/g)).toHaveLength(5);
+    expect(shaderOf().match(/(?<!vec2 )streaks\( mm/g)).toHaveLength(2);
     expect(shaderOf().match(/texture2D\( dirtWet/g)).toHaveLength(1);
     expect(shaderOf().match(/texture2D\( dirtDrops/g)).toHaveLength(1);
   });

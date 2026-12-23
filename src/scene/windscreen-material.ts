@@ -3,7 +3,6 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   RGBAFormat,
-  RGFormat,
   RepeatWrapping,
   UnsignedByteType,
 } from 'three';
@@ -41,11 +40,11 @@ const RIM_CELLS = (() => {
 })();
 
 /** A texture of the grid that holds `fields` in its channels. */
-function cellTexture(grid: DirtGrid, fields: readonly Field[]) {
+function cellTexture(grid: DirtGrid, fields: readonly (Field | 'strokeX' | 'strokeY')[]) {
   const channels = fields.length;
   const cells = GLASS_CELLS;
   const data = new Uint8Array(CELL_COUNT * channels);
-  const texture = new DataTexture(data, GRID_W, GRID_H, channels === 4 ? RGBAFormat : RGFormat, UnsignedByteType);
+  const texture = new DataTexture(data, GRID_W, GRID_H, RGBAFormat, UnsignedByteType);
   texture.magFilter = LinearFilter;
   // Seen from the standing pose a pixel covers several cells.
   texture.minFilter = LinearMipmapLinearFilter;
@@ -77,14 +76,14 @@ function cellTexture(grid: DirtGrid, fields: readonly Field[]) {
 
 /**
  * The grid as two textures: `dirt` has red dust, green bugs, blue rubber, alpha smear; `wet` has red fluid,
- * green soak. Row 0 is the base of the glass. They are apart because soaking changes the second one in
+ * green soak, blue and alpha the direction of the smear. Row 0 is the base of the glass. They are apart because soaking changes the second one in
  * every frame, mostly without the first.
  * The cells next to the visible glass, which the grid keeps empty, repeat their nearest neighbour on it;
  * otherwise the dirt would fade out before it reaches the seal.
  */
 export function createDirtTextures(grid: DirtGrid) {
   const dirt = cellTexture(grid, ['dust', 'bugs', 'rubber', 'smear']);
-  const wet = cellTexture(grid, ['fluid', 'soak']);
+  const wet = cellTexture(grid, ['fluid', 'soak', 'strokeX', 'strokeY']);
   let shown = -1;
   /** Call once per frame: sends what changed since the last call to the graphics chip. */
   const update = (): void => {
@@ -242,6 +241,13 @@ vec4 dirtAt( vec2 uv ) {
 		high.y
 	);
 }
+// Bands and lines a cloth leaves in direction number k; they waver a little. Without the sign, so that
+// numbers -8 and 8, both straight up, are the same picture.
+vec2 streaks( vec2 mm, float k, float waver ) {
+	float a = k * ${f(Math.PI / 16)};
+	vec2 p = vec2( cos( a ) * mm.x + sin( a ) * mm.y, cos( a ) * mm.y - sin( a ) * mm.x );
+	return texture2D( dirtNoise, ( abs( p ) + vec2( 0.0, 8.0 * waver ) ) / vec2( 3000.0, 190.0 ) ).gb - 0.5;
+}
 // One layer of dirt over what is there; rgb is weighted by alpha.
 void dirtOver( inout vec4 glass, vec3 color, float alpha ) {
 	glass = vec4( color * alpha, alpha ) + glass * ( 1.0 - alpha );
@@ -260,15 +266,23 @@ const CODE = `
 		float runs = texture2D( dirtNoise, mm / vec2( 95.0, 1300.0 ) ).r - 0.5;
 		// Lines as thin as a hair, 2 to 3 cm long, along the airflow.
 		float hairs = texture2D( dirtNoise, ( mm + vec2( 30.0 * patches + 0.8 * n.r, 0.0 ) ) / vec2( 120.0, 2600.0 ) + 0.37 ).b;
-		// Slightly curved streaks across the glass, as a cloth leaves them.
-		vec2 arc = vec2( mm.x, mm.y + 0.00035 * ( mm.x - 440.0 ) * ( mm.x - 440.0 ) );
-		vec2 wipes = texture2D( dirtNoise, vec2( 0.99 * arc.x + 0.12 * arc.y, 0.99 * arc.y - 0.12 * arc.x ) / vec2( 3000.0, 190.0 ) ).gb - 0.5;
 		vec4 cells = dirtAt( vUv + ( n.rg - 0.5 ) * 6.0 / ${SIZE_MM} );
 
 		// Fluid and soaking change softly, so one sample is enough.
-		vec2 wet = texture2D( dirtWet, vUv + ( n.rg - 0.5 ) * 8.0 / ${SIZE_MM} ).rg;
+		vec4 wet = texture2D( dirtWet, vUv + ( n.rg - 0.5 ) * 8.0 / ${SIZE_MM} );
+		// Streaks along the stroke that smeared. Turning the pattern by an angle that changes from place to
+		// place would shear it, so it is drawn in 16 fixed directions and the two nearest ones are mixed: one
+		// with an even number, one with an odd, each of them changing only where it does not show.
+		vec2 stroke = wet.ba * 2.0 - 1.0;
+		float turns = 0.5 * atan( stroke.y, stroke.x + 1e-5 ) / ${f(Math.PI / 16)};
+		float even = 2.0 * floor( 0.5 * turns + 0.5 );
+		float odd = 2.0 * floor( 0.5 * turns ) + 1.0;
+		vec2 share = 1.0 - abs( turns - vec2( even, odd ) );
+		vec2 wipes = ( share.x * streaks( mm, even, patches ) + share.y * streaks( mm, odd, patches ) ) / length( share );
+		// Where crossing strokes cancel out there is no direction.
+		wipes *= smoothstep( 0.35, 0.85, length( stroke ) );
 		// Droplets grow from their middle and run together into a film where there is much fluid.
-		vec4 drop = texture2D( dirtDrops, ( turned + 5.0 * n.rg ) / ${f(DROPS_MM)} );
+		vec4 drop = texture2D( dirtDrops, ( turned + 1.2 * n.rg ) / ${f(DROPS_MM)} );
 		float grown = clamp( ( wet.r - 0.75 * drop.a ) * 4.0, 0.0, 1.0 );
 		float bead = smoothstep( 0.0, 0.12, drop.r - 0.25 - 0.75 * ( 1.0 - grown ) ) * step( 0.01, wet.r );
 		float film = smoothstep( 0.5, 0.95, wet.r + 0.5 * ( n.a - 0.5 ) );
@@ -325,7 +339,7 @@ const CODE = `
 		glassClean = max( pow( 1.0 - dirt, 3.0 ), 0.75 * film ) * ( 1.0 - 0.8 * bead );
 		// The pit lights in each droplet: a small point towards them and their light gathered at the far edge.
 		vec2 lit = mat2( 0.82, -0.57, 0.57, 0.82 ) * dome;
-		totalEmissiveRadiance += vec3( 0.85, 0.93, 1.0 ) * bead * ( 0.45 * ( 1.0 - smoothstep( 0.12, 0.34, distance( lit, vec2( -0.3, 0.42 ) ) ) )
+		totalEmissiveRadiance += vec3( 0.85, 0.93, 1.0 ) * bead * ( 0.3 * ( 1.0 - smoothstep( 0.05, 0.4, distance( lit, vec2( -0.3, 0.42 ) ) ) )
 			+ 0.05 * smoothstep( 0.5, 0.9, dot( lit, vec2( 0.55, -0.83 ) ) ) );
 	}`;
 

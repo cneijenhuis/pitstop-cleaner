@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generate } from '../dirt/generate.ts';
-import { CELL_MM, DirtGrid, GLASS_CELLS, cellAt, cellCentre } from '../dirt/grid.ts';
+import { CELL_MM, DirtGrid, GLASS_CELLS, GRID_W, cellAt, cellCentre } from '../dirt/grid.ts';
 import { coverage, markStart } from '../dirt/measure.ts';
 import type { GlassPoint } from './glass-hit.ts';
 import { CARELESS_STOP, GOOD_STOP, play, rows } from './scripted-stop.ts';
 import { Tools } from './tools.ts';
-import { underCloth } from './wipe.ts';
+import { underCloth, wipe } from './wipe.ts';
 
 // The scripted stops play many seconds of game; slow build machines need the room.
 vi.setConfig({ testTimeout: 60_000 });
@@ -291,5 +291,53 @@ describe('achievable in a stop', () => {
       const careless = play(generate(seed, 0.6), CARELESS_STOP);
       expect(good.quality - careless.quality).toBeGreaterThanOrEqual(0.3);
     }
+  });
+});
+
+describe('direction of a smear', () => {
+  const cell = 50 * GRID_W + 88;
+  const [x, y] = cellCentre(cell);
+  const smeared = (...ways: [number, number][]) => {
+    const grid = generate(7, 1);
+    for (const [dx, dy] of ways) wipe(grid, { x: x - 120 * dx, y: y - 120 * dy }, { x: x + 120 * dx, y: y + 120 * dy });
+    return [grid.strokeX[cell]!, grid.strokeY[cell]!];
+  };
+
+  it('is that of the stroke, the same there and back', () => {
+    expect(smeared([1, 0])[0]).toBeCloseTo(1, 2);
+    expect(smeared([0, 1])[0]).toBeCloseTo(0, 1);
+    expect(smeared([0, -1])[0]).toBeCloseTo(0, 1);
+    expect(smeared([Math.SQRT1_2, Math.SQRT1_2])[1]).toBeCloseTo(1, 1);
+    expect(smeared([Math.SQRT1_2, -Math.SQRT1_2])[1]).toBeCloseTo(0, 1);
+  });
+
+  it('follows the newest stroke where two cross', () => {
+    expect(smeared([1, 0], [0, 1])[0]).toBeLessThan(0.5);
+    expect(smeared([0, 1], [1, 0])[0]).toBeGreaterThan(0.5);
+  });
+
+  it('follows a curve, piece by piece', () => {
+    const grid = generate(7, 1);
+    const tools = new Tools(grid);
+    const on = (a: number) => ({ x: MID.x - 200 + 250 * Math.cos(a), y: MID.y - 200 + 250 * Math.sin(a) });
+    const pieces: [GlassPoint, GlassPoint][] = [];
+    for (let i = 0; i < 12; i++) pieces.push([on((i * Math.PI) / 24), on(((i + 1) * Math.PI) / 24)]);
+    tools.step(1 / 60, 'wipe', null, pieces);
+    for (const a of [Math.PI / 8, Math.PI / 4, (3 * Math.PI) / 8]) {
+      const c = cellAt(on(a).x, on(a).y);
+      // Twice the angle of the tangent.
+      const angle = Math.atan2(2 * grid.strokeY[c]! - 1, 2 * grid.strokeX[c]! - 1);
+      const off = Math.atan2(Math.sin(angle - 2 * a - Math.PI), Math.cos(angle - 2 * a - Math.PI)) / 2;
+      expect(Math.abs(off)).toBeLessThan(Math.PI / 8);
+    }
+  });
+
+  it('keeps the latest direction for a press that does not move', () => {
+    const grid = generate(7, 1);
+    const tools = new Tools(grid);
+    tools.step(1 / 60, 'wipe', null, [[{ x: MID.x - 250, y: MID.y - 100 }, { x: MID.x - 250, y: MID.y + 100 }]]);
+    const c = cellAt(MID.x, MID.y);
+    tools.step(1 / 60, 'wipe', null, [[MID, { ...MID }]]);
+    expect(grid.strokeX[c]!).toBeLessThan(0.1);
   });
 });

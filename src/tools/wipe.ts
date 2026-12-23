@@ -84,6 +84,8 @@ export function wipe(grid: DirtGrid, from: GlassPoint, to: GlassPoint, met?: Met
         const next = amount * remaining;
         grid.set(type, cell, next < TRACE ? 0 : next);
       }
+      // The newest stroke shows more than its share of the smear: it lies on top.
+      if (left > smear * kept) grid.turnSmear(cell, dir.x, dir.y, 1 - ((smear * kept) / left) ** 3);
       // Not while smear is being laid: many small pieces would each drop their little share.
       grid.set('smear', cell, !smearing && left < FAINT_SMEAR ? 0 : left);
       const fluid = grid.fluid[cell]! * Math.pow(1 - LOOSE_RATE, passes);

@@ -50,6 +50,13 @@ export class DirtGrid {
   readonly fluid = new Float32Array(CELL_COUNT);
   /** How long the fluid has worked on the dirt: 1 is 2.5 seconds on fully wet glass. */
   readonly soak = new Float32Array(CELL_COUNT);
+  /**
+   * Direction of the stroke that smeared each cell. An angle without a sense (left and right are the same
+   * line), so it is kept as cos and sin of twice the angle, moved from -1..1 to 0..1; such values can be
+   * averaged. Only the look reads it, and only where there is smear.
+   */
+  readonly strokeX = new Float32Array(CELL_COUNT).fill(1);
+  readonly strokeY = new Float32Array(CELL_COUNT).fill(0.5);
   /** Rises on every change, so that readers (the texture upload) can skip unchanged frames. */
   version = 0;
   /** Weighted dirt the windscreen started with (see `markStart` in measure.ts). */
@@ -65,6 +72,14 @@ export class DirtGrid {
     const next = Math.fround(value > 0 ? Math.min(value, 1) : 0);
     if (data[cell] === next) return;
     data[cell] = next;
+    this.version++;
+  }
+
+  /** Turns a cell's smear towards the unit direction (x, y); `share` 1 replaces the old direction. */
+  turnSmear(cell: number, x: number, y: number, share: number): void {
+    if (GLASS_MASK[cell] !== 1 || share <= 0) return;
+    this.strokeX[cell] = this.strokeX[cell]! * (1 - share) + (0.5 + 0.5 * (x * x - y * y)) * share;
+    this.strokeY[cell] = this.strokeY[cell]! * (1 - share) + (0.5 + x * y) * share;
     this.version++;
   }
 
