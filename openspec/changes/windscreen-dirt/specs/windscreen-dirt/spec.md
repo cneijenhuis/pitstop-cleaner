@@ -14,7 +14,7 @@ The windscreen's state SHALL be a grid of square cells of at most 6 mm over the 
 - **THEN** no amount in that cell exceeds 1 or falls below 0
 
 ### Requirement: Dirt types
-A dirty windscreen SHALL combine three types: dust as a thin uneven film over the whole glass, bugs as dense splats of 8 to 40 mm with a tail towards the roof, and rubber film as streaks running from the base towards the roof. Bugs SHALL be densest in the lower and middle part of the glass.
+A dirty windscreen SHALL combine three types: dust as a thin uneven film over the whole glass, bugs as dense splats of 8 to 40 mm most with a tail towards the roof, and rubber film as streaks running from the base towards the roof. Bugs SHALL be densest in the lower and middle part of the glass.
 
 #### Scenario: All types present
 - **WHEN** a windscreen is generated at dirtiness 0.3 or higher
