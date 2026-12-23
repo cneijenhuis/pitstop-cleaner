@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { DRIVER_EYE } from '../scene/driver-eye.ts';
+import { buildWindscreen, glassPoint, glassUv } from '../scene/windscreen.ts';
+import { GLASS_CELLS, GRID_W } from './grid.ts';
+import { SIGHT_PITCH, createSightZone, driverZone, sightPoint } from './sight-zone.ts';
+
+const zone = driverZone();
+const column = (c: number) => (c % GRID_W) + 0.5;
+
+describe('sight zone', () => {
+  it('covers 20% to 35% of the glass, also for another eye position', () => {
+    for (const dx of [0, -0.05, 0.05, 0.18]) {
+      const z = createSightZone({ ...DRIVER_EYE, x: DRIVER_EYE.x + dx });
+      const share = GLASS_CELLS.filter((c) => z.inside[c] === 1).length / GLASS_CELLS.length;
+      expect(share).toBeGreaterThanOrEqual(0.2);
+      expect(share).toBeLessThanOrEqual(0.35);
+    }
+  });
+
+  it('is centred where the line of sight, 5 degrees down, leaves through the glass', () => {
+    const { point } = zone;
+    expect(point.x).toBeCloseTo(DRIVER_EYE.x, 9);
+    expect(Math.atan2(DRIVER_EYE.y - point.y, DRIVER_EYE.z - point.z)).toBeCloseTo(SIGHT_PITCH, 9);
+    // On the driver's side, which is the right of the screen (u above the middle).
+    expect(zone.u).toBeGreaterThan(0.5);
+  });
+
+  it('maps points of the glass to the UV the mesh has there', () => {
+    const data = buildWindscreen();
+    for (const [s, t] of [[0.75, 0.5], [0.6, 0.75], [0.3, 0.25]] as const) {
+      const p = glassPoint(s, t);
+      // An eye placed so that its line of sight passes through the glass point.
+      const d = 0.3;
+      const found = sightPoint({ x: p.x, y: p.y + d * Math.sin(SIGHT_PITCH), z: p.z + d * Math.cos(SIGHT_PITCH) });
+      const [u, v] = glassUv(s, t);
+      // Within 3 mm: the mesh is flat between its vertices.
+      expect(Math.abs(found.u - u)).toBeLessThan(0.0035);
+      expect(Math.abs(found.v - v)).toBeLessThan(0.006);
+    }
+    expect(data.indices.length).toBeGreaterThan(0);
+  });
+
+  it('follows the driver sideways', () => {
+    const left = createSightZone({ ...DRIVER_EYE, x: DRIVER_EYE.x - 0.05 });
+    const right = createSightZone({ ...DRIVER_EYE, x: DRIVER_EYE.x + 0.05 });
+    expect(left.point.x - zone.point.x).toBeCloseTo(-0.05, 3);
+    expect(right.point.x - zone.point.x).toBeCloseTo(0.05, 3);
+    // Towards -x is towards larger u, by about 5 cm of the 878 mm.
+    expect(left.u - zone.u).toBeGreaterThan(0.04);
+    expect(zone.u - right.u).toBeGreaterThan(0.04);
+    const mean = (w: Uint8Array) => {
+      const cells = GLASS_CELLS.filter((c) => w[c] === 1);
+      return cells.reduce((s, c) => s + column(c), 0) / cells.length;
+    };
+    expect(mean(left.inside)).toBeGreaterThan(mean(zone.inside) + 3);
+    expect(mean(right.inside)).toBeLessThan(mean(zone.inside) - 3);
+  });
+
+  it('weighs cells 3 inside, fading to 1 over 3 cm outside', () => {
+    let between = 0;
+    for (const c of GLASS_CELLS) {
+      const w = zone.weight[c]!;
+      expect(w).toBeGreaterThanOrEqual(1);
+      expect(w).toBeLessThanOrEqual(3);
+      if (zone.inside[c]) expect(w).toBe(3);
+      else if (w > 1) between++;
+    }
+    const inside = GLASS_CELLS.filter((c) => zone.inside[c] === 1).length;
+    expect(between).toBeGreaterThan(inside * 0.1);
+    expect(between).toBeLessThan(inside * 0.5);
+  });
+});

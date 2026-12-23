@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry)
+npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, dirt)
 npm run typecheck
 npm run build      # static site in dist/
 ```
@@ -37,6 +37,10 @@ Drag (touch or mouse) to look around while standing; tap, click or press Space t
   angles to bones), `hand-poses.ts` (grip and wiping pose), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
   `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
+- `src/dirt/`: the windscreen's dirt as pure logic (not drawn yet). `grid.ts` (176 x 106 cells over the glass
+  UVs: dust, bugs, rubber, smear, fluid), `generate.ts` (seeded dust, bug splats and rubber streaks), `random.ts`,
+  `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
+  (`seed` and `dirt` address parameters, not wired up yet).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
   on jumps and lag on turns, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`) and `input.ts` (DOM events).
   The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the

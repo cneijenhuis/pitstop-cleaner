@@ -1,0 +1,101 @@
+import type { Vec3 } from '../camera/math.ts';
+import { DEG } from '../camera/math.ts';
+import { DRIVER_EYE } from '../scene/driver-eye.ts';
+import { buildWindscreen } from '../scene/windscreen.ts';
+import { CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W } from './grid.ts';
+
+/** How far below straight ahead the driver looks. */
+export const SIGHT_PITCH = 5 * DEG;
+/** Share of the glass cells inside the zone. */
+export const ZONE_SHARE = 0.25;
+/** Weight inside the zone; outside, it falls to 1 over `ZONE_FADE_MM`. */
+export const ZONE_WEIGHT = 3;
+export const ZONE_FADE_MM = 30;
+/** Width of the ellipse relative to its height. */
+const ASPECT = 1.35;
+
+export interface SightZone {
+  /** Centre in UV. */
+  u: number;
+  v: number;
+  /** Centre on the glass, car-local metres. */
+  point: Vec3;
+  /** Semi-axes on the unrolled glass in millimetres. */
+  radiusU: number;
+  radiusV: number;
+  /** 1 for cells inside the ellipse. */
+  inside: Uint8Array;
+  /** Weight of every cell, 1 to `ZONE_WEIGHT`. */
+  weight: Float32Array;
+}
+
+/** Where the line of sight crosses the windscreen mesh, with the UV the mesh has there. */
+export function sightPoint(eye: Vec3): { u: number; v: number; point: Vec3 } {
+  const { positions, uvs, indices } = buildWindscreen();
+  const dir = [0, -Math.sin(SIGHT_PITCH), -Math.cos(SIGHT_PITCH)] as const;
+  const o = [eye.x, eye.y, eye.z] as const;
+  const cross = (a: readonly number[], b: readonly number[]) => [
+    a[1]! * b[2]! - a[2]! * b[1]!,
+    a[2]! * b[0]! - a[0]! * b[2]!,
+    a[0]! * b[1]! - a[1]! * b[0]!,
+  ];
+  const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [ia, ib, ic] = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
+    const a = positions.subarray(ia * 3, ia * 3 + 3);
+    const e1 = [0, 1, 2].map((k) => positions[ib * 3 + k]! - a[k]!);
+    const e2 = [0, 1, 2].map((k) => positions[ic * 3 + k]! - a[k]!);
+    const p = cross(dir, e2);
+    const det = dot(e1, p);
+    if (Math.abs(det) < 1e-12) continue;
+    const s = [o[0] - a[0]!, o[1] - a[1]!, o[2] - a[2]!];
+    const wb = dot(s, p) / det;
+    const q = cross(s, e1);
+    const wc = dot(dir, q) / det;
+    const dist = dot(e2, q) / det;
+    // A little slack so that a ray through a shared edge is not lost between two triangles.
+    if (wb < -1e-6 || wc < -1e-6 || wb + wc > 1 + 1e-6 || dist <= 0) continue;
+    const uv = (k: number) => uvs[ia * 2 + k]! * (1 - wb - wc) + uvs[ib * 2 + k]! * wb + uvs[ic * 2 + k]! * wc;
+    return { u: uv(0), v: uv(1), point: { x: o[0] + dir[0] * dist, y: o[1] + dir[1] * dist, z: o[2] + dir[2] * dist } };
+  }
+  throw new Error('the line of sight misses the windscreen');
+}
+
+export function createSightZone(eye: Vec3 = DRIVER_EYE): SightZone {
+  const { u, v, point } = sightPoint(eye);
+  // Whole millimetres and 1/64 weights: tiny differences in the trigonometry cannot change a cell.
+  const cx = Math.round(u * GRID_W * CELL_MM.u);
+  const cy = Math.round(v * GRID_H * CELL_MM.v);
+  const dx = (cell: number) => ((cell % GRID_W) + 0.5) * CELL_MM.u - cx;
+  const dy = (cell: number) => (Math.floor(cell / GRID_W) + 0.5) * CELL_MM.v - cy;
+
+  // Height of the ellipse such that it holds `ZONE_SHARE` of the glass, wherever the centre is.
+  const sizes = Array.from(GLASS_CELLS, (c) => Math.sqrt((dx(c) / ASPECT) ** 2 + dy(c) ** 2)).sort((a, b) => a - b);
+  const radiusV = Math.ceil(sizes[Math.floor(sizes.length * ZONE_SHARE)]!);
+  const radiusU = radiusV * ASPECT;
+
+  const inside = new Uint8Array(CELL_COUNT);
+  const weight = new Float32Array(CELL_COUNT).fill(1);
+  for (const c of GLASS_CELLS) {
+    const x = dx(c);
+    const y = dy(c);
+    const r = Math.sqrt((x / radiusU) ** 2 + (y / radiusV) ** 2);
+    if (r <= 1) {
+      inside[c] = 1;
+      weight[c] = ZONE_WEIGHT;
+      continue;
+    }
+    // Distance to the ellipse, measured along the ray from its centre.
+    const outside = Math.sqrt(x * x + y * y) * (1 - 1 / r);
+    const f = 1 - Math.min(1, outside / ZONE_FADE_MM);
+    weight[c] = 1 + Math.round((ZONE_WEIGHT - 1) * f * f * (3 - 2 * f) * 64) / 64;
+  }
+  return { u, v, point, radiusU, radiusV, inside, weight };
+}
+
+let driver: SightZone | undefined;
+
+/** The zone of the driver in the car, computed once. */
+export function driverZone(): SightZone {
+  return (driver ??= createSightZone());
+}
