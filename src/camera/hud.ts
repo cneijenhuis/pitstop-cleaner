@@ -1,6 +1,7 @@
 import type { Controls, Tool } from '../tools/controls.ts';
 import { HOP_OFF, toolButtons } from '../tools/hud-layout.ts';
 import type { InputTarget } from './input.ts';
+import { TAP_MAX_DISTANCE } from './pointer.ts';
 import type { ScreenPoint } from '../tools/glass-hit.ts';
 
 /**
@@ -57,6 +58,8 @@ export function createHud(
     let pressed = false;
     /** The mouse pointer that went through to the glass. */
     let through: number | null = null;
+    /** A finger on the hand that becomes a stroke once it moves. */
+    let waiting: { id: number; at: ScreenPoint } | null = null;
     element.addEventListener('pointerdown', (e) => {
       pressed = true;
       element.setPointerCapture(e.pointerId);
@@ -65,13 +68,28 @@ export function createHud(
         controls.mouse(point(e), e.buttons);
       } else if (e.pointerType === 'mouse') {
         if (e.button === 0) controls.select(tool);
-      } else if (tool === 'spray') controls.holdBottle(e.pointerId, e.timeStamp);
-      else controls.select(tool);
+      } else if (tool === 'spray' && !(controls.active === 'spray' && onGlass(point(e)))) {
+        controls.holdBottle(e.pointerId, e.timeStamp);
+      } else {
+        // A finger may start its stroke on the hand: the raised hand hides a corner of the glass, and one can
+        // take the cloth and drag it there. Not before it moves: a tap that only selects must leave no mark.
+        controls.select(tool);
+        waiting = { id: e.pointerId, at: point(e) };
+      }
     });
     element.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'mouse') controls.mouse(point(e), through === e.pointerId ? e.buttons : 0);
+      else {
+        const at = point(e);
+        if (waiting?.id === e.pointerId && Math.hypot(at.x - waiting.at.x, at.y - waiting.at.y) >= TAP_MAX_DISTANCE) {
+          controls.press(e.pointerId, waiting.at);
+          waiting = null;
+        }
+        if (waiting?.id !== e.pointerId) controls.move(e.pointerId, at);
+      }
     });
     const up = (e: PointerEvent) => {
+      if (waiting?.id === e.pointerId) waiting = null;
       if (through === e.pointerId) {
         through = null;
         controls.mouse(point(e), e.type === 'pointerup' ? e.buttons : 0);

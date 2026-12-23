@@ -80,6 +80,37 @@ describe('hud', () => {
     expect(s.controls.bottleHeld).toBe(false);
   });
 
+  it('lets a finger start its stroke on the cloth, and on the chosen bottle where it hides the glass', () => {
+    const s = setup();
+    const drag = (to: typeof s.cloth) => {
+      s.fire(to, 'pointerdown');
+      s.fire(to, 'pointermove', { clientX: 200 });
+      const { action, at } = s.controls.take();
+      s.fire(to, 'pointerup');
+      s.controls.take();
+      return [action, at?.x];
+    };
+    expect(drag(s.cloth)).toEqual(['wipe', 200]);
+    expect(drag(s.bottle)[0]).toBeNull();
+    s.controls.select('spray');
+    s.onGlass.mockReturnValue(true);
+    expect(drag(s.bottle)).toEqual(['spray', 200]);
+    expect(s.controls.bottleHeld).toBe(false);
+  });
+
+  it('selects without touching the glass when a finger only taps a hand', () => {
+    const s = setup();
+    s.onGlass.mockReturnValue(true);
+    for (const hand of [s.bottle, s.cloth, s.cloth]) {
+      s.fire(hand, 'pointerdown');
+      s.fire(hand, 'pointerup');
+      s.controls.take();
+    }
+    s.fire(s.cloth, 'pointerdown');
+    expect(s.controls.take()).toMatchObject({ action: null });
+    expect(s.controls.active).toBe('cloth');
+  });
+
   it('tells which tool is in use through aria-pressed', () => {
     const s = setup();
     const pressed = () => [s.bottle.attributes['aria-pressed'], s.cloth.attributes['aria-pressed']];

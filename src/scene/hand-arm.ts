@@ -13,7 +13,7 @@ const RAD = Math.PI / 180;
 export const SLEEVE = 310;
 const FAR = 90;
 /** Share of its girth a long arm loses towards the far end, which is close to the eye and would look swollen. */
-const TAPER = 0.3;
+const TAPER = 0.5;
 /** The wrist bends between these distances from the crease. */
 const BEND: [number, number] = [-12, 40];
 
@@ -50,7 +50,7 @@ export class SleeveBend {
       const level = this.levels[l]!;
       const far = Math.max(0, (level - FAR) / (SLEEVE - FAR));
       const to = level + arm.stretch * far;
-      const girth = 1 - TAPER * far * Math.min(1, arm.stretch / 300);
+      const girth = 1 - TAPER * Math.sqrt(far) * Math.min(1, arm.stretch / 300);
       while (s < to) {
         // Straight behind the bend: one step does.
         const ds = s >= BEND[1] ? to - s : Math.min(2, to - s);

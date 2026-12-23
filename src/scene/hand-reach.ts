@@ -34,6 +34,9 @@ export function mixHandPose(a: HandPose, b: HandPose, t: number, out: HandPose):
 
 /** Where the arms come from: below the picture, close to the player's body. */
 const RIGHT_ELBOW = new Vector3(0.3, -0.44, -0.2);
+/** The body leans after a hand on the left: metres the wiping elbow moves along per metre left of `LEAN_FROM`. */
+const LEAN = 0.55;
+const LEAN_FROM = 0.1;
 const LEFT_ELBOW = new Vector3(-0.26, -0.46, -0.16);
 /** What the wrists can do (degrees). The wiping arm always rises from the glass, which bulges towards it. */
 const WIPE_LIMITS = { side: 32, back: [-58, -12] as [number, number] };
@@ -65,7 +68,10 @@ const TILT = Math.atan(-CLOTH.slope);
  */
 export function wipingHand(view: Matrix4, x: number, y: number, clothTurn: number, out: HandPose): number {
   glassFrame(view, x, y, frame);
-  v.copy(RIGHT_ELBOW).sub(frame.p);
+  // So the forearm stays steep and crosses less of the glass.
+  elbow.copy(RIGHT_ELBOW);
+  elbow.x -= LEAN * Math.max(0, LEAN_FROM - frame.p.x);
+  v.copy(elbow).sub(frame.p);
   const arm = Math.atan2(v.dot(frame.right), Math.max(0.05, -v.dot(frame.up)));
   const free = clamp(arm * ARM_SHARE, -0.15, MAX_TURN);
   // Equal for a cloth turned by half a turn, so the hand never has to flip.
@@ -80,7 +86,7 @@ export function wipingHand(view: Matrix4, x: number, y: number, clothTurn: numbe
   // At the sides the back of the hand would look as if it hung outside the cloth: put it a little further in.
   out.position.copy(frame.p).addScaledVector(Z, -PALM / 1000).addScaledVector(frame.right, -frame.normal.x * INWARD);
 
-  v.copy(RIGHT_ELBOW).sub(out.position).applyQuaternion(q.copy(out.turn).invert()).multiplyScalar(1000);
+  v.copy(elbow).sub(out.position).applyQuaternion(q.copy(out.turn).invert()).multiplyScalar(1000);
   // From the wrist, in left-hand coordinates.
   v.set(-v.x, v.y + WIPE_CENTRE, v.z);
   aimArm(v, WIPE_LIMITS, out);
@@ -98,6 +104,7 @@ const EDGE_Y = 0.42;
 const nozzle = new Vector3();
 const target = new Vector3();
 const side = new Vector3();
+const elbow = new Vector3();
 
 /**
  * The left hand with the raised bottle: held below and to the left of the point (nearX, nearY), which follows
