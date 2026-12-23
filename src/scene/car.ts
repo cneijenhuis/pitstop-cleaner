@@ -47,6 +47,8 @@ const RIM = 0x1d2124;
 /** Darker than the trim: the pit lamps light the wiper almost head-on. */
 const WIPER = 0x0a0c0d;
 const WELL = 0x08090a;
+/** Upper face of the winglets: body colour, so they stand out from the dark asphalt. */
+const TEAL_BLADE = 0x0c6a72;
 
 interface Part {
   stations: LoftStation[];
@@ -210,12 +212,12 @@ const frontArch = archBottom(FRONT_AXLE.z, FRONT_AXLE.y, 0.385, 0.055, 0.322);
 const POD_CX = 0.747;
 const pod = {
   /** Inner and outer side (x). */
-  xi: track([[POD_FRONT_Z, 0.585], [-2.05, 0.565], [-1.95, 0.553], [-1.0, 0.553], [-0.85, 0.572], [-0.6, 0.61]]),
-  xo: track([[POD_FRONT_Z, 0.835], [-2.05, 0.853], [-1.95, 0.888], [-1.8, 0.92], [-1.65, 0.938], [-1.0, 0.946], [-0.86, 0.93], [-0.72, 0.9], [-0.6, 0.86]]),
+  xi: track([[POD_FRONT_Z, 0.605], [-2.085, 0.588], [-2.05, 0.572], [-1.95, 0.554], [-1.85, 0.553], [-1.0, 0.553], [-0.85, 0.572], [-0.6, 0.61]]),
+  xo: track([[POD_FRONT_Z, 0.835], [-2.05, 0.853], [-1.95, 0.886], [-1.8, 0.918], [-1.65, 0.937], [-1.5, 0.944], [-1.35, 0.946], [-1.0, 0.946], [-0.86, 0.93], [-0.72, 0.9], [-0.6, 0.86]]),
   /** Height of the crest along its outer edge, and how much lower the inner edge is. */
   yt: track([
-    [POD_FRONT_Z, 0.072], [-2.1, 0.2], [-2.082, 0.33], [-2.055, 0.44], [-2.015, 0.54], [-1.97, 0.61], [-1.92, 0.651],
-    [-1.85, 0.677], [-1.7, 0.7], [-1.48, 0.709], [-1.3, 0.702], [-1.12, 0.67], [-0.95, 0.603], [-0.82, 0.54], [-0.7, 0.485], [-0.6, 0.44],
+    [POD_FRONT_Z, 0.072], [-2.1, 0.2], [-2.082, 0.33], [-2.055, 0.44], [-2.015, 0.54], [-1.97, 0.606], [-1.92, 0.649],
+    [-1.85, 0.681], [-1.76, 0.699], [-1.62, 0.7075], [-1.48, 0.709], [-1.3, 0.702], [-1.12, 0.67], [-0.95, 0.603], [-0.82, 0.54], [-0.7, 0.485], [-0.6, 0.44],
   ]),
   drop: track([[POD_FRONT_Z, 0], [-2.05, 0.012], [-1.85, 0.028], [-1.0, 0.02], [-0.6, 0.005]]),
   ro: track([[POD_FRONT_Z, 0.02], [-2.0, 0.035], [-1.0, 0.04], [-0.6, 0.06]]),
@@ -371,10 +373,10 @@ function valleyGeometry(): BufferGeometry {
 
 function bodyParts(): Part[] {
   const parts: Part[] = [];
-  const hoodZ = samples(HOOD_Z, -0.45, 0.085, [...TIP_STATIONS, -2.225, -0.8, -0.7]);
+  const hoodZ = samples(HOOD_Z, -0.45, 0.085, [...TIP_STATIONS, -0.8, -0.7]);
   parts.push({ stations: hoodZ.map((z) => fullStation(z, hoodSection(z), 16)), paint: 'hood', half: 17 });
   parts.push({ stations: samples(-0.98, 2.1, 0.1, [-0.93]).map((z) => fullStation(z, deck(z), 18)), paint: 'deck', capPaint: 'carbon', half: 19 });
-  const zf = samples(POD_FRONT_Z, -0.6, 0.07, [...frontArch.breaks, -2.107, -2.104, -2.1, -2.093, -2.082, -2.07, -2.055, -2.035, -2.012, -1.965, -1.94, -1.9, -0.92, -0.86, -0.74]);
+  const zf = samples(POD_FRONT_Z, -0.6, 0.07, [...frontArch.breaks, -2.107, -2.104, -2.1, -2.093, -2.082, -2.07, -2.055, -2.035, -2.012, -1.99, -1.965, -1.94, -1.915, -1.87, -1.8, -1.73, -0.92, -0.86, -0.74]);
   const zr = samples(0.1, 2.34, 0.08, [...rearArch.breaks, 0.13, 0.22, 0.3, 2.06, 2.14, 2.26]);
   for (const mirror of [false, true]) {
     parts.push({ stations: zf.map((z) => podStation(z, mirror)), paint: 'frontPod', mirror, capPaint: 'carbon', half: POD_HALF, sweep: podSweep });
@@ -441,7 +443,7 @@ function hoodTop(x: number, z: number): number {
  * (the livery's texels are too coarse there) and thinning out towards the corners of the screen.
  */
 function noseLine(): BufferGeometry {
-  const zs = [...TIP_STATIONS, -2.225, ...samples(-2.2, -1.03, 0.09)];
+  const zs = [...TIP_STATIONS, ...samples(-2.2, -1.03, 0.09)];
   const width = track([[HOOD_Z, 0.018], [-1.5, 0.018], [-1.03, 0]]);
   const right = zs.map((z): P2 => [hoodSection(z).hw * 0.95, z + 0.002]);
   const edge = [...right.map(([x, z]): P2 => [-x, z]).reverse(), ...right];
@@ -516,10 +518,10 @@ function louvreLip(side: 1 | -1): BufferGeometry {
 }
 
 /** Corners of the headlight on the pod's front (dx, y): inner top, outer top, outer bottom, inner bottom. */
-const LAMP: [P2, P2, P2, P2] = [[-0.125, 0.605], [0.118, 0.65], [0.062, 0.362], [-0.128, 0.366]];
+const LAMP: [P2, P2, P2, P2] = [[-0.15, 0.6], [0.118, 0.65], [0.062, 0.355], [-0.148, 0.36]];
 
 /** Corners of the brake duct inlet, a slanted slot at the inner front corner of the pod. */
-const INLET: typeof LAMP = [[-0.145, 0.325], [-0.035, 0.3], [0, 0.15], [-0.1, 0.15]];
+const INLET: typeof LAMP = [[-0.14, 0.32], [-0.075, 0.305], [-0.02, 0.16], [-0.075, 0.16]];
 
 /**
  * Rounded patch lying on the front of a pod, lifted off it by `lift`. It covers part of the headlight's
@@ -565,6 +567,14 @@ function lampPatch(side: 1 | -1, [a0, a1]: P2, [b0, b1]: P2, lift: number, round
 
 // ---------------------------------------------------------------------------------------------------
 // Trim: floor, aero, wheels, mirrors and frames, one vertex-coloured mesh
+
+/** Rows of points joined into one smoothly shaded surface; `join` makes the strip between two rows. */
+function smoothStrips<T>(rows: T[], join: (a: T, b: T) => BufferGeometry): BufferGeometry {
+  const g = mergeAll(rows.slice(1).map((row, k) => join(rows[k] as T, row)));
+  g.deleteAttribute('normal');
+  g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+  return creasedNormals(g, 44);
+}
 
 /** Vertex-coloured, without UVs, so trim parts merge into one mesh. */
 function trim(g: BufferGeometry, hex: number): BufferGeometry {
@@ -627,7 +637,7 @@ const plate = (outline: P2[], y0: number, y1: number) => prism(outline, 'y', y0,
 
 /** Seal around the glass: a strip along its edge, from the glass down onto the bodywork. */
 function glassSeal(width: number): BufferGeometry {
-  const N = 28;
+  const N = 64;
   const edge: { s: number; t: number; ds: number; dt: number }[] = [];
   const side = 1 / (2 * GLASS.radius * GLASS.phiBottom); // metres to s, roughly
   const up = 1 / GLASS.length;
@@ -681,21 +691,21 @@ interface Winglet {
 }
 /** The winglets beside the headlights, upper and lower. They start ahead of the pod, over the splitter. */
 const WINGLETS: [Winglet, Winglet] = [
-  { z0: -2.24, z1: -1.76, y: 0.335, rise: 0.13 },
-  { z0: -2.285, z1: -1.8, y: 0.175, rise: 0.085 },
+  { z0: -2.27, z1: -1.76, y: 0.335, rise: 0.13 },
+  { z0: -2.315, z1: -1.8, y: 0.175, rise: 0.085 },
 ];
 /** The inner edge ends inside the pod, the outer edge at the car's full width. */
 const WINGLET_X: P2 = [0.8, 0.95];
 const ROD_Z = -2.2;
 const wingletHeight = (w: Winglet, t: number) => w.y + w.rise * t ** 1.5;
 
-/** One winglet: an 8 mm blade with its outer edge turned up, edged in yellow so it reads on dark asphalt. */
+/** One winglet: an 8 mm blade with its outer edge turned up: teal above, dark outside and below, a thin yellow top edge. */
 function winglet(w: Winglet, side: 1 | -1): BufferGeometry[] {
   const N = 14;
   const [xi, xo] = WINGLET_X;
   /** Outer edge with a rounded front corner. */
-  const outer = (t: number) => xo - 0.03 * Math.max(0, 1 - t / 0.08) ** 2;
-  const lip = (t: number) => 0.01 + 0.03 * smooth(0, 0.15, t) * (1 - 0.4 * smooth(0.7, 1, t));
+  const outer = (t: number) => xo - 0.012 * Math.max(0, 1 - t / 0.04) ** 2;
+  const lip = (t: number) => 0.016 + 0.018 * smooth(0, 0.6, t) * (1 - 0.4 * smooth(0.8, 1, t));
   const edge = (x: (t: number) => number, dy: (t: number) => number, forward = 0) =>
     Array.from({ length: N + 1 }, (_, i): [number, number, number] => {
       const t = i / N;
@@ -708,7 +718,7 @@ function winglet(w: Winglet, side: 1 | -1): BufferGeometry[] {
     edge(outer, lip), edge(outer, (t) => lip(t) - 0.012), edge(outer, low),
   ];
   const strip = (a: [number, number, number][], b: [number, number, number][], hex: number) => trim(side > 0 ? ribbon(a, b) : ribbon(b, a), hex);
-  const colour = [CARBON, CARBON, YELLOW, YELLOW, YELLOW, CARBON, CARBON];
+  const colour = [CARBON, TEAL_BLADE, TEAL_BLADE, YELLOW, CARBON, CARBON, CARBON];
   const out = rows.map((row, k) => strip(row, rows[(k + 1) % rows.length] as typeof row, colour[k] as number));
   for (const i of [0, N]) {
     const [bi, ti, tl, , , , bo] = rows.map((r) => r[i] as [number, number, number]) as [number, number, number][];
@@ -723,7 +733,6 @@ function trimParts(): BufferGeometry[] {
   // Splitter, floor between the axles, rear floor.
   parts.push(
     ...splitter().map((g) => trim(g, CARBON)),
-    ...[-1, 1].map((s) => trim(prism([[splitterEdge(0.94), 0.036], [-2.0, 0.035], [-2.0, 0.057], [splitterEdge(0.94) + 0.012, 0.057]], 'x', s * 0.938, s * 0.944), CARBON)),
     trim(plate([[-0.94, -2.05], [0.94, -2.05], [0.94, -1.74], [-0.94, -1.74]], 0.035, 0.056), WELL),
     trim(plate([[-0.6, -1.8], [0.6, -1.8], [0.6, -0.95], [-0.6, -0.95]], 0.035, 0.056), WELL),
     trim(plate([[-0.56, -2.24], [0.56, -2.24], [0.56, -1.9], [-0.56, -1.9]], 0.035, 0.095), WELL),
@@ -761,10 +770,10 @@ function trimParts(): BufferGeometry[] {
     );
     // Louvre behind the pod's crest: a dark opening under the raised lip of `louvreLip`.
     const slot = (z: number, lift: number) => LOUVRE.x.map((dx): [number, number, number] => [at(POD_CX + dx), louvreFloor(dx, z) + lift, z]);
-    const facing = (a: [number, number, number][], b: [number, number, number][]) => trim(s > 0 ? ribbon(a, b) : ribbon(b, a), WELL);
-    const opening = samples(LOUVRE.z1 - 0.012, LOUVRE.z2, 0.04).map((z) => slot(z, 0.004));
-    for (let k = 1; k < opening.length; k++) parts.push(facing(opening[k - 1] as [number, number, number][], opening[k] as [number, number, number][]));
-    parts.push(facing(LOUVRE.x.map((dx) => [at(POD_CX + dx), louvreFloor(dx, LOUVRE.z1) + louvreRise(dx, LOUVRE.z1) - 0.003, LOUVRE.z1 - 0.012]), slot(LOUVRE.z1 - 0.012, 0)));
+    const face = LOUVRE.x.map((dx): [number, number, number] => [at(POD_CX + dx), louvreFloor(dx, LOUVRE.z1) + louvreRise(dx, LOUVRE.z1) - 0.003, LOUVRE.z1 - 0.012]);
+    const facing = (a: typeof face, b: typeof face) => (s > 0 ? ribbon(a, b) : ribbon(b, a));
+    const floor = samples(LOUVRE.z1 - 0.012, LOUVRE.z2, 0.04).map((z) => slot(z, 0.004));
+    parts.push(trim(facing(face, slot(LOUVRE.z1 - 0.012, 0)), WELL), trim(smoothStrips(floor, facing), WELL));
     // Mirror stalk: a short flat blade from the inner rear of the pod, and the mirror glass.
     parts.push(
       trim(prism([[-0.83, 0.5], [-0.74, 0.47], [-0.6, 0.7], [-0.665, 0.705]], 'x', at(0.79), at(0.804)), CARBON),
@@ -776,13 +785,14 @@ function trimParts(): BufferGeometry[] {
       trim(lampPatch(s, [0, 1], [0, 1], 0.007, 9, 10), 0x0b0f12),
     );
     parts.push(trim(lampPatch(s, [0, 1], [0, 1], 0.004, 8, 6, INLET), WELL));
-    // Two winglets over the splitter corner, the upper one tied down by a thin rod, and a low end fence.
+    // Two winglets over the splitter corner, the upper one tied down by a thin rod, and the end plate of the splitter with
+    // its low fence.
     for (const w of WINGLETS) parts.push(...winglet(w, s));
     const rod = WINGLETS[0];
     const rodY = wingletHeight(rod, (ROD_Z - rod.z0) / (rod.z1 - rod.z0));
     parts.push(
       trim(box(0.007, rodY - 0.05, 0.007, at(0.9), (rodY + 0.05) / 2, ROD_Z), CARBON),
-      trim(prism([[-2.31, 0.05], [-2.06, 0.05], [-2.06, 0.085], [-2.24, 0.08], [-2.31, 0.065]], 'x', at(0.938), at(0.946)), CARBON),
+      trim(prism([[splitterEdge(0.94) - 0.002, 0.034], [-2.0, 0.034], [-2.0, 0.057], [-2.08, 0.085], [-2.24, 0.085], [splitterEdge(0.94) - 0.002, 0.056]], 'x', at(0.93), at(0.946)), CARBON),
     );
     // Hood pin.
     const [px, pz] = [0.2, -1.52];
@@ -797,13 +807,13 @@ function trimParts(): BufferGeometry[] {
   parts.push(trim(prism([[-0.085, 0.998], [0.085, 0.998], [0.108, 1.012], [0.108, 1.036], [0.09, 1.05], [-0.09, 1.05], [-0.108, 1.036], [-0.108, 1.012]], 'z', -0.506, -0.49), 0x050606));
 
   // The seal around the glass and the single wiper, parked along the lower edge.
-  parts.push(trim(glassSeal(0.016), CARBON));
+  parts.push(trim(glassSeal(0.016), WIPER));
   parts.push(...wiper());
   return parts;
 }
 
 /**
- * The parked wiper: a flat arm from the pivot on the centreline and a slim blade, both following the
+ * The parked wiper: a flat arm from the pivot on the centreline and a slim blade, both rising from the
  * lower edge of the glass in one smooth curve and tapering to their ends.
  */
 function wiper(): BufferGeometry[] {
@@ -821,10 +831,14 @@ function wiper(): BufferGeometry[] {
       });
     return [ribbon(row(1), row(0)), ribbon(row(0), row(-1))].map((g) => trim(g, WIPER));
   };
+  /** From the middle of the lower edge to a tip that ends 5 to 6 cm clear of it. */
+  const blade = (k: number): P2 => [0.485 - 0.35 * k, 0.018 + 0.18 * k ** 1.4];
+  /** Where the arm holds the blade. */
+  const [holdS, holdT] = blade(0.5);
   const ease = (k: number) => Math.min(1, k / 0.08, (1 - k) / 0.08);
   return [
-    ...strip((k) => [0.485 - 0.4 * k, 0.018], (k) => 0.001 + 0.007 * ease(k), 0.002, 0.006),
-    ...strip((k) => [0.505 - 0.225 * k, -0.014 + 0.032 * smooth(0.1, 1, k)], (k) => 0.012 - 0.005 * k, 0.009, 0.004),
+    ...strip(blade, (k) => 0.001 + 0.007 * ease(k), 0.002, 0.006),
+    ...strip((k) => [0.505 + (holdS - 0.505) * k, -0.014 + (holdT + 0.014) * smooth(0.1, 1, k)], (k) => 0.012 - 0.005 * k, 0.009, 0.004),
     trim(limb(at(0.505, -0.014, -0.004), at(0.505, -0.014, 0.016), 0.008, 12), WIPER),
   ];
 }

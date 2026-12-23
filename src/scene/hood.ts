@@ -5,9 +5,15 @@ export const NOSE_Z = -2.375;
 /** Front end of the hood, just behind the splitter edge. */
 export const HOOD_Z = -2.285;
 
-/** Half width near the tip, along a quarter ellipse, so the nose is round in plan. */
-const TIP: [number, number][] = [0.02, 0.036, 0.052, 0.068, 0.086, 0.106, 0.126, 0.143, 0.157].map((hw) => [HOOD_Z + 0.075 * (1 - Math.sqrt(1 - (hw / 0.172) ** 2)), hw]);
-TIP[0] = [HOOD_Z, 0.02];
+/**
+ * Half width near the tip: a quarter ellipse, 6 cm long, on top of the nose's own taper (0.32 m per
+ * metre), so it is round in plan and runs into the straight sides without a bend.
+ */
+const TIP = [8, 17, 26, 35, 44, 53, 62, 71, 80, 90].map((deg): [number, number] => {
+  const a = (deg * Math.PI) / 180;
+  const d = 0.06 * (1 - Math.cos(a));
+  return [deg === 8 ? HOOD_Z : HOOD_Z + d, 0.146 * Math.sin(a) + 0.32 * d];
+});
 /** Stations needed to keep the tip round. */
 export const TIP_STATIONS = TIP.map(([z]) => z);
 

@@ -109,7 +109,7 @@ const SIDE_WINDOW: [number, number][] = [
 ];
 
 /** End of the carbon lip on the shoulder (z). */
-const LIP_END = -2.15;
+const LIP_END = -2.21;
 
 /** Roughness over the livery atlas: gloss paint, a satin nose (it faces the lamps) and matt carbon. */
 export function createRoughnessTexture(): CanvasTexture {
@@ -206,10 +206,8 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
     }
     if (name === 'shoulder') {
       ctx.fillStyle = LIVERY.grey;
-      // Carbon lip behind the splitter edge, with a shut line where the bodywork starts.
+      // Carbon lip behind the splitter edge.
       ctx.fillRect(p.x, p.y, w, (LIP_END - p.z0) * S);
-      ctx.fillStyle = LIVERY.tealDark;
-      ctx.fillRect(p.x, Y(LIP_END + 0.012), w, 0.007 * S);
     }
     if (name === 'canopy') {
       stripes(-0.62, p.z1);
@@ -243,9 +241,9 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
     }
     if (name === 'frontPod') {
       lining(-1.375, 0.385);
-      // The foot shares the carbon lip of the apron.
+      // A hairline of carbon where the foot meets the splitter.
       ctx.fillStyle = LIVERY.grey;
-      ctx.fillRect(p.x, p.y, w, (-2.1 - p.z0) * S);
+      ctx.fillRect(p.x, p.y, w, (-2.1085 - p.z0) * S);
       // A slim yellow flash along the outer edge of the crest, behind the headlight.
       poly([[0.155, -1.84], [0.16, -1.6], [0.155, -1.1], [0.128, -0.68], [0.125, -1.1], [0.132, -1.6]], LIVERY.yellow);
     }
