@@ -3,11 +3,11 @@
 ## ADDED Requirements
 
 ### Requirement: Dirt grid
-The windscreen's state SHALL be a grid of square cells of at most 6 mm over the windscreen's UV space. Each cell SHALL store the amounts of dust, bugs, rubber film, smearing and cleaning fluid, each from 0 to 1. Cells off the glass SHALL always be empty and SHALL NOT count in any measurement. The model SHALL NOT depend on the DOM or WebGL.
+The windscreen's state SHALL be a grid of square cells of at most 6 mm over the windscreen's UV space. Each cell SHALL store the amounts of dust, bugs, rubber film, smearing and cleaning fluid, each from 0 to 1. Cells off the visible glass, including those under its seal, SHALL always be empty and SHALL NOT count in any measurement. The model SHALL NOT depend on the DOM or WebGL.
 
-#### Scenario: Cells beside the glass
+#### Scenario: Cells off the visible glass
 - **WHEN** a windscreen is generated at the highest dirtiness
-- **THEN** every cell whose centre is off the glass holds nothing, and all measurements use only cells on the glass
+- **THEN** every cell whose centre is beside the glass or under the lip of its seal, as seen from the hood pose, holds nothing, and all measurements use only the other cells
 
 #### Scenario: Amount limits
 - **WHEN** several splats and streaks overlap in one cell
@@ -18,7 +18,7 @@ A dirty windscreen SHALL combine three types: dust as a thin uneven film over th
 
 #### Scenario: All types present
 - **WHEN** a windscreen is generated at dirtiness 0.3 or higher
-- **THEN** it has dust on at least 90% of the glass cells, at least 8 separate bug splats and at least 3 rubber streaks
+- **THEN** it has dust on at least 90% of the cells on the visible glass, at least 8 separate bug splats and at least 3 rubber streaks
 
 #### Scenario: Where the bugs are
 - **WHEN** the bug splats of 50 seeds are added up
@@ -40,7 +40,7 @@ A pure function SHALL create the windscreen from a seed and a dirtiness from 0 t
 - **THEN** the weighted total dirt is 0 at the start and rises with every step
 
 ### Requirement: Driver's sight zone
-The model SHALL define a sight zone: a rounded area in front of the driver's eyes covering 20% to 35% of the glass, lying fully on the glass and derived from the shared eye position. It SHALL include the point where the driver looks straight ahead through the glass and the part where the player sees the driver's visor from the hood. Cells in it SHALL count three times as much as other cells in all measurements, fading to normal weight at its edge. The zone SHALL NOT be shown while cleaning.
+The model SHALL define a sight zone: a rounded area in front of the driver's eyes covering 20% to 35% of the visible glass, lying fully on it and derived from the shared eye position. It SHALL include the point where the driver looks straight ahead through the glass and the part where the player sees the driver's visor from the hood. Cells in it SHALL count three times as much as other cells in all measurements, fading to normal weight at its edge. The zone SHALL NOT be shown while cleaning.
 
 #### Scenario: Dirt in front of the driver
 - **WHEN** the same amount of dirt is removed once inside the zone and once near the opposite edge of the glass

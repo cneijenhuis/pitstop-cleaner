@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Dirt model
-- [x] 1.1 `src/dirt/grid.ts`: fields, glass mask, clamping, version counter. Verify: Vitest for cells off the glass, limits, cell size at most 6 mm.
+- [x] 1.1 `src/dirt/grid.ts`: fields, glass mask, clamping, version counter. Verify: Vitest for cells off the visible glass (none under the seal from the hood pose), limits, cell size at most 6 mm.
 - [x] 1.2 `src/dirt/sight-zone.ts` and `src/dirt/measure.ts`. Verify: Vitest for zone share 20 to 35%, triple weight, coverage 0 and 1, fluid ignored, smears lower quality only, clean start.
 
 ## 2. Generator

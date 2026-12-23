@@ -2,7 +2,7 @@ import { DataTexture, ShaderLib } from 'three';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 import { describe, expect, it } from 'vitest';
 import { generate } from '../dirt/generate.ts';
-import { CELL_COUNT, DirtGrid, GRID_H, GRID_W } from '../dirt/grid.ts';
+import { CELL_COUNT, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
 import { DIRT_LOOKS } from './dirt-looks.ts';
 import type { DirtLook } from './dirt-looks.ts';
 import { createGlassMaterial, patchGlass } from './glass.ts';
@@ -31,6 +31,22 @@ describe('dirt texture', () => {
     const k = (j * GRID_W + i) * 4;
     expect(Array.from(data.slice(k, k + 4))).toEqual([51, 255, 102, 153]);
     expect(data.reduce((sum, v) => sum + v, 0)).toBe(51 + 255 + 102 + 153);
+  });
+
+  it('carries the dirt on under the seal, so that it does not fade out before the visible edge', () => {
+    const grid = emptyGrid();
+    for (const c of GLASS_CELLS) grid.set('dust', c, 1);
+    const { texture, update } = createDirtTexture(grid);
+    const data = texture.image.data as Uint8Array;
+    const beside = (c: number) => [-2, -1, 1, 2].flatMap((d) => [c + d, c + d * GRID_W]).filter((n) => n >= 0 && n < CELL_COUNT && !GLASS_MASK[n]);
+    const rim = Array.from(GLASS_CELLS).filter((c) => c % GRID_W > 1 && c % GRID_W < GRID_W - 2).flatMap(beside);
+    expect(rim.length).toBeGreaterThan(400);
+    expect(rim.every((c) => data[c * 4] === 255)).toBe(true);
+    expect(rim.every((c) => grid.dust[c] === 0)).toBe(true);
+    // Wiped glass is clean up to the edge as well.
+    for (const c of GLASS_CELLS) grid.set('dust', c, 0);
+    update();
+    expect(data.every((v) => v === 0)).toBe(true);
   });
 
   it('is sent to the graphics chip only when the grid changed', () => {

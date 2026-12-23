@@ -1,4 +1,4 @@
-import { GLASS_UV_SIZE, isOnGlass } from '../scene/windscreen.ts';
+import { GLASS_UV_SIZE, isOnVisibleGlass } from '../scene/windscreen.ts';
 
 /*
  * The windscreen's state as cells over its UV square. Cell (i, j) has its centre at
@@ -23,21 +23,21 @@ export function cellAt(x: number, y: number): number {
   return i >= 0 && i < GRID_W && j >= 0 && j < GRID_H ? j * GRID_W + i : -1;
 }
 
-/** 1 for cells whose centre is on the glass. */
+/** 1 for cells whose centre is on the visible glass. What lies under the seal's lip is left out: nobody could clean it. */
 export const GLASS_MASK = new Uint8Array(CELL_COUNT);
 for (let j = 0; j < GRID_H; j++) {
   for (let i = 0; i < GRID_W; i++) {
-    GLASS_MASK[j * GRID_W + i] = isOnGlass((i + 0.5) / GRID_W, (j + 0.5) / GRID_H) ? 1 : 0;
+    GLASS_MASK[j * GRID_W + i] = isOnVisibleGlass((i + 0.5) / GRID_W, (j + 0.5) / GRID_H) ? 1 : 0;
   }
 }
-/** Indices of the cells on the glass, for loops that must not visit the others. */
+/** Indices of the cells on the visible glass, for loops that must not visit the others. */
 export const GLASS_CELLS = Uint16Array.from(Array.from(GLASS_MASK.keys()).filter((i) => GLASS_MASK[i] === 1));
 
 export const FIELDS = ['dust', 'bugs', 'rubber', 'smear', 'fluid'] as const;
 export type Field = (typeof FIELDS)[number];
 
 /**
- * Amounts from 0 to 1 per cell. Cells off the glass stay empty.
+ * Amounts from 0 to 1 per cell. Cells off the visible glass stay empty.
  *
  * Tools must change cells with `set` or `add`. Writing into the arrays directly skips the version counter
  * (nothing is uploaded), the 0 to 1 limits and the glass mask.
@@ -56,7 +56,7 @@ export class DirtGrid {
   /** `weight` is how much each cell counts in the measurements (see sight-zone.ts). */
   constructor(readonly weight: Float32Array) {}
 
-  /** Stores `value`, limited to 0..1. Cells off the glass are left empty. */
+  /** Stores `value`, limited to 0..1. Cells off the visible glass are left empty. */
   set(field: Field, cell: number, value: number): void {
     if (GLASS_MASK[cell] !== 1) return;
     const data = this[field];

@@ -7,7 +7,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import type { MeshStandardMaterial } from 'three';
-import { CELL_COUNT, GRID_H, GRID_W } from '../dirt/grid.ts';
+import { CELL_COUNT, GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
 import type { DirtGrid } from '../dirt/grid.ts';
 import { hash } from '../dirt/random.ts';
 import { DIRT_LOOK } from './dirt-looks.ts';
@@ -21,9 +21,29 @@ import { GLASS_UV_SIZE } from './windscreen.ts';
  * top of the clean glass (`patchGlass`) that turns them into dust, bugs and rubber film.
  */
 
+/** Cells within `RIM` cells of the visible glass, and the nearest cell on it for each: [cell, source, …]. */
+const RIM = 3;
+const RIM_CELLS = (() => {
+  const pairs: number[] = [];
+  for (let c = 0; c < CELL_COUNT; c++) {
+    if (GLASS_MASK[c]) continue;
+    const [i, j] = [c % GRID_W, Math.floor(c / GRID_W)];
+    let [best, source] = [Infinity, -1];
+    for (let y = Math.max(0, j - RIM); y <= Math.min(GRID_H - 1, j + RIM); y++) {
+      for (let x = Math.max(0, i - RIM); x <= Math.min(GRID_W - 1, i + RIM); x++) {
+        const d = (x - i) ** 2 + (y - j) ** 2;
+        if (d < best && GLASS_MASK[y * GRID_W + x]) [best, source] = [d, y * GRID_W + x];
+      }
+    }
+    if (source >= 0) pairs.push(c, source);
+  }
+  return Uint16Array.from(pairs);
+})();
+
 /**
  * The grid as a texture: red dust, green bugs, blue rubber, alpha smear; row 0 is the base of the glass.
- * The empty cells beside the glass let the dirt fade out along its edge, which lies on the bodywork.
+ * The cells next to the visible glass, which the grid keeps empty, repeat their nearest neighbour on it;
+ * otherwise the dirt would fade out before it reaches the seal.
  */
 export function createDirtTexture(grid: DirtGrid) {
   const data = new Uint8Array(CELL_COUNT * 4);
@@ -43,6 +63,10 @@ export function createDirtTexture(grid: DirtGrid) {
       data[k + 1] = bugs[c]! * 255 + 0.5;
       data[k + 2] = rubber[c]! * 255 + 0.5;
       data[k + 3] = smear[c]! * 255 + 0.5;
+    }
+    for (let n = 0; n < RIM_CELLS.length; n += 2) {
+      const [to, from] = [RIM_CELLS[n]! * 4, RIM_CELLS[n + 1]! * 4];
+      for (let channel = 0; channel < 4; channel++) data[to + channel] = data[from + channel]!;
     }
     texture.needsUpdate = true;
   };

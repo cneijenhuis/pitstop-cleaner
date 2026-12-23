@@ -27,7 +27,9 @@ import type { Panel, PanelName, SideGirth, Swatch } from './textures.ts';
 import {
   GLASS,
   buildWindscreen,
+  SEAL_LIP,
   glassPoint,
+  sealOutline,
 } from './windscreen.ts';
 
 /*
@@ -614,37 +616,25 @@ function wheel(axle: typeof FRONT_AXLE, side: 1 | -1): BufferGeometry[] {
 const plate = (outline: P2[], y0: number, y1: number) => prism(outline, 'y', y0, y1);
 
 /**
- * Seal all around the glass: a slope from the bodywork up to the edge of the glass, a lip lying on it, and a
- * black border under the glass like the printed one of a real windscreen. Lip and border cover the bodywork
- * that the glass overlaps, which would shine through as a pale line. The lip hides the dirt below it (about
- * 6 % of it), so it is only as wide as needed.
+ * Seal all around the glass: a slope from the bodywork up to the edge of the glass, a narrow lip lying on it,
+ * and under the glass a wall and a black border like the printed one of a real windscreen. Without the wall
+ * the player would look through the glass at the edge and see a pale line of bodywork behind the slope. The
+ * border lies underneath, so dirt on the glass above it is seen and can be wiped.
  */
-function glassSeal(width: number): BufferGeometry {
-  const N = 64;
-  const edge: { s: number; t: number; ds: number; dt: number }[] = [];
-  const side = 1 / (2 * GLASS.radius * GLASS.phiBottom); // metres to s, roughly
-  const up = 1 / GLASS.length;
-  for (let i = 0; i <= 12; i++) edge.push({ s: 0, t: 1 - i / 12, ds: -side, dt: i === 0 ? up * 0.7 : i === 12 ? -up : 0 });
-  for (let i = 1; i < N; i++) edge.push({ s: i / N, t: 0, ds: 0, dt: -up });
-  for (let i = 0; i <= 12; i++) edge.push({ s: 1, t: i / 12, ds: side, dt: i === 0 ? -up : i === 12 ? up * 0.7 : 0 });
-  const TOP = 24;
-  for (let i = 1; i <= TOP; i++) edge.push({ s: 1 - i / TOP, t: 1, ds: i === TOP ? -side : 0, dt: up * 0.7 });
-  const row = (grow: (e: (typeof edge)[number]) => number, lift: number) =>
-    edge.map((e) => {
-      const g = grow(e);
-      const p = glassPoint(e.s + e.ds * g, e.t + e.dt * g, lift);
+export function glassSeal(): BufferGeometry {
+  const row = (grow: number, lift: number) =>
+    sealOutline(grow).map(([s, t]) => {
+      const p = glassPoint(s, t, lift);
       return [p.x, p.y, p.z] as [number, number, number];
     });
-  const rim = row(() => 0, GLASS_LIFT + 0.002);
-  // The overlap is widest at the sides, also along the roof and the base towards the corners.
-  const inwards = (e: (typeof edge)[number], middle: number, side: number) => {
-    const out = Math.max(0, Math.abs(2 * e.s - 1) - 0.4) / 0.6;
-    return -(middle + (side - middle) * Math.min(1, 1.6 * out));
-  };
-  const lip = row((e) => inwards(e, 0.008, 0.042), GLASS_LIFT + 0.002);
-  const inner = row((e) => inwards(e, e.t === 0 ? 0.006 : 0.018, 0.05), GLASS_LIFT - 0.003);
-  const outer = row(() => 0.008, GLASS_LIFT - 0.003);
-  return mergeGeometries([ribbon(row(() => width, 0.004), rim), ribbon(rim, lip), ribbon(outer, inner)]);
+  const rim = row(0, GLASS_LIFT + 0.002);
+  const foot = row(0, GLASS_LIFT - 0.004);
+  return mergeGeometries([
+    ribbon(row(0.016, 0.004), rim),
+    ribbon(rim, row(-SEAL_LIP, GLASS_LIFT + 0.001)),
+    ribbon(rim, foot),
+    ribbon(foot, row(-0.018, GLASS_LIFT - 0.004)),
+  ]);
 }
 
 /** Height of the glass above the canopy surface. */
@@ -801,7 +791,7 @@ function trimParts(): BufferGeometry[] {
   parts.push(trim(prism([[-0.085, 0.998], [0.085, 0.998], [0.108, 1.012], [0.108, 1.036], [0.09, 1.05], [-0.09, 1.05], [-0.108, 1.036], [-0.108, 1.012]], 'z', -0.506, -0.49), 0x050606));
 
   // The seal around the glass and the single wiper, parked along the lower edge.
-  parts.push(trim(glassSeal(0.016), WIPER));
+  parts.push(trim(glassSeal(), WIPER));
   parts.push(...wiper());
   return parts;
 }

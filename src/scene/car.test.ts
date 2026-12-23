@@ -1,9 +1,10 @@
-import { Group, Mesh, MeshStandardMaterial, Texture, Vector3 } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Raycaster, Texture, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { hoodPoseFor } from '../camera/controller.ts';
+import { GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
 import { canopyHeight, inGlass } from './canopy.ts';
-import { buildCar } from './car.ts';
-import { glassCenter, glassOutline } from './windscreen.ts';
+import { buildCar, glassSeal } from './car.ts';
+import { SEAL_LIP, glassCenter, glassOutline, glassPoint, glassUv, isOnVisibleGlass, sealOutline } from './windscreen.ts';
 
 // The liveries are drawn on a canvas, which does not exist here.
 vi.mock('./textures.ts', async (original) => ({
@@ -69,5 +70,43 @@ describe('driver seen from the hood', () => {
     const [helmet, visor] = [share('driver-helmet'), share('driver-visor')];
     expect(helmet, `helmet ${helmet.toFixed(2)}`).toBeGreaterThan(0.7);
     expect(visor, `visor ${visor.toFixed(2)}`).toBeGreaterThan(0.98);
+  });
+});
+
+describe('seal around the glass', () => {
+  const seal = new Mesh(glassSeal(), new MeshBasicMaterial({ side: DoubleSide }));
+  const GLASS_LIFT = 0.012;
+  /** Whether the seal lies between the camera and a point on the glass. */
+  const covered = (eye: Vector3, s: number, t: number) => {
+    const p = glassPoint(s, t, GLASS_LIFT);
+    const target = new Vector3(p.x, p.y, p.z);
+    const ray = new Raycaster(eye, target.clone().sub(eye).normalize(), 0, eye.distanceTo(target) - 0.0002);
+    return ray.intersectObject(seal).length > 0;
+  };
+
+  it.each([[390, 844], [844, 390], [1280, 800]])('covers no counted cell, and all glass inside its lip counts, at %ix%i', (w, h) => {
+    const { position } = hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, w / h);
+    const eye = new Vector3(position.x, position.y, position.z);
+    let [counted, hidden, leftOut] = [0, 0, 0];
+    // From the edge of the glass to 2 cm inside it.
+    for (let mm = 0.5; mm <= 20; mm += 1.5) {
+      for (const [s, t] of sealOutline(-mm / 1000)) {
+        const [u, v] = glassUv(s, t);
+        const cell = Math.floor(v * GRID_H) * GRID_W + Math.floor(u * GRID_W);
+        // By the centre of the cell, which decides whether it counts.
+        const inCell = Math.hypot(u * GRID_W - Math.floor(u * GRID_W) - 0.5, v * GRID_H - Math.floor(v * GRID_H) - 0.5) < 0.25;
+        const cover = covered(eye, s, t);
+        if (inCell && GLASS_MASK[cell]) {
+          counted++;
+          if (cover) hidden++;
+        }
+        if (mm > SEAL_LIP * 1000 && !isOnVisibleGlass(u, v)) leftOut++;
+      }
+    }
+    expect(counted).toBeGreaterThan(100);
+    expect(hidden).toBe(0);
+    // Otherwise the ray would not find the seal at all.
+    expect(covered(eye, 0.5, 0.002)).toBe(true);
+    expect(leftOut).toBe(0);
   });
 });

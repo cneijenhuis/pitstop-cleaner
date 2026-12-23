@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
-import { buildWindscreen, glassPoint, glassUv, isOnGlass } from '../scene/windscreen.ts';
+import { buildWindscreen, glassPoint, glassUv, isOnVisibleGlass } from '../scene/windscreen.ts';
 import { CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellAt } from './grid.ts';
 import { SIGHT_PITCH, createSightZone, driverZone, sightPoint } from './sight-zone.ts';
 
@@ -17,14 +17,14 @@ describe('sight zone', () => {
     }
   });
 
-  it('lies fully on the glass', () => {
+  it('lies fully on the visible glass', () => {
     const [width, height] = [GRID_W * CELL_MM.u, GRID_H * CELL_MM.v];
     for (let k = 0; k < 360; k++) {
       const a = (k * Math.PI) / 180;
       const x = zone.u * width + zone.radiusU * Math.cos(a);
       const y = zone.v * height + zone.radiusV * Math.sin(a);
       // The centre is rounded to whole millimetres.
-      expect(isOnGlass(x / width, y / height)).toBe(true);
+      expect(isOnVisibleGlass(x / width, y / height)).toBe(true);
     }
   });
 

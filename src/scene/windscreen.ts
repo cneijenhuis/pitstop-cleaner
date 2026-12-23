@@ -173,11 +173,15 @@ const UV_EDGE = FLAT_EDGE.map(toUv);
  * the UV square; cells outside it must be masked out of a grid laid over the UVs.
  */
 export function isOnGlass(u: number, v: number): boolean {
+  return contains(UV_EDGE, u, v);
+}
+
+function contains(outline: [number, number][], u: number, v: number): boolean {
   let inside = false;
   // Plain indexing: this runs for every cell of the grid while the page loads.
-  for (let i = 0, j = UV_EDGE.length - 1; i < UV_EDGE.length; j = i++) {
-    const a = UV_EDGE[i]!;
-    const b = UV_EDGE[j]!;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const a = outline[i]!;
+    const b = outline[j]!;
     const ay = a[1];
     const by = b[1];
     if (ay > v === by > v) continue;
@@ -186,6 +190,36 @@ export function isOnGlass(u: number, v: number): boolean {
     if (u < ((bx - ax) * (v - ay)) / (by - ay) + ax) inside = !inside;
   }
   return inside;
+}
+
+/** How far the lip of the seal reaches in over the edge of the glass, metres (roughly, see `sealOutline`). */
+export const SEAL_LIP = 0.008;
+
+/**
+ * Outline of the glass in (s, t), moved outwards by about `grow` metres (inwards if negative). Closed: runs
+ * from the upper left corner down the side, along the base, up the other side and back along the roof.
+ */
+export function sealOutline(grow: number): [s: number, t: number][] {
+  const side = grow / (2 * GLASS.radius * GLASS.phiBottom);
+  const down = grow / GLASS.length;
+  const up = down * 0.7;
+  const e: [number, number][] = [];
+  const [N, SIDE, TOP] = [64, 12, 24];
+  for (let i = 0; i <= SIDE; i++) e.push([-side, 1 - i / SIDE + (i === 0 ? up : i === SIDE ? -down : 0)]);
+  for (let i = 1; i < N; i++) e.push([i / N, -down]);
+  for (let i = 0; i <= SIDE; i++) e.push([1 + side, i / SIDE + (i === 0 ? -down : i === SIDE ? up : 0)]);
+  for (let i = 1; i <= TOP; i++) e.push([1 - i / TOP - (i === TOP ? side : 0), 1 + up]);
+  return e;
+}
+
+const VISIBLE_EDGE = sealOutline(-SEAL_LIP).map(([s, t]) => glassUv(s, t));
+
+/**
+ * Whether (u, v) lies on the glass that the player can see and clean: inside the lip of the seal, which is
+ * built from the same outline.
+ */
+export function isOnVisibleGlass(u: number, v: number): boolean {
+  return contains(VISIBLE_EDGE, u, v);
 }
 
 /** Points around the edge of the glass, for framing the camera. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GLASS_UV_SIZE, isOnGlass } from '../scene/windscreen.ts';
+import { GLASS_UV_SIZE, isOnGlass, isOnVisibleGlass } from '../scene/windscreen.ts';
 import { generate } from './generate.ts';
 import { CELL_COUNT, CELL_MM, DirtGrid, FIELDS, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W } from './grid.ts';
 import { coverage, markStart, quality, weightedDirt } from './measure.ts';
@@ -15,10 +15,11 @@ describe('DirtGrid', () => {
     for (const f of FIELDS) expect(fresh()[f].length).toBe(GRID_W * GRID_H);
   });
 
-  it('masks exactly the cells whose centre is on the glass', () => {
+  it('masks exactly the cells whose centre is on the visible glass', () => {
     for (let c = 0; c < CELL_COUNT; c++) {
-      const on = isOnGlass(((c % GRID_W) + 0.5) / GRID_W, (Math.floor(c / GRID_W) + 0.5) / GRID_H);
-      expect(GLASS_MASK[c] === 1).toBe(on);
+      const [u, v] = [((c % GRID_W) + 0.5) / GRID_W, (Math.floor(c / GRID_W) + 0.5) / GRID_H];
+      expect(GLASS_MASK[c] === 1).toBe(isOnVisibleGlass(u, v));
+      if (GLASS_MASK[c]) expect(isOnGlass(u, v)).toBe(true);
     }
     expect(Array.from(GLASS_CELLS).every((c) => GLASS_MASK[c] === 1)).toBe(true);
     expect(GLASS_CELLS.length + offGlass.length).toBe(CELL_COUNT);

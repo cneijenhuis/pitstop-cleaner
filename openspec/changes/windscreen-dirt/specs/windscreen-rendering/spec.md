@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Visible dirt on the windscreen
-The windscreen SHALL show the grid's dirt in the right place and amount from the standing and the hood pose. Dust, bugs and rubber film SHALL be told apart at a glance on the dark glass at dusk. Dirt SHALL look matt and SHALL dull the reflections under it, while clean glass keeps its reflection. Dirt SHALL NOT use red.
+The windscreen SHALL show the grid's dirt in the right place and amount from the standing and the hood pose. Dust, bugs and rubber film SHALL be told apart at a glance on the dark glass at dusk. Dirt SHALL look matt and SHALL dull the reflections under it, while clean glass keeps its reflection. Dirt SHALL reach the visible edge of the glass without a clean rim. Dirt SHALL NOT use red.
 
 #### Scenario: Telling the types apart
 - **WHEN** the hood pose is shown at 390x844 with dirtiness 0.6
