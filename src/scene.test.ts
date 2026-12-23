@@ -16,7 +16,7 @@ vi.mock('three', async (original) => ({
     render() {}
   },
 }));
-vi.mock('./scene/car.ts', () => ({ buildCar: () => ({ group: new Group() }) }));
+vi.mock('./scene/car.ts', () => ({ buildCar: () => ({ group: new Group(), reflect() {} }) }));
 vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ group: new Object3D() }) }));
 vi.mock('./scene/lighting.ts', () => ({ applyLighting() {}, createEnvironment: () => null, createLightRig() {} }));
 vi.mock('./camera/input.ts', () => ({

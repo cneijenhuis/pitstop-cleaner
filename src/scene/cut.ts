@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry } from 'three';
 
 /** A smooth function over space; its sign says on which side of an edge a point lies. */
 export type Field = (x: number, y: number, z: number) => number;
@@ -12,24 +12,28 @@ interface Layout {
   size: number;
 }
 
-function read(g: BufferGeometry): { layout: Layout[]; triangles: Triangle[] } {
+function read(g: BufferGeometry) {
   const names = ['position', ...Object.keys(g.attributes).filter((n) => n !== 'position').sort()];
-  const layout = names.map((name) => ({ name, size: g.getAttribute(name).itemSize }));
-  const vertex = (i: number): Vertex => layout.flatMap(({ name, size }) => Array.from({ length: size }, (_, c) => g.getAttribute(name).getComponent(i, c)));
-  const count = g.index ? g.index.count : g.getAttribute('position').count;
-  const at = (i: number) => vertex(g.index ? g.index.getX(i) : i);
-  const triangles: Triangle[] = [];
-  for (let i = 0; i < count; i += 3) triangles.push([at(i), at(i + 1), at(i + 2)]);
-  return { layout, triangles };
+  const layout: Layout[] = names.map((name) => ({ name, size: g.getAttribute(name).itemSize }));
+  const attributes = names.map((name) => g.getAttribute(name));
+  const at = (i: number) => (g.index ? g.index.getX(i) : i);
+  const triangle = (t: number): Triangle =>
+    [0, 1, 2].map((k): Vertex => {
+      const [i, v] = [at(t * 3 + k), [] as Vertex];
+      for (const a of attributes) for (let c = 0; c < a.itemSize; c++) v.push(a.getComponent(i, c));
+      return v;
+    }) as Triangle;
+  return { layout, triangle, count: (g.index ? g.index.count : g.getAttribute('position').count) / 3 };
 }
 
 function write(layout: Layout[], triangles: Triangle[]): BufferGeometry {
   const g = new BufferGeometry();
   let offset = 0;
   for (const { name, size } of layout) {
-    const from = offset;
-    const data = triangles.flatMap((t) => t.flatMap((v) => v.slice(from, from + size)));
-    g.setAttribute(name, new Float32BufferAttribute(data, size) as BufferAttribute);
+    const data = new Float32Array(triangles.length * 3 * size);
+    let k = 0;
+    for (const t of triangles) for (const v of t) for (let c = 0; c < size; c++) data[k++] = v[offset + c] as number;
+    g.setAttribute(name, new BufferAttribute(data, size));
     offset += size;
   }
   return g;
@@ -68,11 +72,12 @@ function split(t: Triangle, field: Field): { inside: Triangle[]; outside: Triang
   return { inside: fan(rings[0]), outside: fan(rings[1]) };
 }
 
-/** The part of a surface where not every field is positive; triangles away from the hole stay whole. */
+/** The part of a surface where not every field is positive (put the cheapest field first); triangles away from the hole stay whole. */
 export function cutHole(g: BufferGeometry, fields: readonly Field[]): BufferGeometry {
-  const { layout, triangles } = read(g);
+  const { layout, triangle, count } = read(g);
   const kept: Triangle[] = [];
-  for (const t of triangles) {
+  for (let i = 0; i < count; i++) {
+    const t = triangle(i);
     let rest: Triangle[] = [t];
     const parts: Triangle[] = [];
     for (const f of fields) {
@@ -92,7 +97,7 @@ export function cutHole(g: BufferGeometry, fields: readonly Field[]): BufferGeom
 
 /** Split a surface along the zero line of a field, for a crisp change of paint. */
 export function splitBy(g: BufferGeometry, field: Field): { inside: BufferGeometry; outside: BufferGeometry } {
-  const { layout, triangles } = read(g);
-  const parts = triangles.map((t) => split(t, field));
+  const { layout, triangle, count } = read(g);
+  const parts = Array.from({ length: count }, (_, i) => split(triangle(i), field));
   return { inside: write(layout, parts.flatMap((p) => p.inside)), outside: write(layout, parts.flatMap((p) => p.outside)) };
 }

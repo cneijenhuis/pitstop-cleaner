@@ -1,10 +1,11 @@
+import { Float32BufferAttribute } from 'three';
 import type { BufferGeometry } from 'three';
 import { join, paint, sheet, tube } from './cockpit-mesh.ts';
 import type { Shade } from './cockpit-mesh.ts';
 import { splitBy } from './cut.ts';
 import type { Field } from './cut.ts';
 import { limb } from './geo.ts';
-import { add, step } from './hand-mesh.ts';
+import { add, norm, step } from './hand-mesh.ts';
 import type { V3 } from './hand-mesh.ts';
 
 /*
@@ -16,7 +17,7 @@ const WHITE = 0xf6f3ea;
 const TEAL = 0x0fa3a8;
 const YELLOW = 0xf7bd28;
 const DARK = 0x1a1f22;
-const VISOR = 0x141d22;
+const VISOR = 0x24414c;
 
 /** Half width, height above and below the middle, length to the front and to the back. */
 const SIZE = { w: 0.124, up: 0.136, down: 0.13, front: 0.15, back: 0.166 };
@@ -24,8 +25,8 @@ const SIZE = { w: 0.124, up: 0.136, down: 0.13, front: 0.15, back: 0.166 };
 const MIDDLE: V3 = [0, 0, SIZE.front - 0.02];
 const BOTTOM = -0.112;
 
-/** The driver looks slightly down over the wheel: turns a finished part about the eyes. */
-const nod = (g: BufferGeometry, [x, y, z]: V3): BufferGeometry => g.translate(-x, -y, -z).rotateX(-0.14).translate(x, y, z);
+/** The driver has the chin up and looks at the player on the hood: turns a finished part about the eyes. */
+const nod = (g: BufferGeometry, [x, y, z]: V3): BufferGeometry => g.translate(-x, -y, -z).rotateX(0.2).translate(x, y, z);
 
 /** Shell point relative to its middle: `a` around it (0 front, positive to the driver's right), `e` up. */
 function shell(a: number, e: number, lift = 0): V3 {
@@ -48,18 +49,24 @@ const shade = (eye: V3): Shade => (p, n) => 1.15 + 0.6 * step(-0.12, 0.02, p[1] 
 
 /** Rounded patch over the eye opening; `grow` enlarges it, `lift` raises it off the shell. */
 function eyePatch(eye: V3, grow: number, lift: number, cols: number, rows: number, band: [number, number] = [-1, 1]): BufferGeometry {
+  const normals: number[] = [];
   const at = (u: number, v: number): V3 => {
     // A square grid pulled into a rounded rectangle, narrower towards the sides.
     const m = Math.max(Math.abs(u), Math.abs(v));
     const k = m ? m / (Math.abs(u) ** 5 + Math.abs(v) ** 5) ** (1 / 5) : 1;
     const a = u * k * (1.32 + grow * 0.5);
     const e = 0.02 + v * k * (0.335 + grow) * (1 - 0.32 * (u * k) ** 2);
-    return add(add(eye, MIDDLE), shell(a, e, lift));
+    const p = shell(a, e, lift);
+    // Normals of a plain ellipsoid: the shell is flatter in front, which would break up the reflections.
+    normals.push(...norm([p[0] / SIZE.w ** 2, p[1] / SIZE.up ** 2, p[2] / SIZE.front ** 2]));
+    return add(add(eye, MIDDLE), p);
   };
   const grid = Array.from({ length: rows + 1 }, (_, j) =>
     Array.from({ length: cols + 1 }, (_, i) => at((2 * i) / cols - 1, band[0] + ((band[1] - band[0]) * j) / rows)),
   );
-  return sheet(grid, false, true);
+  const g = sheet(grid, false, true);
+  g.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  return g;
 }
 
 /** Helmet without its visor: shell with its paint, visor seal, vents, neck and chin strap. */
@@ -99,14 +106,15 @@ export function headGeometry(eye: V3): BufferGeometry {
     parts.push(paint(limb(p, q, 0.017, 10), DARK, () => 1));
   }
   // The dark balaclava between helmet and collar.
-  parts.push(paint(limb(add(middle, [0, BOTTOM - 0.06, 0]), add(middle, [0, BOTTOM + 0.004, 0]), 0.068, 14), DARK, () => 0.6));
+  parts.push(paint(limb(add(middle, [0, BOTTOM - 0.03, 0.01]), add(middle, [0, BOTTOM + 0.004, 0.01]), 0.056, 14), DARK, () => 0.3));
   return nod(join(parts), eye);
 }
 
 /** The visor: dark and glossy, with a coloured sun strip along its top. */
 export function visorGeometry(eye: V3): BufferGeometry {
   return nod(join([
-    paint(eyePatch(eye, 0, 0.006, 18, 6, [-1, 0.7]), VISOR, () => 1),
+    // A lighter band across the middle: the sky in the visor. It keeps the visor from melting into the dark cockpit.
+    paint(eyePatch(eye, 0, 0.006, 18, 8, [-1, 0.7]), VISOR, (p) => { const h = (p[1] - eye[1] - 0.012) / 0.02; return 1 + 7 * Math.exp(-h * h); }),
     paint(eyePatch(eye, 0, 0.006, 18, 1, [0.7, 1]), TEAL, () => 1.5),
   ]), eye);
 }

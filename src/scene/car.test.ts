@@ -1,0 +1,73 @@
+import { Group, Mesh, MeshStandardMaterial, Texture, Vector3 } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { hoodPoseFor } from '../camera/controller.ts';
+import { canopyHeight, inGlass } from './canopy.ts';
+import { buildCar } from './car.ts';
+import { glassCenter, glassOutline } from './windscreen.ts';
+
+// The liveries are drawn on a canvas, which does not exist here.
+vi.mock('./textures.ts', async (original) => ({
+  ...(await original<typeof import('./textures.ts')>()),
+  createLiveryTexture: () => new Texture(),
+  createRoughnessTexture: () => new Texture(),
+}));
+
+const car = buildCar();
+car.group.updateMatrixWorld(true);
+
+function meshesOf(group: Group): Mesh[] {
+  const out: Mesh[] = [];
+  group.traverse((o) => {
+    if (o instanceof Mesh) out.push(o);
+  });
+  return out;
+}
+
+describe('car reflections', () => {
+  it('gives every material that sets its own reflection strength a map of its own', () => {
+    const env = new Texture();
+    car.reflect(env);
+    const tuned = meshesOf(car.group)
+      .map((m) => m.material)
+      .filter((m): m is MeshStandardMaterial => m instanceof MeshStandardMaterial && m.envMapIntensity !== 1);
+    expect(tuned).toContain(car.windscreen.material);
+    expect(new Set(tuned).size).toBe(3); // glass, interior, visor
+    // Without it three.js uses the scene's environment at full strength and ignores `envMapIntensity`.
+    for (const m of tuned) expect(m.envMap).toBe(env);
+  });
+});
+
+describe('driver seen from the hood', () => {
+  /** Whether the line from the camera to a point in the cockpit comes in through the glass. */
+  const throughGlass = (eye: Vector3, target: Vector3) => {
+    const p = target.clone();
+    const step = eye.clone().sub(target).normalize().multiplyScalar(0.004);
+    while (p.y < canopyHeight(p.x, p.z)) p.add(step);
+    return inGlass.every((f) => f(p.x, p.y, p.z) > 0.004);
+  };
+
+  it.each([[390, 844], [844, 390], [1280, 800]])('shows most of the helmet and all of the visor at %ix%i', (w, h) => {
+    const { position } = hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, w / h);
+    const eye = new Vector3(position.x, position.y, position.z);
+    const share = (name: string) => {
+      const p = (car.group.getObjectByName(name) as Mesh).geometry.getAttribute('position');
+      const origin = (car.group.getObjectByName(name) as Mesh).getWorldPosition(new Vector3());
+      const at = (i: number) => new Vector3().fromBufferAttribute(p, i).add(origin);
+      let [seen, all] = [0, 0];
+      for (let i = 0; i < p.count; i += 3) {
+        const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+        const middle = a.clone().add(b).add(c).divideScalar(3);
+        const view = eye.clone().sub(middle);
+        // Area as it appears from the camera; faces that look away do not count.
+        const area = b.sub(a).cross(c.sub(a)).dot(view) / view.length() ** 3;
+        if (area <= 0) continue;
+        all += area;
+        if (throughGlass(eye, middle)) seen += area;
+      }
+      return seen / all;
+    };
+    const [helmet, visor] = [share('driver-helmet'), share('driver-visor')];
+    expect(helmet, `helmet ${helmet.toFixed(2)}`).toBeGreaterThan(0.7);
+    expect(visor, `visor ${visor.toFixed(2)}`).toBeGreaterThan(0.98);
+  });
+});

@@ -24,6 +24,7 @@ const GLOVE = 0x3b4449;
 const BELT = 0xf2b524;
 const HARDWARE = 0xc3cccf;
 const DARK = 0x22282b;
+const CARBON_LIGHT = 0x3b464c;
 const SEAT = 0x333b40;
 const SEAT_PAD = 0x4d585e;
 
@@ -104,16 +105,41 @@ function belts(): BufferGeometry[] {
     );
   }
   const b = onTorso(buckleT, 0, 0.004);
-  parts.push(paint(limb(b, add(b, mul(CHEST, 0.02)), 0.031, 12), HARDWARE, () => 0.9));
+  parts.push(paint(limb(b, add(b, mul(CHEST, 0.02)), 0.031, 12), HARDWARE, () => 0.45));
   parts.push(paint(limb(b, add(b, mul(CHEST, 0.024)), 0.013, 8), DARK, () => 1));
   return parts;
 }
 
-/** Head-and-neck restraint: a collar behind the helmet with two legs running down under the belts. */
+/** Head-and-neck restraint: a yoke behind the helmet, two legs under the belts, and straps to the helmet. */
 function restraint(): BufferGeometry[] {
   const parts: BufferGeometry[] = [];
-  for (const s of [-1, 1]) parts.push(strap([[1.02, s * 1.5], [0.95, s * 0.95], [0.86, s * 0.68], [0.72, s * 0.56], [0.64, s * 0.52]], 0.07, DARK, 0.002));
+  const back = add(HEAD_PIVOT, [0, 0.0, 0.1]);
+  const yoke: V3[] = [];
+  for (let k = 0; k <= 10; k++) {
+    const a = -1.7 + (k / 10) * 3.4;
+    yoke.push([back[0] + 0.112 * Math.sin(a), back[1] - 0.012 + 0.012 * Math.cos(a), back[2] - 0.09 + 0.11 * Math.cos(a)]);
+  }
+  parts.push(paint(tube(yoke, yoke.map((): [number, number] => [0.009, 0.026]), 6, [0, 1, 0]), CARBON_LIGHT, suitShade));
+  for (const s of [-1, 1]) {
+    parts.push(strap([[1.0, s * 1.3], [0.95, s * 0.95], [0.86, s * 0.68], [0.72, s * 0.56], [0.64, s * 0.52]], 0.074, CARBON_LIGHT, 0.002));
+    const tether: V3[] = [[X + s * 0.112, EY - 0.05, EZ + 0.13], [X + s * 0.114, EY - 0.1, EZ + 0.17]];
+    parts.push(paint(tube(tether, [[0.004, 0.011], [0.004, 0.011]], 6, [0, 0, 1]), DARK, () => 1));
+  }
   return parts;
+}
+
+/** Standing collar of the suit: closes the gap between shoulders and helmet, higher at the back. */
+function collar(): BufferGeometry[] {
+  const ring = (r: number, y: number, tip: number): V3[] =>
+    Array.from({ length: 16 }, (_, k) => {
+      const a = (k / 16) * Math.PI * 2; // 0 at the front
+      return [X + r * Math.sin(a), y - tip * Math.cos(a), EZ + 0.128 - r * 1.04 * Math.cos(a)];
+    });
+  const [low, high] = [EY - 0.19, EY - 0.115];
+  return [
+    paint(sheet([ring(0.105, low, 0.03), ring(0.088, (low + high) / 2, 0.016), ring(0.08, high, 0.008)], true, true), SUIT, litShade),
+    paint(sheet([ring(0.081, high - 0.006, 0.008), ring(0.081, high + 0.004, 0.008), ring(0.068, high + 0.003, 0.008), ring(0.064, high - 0.03, 0.008)], true, true), YELLOW, (p, n) => 0.2 + 0.8 * daylight(p, n)),
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -203,7 +229,7 @@ function arm(): BufferGeometry[] {
     [0.044, 0.064, 0.056, 0.052, 0.052, 0.05, 0.047, 0.04],
     10,
   );
-  const shade: Shade = (p, n) => litShade(p, n) * 0.95;
+  const shade: Shade = (p, n) => litShade(p, n) * 0.72;
   return [
     paint(sleeve, SUIT, shade),
     // Stripe down the outside of the upper arm.
@@ -218,7 +244,7 @@ function legs(): BufferGeometry[] {
   for (const s of [-1, 1]) {
     const hip = add(HIP, [s * 0.085, 0.01, -0.02]);
     const knee: V3 = [X + s * 0.11, 0.42, -1.03];
-    out.push(paint(tube([hip, mix(hip, knee, 0.5), knee], [0.088, 0.078, 0.06], 9), SUIT_DARK, suitShade));
+    out.push(paint(tube([hip, mix(hip, knee, 0.5), knee], [0.088, 0.078, 0.06], 7), SUIT_DARK, suitShade));
   }
   return out;
 }
@@ -253,7 +279,7 @@ export function buildDriver(material: MeshStandardMaterial): Group {
   const driver = new Group();
   driver.name = 'driver';
   const left = arm();
-  const body = new Mesh(join([...torso(), ...restraint(), ...belts(), ...legs(), ...left, ...left.map(mirrored)]), material);
+  const body = new Mesh(join([...torso(), ...collar(), ...restraint(), ...belts(), ...legs(), ...left, ...left.map(mirrored)]), material);
   body.name = 'driver-body';
 
   const head = new Group();

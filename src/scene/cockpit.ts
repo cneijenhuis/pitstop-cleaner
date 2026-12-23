@@ -1,5 +1,5 @@
-import { Group, Mesh, MeshStandardMaterial } from 'three';
-import type { BufferGeometry } from 'three';
+import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
+import type { BufferGeometry, Texture } from 'three';
 import { canopyHeight, canopyProfile, inGlass } from './canopy.ts';
 import { curve, daylight, join, paint, sheet, tube } from './cockpit-mesh.ts';
 import type { Shade } from './cockpit-mesh.ts';
@@ -11,7 +11,7 @@ import { add, step } from './hand-mesh.ts';
 import type { V3 } from './hand-mesh.ts';
 import { resample, samples } from './loft.ts';
 import type { P2 } from './loft.ts';
-import { WHEEL, onWheel, wheelPoint, wheelRim } from './steering.ts';
+import { WHEEL, gripLine, onWheel, wheelPoint } from './steering.ts';
 import { glassPoint } from './windscreen.ts';
 
 /*
@@ -20,13 +20,15 @@ import { glassPoint } from './windscreen.ts';
  * the scene's, shaped by shading baked into the colours. Shapes are original.
  */
 
-const TUB = 0x434c52;
-const DASH = 0x2c3337;
-const DASH_EDGE = 0x566167;
-const TUBE = 0xaab4b8;
+const TUB = 0x2a3237;
+const DASH = 0x14191c;
+const DASH_EDGE = 0x3c464b;
+const TUBE = 0x727c81;
 const CARBON = 0x262c30;
-const GRIP = 0x7d888d;
-const GREY = 0x8c979c;
+const GRIP = 0x8f999d;
+const PLATE = 0x465157;
+const HANDLE = 0x9aa5a9;
+const GREY = 0x454e54;
 const YELLOW = 0xf0b322;
 const TEAL = 0x139aa0;
 
@@ -79,7 +81,7 @@ function band(): BufferGeometry[] {
 }
 
 /** Highest point of the dashboard at x: a low shelf with a hump in front of the driver. */
-const dashTop = (x: number) => 0.648 + 0.03 * Math.exp(-(((x - DRIVER_EYE.x) / 0.13) ** 2));
+const dashTop = (x: number) => 0.648 + 0.016 * Math.exp(-(((x - DRIVER_EYE.x) / 0.13) ** 2));
 const DASH_REAR = -0.985;
 
 function dashboard(): BufferGeometry[] {
@@ -104,7 +106,7 @@ function dashboard(): BufferGeometry[] {
   const [edge0, edge1] = [rows[3] as V3[], rows[4] as V3[]];
   const lift = (r: V3[], y: number): V3[] => r.map((p) => add(p, [0, y, 0]));
   return [
-    paint(sheet(rows, false, true), DASH),
+    paint(sheet(rows, false, true), DASH, (p, n) => 0.6 * daylight(p, n)),
     // A lighter edge draws the outline of the dashboard.
     paint(sheet([lift(edge0, 0.0015), lift(edge1, 0.0015), lift(rows[5] as V3[], 0).map((p) => add(p, [0, 0, 0.0015]))], false, true), DASH_EDGE),
     // Air vents on the shelf and a small sensor box.
@@ -112,24 +114,26 @@ function dashboard(): BufferGeometry[] {
   ];
 }
 
-/** Steering wheel: a flattened rim with grips, the electronics in the middle, paddles and column. */
+/** Steering wheel: a flat plate full of electronics between two side grips, with paddles and column. */
 function steeringWheel(): BufferGeometry[] {
-  const rim = wheelRim(26);
-  const rimShade: Shade = (p, n) => daylight(p, n) * 1.05;
-  const plate = (w: number, h: number, z0: number, z1: number) => {
-    const o: P2[] = [[-w, -h * 0.55], [-w * 0.75, -h], [w * 0.75, -h], [w, -h * 0.55], [w, h * 0.7], [w * 0.85, h], [-w * 0.85, h], [-w, h * 0.7]];
-    return onWheel(prism(o, 'z', z0, z1));
-  };
+  const outline = (grow: number): P2[] =>
+    ([[-0.05, -0.062], [0.05, -0.062], [0.08, -0.03], [0.084, 0.05], [0.074, 0.066], [-0.074, 0.066], [-0.084, 0.05], [-0.08, -0.03]] as P2[])
+      .map(([x, y]) => [x + Math.sign(x) * grow, y + Math.sign(y) * grow]);
+  const plate = (grow: number, z0: number, z1: number) => onWheel(prism(outline(grow), 'z', z0, z1));
+  const full: Shade = () => 1;
   const parts = [
-    paint(tube(rim, WHEEL.rim, 6, [0, 0, 1], true), GRIP, rimShade),
-    // Yellow mark at the top of the rim: shows that the wheel points straight ahead.
-    paint(tube([wheelPoint(-0.016, WHEEL.half[1], 0), wheelPoint(0.016, WHEEL.half[1], 0)], WHEEL.rim * 1.12, 7), YELLOW, () => 1),
-    paint(plate(0.078, 0.052, -0.022, 0.012), CARBON, () => 1),
-    paint(plate(0.05, 0.034, -0.034, -0.02), GREY),
-    paint(limb([...WHEEL.centre], add(WHEEL.centre, [0, -0.03, -0.16]), 0.022, 10), GREY),
-    paint(onWheel(box(0.215, 0.022, 0.01, 0, 0.012, -0.006)), CARBON, () => 1),
+    paint(plate(0, -0.012, 0.012), PLATE, full),
+    // Housing on its back with the quick release, and the column.
+    paint(onWheel(prism([[-0.05, -0.035], [0.05, -0.035], [0.058, 0.03], [-0.058, 0.03]], 'z', -0.03, -0.012)), GREY, full),
+    paint(limb(wheelPoint(0, 0, -0.01), wheelPoint(0, -0.012, -0.05), 0.03, 12), HANDLE),
+    paint(limb(wheelPoint(0, -0.012, -0.05), wheelPoint(0, -0.03, -0.16), 0.019, 8), GREY),
   ];
-  for (const s of [-1, 1]) parts.push(paint(onWheel(box(0.045, 0.03, 0.004, s * 0.07, 0.022, -0.034)), TEAL, () => 0.9));
+  for (const s of [-1, 1] as const) {
+    parts.push(paint(tube(curve(gripLine(s), 2), WHEEL.rim, 7, [0, 0, 1]), GRIP, full));
+    parts.push(paint(onWheel(box(0.04, 0.03, 0.004, s * 0.07, 0.02, -0.022)), TEAL, () => 1.2));
+    // Knobs on the face.
+    for (const y of [-0.04, 0.035]) parts.push(paint(limb(wheelPoint(s * 0.066, y, 0.012), wheelPoint(s * 0.066, y, 0.02), 0.008, 6), s > 0 ? TEAL : YELLOW, full));
+  }
   return parts;
 }
 
@@ -179,7 +183,7 @@ function passengerSide(): { parts: BufferGeometry[]; glow: BufferGeometry[] } {
     paint(prism([[-0.86, 0.2], [-0.5, 0.2], [-0.47, 0.33], [-0.82, 0.36]], 'x', 0.13, 0.32), GREY),
     ...[-0.77, -0.56].map((z) => paint(prism([[z, 0.2], [z + 0.035, 0.2], [z + 0.035, 0.359 - (z + 0.857) * 0.0857], [z, 0.362 - (z + 0.82) * 0.0857]], 'x', 0.122, 0.328), CARBON)),
     ...[0.17, 0.225, 0.28].map((x) => paint(limb([x, 0.33, -0.7], [x, 0.366, -0.703], 0.016, 8), CARBON)),
-    paint(cylinderX(0.045, 0.2, 0.22, 0.42, -0.37, 12), 0xd7dcdc),
+    paint(cylinderX(0.045, 0.2, 0.22, 0.42, -0.37, 12), 0x626c70),
     paint(cylinderX(0.047, 0.02, 0.17, 0.42, -0.37, 12), CARBON),
     paint(cylinderX(0.047, 0.02, 0.27, 0.42, -0.37, 12), CARBON),
     // Middle console between the seats, sloping up to the dashboard, with the switch panel.
@@ -197,9 +201,9 @@ function passengerSide(): { parts: BufferGeometry[]; glow: BufferGeometry[] } {
 
 /** Lit parts of the steering wheel: the display and, on the top edge, the row of shift lights. */
 function wheelGlow(): BufferGeometry[] {
-  const out = [colored(onWheel(box(0.1, 0.055, 0.003, 0, 0.012, 0.013)), 0x2fd8d2)];
+  const out = [colored(onWheel(box(0.108, 0.06, 0.003, 0, 0.012, 0.013)), 0x2fd8d2)];
   for (let i = 0; i < 7; i++) {
-    out.push(colored(onWheel(box(0.012, 0.007, 0.018, (i - 3) * 0.017, 0.054, -0.006)), i < 3 ? 0x5df08c : i < 5 ? 0xffc43c : 0x49d9ff));
+    out.push(colored(onWheel(box(0.009, 0.003, 0.009, (i - 3) * 0.0165, 0.0665, 0.002)), i < 3 ? 0x5df08c : i < 5 ? 0xffc43c : 0x49d9ff));
   }
   return out;
 }
@@ -209,12 +213,15 @@ export interface Cockpit {
   group: Group;
   /** Unlit parts for the car's lamp mesh. */
   glow: BufferGeometry[];
+  /** Without a map of its own a material ignores its `envMapIntensity`. */
+  reflect(env: Texture | null): void;
 }
 
 export function buildCockpit(): Cockpit {
   const group = new Group();
   group.name = 'cockpit';
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05, envMapIntensity: 0.6 });
+  // Little specular: under the floodlights the sheen of a normal surface turns every black part brown-grey.
+  const material = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, specularIntensity: 0.3, envMapIntensity: 0.6 });
   const passenger = passengerSide();
   const interior = new Mesh(
     join([...tub(), ...band(), ...dashboard(), ...steeringWheel(), ...cage(), ...passenger.parts, ...seatParts()]),
@@ -228,7 +235,14 @@ export function buildCockpit(): Cockpit {
     g.deleteAttribute('uv');
     g.deleteAttribute('normal');
   }
-  return { group, glow };
+  const reflect = (env: Texture | null) =>
+    group.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const m = o.material as MeshStandardMaterial;
+      m.envMap = env;
+      m.needsUpdate = true;
+    });
+  return { group, glow, reflect };
 }
 
 

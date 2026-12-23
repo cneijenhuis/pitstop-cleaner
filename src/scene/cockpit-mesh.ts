@@ -1,6 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { cross, mix, mul, norm, step, sub } from './hand-mesh.ts';
+import { cross, len, mix, mul, norm, step, sub } from './hand-mesh.ts';
 import type { V3 } from './hand-mesh.ts';
 
 /** Shared helpers for the cockpit and its driver (metres, car-local). */
@@ -41,16 +41,27 @@ export function join(parts: BufferGeometry[]): BufferGeometry {
 export function sheet(rows: V3[][], closed = false, flip = false): BufferGeometry {
   const w = (rows[0] as V3[]).length;
   const idx: number[] = [];
+  const points = rows.flat();
+  /** Rows may shrink to a point: triangles without area are left out. */
+  const add = (...t: [number, number, number]) => {
+    const [a, b, c] = t.map((i) => points[i] as V3) as [V3, V3, V3];
+    if (len(cross(sub(b, a), sub(c, a))) > 1e-10) idx.push(...t);
+  };
   for (let i = 0; i < rows.length - 1; i++) {
     for (let k = 0; k < (closed ? w : w - 1); k++) {
       const [a, b] = [i * w + k, i * w + ((k + 1) % w)];
       const [c, d] = [a + w, b + w];
-      if (flip) idx.push(a, c, b, b, c, d);
-      else idx.push(a, b, c, b, d, c);
+      if (flip) {
+        add(a, c, b);
+        add(b, c, d);
+      } else {
+        add(a, b, c);
+        add(b, d, c);
+      }
     }
   }
   const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(rows.flat(2), 3));
+  g.setAttribute('position', new Float32BufferAttribute(points.flat(), 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;

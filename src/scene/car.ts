@@ -10,13 +10,14 @@ import {
   Uint16BufferAttribute,
   Vector2,
 } from 'three';
+import type { Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CANOPY_START, canopyHeight, canopyProfile, inGlass } from './canopy.ts';
 import { buildCockpit } from './cockpit.ts';
 import { cutHole } from './cut.ts';
 import type { Field } from './cut.ts';
 import { creasedNormals } from './normals.ts';
-import { createGlassMaterial } from './glass.ts';
+import { aimReflections, createGlassMaterial } from './glass.ts';
 import { box, colored, limb, prism, ribbon } from './geo.ts';
 import { HOOD_Z, NOSE_Z, TIP_STATIONS, hoodSection } from './hood.ts';
 import { archBottom, cutBelow, loft, resample, resampleParts, roundedPath, samples, sectionProfile, sectionTrack, track } from './loft.ts';
@@ -342,9 +343,9 @@ function valleyGeometry(): BufferGeometry {
 
 /** The space under the canopy, down to `floor`: body parts that reach into it are opened for the cockpit. */
 const underCanopy = (floor: number): Field[] => [
-  (x, y, z) => canopyHeight(x, z) + 0.005 - y,
   (_, __, z) => -0.05 - z,
   (_, y) => y - floor,
+  (x, y, z) => canopyHeight(x, z) + 0.005 - y,
 ];
 
 function bodyParts(): Part[] {
@@ -824,6 +825,8 @@ function wiper(): BufferGeometry[] {
 export interface Car {
   group: Group;
   windscreen: Mesh;
+  /** Hands the reflection map to every material that sets its own strength for it. */
+  reflect(env: Texture | null): void;
 }
 
 function mergeAll(parts: BufferGeometry[]): BufferGeometry {
@@ -863,9 +866,10 @@ export function buildCar(): Car {
   wg.setAttribute('normal', new Float32BufferAttribute(wd.normals, 3));
   wg.setAttribute('uv', new Float32BufferAttribute(wd.uvs, 2));
   wg.setIndex(new Uint16BufferAttribute(wd.indices, 1));
+  const glass = createGlassMaterial();
   const windscreen = new Mesh(
     wg,
-    createGlassMaterial(),
+    glass,
   );
   windscreen.name = 'windscreen';
   windscreen.renderOrder = 2;
@@ -899,6 +903,10 @@ export function buildCar(): Car {
   lampMesh.name = 'car-lamps';
 
   group.add(body, trimMesh, lampMesh, cockpit.group, windscreen);
-  return { group, windscreen };
+  const reflect = (env: Texture | null) => {
+    aimReflections(glass, env);
+    cockpit.reflect(env);
+  };
+  return { group, windscreen, reflect };
 }
 

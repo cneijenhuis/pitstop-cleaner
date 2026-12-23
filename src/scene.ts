@@ -43,6 +43,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   applyLighting(params, rig, scene, renderer);
   const env = createEnvironment(renderer, params);
   scene.environment = env;
+  car.reflect(env);
 
   const hands = createHands(env);
   const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });

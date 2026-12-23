@@ -8,4 +8,4 @@ import type { Vec3 } from '../camera/math.ts';
  * The reclined driver sits far forward under the glass: high enough to look over the dashboard, low and
  * forward enough that the helmet clears the roof and the player on the hood sees all of it.
  */
-export const DRIVER_EYE: Vec3 = { x: -0.17, y: 0.75, z: -0.62 };
+export const DRIVER_EYE: Vec3 = { x: -0.175, y: 0.745, z: -0.645 };
