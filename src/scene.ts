@@ -1,5 +1,6 @@
 import {
   ACESFilmicToneMapping,
+  Matrix4,
   PCFShadowMap,
   Scene,
   WebGLRenderer,
@@ -13,6 +14,7 @@ import type { DirtParams } from './dirt/params.ts';
 import { soil } from './dirt/generate.ts';
 import { coverage, quality } from './dirt/measure.ts';
 import { DEFAULT_STOP, Round } from './round/round.ts';
+import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
 import { createRoundUi } from './ui/round-ui.ts';
 import type { CanvasSize } from './engine/sizing.ts';
@@ -78,11 +80,19 @@ export function createScene(
     coverage: coverage(grid),
     quality: quality(grid),
   }));
+  const plan = stopPlan(round.settings.stop);
+  /** How high the car stands, now and one step earlier. */
+  let lift = 0;
+  let prevLift = 0;
+  /** Takes the car's coordinates, in which the glass, the hands and the tools live, to the camera's. */
+  const carView = new Matrix4();
+  const raised = new Matrix4();
   /** The end card's button: the same pit box, a fresh windscreen in the same grid and textures. */
   function nextStop(): void {
     if (!round.next((options.nextSeed ?? (() => dirt.seed))())) return;
     soil(grid, round.settings.seed, round.settings.dirtiness);
     camRig.controller.reset();
+    lift = prevLift = 0;
     tools.reset();
     controls.release();
     controls.select('cloth');
@@ -133,6 +143,10 @@ export function createScene(
     get round() {
       return round.moment;
     },
+    /** Where the view points (radians): for sounds that come from a side. */
+    get yaw() {
+      return camRig.controller.view.yaw;
+    },
     /** What the finished stop came to, and null before that. */
     get record() {
       return round.record;
@@ -146,6 +160,8 @@ export function createScene(
       time += dt;
       round.step(dt);
       camRig.controller.follow(round.stance);
+      prevLift = lift;
+      lift = carLift(round.moment, plan);
       // The moving car and the crew go here: play.step(dt, round.moment), and play.apply(alpha) in `render`.
       camRig.update(dt);
       useTools(dt);
@@ -154,9 +170,11 @@ export function createScene(
       hands.use(dt, currentPhase === 'hood' ? this.activeTool : null, tools.state);
     },
     render(alpha: number) {
-      camRig.apply(alpha);
+      const height = prevLift + (lift - prevLift) * alpha;
+      camRig.apply(alpha, height);
       camRig.camera.updateMatrixWorld();
-      hands.apply(alpha, camRig.camera.matrixWorldInverse);
+      carView.copy(camRig.camera.matrixWorldInverse).multiply(raised.makeTranslation(0, height, 0));
+      hands.apply(alpha, carView);
       drawnDirt.update();
       hud?.update(size.width, size.height, size.fovY);
       ui?.update();

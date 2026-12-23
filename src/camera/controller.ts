@@ -5,7 +5,7 @@ import type { Stance } from '../round/round.ts';
 import { stumbled } from './stumble.ts';
 import type { Look } from './look.ts';
 import { applyDrag } from './look.ts';
-import { DEG, lerp } from './math.ts';
+import { DEG, lerp, smoothstep } from './math.ts';
 import type { Vec3 } from './math.ts';
 import type { Pose } from './pose.ts';
 import { hoodPoseAt, standingPose } from './pose.ts';
@@ -75,6 +75,9 @@ export class CameraController {
   private standing: Pose = standingPose();
   private jumpT = 0;
   private stumble: number | null = null;
+  /** How much the player is on the car, 0 beside it to 1 on the hood, now and one step earlier. */
+  private board = 0;
+  private prevBoard = 0;
   private jumpTarget: 'standing' | 'hood' = 'hood';
   private clock = 0;
   private settled = 0;
@@ -106,7 +109,7 @@ export class CameraController {
     this.phase = 'standing';
     this.look = { yaw: 0, pitch: 0 };
     this.stumble = null;
-    this.clock = this.settled = 0;
+    this.clock = this.settled = this.board = this.prevBoard = 0;
     this.curr = this.prev = this.compute();
   }
 
@@ -157,6 +160,20 @@ export class CameraController {
     this.clock += dt;
     if (this.phase !== 'jumping') this.settled += dt;
     this.curr = this.compute();
+    this.prevBoard = this.board;
+    if (this.phase !== 'jumping') this.board = this.phase === 'hood' ? 1 : 0;
+    else {
+      const k = smoothstep(this.jumpT);
+      this.board = this.jumpTarget === 'hood' ? k : 1 - k;
+    }
+  }
+
+  /**
+   * How much of the car's movement the view takes over, 0 to 1, between the last two updates. Poses are in
+   * the car's coordinates: whatever lifts the car is added to the camera when it is placed.
+   */
+  boarding(alpha: number): number {
+    return lerp(this.prevBoard, this.board, alpha);
   }
 
   /** Interpolated camera pose between the last two updates. */
