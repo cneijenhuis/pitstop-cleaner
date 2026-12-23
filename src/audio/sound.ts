@@ -20,6 +20,8 @@ export interface SoundHost {
   events: Pick<Window, 'addEventListener' | 'removeEventListener'>;
   page: Pick<Document, 'addEventListener' | 'removeEventListener' | 'hidden'>;
   vibrate?: (ms: number) => unknown;
+  /** Asks to be heard like a video: iOS mutes other web audio in silent mode. */
+  claimPlayback?: () => void;
 }
 
 function browser(): SoundHost {
@@ -29,6 +31,10 @@ function browser(): SoundHost {
     createContext: () => new (w.AudioContext ?? w.webkitAudioContext!)(),
     events: window,
     page: document,
+    claimPlayback: () => {
+      const { audioSession } = navigator as unknown as { audioSession?: { type: string } };
+      if (audioSession) audioSession.type = 'playback';
+    },
     vibrate: typeof navigator.vibrate === 'function' ? (ms) => navigator.vibrate(ms) : undefined,
   };
 }
@@ -48,6 +54,11 @@ export function createSound(host: SoundHost = browser()) {
     if (failed || host.page.hidden) return;
     try {
       if (!ctx) {
+        try {
+          host.claimPlayback?.();
+        } catch {
+          // Then silent mode mutes the game.
+        }
         ctx = host.createContext();
         engine = new SoundEngine(ctx, volume);
       }
@@ -86,6 +97,10 @@ export function createSound(host: SoundHost = browser()) {
       rested = action ? 0 : rested + dt;
       const levels = state.step(dt, tools);
       if (engine && ctx?.state === 'running') engine.apply(levels, ctx.currentTime);
+    },
+    /** For the debug readout: 'off' before the first gesture, 'failed' without support, else the context's state. */
+    get state(): string {
+      return failed ? 'failed' : (ctx?.state ?? 'off');
     },
     /** Master volume, 0 (mute) to 1. */
     set volume(value: number) {

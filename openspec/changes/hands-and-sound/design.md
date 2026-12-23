@@ -8,7 +8,7 @@
 
 ## Sound
 - Web Audio, made in code: filtered noise for hiss and rub, a gliding resonant filter for the squeak. No files, works offline. `src/audio/` maps the state of the tools (action, speed, dryness) to levels in a pure function; a thin layer drives the audio nodes.
-- The audio context starts with the first touch or key and is suspended while the page is hidden. The iPhone's silent switch may mute it; accepted.
+- The audio context starts with the first touch or key and is suspended while the page is hidden. The user heard nothing on the iPhone, most likely because of silent mode, so the game sets `navigator.audioSession.type` to `playback` where it exists. That also pauses music from other apps; the sound switch in `game-shell` should give it back.
 - Quiet by default: the engine and crew join later (`pitstop-round`).
 
 ## Risks

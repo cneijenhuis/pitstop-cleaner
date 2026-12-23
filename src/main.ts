@@ -54,7 +54,7 @@ function tick(t: number): void {
   const v = fpsText ? fps.frame(t) : null;
   if (fpsText && v !== null) {
     const { calls, triangles } = game.stats();
-    fpsText.textContent = `${Math.round(v)} fps · ${calls} calls · ${Math.round(triangles / 1000)}k tris`;
+    fpsText.textContent = `${Math.round(v)} fps · ${calls} calls · ${Math.round(triangles / 1000)}k tris\nsound ${sound.state}`;
   }
 }
 

@@ -31,7 +31,8 @@ Spray first and give the fluid time: dust loosens almost at once, rubber within 
 seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe again to repair it.
 
 You hear it: the spray hisses, a cloth on wet glass rubs softly and squeaks now and then, on dry dirt it
-scratches. Sound starts with the first touch or key (the iPhone's silent switch may mute it); where the browser
+scratches. Sound starts with the first touch or key (it asks to play in the iPhone's silent mode too, which
+pauses other music); where the browser
 can vibrate, which iOS cannot, a tool starts with a short pulse.
 
 ## Structure
@@ -88,7 +89,7 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
 
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one per page load.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
-- `?debug`: frame rate, draw calls and triangles.
+- `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).
 
 ## Deployment
 

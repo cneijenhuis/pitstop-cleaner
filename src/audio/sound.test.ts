@@ -166,6 +166,39 @@ describe('page hidden', () => {
   });
 });
 
+describe('silent mode', () => {
+  const host = (claimPlayback: () => void) => {
+    const { ctx } = fakeContext(works);
+    const events = new EventTarget();
+    const createContext = vi.fn(() => ctx as unknown as AudioContext);
+    const page = Object.assign(new EventTarget(), { hidden: false }) as unknown as Document;
+    const sound = createSound({ createContext, events, page, claimPlayback });
+    return { sound, createContext, gesture: () => events.dispatchEvent(new Event('touchend')) };
+  };
+
+  it('asks once to be heard like media, before the context is made', () => {
+    const order: string[] = [];
+    const h = host(() => order.push('claim'));
+    h.createContext.mockImplementationOnce(() => {
+      order.push('context');
+      return fakeContext(works).ctx as unknown as AudioContext;
+    });
+    expect(h.sound.state).toBe('off');
+    h.gesture();
+    h.gesture();
+    expect(order).toEqual(['claim', 'context']);
+  });
+
+  it('goes on when the browser refuses', () => {
+    const h = host(() => {
+      throw new Error('no');
+    });
+    h.gesture();
+    expect(h.createContext).toHaveBeenCalledTimes(1);
+    expect(h.sound.state).not.toBe('failed');
+  });
+});
+
 describe('without support', () => {
   it('stays silent when there is no audio, trying only once', () => {
     const s = setup(works, () => {

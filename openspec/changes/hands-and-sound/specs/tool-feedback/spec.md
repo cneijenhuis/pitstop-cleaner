@@ -32,6 +32,10 @@ Spraying SHALL make a hiss, wiping wet glass a soft squeak that follows the spee
 - **WHEN** the player wipes a dry area and then a soaked one
 - **THEN** the two sound clearly different
 
+#### Scenario: Silent mode
+- **WHEN** the iPhone is in silent mode and the browser lets a page ask for media playback
+- **THEN** the sounds are still heard
+
 #### Scenario: No sound available
 - **WHEN** the browser blocks or lacks audio or vibration
 - **THEN** the game plays normally without errors
