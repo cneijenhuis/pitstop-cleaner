@@ -10,6 +10,7 @@ Spraying and wiping is the core verb of the game. It must feel physical and read
 - **Spray**: a cone of droplets raycast onto the windscreen, adding fluid around the hit point; holding longer adds more.
 - **Soaking**: fluid loosens dirt over time, at a rate that depends on the dirt type (bugs slowest).
 - **Wipe**: a cloth stroke along the drag path removes fluid and loosened dirt. Dry dirt only partly comes off and smears in the stroke direction; smears lower quality. This is the only mistake mechanic.
+- **Cloth grip**: the right hand grips the bunched cloth at rest and only opens flat to press it against the glass while wiping (today it is always flat, so the cloth would fall out of the hand). This needs a second cloth shape and hand pose, and closes the gaps between the cloth layers that show once the hand tilts. The hands have 6 triangles left of their 14k budget, so the design must save some or raise it.
 - First-person hands animate with the tools (bottle squeeze, cloth following the stroke); spray hiss and squeak sounds; short vibration where supported (not on iOS Safari).
 
 ## Out of scope

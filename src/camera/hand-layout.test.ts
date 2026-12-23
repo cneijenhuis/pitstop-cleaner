@@ -10,11 +10,11 @@ import { handCapsules, poseSkeleton } from '../scene/hand-skeleton.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 import { fovFor, hoodPoseFor } from './controller.ts';
 import { project } from './framing.ts';
-import { HAND_DEPTH, HAND_WIDTH, handLayout } from './hand-layout.ts';
+import { HAND_DEPTH, HAND_WIDTH, MAX_REACH, handLayout } from './hand-layout.ts';
 import type { HandPlacement } from './hand-layout.ts';
 import { MAX_LAG } from './hand-motion.ts';
 
-const VIEWS = [['portrait', 390, 844], ['landscape', 844, 390], ['desktop', 1280, 800]] as const;
+const VIEWS = [['portrait', 390, 844], ['landscape', 844, 390], ['wide landscape', 852, 340], ['desktop', 1280, 800]] as const;
 
 /** All triangles of a hand with its prop, in mm around its placement point. */
 const models = (() => {
@@ -152,6 +152,13 @@ describe('handLayout', () => {
       expect(middle).toBe(0);
     });
   }
+
+  it('keeps the hands a body width apart however wide the screen is', () => {
+    for (const aspect of [1.6, 844 / 390, 852 / 340, 3.5]) {
+      const l = handLayout(aspect, 60);
+      expect(l.right.x - l.left.x).toBeCloseTo(2 * MAX_REACH);
+    }
+  });
 
   it('shrinks the hands on narrow screens', () => {
     expect(handLayout(390 / 844, 60).left.scale).toBeLessThan(handLayout(844 / 390, 60).left.scale);

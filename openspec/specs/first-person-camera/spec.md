@@ -56,6 +56,10 @@ Two gloved hands SHALL be attached to the camera: the left holding a spray bottl
 - **WHEN** the hood pose is shown at 390x844
 - **THEN** the bottle and cloth hands are visible in the lower corners and cover at most 20% of the windscreen
 
+#### Scenario: Hands on a wide screen
+- **WHEN** the game is shown in landscape on a phone or desktop
+- **THEN** the hands are at most a body's width apart (about 56 cm) and do not move further out as the screen gets wider
+
 #### Scenario: Hands follow the body
 - **WHEN** the player jumps on or off the hood
 - **THEN** the hands dip briefly at take-off and landing, stay in view and settle back in their corners
