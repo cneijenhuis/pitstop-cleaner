@@ -26,7 +26,7 @@ The right hand SHALL hold the cloth in a closed grip whenever it is not touching
 - **THEN** the hand continues from its current shape without a jump
 
 ### Requirement: Sounds and vibration
-Spraying SHALL make a hiss, wiping wet glass a soft squeak that follows the speed of the stroke, and wiping dry dirt a rougher rub. Sounds SHALL be made without downloaded files, start only after the first touch or key, and stop within 0.1 seconds after the tool and when the page is hidden. Where vibration is supported, starting a tool SHALL give a short pulse.
+Each squirt SHALL make a short hiss, wiping wet glass a soft squeak that follows the speed of the stroke, and wiping dry dirt a rougher rub. Sounds SHALL be made without downloaded files, start only after the first touch or key, and stop within 0.1 seconds after the tool and when the page is hidden. Where vibration is supported, starting a tool SHALL give a short pulse.
 
 #### Scenario: Hearing the mistake
 - **WHEN** the player wipes a dry area and then a soaked one
@@ -43,12 +43,12 @@ Spraying SHALL make a hiss, wiping wet glass a soft squeak that follows the spee
 ## MODIFIED Requirements
 
 ### Requirement: Bottle hand
-While spraying, the left hand SHALL raise the bottle, point its nozzle at the aimed point and squeeze the trigger, and a fine mist SHALL travel from the nozzle to the glass. The hand SHALL NOT cover the aimed point.
+For each squirt the left hand SHALL point the nozzle at the aimed point and squeeze the trigger once, and a puff of fine mist SHALL travel from the nozzle to the glass. Between quick squirts the bottle SHALL stay raised. The hand SHALL NOT cover the aimed point.
 
 #### Scenario: Aiming
-- **WHEN** the player sprays while dragging across the glass
-- **THEN** the nozzle follows the aimed point and the mist lands where the glass gets wet
+- **WHEN** the player taps several points one after the other
+- **THEN** the nozzle turns to each of them and the mist lands where the glass gets wet
 
 #### Scenario: Trigger finger
-- **WHEN** spraying starts and stops
-- **THEN** the trigger and the finger on it move together, in with the start and out within 0.15 seconds after the end
+- **WHEN** the player taps four times within one second
+- **THEN** the trigger and the finger on it move in and out together four times, visibly out in between

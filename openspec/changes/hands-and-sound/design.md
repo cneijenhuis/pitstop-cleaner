@@ -6,6 +6,14 @@
 - Hand budget 18,000 triangles (now 13,994), no extra draw call.
 - The left index finger pulls the trigger; it returns by its spring.
 
+## Pump
+- `Controls` turns presses into squirts: a queue of at most one waiting point besides the running squirt. Points are fixed at the press; neither holding nor dragging adds anything. While spraying is active every new touch on the glass counts, also with another finger still down, so two thumbs can alternate.
+- `Tools` plays a squirt over 0.15 s in fixed steps with the total amount independent of the step length. The state for look, hands and sound keeps `action: 'spray'` for just that time, with a visible gap of at least 0.05 s before the next, so that trigger, mist and hiss restart.
+- A finger that was wiping when the bottle is taken stops wiping and sprays only with a new tap.
+- With the spray active, a tap on the raised bottle where it hides the glass sprays there.
+- The raised bottle waits about 0.5 s on the glass before it returns (cloth: 0.18 s).
+- Radius (100 to 150 mm) and overlap are tuned with the scripted stop: about 15 squirts cover the glass.
+
 ## Sound
 - Web Audio, made in code: filtered noise for hiss and rub, a gliding resonant filter for the squeak. No files, works offline. `src/audio/` maps the state of the tools (action, speed, dryness) to levels in a pure function; a thin layer drives the audio nodes.
 - The audio context starts with the first touch or key and is suspended while the page is hidden. The user heard nothing on the iPhone, most likely because of silent mode, so the game sets `navigator.audioSession.type` to `playback` where it exists. That also pauses music from other apps; the sound switch in `game-shell` should give it back.
