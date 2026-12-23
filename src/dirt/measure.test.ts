@@ -12,7 +12,7 @@ const clean = (g: DirtGrid) => {
 
 /** A cell deep inside the zone and one near the opposite edge of the glass. */
 const near = Math.round(zone.v * 106 - 0.5) * GRID_W + Math.round(zone.u * GRID_W - 0.5);
-const far = Math.round(zone.v * 106 - 0.5) * GRID_W + 8;
+const far = GLASS_CELLS.find((c) => Math.floor(c / GRID_W) === Math.floor(near / GRID_W))! + 2;
 
 describe('coverage and quality', () => {
   it('counts dirt in front of the driver three times', () => {

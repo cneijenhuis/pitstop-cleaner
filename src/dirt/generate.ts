@@ -1,6 +1,6 @@
 import type { SightZone } from './sight-zone.ts';
 import { driverZone } from './sight-zone.ts';
-import { CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W } from './grid.ts';
+import { CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W, cellAt, cellCentre } from './grid.ts';
 import { markStart } from './measure.ts';
 import { hash, mulberry32, noise } from './random.ts';
 
@@ -57,27 +57,26 @@ function bugDensity(cell: number): number {
   return (1 - 0.8 * across * across) * (0.1 + 0.9 * (1 - t) * (1 - t)) * edge;
 }
 
-/** Draws cells in proportion to `density`, from those `use` accepts. */
-function sampler(use: (cell: number) => boolean): { mass: number; draw: (r: Rand) => number } {
-  const cells = Array.from(GLASS_CELLS).filter(use);
+/**
+ * Draws glass cells in proportion to where bugs hit. It knows nothing of the sight zone: a zone with more
+ * or fewer bugs than its surroundings would give it away.
+ */
+const drawBugCell = (() => {
   const sums: number[] = [];
   let mass = 0;
-  for (const c of cells) sums.push((mass += bugDensity(c)));
-  return {
-    mass,
-    draw: (r) => {
-      const want = r() * mass;
-      let lo = 0;
-      let hi = sums.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (sums[mid]! > want) hi = mid;
-        else lo = mid + 1;
-      }
-      return cells[lo]!;
-    },
+  for (const c of GLASS_CELLS) sums.push((mass += bugDensity(c)));
+  return (r: Rand): number => {
+    const want = r() * mass;
+    let lo = 0;
+    let hi = sums.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sums[mid]! > want) hi = mid;
+      else lo = mid + 1;
+    }
+    return GLASS_CELLS[lo]!;
   };
-}
+})();
 
 /** Raises the cells in a box to the average of `value` over a few samples per cell. */
 function paint(
@@ -88,10 +87,12 @@ function paint(
   y1: number,
   value: (x: number, y: number) => number,
 ): void {
-  const i0 = Math.max(0, Math.floor(x0 / CELL_MM.u));
-  const i1 = Math.min(GRID_W - 1, Math.floor(x1 / CELL_MM.u));
-  const j0 = Math.max(0, Math.floor(y0 / CELL_MM.v));
-  const j1 = Math.min(GRID_H - 1, Math.floor(y1 / CELL_MM.v));
+  // The box, kept inside the UV square.
+  const first = cellAt(Math.max(0, x0), Math.max(0, y0));
+  const last = cellAt(Math.min((GRID_W - 0.5) * CELL_MM.u, x1), Math.min((GRID_H - 0.5) * CELL_MM.v, y1));
+  if (first < 0 || last < 0) return;
+  const [i0, j0] = [first % GRID_W, Math.floor(first / GRID_W)];
+  const [i1, j1] = [last % GRID_W, Math.floor(last / GRID_W)];
   const n = 3;
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {
@@ -112,51 +113,80 @@ export interface Splat {
   /** Diameter of the core in millimetres, before the irregularity. */
   size: number;
   seed: number;
+  /** Sideways millimetres of the tail per millimetre up the glass. */
+  lean: number;
+  /** Length of the tail in core diameters; 0 for none, below 2 it is a short smear. */
+  tail: number;
 }
 
-/** One squashed bug: an irregular core, short spurts, a few droplets and a tail towards the roof. */
+/** A random direction, by rejection so that no trigonometry is needed. */
+function direction(r: Rand): [number, number] {
+  for (;;) {
+    const x = between(r, -1, 1);
+    const y = between(r, -1, 1);
+    const l = x * x + y * y;
+    if (l <= 1 && l > 0.01) return [x / Math.sqrt(l), y / Math.sqrt(l)];
+  }
+}
+
+/** One squashed bug: an irregular core, a few spurts and droplets and mostly a tail towards the roof. */
 export function paintSplat(out: Float32Array, splat: Splat): void {
-  const { x, y, size, seed } = splat;
+  const { x, y, size, seed, lean, tail } = splat;
   const r = mulberry32(seed);
   const radius = size / 2;
 
   // The tail: the air pushes what is left of the bug up the glass.
-  const lean = between(r, -0.14, 0.14);
-  const length = Math.max(28, size * between(r, 2, 4));
-  const half = Math.max(4.5, radius * between(r, 0.55, 0.8));
-  paint(out, x - half - Math.abs(lean) * length, x + half + Math.abs(lean) * length, y, y + length, (px, py) => {
-    const t = (py - y) / length;
-    if (t < 0 || t > 1) return 0;
-    const wave = (noise(seed + 1, t * 5, 0) - 0.5) * half;
-    const w = half * (1 - 0.7 * t) * (0.65 + 0.8 * noise(seed + 2, px / 7, py / 18));
-    const off = Math.abs(px - x - lean * (py - y) - wave);
-    if (off > w) return 0;
-    return (1 - 0.55 * t) * (noise(seed + 3, px / 5, py / 22) > 0.22 * t + 0.12 ? 1 : 0.3);
-  });
+  if (tail > 0) {
+    const short = tail < 2;
+    const length = Math.max(short ? 12 : 30, size * tail);
+    const half = Math.max(4.5, radius * (short ? between(r, 0.7, 0.95) : between(r, 0.45, 0.75)));
+    const side = Math.abs(lean) * length + half * 1.5;
+    paint(out, x - side, x + side, y, y + length, (px, py) => {
+      const t = (py - y) / length;
+      if (t < 0 || t > 1) return 0;
+      const wave = (noise(seed + 1, t * 4, 0) - 0.5) * half * 0.7;
+      const w = half * (1 - 0.65 * t) * (0.65 + 0.8 * noise(seed + 2, px / 7, py / 18));
+      const off = Math.abs(px - x - lean * (py - y) - wave);
+      if (off > w) return 0;
+      return (1 - 0.6 * t) * (noise(seed + 3, (px - lean * py) / 4, py / 22) > 0.25 * t + 0.14 ? 1 : 0.3);
+    });
+  }
 
-  // The core: a disc pushed out of shape by noise, a little taller than wide.
+  // The core: a disc stretched in some direction, pushed out of shape by noise, with lobes on its side.
   const wobble = Math.max(4, size * 0.3);
-  const reach = radius * 1.8;
-  paint(out, x - reach, x + reach, y - reach, y + reach * 1.2, (px, py) => {
-    const dx = px - x;
-    const dy = (py - y) * (py > y ? 0.75 : 1.15);
-    const d = Math.sqrt(dx * dx + dy * dy);
-    const bumps = 0.3 + 1.4 * noise(seed + 4, px / wobble, py / wobble) + 0.5 * (noise(seed + 5, px / 4, py / 4) - 0.5);
-    return d < radius * bumps ? 1.15 : 0;
+  const [ax, ay] = direction(r);
+  const stretch = between(r, 1, 1.6);
+  const lobes: [number, number, number][] = [[x, y, radius * between(r, 0.8, 1)]];
+  const extra = Math.floor(r() * 4);
+  for (let k = 0; k < extra; k++) {
+    const [ux, down] = direction(r);
+    const uy = down < -0.3 ? -down : down;
+    const far = radius * between(r, 0.6, 1.2);
+    lobes.push([x + ux * far, y + uy * far, radius * between(r, 0.35, 0.65)]);
+  }
+  const reach = radius * 2.6;
+  paint(out, x - reach, x + reach, y - reach, y + reach, (px, py) => {
+    const bumps = 0.35 + 1.3 * noise(seed + 4, px / wobble, py / wobble) + 0.6 * (noise(seed + 5, px / 4, py / 4) - 0.5);
+    for (let k = 0; k < lobes.length; k++) {
+      const [cx, cy, size] = lobes[k]!;
+      const along = ((px - cx) * ax + (py - cy) * ay) / stretch;
+      const across = (px - cx) * ay - (py - cy) * ax;
+      const limit = size * bumps;
+      if (limit > 0 && along * along + across * across < limit * limit) return 1.15;
+    }
+    return 0;
   });
 
-  // Spurts and droplets thrown out mostly upwards.
-  const fling = (spread: number): [number, number] => {
-    const fx = between(r, -1, 1) * spread;
-    const fy = between(r, -0.2, 1);
-    const l = Math.sqrt(fx * fx + fy * fy) || 1;
-    return [fx / l, fy / l];
+  // Spurts and droplets thrown out, more upwards than down.
+  const fling = (): [number, number] => {
+    const [ux, uy] = direction(r);
+    return [ux, uy < -0.35 ? -uy : uy];
   };
-  const spurts = 2 + Math.floor(r() * 4);
+  const spurts = Math.floor(r() * 5);
   for (let k = 0; k < spurts; k++) {
-    const [ux, uy] = fling(1);
-    const far = radius * between(r, 1.3, 2.2);
-    const thick = Math.max(1.8, radius * 0.22);
+    const [ux, uy] = fling();
+    const far = radius * between(r, 1.3, 2.3);
+    const thick = Math.max(1.8, radius * 0.2);
     const x1 = x + ux * far;
     const y1 = y + uy * far;
     paint(out, Math.min(x, x1) - thick, Math.max(x, x1) + thick, Math.min(y, y1) - thick, Math.max(y, y1) + thick, (px, py) => {
@@ -166,13 +196,13 @@ export function paintSplat(out: Float32Array, splat: Splat): void {
       return Math.sqrt(ex * ex + ey * ey) < thick * (1 - 0.6 * t) ? 0.9 : 0;
     });
   }
-  const drops = 3 + Math.floor(r() * 5);
+  const drops = 1 + Math.floor(r() * 6);
   for (let k = 0; k < drops; k++) {
-    const [ux, uy] = fling(0.9);
-    const far = radius * between(r, 1.6, 3.2) + 3;
+    const [ux, uy] = fling();
+    const far = radius * between(r, 1.5, 3) + 3;
     const cx = x + ux * far;
     const cy = y + uy * far;
-    const dot = between(r, 2, 2 + size * 0.09);
+    const dot = between(r, 2, 2 + size * 0.08);
     paint(out, cx - dot, cx + dot, cy - dot, cy + dot, (px, py) =>
       (px - cx) * (px - cx) + (py - cy) * (py - cy) < dot * dot ? 0.95 : 0,
     );
@@ -202,8 +232,7 @@ function scaleTo(raw: Float32Array, weight: Float32Array, target: number): Float
 function dustLayer(seed: number): Float32Array {
   const out = new Float32Array(CELL_COUNT);
   for (const c of GLASS_CELLS) {
-    const x = ((c % GRID_W) + 0.5) * CELL_MM.u;
-    const y = (Math.floor(c / GRID_W) + 0.5) * CELL_MM.v;
+    const [x, y] = cellCentre(c);
     const patches = noise(seed, x / 170, y / 130) - 0.5;
     const clouds = noise(seed + 1, x / 55, y / 70) - 0.5;
     const grain = noise(seed + 2, x / 11, y / 11) - 0.5;
@@ -214,47 +243,46 @@ function dustLayer(seed: number): Float32Array {
   return out;
 }
 
-function bugLayer(r: Rand, dirtiness: number, zone: SightZone, target: number): Float32Array {
+function bugLayer(r: Rand, dirtiness: number, weight: Float32Array, target: number): { raw: Float32Array; splats: Splat[] } {
   const count = Math.round(8 + 37 * dirtiness);
-  // In and out of the sight zone in proportion, so that no seed gets all its bugs in front of the driver.
-  const front = sampler((c) => zone.inside[c] === 1);
-  const rest = sampler((c) => zone.inside[c] !== 1);
-  const share = front.mass / (front.mass + rest.mass);
-  const offset = r();
-
-  const splats: { x: number; y: number; base: number; seed: number }[] = [];
+  const span = GRID_W * CELL_MM.u;
+  const planned: Splat[] = [];
   for (let n = 0; n < count; n++) {
-    const from = (offset + n * 0.6180339887498949) % 1 < share ? front : rest;
     let x = 0;
     let y = 0;
     // Keep apart where there is room, so that the splats stay separate.
     for (let tries = 0; tries < 12; tries++) {
-      const c = from.draw(r);
-      x = ((c % GRID_W) + r()) * CELL_MM.u;
-      y = (Math.floor(c / GRID_W) + r()) * CELL_MM.v;
-      if (splats.every((s) => (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) > 45 * 45)) break;
+      const [cx, cy] = cellCentre(drawBugCell(r));
+      x = cx + (r() - 0.5) * CELL_MM.u;
+      y = cy + (r() - 0.5) * CELL_MM.v;
+      if (planned.every((s) => (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) > 45 * 45)) break;
     }
+    // Many small ones and a few big ones.
     const q = r();
-    splats.push({ x, y, base: 9 + 30 * q * q * q, seed: (r() * 4294967296) >>> 0 });
+    const size = 8 + 30 * q * q * q * q;
+    // Along the airflow: up, a little outwards towards the sides, within about 15 degrees.
+    const lean = Math.max(-0.27, Math.min(0.27, ((2 * x) / span - 1) * 0.17 + between(r, -0.12, 0.12)));
+    const kind = r();
+    const tail = kind < 0.15 ? 0 : kind < 0.35 ? between(r, 0.8, 1.6) : between(r, 2, 4.2);
+    planned.push({ x, y, size, lean, tail, seed: (r() * 4294967296) >>> 0 });
   }
 
   const render = (grow: number) => {
+    const splats = planned.map((s) => ({ ...s, size: Math.min(40, Math.max(8, s.size * grow)) }));
     const raw = new Float32Array(CELL_COUNT);
-    for (const s of splats) {
-      paintSplat(raw, { x: s.x, y: s.y, seed: s.seed, size: Math.min(40, Math.max(8, s.base * grow)) });
-    }
-    return raw;
+    for (const s of splats) paintSplat(raw, s);
+    return { raw, splats };
   };
   // Sizes first, within 8 to 40 mm, so that the final scaling hardly has to change the amounts.
   let grow = 1;
-  let raw = render(grow);
+  let bugs = render(grow);
   for (let n = 0; n < 2; n++) {
     let sum = 0;
-    for (const c of GLASS_CELLS) sum += zone.weight[c]! * Math.min(1, raw[c]!);
+    for (const c of GLASS_CELLS) sum += weight[c]! * Math.min(1, bugs.raw[c]!);
     grow = Math.min(2.5, Math.max(0.3, grow * Math.sqrt(target / sum)));
-    raw = render(grow);
+    bugs = render(grow);
   }
-  return scaleTo(raw, zone.weight, target);
+  return bugs;
 }
 
 /** Dark streaks of tyre rubber thrown up by the cars ahead, running from the base towards the roof. */
@@ -271,25 +299,25 @@ function rubberLayer(r: Rand, dirtiness: number): Float32Array {
     // Most start below the base, so that the edge of the glass cuts them off.
     const y0 = base + (r() < 0.7 ? -60 : height * between(r, 0.1, 0.35));
     const length = Math.max(100, (base + height - y0) * between(r, 0.4, 1));
-    const half = between(r, 6, 20);
+    // Half widths of 6 to 16 mm, so that with the unevenness a streak stays 1 to 4 cm wide.
+    const half = between(r, 6, 16);
     // The air spreads outwards as it climbs.
-    const lean = (x0 / span - 0.5) * 0.35 + between(r, -0.1, 0.1);
-    const strength = between(r, 0.4, 1);
+    const lean = (x0 / span - 0.5) * 0.3 + between(r, -0.04, 0.04);
+    const strength = between(r, 0.35, 0.75);
     const seed = (r() * 4294967296) >>> 0;
-    const sway = Math.abs(lean) * length + half * 2 + 30;
+    const sway = Math.abs(lean) * length + half * 2 + 20;
     paint(out, x0 - sway, x0 + sway, y0 - 20, y0 + length, (px, py) => {
       const t = (py - y0) / length;
       if (t < 0 || t > 1) return 0;
-      const wander = (noise(seed, py / 110, 0) - 0.5) * 40 + (noise(seed + 4, py / 30, 0) - 0.5) * 9;
-      const centre = x0 + lean * (py - y0) + wander;
-      const width = half * (1 - 0.4 * t) * (0.4 + 1.2 * noise(seed + 1, py / 40, 1));
-      const off = Math.abs(px - centre) / width;
-      if (off >= 1) return 0;
-      // Fine filaments along the flow, and gaps where the streak breaks up.
-      const thread = clamp01((noise(seed + 2, (px - centre) / 6 + 50, py / 80) - 0.2) * 1.8);
-      const gap = clamp01((noise(seed + 3, px / 22, py / 45) - 0.2 - 0.15 * t) * 3);
+      const centre = x0 + lean * (py - y0) + (noise(seed, py / 140, 0) - 0.5) * 14;
+      const width = half * (1 - 0.2 * t) * (0.8 + 0.45 * noise(seed + 1, py / 40, 1));
+      const off = (px - centre) / width;
+      if (off <= -1 || off >= 1) return 0;
+      // Fine filaments along the flow, and places where the streak thins out or breaks.
+      const thread = clamp01((noise(seed + 2, (px - centre) / 4.5 + 50, py / 220) - 0.3) * 2.4);
+      const gap = clamp01((noise(seed + 3, px / 30, py / 45) - 0.18 - 0.15 * t) * 2.5);
       const fade = Math.min(1, (1 - t) * 2.5, y0 > base ? t * 6 : 1);
-      return strength * (1 - off * off) * (0.2 + 0.8 * thread) * gap * fade;
+      return strength * (1 - off * off * off * off) * (0.15 + 0.85 * thread) * (0.15 + 0.85 * gap) * fade;
     });
   }
   return out;
@@ -299,23 +327,36 @@ function rubberLayer(r: Rand, dirtiness: number): Float32Array {
 const MEAN = {
   dust: (d: number) => d * (0.52 - 0.14 * d),
   bugs: (d: number) => 0.085 * d,
-  rubber: (d: number) => d * (0.14 - 0.03 * d),
+  rubber: (d: number) => d * (0.085 - 0.02 * d),
 };
+
+/** The weight of the whole glass and a separate random seed per type, so that one does not shift another. */
+function setup(seed: number, weight: Float32Array) {
+  let total = 0;
+  for (const c of GLASS_CELLS) total += weight[c]!;
+  const r = mulberry32(seed);
+  const [dust, bugs, rubber] = [r, r, r].map((f) => (f() * 4294967296) >>> 0) as [number, number, number];
+  return { total, dust, bugs, rubber };
+}
+
+/** The bug splats of a windscreen with their final sizes, as `generate` paints them. */
+export function bugSplats(seed: number, dirtiness: number, zone: SightZone = driverZone()): Splat[] {
+  const d = clamp01(dirtiness);
+  if (d === 0) return [];
+  const { total, bugs } = setup(seed, zone.weight);
+  return bugLayer(mulberry32(bugs), d, zone.weight, MEAN.bugs(d) * total).splats;
+}
 
 /** A dirty windscreen: the same seed and dirtiness (0 to 1) always give the same grid. */
 export function generate(seed: number, dirtiness: number, zone: SightZone = driverZone()): DirtGrid {
   const grid = new DirtGrid(zone.weight);
   const d = clamp01(dirtiness);
   if (d > 0) {
-    let total = 0;
-    for (const c of GLASS_CELLS) total += zone.weight[c]!;
-    const r = mulberry32(seed);
-    // Separate streams, so that one type does not shift when another draws more numbers.
-    const [dustSeed, bugSeed, rubberSeed] = [r, r, r].map((f) => (f() * 4294967296) >>> 0) as [number, number, number];
+    const { total, dust, bugs, rubber } = setup(seed, zone.weight);
     const layers = {
-      dust: scaleTo(dustLayer(dustSeed), zone.weight, MEAN.dust(d) * total),
-      bugs: bugLayer(mulberry32(bugSeed), d, zone, MEAN.bugs(d) * total),
-      rubber: scaleTo(rubberLayer(mulberry32(rubberSeed), d), zone.weight, MEAN.rubber(d) * total),
+      dust: scaleTo(dustLayer(dust), zone.weight, MEAN.dust(d) * total),
+      bugs: scaleTo(bugLayer(mulberry32(bugs), d, zone.weight, MEAN.bugs(d) * total).raw, zone.weight, MEAN.bugs(d) * total),
+      rubber: scaleTo(rubberLayer(mulberry32(rubber), d), zone.weight, MEAN.rubber(d) * total),
     };
     for (const field of ['dust', 'bugs', 'rubber'] as const) {
       // Steps of 1/255, the precision of the texture: tiny differences cannot matter.

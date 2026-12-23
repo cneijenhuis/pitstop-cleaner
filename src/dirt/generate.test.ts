@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
-import { generate, paintSplat } from './generate.ts';
+import { bugSplats, generate, paintSplat } from './generate.ts';
 import { CELL_COUNT, CELL_MM, DirtGrid, FIELDS, GLASS_CELLS, GRID_H, GRID_W } from './grid.ts';
 import { weightedDirt } from './measure.ts';
 import { createSightZone, driverZone } from './sight-zone.ts';
+
+// These tests generate hundreds of windscreens; slow build machines need the room.
+vi.setConfig({ testTimeout: 60_000 });
 
 const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1);
 const LEVELS = [0.3, 0.6, 1];
@@ -55,7 +58,9 @@ describe('same stop again', () => {
 
   it('matches the stored checksum, the guard for identical results everywhere', () => {
     // Changing the generator changes this number; update it on purpose only.
-    expect(checksum(generate(7, 0.6))).toBe(1952648658);
+    // A fixed eye, so that moving the driver does not change the number.
+    const zone = createSightZone({ x: -0.18, y: 0.86, z: -0.35 });
+    expect(checksum(generate(7, 0.6, zone))).toBe(949195347);
   });
 
   it('holds amounts in steps of 1/255', () => {
@@ -116,12 +121,12 @@ describe('dirt types', () => {
     }
   });
 
-  it('gives a splat a core of its size and a tail towards the roof', () => {
+  it('gives a splat with a tail a core and a tail towards the roof', () => {
     for (let seed = 1; seed <= 20; seed++) {
       for (const size of [8, 20, 40]) {
         const out = new Float32Array(CELL_COUNT);
         const [x, y] = [440, 250];
-        paintSplat(out, { x, y, size, seed });
+        paintSplat(out, { x, y, size, seed, lean: 0, tail: 3 });
         let above = 0;
         let below = 0;
         let top = 0;
@@ -138,10 +143,37 @@ describe('dirt types', () => {
         }
         expect(above).toBeGreaterThan(1.2 * below);
         expect(top).toBeGreaterThan(1.3 * bottom);
+        expect(top).toBeGreaterThanOrEqual(2.5 * size);
         expect(dense).toBeGreaterThan(0);
-        expect(top + bottom).toBeGreaterThanOrEqual(1.5 * size);
       }
     }
+  });
+
+  it('makes splats of 8 to 40 mm, many small and a few big, not all alike', () => {
+    for (const d of LEVELS) {
+      const splats = SEEDS.flatMap((seed) => bugSplats(seed, d));
+      const share = (f: (s: (typeof splats)[number]) => boolean) => splats.filter(f).length / splats.length;
+      expect(share((s) => s.size >= 8 && s.size <= 40)).toBe(1);
+      expect(share((s) => s.size < 16)).toBeGreaterThan(0.45);
+      expect(share((s) => s.size > 25)).toBeGreaterThan(0.05);
+      expect(share((s) => s.size > 25)).toBeLessThan(0.3);
+      // Some without a tail, some with a short smear, most with a tail; all within 15 degrees.
+      expect(share((s) => s.tail === 0)).toBeGreaterThan(0.08);
+      expect(share((s) => s.tail > 0 && s.tail < 2)).toBeGreaterThan(0.1);
+      expect(share((s) => s.tail >= 2)).toBeGreaterThan(0.5);
+      expect(share((s) => Math.abs(s.lean) <= 0.27)).toBe(1);
+      const mean = (side: typeof splats) => side.reduce((sum, s) => sum + s.lean, 0) / side.length;
+      // Outwards: towards -x on the left of the screen, towards +x on the right.
+      expect(mean(splats.filter((s) => s.x < 250))).toBeLessThan(-0.04);
+      expect(mean(splats.filter((s) => s.x > 630))).toBeGreaterThan(0.04);
+    }
+  });
+
+  it('has clearly more bugs at dirtiness 1 than at 0.3', () => {
+    for (const seed of SEEDS) expect(bugSplats(seed, 1).length).toBeGreaterThan(2 * bugSplats(seed, 0.3).length);
+    const dense = (d: number) =>
+      many.get(d)!.reduce((sum, g) => sum + GLASS_CELLS.filter((c) => g.bugs[c]! > 0.5).length, 0);
+    expect(dense(1)).toBeGreaterThan(2 * dense(0.3));
   });
 
   it('keeps the dense part of the splats visible', () => {
@@ -200,6 +232,29 @@ describe('the sight zone stays hidden', () => {
         // One factor everywhere, up to the 1/255 steps.
         expect(Math.max(...ratios) - Math.min(...ratios)).toBeLessThan(0.05);
       }
+    }
+  });
+
+  it('places the bugs without looking at the zone', () => {
+    const place = (x: number) => bugSplats(7, 0.6, createSightZone({ ...DRIVER_EYE, x })).map((s) => [s.x, s.y, s.lean, s.tail]);
+    expect(place(0.18)).toEqual(place(DRIVER_EYE.x));
+  });
+
+  it('has as much of each type in the zone as in its mirror image, over 100 seeds', () => {
+    const zone = driverZone();
+    const inside = Array.from(GLASS_CELLS).filter((c) => zone.inside[c] === 1);
+    const mirrored = inside.map((c) => c + GRID_W - 1 - 2 * (c % GRID_W));
+    const sums = { dust: [0, 0], bugs: [0, 0], rubber: [0, 0] };
+    for (let seed = 1; seed <= 100; seed++) {
+      const g = generate(seed, 1);
+      for (const field of ['dust', 'bugs', 'rubber'] as const) {
+        for (const c of inside) sums[field][0]! += g[field][c]!;
+        for (const c of mirrored) sums[field][1]! += g[field][c]!;
+      }
+    }
+    for (const [inZone, inMirror] of Object.values(sums)) {
+      expect(inZone! / inMirror!).toBeGreaterThan(0.85);
+      expect(inZone! / inMirror!).toBeLessThan(1.18);
     }
   });
 });

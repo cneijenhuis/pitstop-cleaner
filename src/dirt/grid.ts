@@ -11,6 +11,18 @@ export const CELL_COUNT = GRID_W * GRID_H;
 /** Cell size on the unrolled glass in millimetres. */
 export const CELL_MM = { u: (GLASS_UV_SIZE.u * 1000) / GRID_W, v: (GLASS_UV_SIZE.v * 1000) / GRID_H };
 
+/** Centre of a cell on the unrolled glass, millimetres: x along u, y along v. */
+export function cellCentre(cell: number): [number, number] {
+  return [((cell % GRID_W) + 0.5) * CELL_MM.u, (Math.floor(cell / GRID_W) + 0.5) * CELL_MM.v];
+}
+
+/** The cell holding the point (x, y) in millimetres, or -1 outside the UV square. */
+export function cellAt(x: number, y: number): number {
+  const i = Math.floor(x / CELL_MM.u);
+  const j = Math.floor(y / CELL_MM.v);
+  return i >= 0 && i < GRID_W && j >= 0 && j < GRID_H ? j * GRID_W + i : -1;
+}
+
 /** 1 for cells whose centre is on the glass. */
 export const GLASS_MASK = new Uint8Array(CELL_COUNT);
 for (let j = 0; j < GRID_H; j++) {
@@ -24,7 +36,12 @@ export const GLASS_CELLS = Uint16Array.from(Array.from(GLASS_MASK.keys()).filter
 export const FIELDS = ['dust', 'bugs', 'rubber', 'smear', 'fluid'] as const;
 export type Field = (typeof FIELDS)[number];
 
-/** Amounts from 0 to 1 per cell. Cells off the glass stay empty. */
+/**
+ * Amounts from 0 to 1 per cell. Cells off the glass stay empty.
+ *
+ * Tools must change cells with `set` or `add`. Writing into the arrays directly skips the version counter
+ * (nothing is uploaded), the 0 to 1 limits and the glass mask.
+ */
 export class DirtGrid {
   readonly dust = new Float32Array(CELL_COUNT);
   readonly bugs = new Float32Array(CELL_COUNT);

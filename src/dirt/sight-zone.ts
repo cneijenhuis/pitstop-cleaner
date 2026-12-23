@@ -2,7 +2,7 @@ import type { Vec3 } from '../camera/math.ts';
 import { DEG } from '../camera/math.ts';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
 import { buildWindscreen } from '../scene/windscreen.ts';
-import { CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W } from './grid.ts';
+import { CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellCentre } from './grid.ts';
 
 /** How far below straight ahead the driver looks. */
 export const SIGHT_PITCH = 5 * DEG;
@@ -66,8 +66,8 @@ export function createSightZone(eye: Vec3 = DRIVER_EYE): SightZone {
   // Whole millimetres and 1/64 weights: tiny differences in the trigonometry cannot change a cell.
   const cx = Math.round(u * GRID_W * CELL_MM.u);
   const cy = Math.round(v * GRID_H * CELL_MM.v);
-  const dx = (cell: number) => ((cell % GRID_W) + 0.5) * CELL_MM.u - cx;
-  const dy = (cell: number) => (Math.floor(cell / GRID_W) + 0.5) * CELL_MM.v - cy;
+  const dx = (cell: number) => cellCentre(cell)[0] - cx;
+  const dy = (cell: number) => cellCentre(cell)[1] - cy;
 
   // Height of the ellipse such that it holds `ZONE_SHARE` of the glass, wherever the centre is.
   const sizes = Array.from(GLASS_CELLS, (c) => Math.sqrt((dx(c) / ASPECT) ** 2 + dy(c) ** 2)).sort((a, b) => a - b);
