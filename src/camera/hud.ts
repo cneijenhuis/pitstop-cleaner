@@ -69,7 +69,7 @@ export function createHud(
       } else if (e.pointerType === 'mouse') {
         if (e.button === 0) controls.select(tool);
       } else if (tool === 'spray' && !(controls.active === 'spray' && onGlass(point(e)))) {
-        controls.holdBottle(e.pointerId, e.timeStamp);
+        controls.holdBottle(e.pointerId);
       } else {
         // A finger may start its stroke on the hand: the raised hand hides a corner of the glass, and one can
         // take the cloth and drag it there. Not before it moves: a tap that only selects must leave no mark.
@@ -93,7 +93,7 @@ export function createHud(
       if (through === e.pointerId) {
         through = null;
         controls.mouse(point(e), e.type === 'pointerup' ? e.buttons : 0);
-      } else if (e.pointerType !== 'mouse') controls.lift(e.pointerId, e.timeStamp, e.type !== 'pointerup');
+      } else if (e.pointerType !== 'mouse') controls.lift(e.pointerId, e.type !== 'pointerup');
     };
     element.addEventListener('pointerup', up);
     element.addEventListener('pointercancel', up);

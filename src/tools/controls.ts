@@ -1,4 +1,3 @@
-import { TAP_MAX_MS } from '../camera/pointer.ts';
 import type { ScreenPoint } from './glass-hit.ts';
 import type { Action } from './tools.ts';
 
@@ -20,7 +19,7 @@ export class Controls {
   /** The tool a finger on the glass uses. */
   active: Tool = 'cloth';
   private finger: { id: number; at: ScreenPoint } | null = null;
-  private bottle: { id: number; since: number; used: boolean } | null = null;
+  private bottle: { id: number; used: boolean } | null = null;
   /** Mouse buttons and Space that are down and count, in the order they were pressed. */
   private pressed: Button[] = [];
   private mouseButtons = 0;
@@ -47,7 +46,7 @@ export class Controls {
   }
 
   /** A finger went up or was cancelled, on the canvas or on the bottle. */
-  lift(id: number, time = 0, cancelled = false): void {
+  lift(id: number, cancelled = false): void {
     if (this.finger?.id === id) {
       this.finger = null;
       // A cancelled press was no press: drop its dab.
@@ -56,13 +55,13 @@ export class Controls {
     const bottle = this.bottle;
     if (bottle?.id !== id) return;
     this.bottle = null;
-    // A tap switches to the spray; a hold that was used returns to the tool before.
-    if (!cancelled && !bottle.used && time - bottle.since < TAP_MAX_MS) this.active = 'spray';
+    // A press of any length switches to the spray, unless it was used to spray: then the tool before returns.
+    if (!cancelled && !bottle.used) this.active = 'spray';
   }
 
   /** A finger went down on the bottle: it sprays for as long as it is held. */
-  holdBottle(id: number, time: number): void {
-    this.bottle ??= { id, since: time, used: false };
+  holdBottle(id: number): void {
+    this.bottle ??= { id, used: false };
   }
 
   select(tool: Tool): void {

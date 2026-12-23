@@ -45,7 +45,7 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
   };
   const up = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') controls.mouse(point(e), e.type === 'pointerup' ? e.buttons : 0);
-    else controls.lift(e.pointerId, e.timeStamp, e.type !== 'pointerup');
+    else controls.lift(e.pointerId, e.type !== 'pointerup');
     if (e.pointerId !== looking) return;
     looking = null;
     if (e.type === 'pointerup' && tracker.end(e.timeStamp) === 'tap' && target.currentPhase === 'standing') jump();

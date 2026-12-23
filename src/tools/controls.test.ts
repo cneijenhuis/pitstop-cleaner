@@ -35,8 +35,8 @@ describe('one finger', () => {
 
   it('sprays after a tap on the bottle, until the cloth is tapped', () => {
     const c = new Controls();
-    c.holdBottle(5, 0);
-    c.lift(5, 100);
+    c.holdBottle(5);
+    c.lift(5);
     expect(c.active).toBe('spray');
     expect(drag(c).action).toBe('spray');
     expect(drag(c).action).toBe('spray');
@@ -69,7 +69,7 @@ describe('dab', () => {
   it('counts a tap that starts and ends between two steps, of a finger or the mouse', () => {
     const c = new Controls();
     c.press(1, a);
-    c.lift(1, 5);
+    c.lift(1);
     expect(c.take()).toEqual({ action: 'wipe', at: null, moves: [[a, a]] });
     c.mouse(b, 1);
     c.mouse(b, 0);
@@ -79,7 +79,7 @@ describe('dab', () => {
   it('gives nothing for a cancelled press, the spray or Space', () => {
     const c = new Controls();
     c.press(1, a);
-    c.lift(1, 5, true);
+    c.lift(1, true);
     expect(c.take()).toEqual({ action: null, at: null, moves: [] });
     c.mouse(a, 2);
     expect(c.take().moves).toEqual([]);
@@ -92,11 +92,11 @@ describe('dab', () => {
 describe('two thumbs', () => {
   it('sprays while the bottle is held and wipes again afterwards', () => {
     const c = new Controls();
-    c.holdBottle(5, 0);
+    c.holdBottle(5);
     expect(c.bottleHeld).toBe(true);
     expect(drag(c).action).toBe('spray');
-    // Released soon after: still not a tap, since it was used.
-    c.lift(5, 200);
+    // Used while held: no selection.
+    c.lift(5);
     expect(c.active).toBe('cloth');
     expect(drag(c).action).toBe('wipe');
   });
@@ -106,18 +106,19 @@ describe('two thumbs', () => {
     c.press(1, a);
     c.move(1, b);
     expect(c.take().action).toBe('wipe');
-    c.holdBottle(5, 0);
+    c.holdBottle(5);
     c.move(1, a);
     expect(c.take()).toEqual({ action: 'spray', at: a, moves: [[b, a]] });
   });
 
-  it('a long hold without use, or a cancel, selects nothing', () => {
+  it('selects the spray after a press without use, but not after a cancelled one', () => {
     const c = new Controls();
-    c.holdBottle(5, 0);
-    c.lift(5, 900);
-    c.holdBottle(6, 0);
-    c.lift(6, 100, true);
+    c.holdBottle(6);
+    c.lift(6, true);
     expect(c.active).toBe('cloth');
+    c.holdBottle(5);
+    c.lift(5);
+    expect(c.active).toBe('spray');
   });
 });
 
@@ -164,7 +165,7 @@ describe('nothing stays stuck', () => {
     const c = new Controls();
     c.mouse(a, 1);
     c.space(true);
-    c.holdBottle(5, 0);
+    c.holdBottle(5);
     c.press(1, a);
     return c;
   };
@@ -177,7 +178,7 @@ describe('nothing stays stuck', () => {
     // The finger and the mouse button are still down and move: nothing happens.
     c.move(1, b);
     c.mouse(b, 1);
-    c.lift(5, 10);
+    c.lift(5);
     expect(c.take()).toEqual({ action: null, at: null, moves: [] });
     expect(c.active).toBe('cloth');
     c.mouse(b, 0);
@@ -196,7 +197,7 @@ describe('nothing stays stuck', () => {
   it('a cancelled pointer ends its stroke', () => {
     const c = new Controls();
     c.press(1, a);
-    c.lift(1, 10, true);
+    c.lift(1, true);
     expect(c.take().action).toBeNull();
     c.press(2, b);
     expect(c.take().action).toBe('wipe');
