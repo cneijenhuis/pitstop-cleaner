@@ -3,11 +3,11 @@
 ## ADDED Requirements
 
 ### Requirement: Visible dirt on the windscreen
-The windscreen SHALL show the grid's dirt in the right place and amount from the standing and the hood pose. Dust, bugs and rubber film SHALL be told apart at a glance on the dark glass at dusk. Dirt SHALL look matt and SHALL dull the reflections under it, while clean glass keeps its reflection. Dirt SHALL reach the visible edge of the glass without a clean rim. Dirt SHALL NOT use red.
+The windscreen SHALL show the grid's dirt in the right place and amount from the standing and the hood pose. Dust, bugs and rubber SHALL be told apart at a glance on the dark glass at dusk. Dirt SHALL look matt and SHALL dull the reflections under it, while clean glass keeps its reflection. Dirt SHALL reach the visible edge of the glass without a clean rim. Dirt SHALL NOT use red.
 
 #### Scenario: Telling the types apart
 - **WHEN** the hood pose is shown at 390x844 with dirtiness 0.6
-- **THEN** a pale film, separate bug splats and dark streaks are recognisable without zooming in
+- **THEN** a grey-brown film, separate pale bug marks and dark specks are recognisable without zooming in
 
 #### Scenario: Clean against dirty
 - **WHEN** a patch of the grid is emptied while the rest stays dirty
@@ -18,11 +18,11 @@ The windscreen SHALL show the grid's dirt in the right place and amount from the
 - **THEN** it appears at the lower left, within 1 cm of that cell
 
 ### Requirement: Organic look
-Dirt edges SHALL look irregular and natural. Individual grid cells SHALL NOT be recognisable as squares or steps from either pose, on phones and on desktop.
+Dirt edges SHALL look irregular and natural. Bug marks SHALL look like thin sprays of fine specks with the glass showing through, not like solid blobs. Individual grid cells SHALL NOT be recognisable as squares or steps from either pose, on phones and on desktop.
 
 #### Scenario: Close view
 - **WHEN** the hood pose is shown at 1280x800
-- **THEN** bug splats and streaks have smooth or irregular edges and no cell pattern is visible
+- **THEN** bug marks and specks have smooth or irregular edges and no cell pattern is visible
 
 ### Requirement: Dirt drawing cost
 Drawing the dirt SHALL add no draw calls. The grid SHALL be sent to the graphics chip only in frames where it changed. Changing the grid every frame SHALL cost less than 2 ms per frame on the main thread, including the measurements when they are requested.

@@ -10,7 +10,8 @@
 
 ## 3. Rendering
 - [x] 3.1 `src/scene/windscreen-material.ts`: grid texture, shader extension, noise. Verify: Vitest that the replaced shader chunks exist and that nothing uploads without a change; screenshot with one marked cell at the lower left.
-- [ ] 3.2 Three looks for the dirt in one contact sheet (hood pose at 390×844 and 844×390, standing pose, labelled A to C). Verify: the user picks one; the others are removed.
+- [x] 3.2 Three looks for the dirt in one contact sheet (hood pose at 390×844 and 844×390, standing pose, labelled A to C). The user picked C, with smaller bug marks and without the dark stripes.
+- [ ] 3.4 Rework bugs and rubber after the photos, on look C; remove looks A and B. Verify: Vitest for sizes and counts, before/after sheet, approved by the user.
 - [x] 3.3 Wire into `scene.ts`. Verify: screenshots from both poses at 390×844, 844×390 and 1280×800, one with an emptied patch; draw calls equal to a clean windscreen.
 
 ## 4. Budget and docs

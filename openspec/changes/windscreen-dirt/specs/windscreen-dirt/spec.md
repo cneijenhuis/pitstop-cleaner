@@ -3,26 +3,30 @@
 ## ADDED Requirements
 
 ### Requirement: Dirt grid
-The windscreen's state SHALL be a grid of square cells of at most 6 mm over the windscreen's UV space. Each cell SHALL store the amounts of dust, bugs, rubber film, smearing and cleaning fluid, each from 0 to 1. Cells off the visible glass, including those under its seal, SHALL always be empty and SHALL NOT count in any measurement. The model SHALL NOT depend on the DOM or WebGL.
+The windscreen's state SHALL be a grid of square cells of at most 6 mm over the windscreen's UV space. Each cell SHALL store the amounts of dust, bugs, rubber, smearing and cleaning fluid, each from 0 to 1. Cells off the visible glass, including those under its seal, SHALL always be empty and SHALL NOT count in any measurement. The model SHALL NOT depend on the DOM or WebGL.
 
 #### Scenario: Cells off the visible glass
 - **WHEN** a windscreen is generated at the highest dirtiness
 - **THEN** every cell whose centre is beside the glass or under the lip of its seal, as seen from the hood pose, holds nothing, and all measurements use only the other cells
 
 #### Scenario: Amount limits
-- **WHEN** several splats and streaks overlap in one cell
+- **WHEN** several bug marks and rubber smudges overlap in one cell
 - **THEN** no amount in that cell exceeds 1 or falls below 0
 
 ### Requirement: Dirt types
-A dirty windscreen SHALL combine three types: dust as a thin uneven film over the whole glass, bugs as dense splats of 8 to 40 mm most with a tail towards the roof, and rubber film as streaks running from the base towards the roof. Bugs SHALL be densest in the lower and middle part of the glass.
+A dirty windscreen SHALL combine three types: dust as a thin uneven film over the whole glass, bugs as small marks of at most 20 mm, most of them under 10 mm, some with a thin trace towards the roof, and rubber as small dark specks and short smudges scattered over the glass. No type SHALL form long stripes. Bugs SHALL be densest in the lower and middle part of the glass.
 
 #### Scenario: All types present
 - **WHEN** a windscreen is generated at dirtiness 0.3 or higher
-- **THEN** it has dust on at least 90% of the cells on the visible glass, at least 8 separate bug splats and at least 3 rubber streaks
+- **THEN** it has dust on at least 90% of the cells on the visible glass, at least 8 separate bug marks and at least 20 separate rubber specks
 
 #### Scenario: Where the bugs are
-- **WHEN** the bug splats of 50 seeds are added up
+- **WHEN** the bug marks of 50 seeds are added up
 - **THEN** the lower half of the glass holds more bug dirt than the upper half, and the middle third more than either side third
+
+#### Scenario: Nothing oversized
+- **WHEN** 50 seeds are generated at dirtiness 1
+- **THEN** no bug mark is wider than 20 mm without its trace, and no rubber smudge is longer than 40 mm
 
 ### Requirement: Seeded generator
 A pure function SHALL create the windscreen from a seed and a dirtiness from 0 to 1. The same inputs SHALL give the identical grid on every device. Dirtiness 0 SHALL give clean glass, and more dirtiness SHALL give more dirt. Different seeds at the same dirtiness SHALL be comparably hard, so that scores can be compared.
@@ -55,7 +59,7 @@ The model SHALL define a sight zone: a rounded area in front of the driver's eye
 - **THEN** nothing marks the sight zone
 
 ### Requirement: Coverage and quality measurements
-Coverage SHALL be the weighted share of the starting dirt that is gone, from 0 for an untouched windscreen to 1 when no dirt is left. Dust, rubber film and bugs SHALL count by how much they block the view. Quality SHALL be 1 minus the weighted average smearing on the glass. Fluid SHALL NOT affect either.
+Coverage SHALL be the weighted share of the starting dirt that is gone, from 0 for an untouched windscreen to 1 when no dirt is left. Dust, rubber and bugs SHALL count by how much they block the view. Quality SHALL be 1 minus the weighted average smearing on the glass. Fluid SHALL NOT affect either.
 
 #### Scenario: Untouched and spotless
 - **WHEN** coverage is measured on a fresh windscreen and again after all dirt is removed
