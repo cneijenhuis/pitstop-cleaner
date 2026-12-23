@@ -37,7 +37,8 @@ export function noise(length: number): Float32Array<ArrayBuffer> {
 }
 
 export class SoundEngine {
-  private readonly master: GainNode;
+  /** The master volume: everything heard goes through it. */
+  readonly master: GainNode;
   private readonly gains: Record<keyof typeof GAIN, GainNode>;
   private readonly filters: { rub: BiquadFilterNode; scratch: BiquadFilterNode; swish: BiquadFilterNode };
   private last: Levels = SILENT;

@@ -1,0 +1,223 @@
+/*
+ * Our own stop: the car's engine and its crew, all taken from the moment of the round. Nothing runs on a
+ * clock of its own: what lasts is cut to end with its stretch, what is short plays only if it is due now, and
+ * when the moment jumps (a new round, a stall, sound that slept) everything is dropped and taken up afresh.
+ */
+import { stopPlan } from '../round/stop-plan.ts';
+import type { StopPlan } from '../round/stop-plan.ts';
+import type { RoundMoment, RoundPhase } from '../round/phase.ts';
+import { crewCues } from './crew-cues.ts';
+import type { LastingCue, Shot, ShotCue } from './crew-cues.ts';
+import { motorVoice } from './motor-voice.ts';
+import type { MotorParts, MotorVoice } from './motor-voice.ts';
+import { cycleHz, MOTORS } from './motors.ts';
+import { buffer, filter, gain, loop, panner, release } from './nodes.ts';
+import { ownEngine } from './own-car.ts';
+import type { OwnEngine } from './own-car.ts';
+import { beep, clunk, fuel, gun, knock, starter, thud } from './samples.ts';
+import { panAt } from './stereo.ts';
+
+/** A short sound later than this after its time is not played at all (s). */
+export const LATE = 0.05;
+/** The moment and the audio clock may drift apart by this much before all is taken up afresh (s). */
+const DRIFT = 0.1;
+/** Where the player listens from: on the nose of the car. */
+const EAR = { x: 0, z: -0.5 };
+
+const SHOT_GAIN: Record<Shot, number> = { clunk: 0.3, thud: 0.6, knock: 0.3, starter: 0.35, beep: 0.16, timeUp: 0.2 };
+
+interface Running {
+  cue: LastingCue;
+  source: AudioScheduledSourceNode;
+  level: GainNode;
+}
+
+export class StopSounds {
+  private readonly shots: Record<Shot, AudioBuffer>;
+  private readonly gunSample: AudioBuffer;
+  private readonly fuelSample: AudioBuffer;
+  private readonly running: Running[] = [];
+  private readonly short = new Set<AudioBufferSourceNode>();
+  private plan: StopPlan = stopPlan(30);
+  private cues = crewCues(this.plan);
+  private stop = 30;
+  private phase: RoundPhase | null = null;
+  private t = 0;
+  /** Audio clock less the moment's time, when they were last in step. */
+  private offset = 0;
+  private motor: MotorVoice | null = null;
+  private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, z: 0 };
+  private readonly sent = { rpm: 0, level: -1, bright: 0, rush: -1, pan: 2 };
+
+  constructor(private readonly ctx: BaseAudioContext, private readonly parts: MotorParts, private readonly out: AudioNode) {
+    const rate = ctx.sampleRate;
+    const make = (samples: Float32Array<ArrayBuffer>) => buffer(ctx, samples);
+    this.shots = {
+      clunk: make(clunk(rate)),
+      thud: make(thud(rate)),
+      knock: make(knock(rate)),
+      starter: make(starter(rate)),
+      beep: make(beep(rate, 1050, 0.11)),
+      timeUp: make(beep(rate, 700, 0.6)),
+    };
+    this.gunSample = make(gun(rate));
+    this.fuelSample = make(fuel(rate));
+  }
+
+  /** Lasting sounds and engine under way: none once the box is quiet. */
+  get count(): number {
+    return this.running.length + (this.motor ? 1 : 0);
+  }
+
+  /** Drop everything now; the next moment takes it up again. */
+  hush(now: number): void {
+    for (const r of this.running) this.end(r, now);
+    this.running.length = 0;
+    for (const source of this.short) source.stop(now);
+    this.short.clear();
+    this.motor?.level.cancelScheduledValues(0);
+    this.motor?.level.setValueAtTime(0, now);
+    this.motor?.stop(now);
+    this.motor = null;
+    this.phase = null;
+  }
+
+  update(now: number, moment: RoundMoment | undefined, yaw: number): void {
+    if (!moment) {
+      if (this.phase) this.hush(now);
+      return;
+    }
+    const { phase, t, stop } = moment;
+    if (stop !== this.stop) {
+      this.stop = stop;
+      this.plan = stopPlan(stop);
+      this.cues = crewCues(this.plan);
+      this.phase = null;
+    }
+    const same = phase === this.phase && t >= this.t;
+    if (same && t === this.t) return this.drive(now, moment, yaw);
+    // The car was released as the time ran out: that is when "time up" is due.
+    const timeUp = this.phase === 'stopped' && phase === 'leaving' && this.t < stop && stop - this.t <= LATE && t <= LATE;
+    if (this.phase !== null && (!same || Math.abs(now - t - this.offset) > DRIFT)) {
+      const next = same || (this.phase === 'arriving' && phase === 'stopped') || (this.phase === 'stopped' && phase === 'leaving') || (this.phase === 'leaving' && phase === 'over');
+      // The round going on keeps the engine; anything else drops it too.
+      for (const r of this.running) this.end(r, now);
+      this.running.length = 0;
+      if (!next) this.hush(now);
+      this.offset = now - t;
+    } else if (this.phase === null) this.offset = now - t;
+    const after = same ? this.t : -1;
+    this.phase = phase;
+    this.t = t;
+
+    if (timeUp) this.shot(this.cues.shots[this.cues.shots.length - 1]!, now, yaw);
+    if (phase === 'stopped') {
+      for (const cue of this.cues.shots) if (cue.at > after && cue.at <= t && t - cue.at <= LATE) this.shot(cue, now, yaw);
+      for (const cue of this.cues.lasting) {
+        if (t < cue.from || t >= cue.to || this.running.some((r) => r.cue === cue)) continue;
+        this.running.push(this.start(cue, now, t, yaw));
+      }
+    }
+    for (let i = this.running.length - 1; i >= 0; i--) {
+      if (phase === 'stopped' && t < this.running[i]!.cue.to) continue;
+      this.end(this.running[i]!, now);
+      this.running.splice(i, 1);
+    }
+    this.drive(now, moment, yaw);
+  }
+
+  private side(place: { x: number; z: number }, yaw: number): number {
+    return panAt(place.x - EAR.x, place.z - EAR.z, yaw);
+  }
+
+  private shot(cue: ShotCue, now: number, yaw: number): void {
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.shots[cue.sound];
+    source.playbackRate.value = cue.rate;
+    const beeping = cue.sound === 'beep' || cue.sound === 'timeUp';
+    const to = panner(this.ctx, beeping ? 0 : this.side(cue.place, yaw), this.out);
+    const level = gain(this.ctx, SHOT_GAIN[cue.sound] * cue.level, to.input);
+    source.connect(level);
+    source.start(now);
+    this.short.add(source);
+    release(source, level, to.input);
+    const done = source.onended!;
+    source.onended = (e) => {
+      this.short.delete(source);
+      done.call(source, e);
+    };
+  }
+
+  /** A lasting sound from `t` to the end of its stretch, planned whole, so that it stops by itself. */
+  private start(cue: LastingCue, now: number, t: number, yaw: number): Running {
+    const ctx = this.ctx;
+    const end = now + (cue.to - t);
+    const to = panner(ctx, this.side(cue.place, yaw), this.out);
+    const level = gain(ctx, 0, to.input);
+    const envelope = (value: number, attack: number, release: number) => {
+      level.gain.setValueAtTime(0, now);
+      level.gain.linearRampToValueAtTime(value, Math.min(now + attack, end));
+      level.gain.setValueAtTime(value, Math.max(now + attack, end - release));
+      level.gain.linearRampToValueAtTime(0, Math.max(now + attack + 0.005, end));
+    };
+    let source: AudioBufferSourceNode;
+    const between: AudioNode[] = [level, to.input];
+    if (cue.sound === 'gun') {
+      source = loop(ctx, this.gunSample, level, cue.rate, 0, now);
+      // It spins up as it bites.
+      source.playbackRate.setValueAtTime(cue.rate * 0.8, now);
+      source.playbackRate.linearRampToValueAtTime(cue.rate, now + 0.12);
+      envelope(0.3, 0.012, 0.03);
+    } else if (cue.sound === 'fuel') {
+      source = loop(ctx, this.fuelSample, level, 1, 0, now);
+      envelope(0.11, 0.15, 0.12);
+    } else {
+      // Compressed air: broad noise whose colour rises as the jacks push up, and falls as they let go.
+      const rising = cue.sound === 'liftUp';
+      const band = filter(ctx, 'bandpass', 1000, 0.7, level);
+      const edge = filter(ctx, 'highpass', 500, 0.7, band);
+      const [low, high] = [900, 3800];
+      band.frequency.setValueAtTime(rising ? low : high, now);
+      band.frequency.exponentialRampToValueAtTime(rising ? high : low, Math.max(end, now + 0.02));
+      source = loop(ctx, this.parts.noise, edge, 1, rising ? 0 : 4, now);
+      between.push(band, edge);
+      envelope(0.55, 0.025, 0.14);
+    }
+    source.stop(end + 0.03);
+    release(source, ...between);
+    return { cue, source, level };
+  }
+
+  private end({ source, level }: Running, now: number): void {
+    level.gain.cancelScheduledValues(0);
+    level.gain.setTargetAtTime(0, now, 0.008);
+    source.stop(now + 0.05);
+  }
+
+  /** The engine follows the moment; it is made when it fires and taken away once it is off. */
+  private drive(now: number, moment: RoundMoment, yaw: number): void {
+    const car = ownEngine(moment, this.plan, this.car);
+    const sent = this.sent;
+    if (car.level <= 0) {
+      if (this.motor) {
+        this.motor.level.setTargetAtTime(0, now, 0.03);
+        this.motor.stop(now + 0.2);
+        this.motor = null;
+      }
+      return;
+    }
+    if (!this.motor) {
+      this.motor = motorVoice(this.ctx, this.parts, MOTORS.v8, this.out, now, 7);
+      sent.rpm = sent.bright = 0;
+      sent.level = sent.rush = -1;
+      sent.pan = 2;
+    }
+    const m = this.motor;
+    if (Math.abs(car.rpm - sent.rpm) > 15) m.pitch.setTargetAtTime(cycleHz((sent.rpm = car.rpm)), now, 0.03);
+    if (Math.abs(car.level - sent.level) > 0.01) m.level.setTargetAtTime((sent.level = car.level), now, 0.02);
+    if (Math.abs(car.bright - sent.bright) > 40) m.bright.setTargetAtTime((sent.bright = car.bright), now, 0.05);
+    if (Math.abs(car.rush - sent.rush) > 0.02) m.rush.setTargetAtTime(0.25 * (sent.rush = car.rush), now, 0.05);
+    const pan = panAt(-EAR.x, car.z - EAR.z, yaw, 1.5);
+    if (Math.abs(pan - sent.pan) > 0.03) m.pan?.setTargetAtTime((sent.pan = pan), now, 0.05);
+  }
+}

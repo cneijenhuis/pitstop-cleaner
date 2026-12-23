@@ -6,6 +6,8 @@
 import type { Action, ToolState } from '../tools/tools.ts';
 import { SoundEngine } from './engine.ts';
 import { SoundState } from './levels.ts';
+import { PitSounds } from './pit.ts';
+import type { RoundMoment } from '../round/phase.ts';
 
 /** Browsers differ in which of these they count as a gesture, so each one tries. */
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
@@ -43,6 +45,7 @@ export function createSound(host: SoundHost = browser()) {
   const state = new SoundState();
   let ctx: AudioContext | null = null;
   let engine: SoundEngine | null = null;
+  let pit: PitSounds | null = null;
   let volume = 1;
   let failed = false;
   let action: Action | null = null;
@@ -61,6 +64,11 @@ export function createSound(host: SoundHost = browser()) {
         }
         ctx = host.createContext();
         engine = new SoundEngine(ctx, volume);
+        try {
+          pit = new PitSounds(ctx, engine.master, Math.floor(Math.random() * 2 ** 32));
+        } catch {
+          // Then the tools alone are heard.
+        }
       }
       // 'suspended', or 'interrupted' on iOS after a call or another app.
       if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume()?.catch(ignore);
@@ -75,6 +83,7 @@ export function createSound(host: SoundHost = browser()) {
     if (!host.page.hidden) return wake();
     try {
       engine?.silence(ctx.currentTime);
+      pit?.hush();
       if (ctx.state !== 'closed') void ctx.suspend()?.catch(ignore);
     } catch {
       // Silence either way.
@@ -84,8 +93,8 @@ export function createSound(host: SoundHost = browser()) {
   host.page.addEventListener('visibilitychange', visibility);
 
   return {
-    /** Call after each game step with what the tools are doing. */
-    update(dt: number, tools: Readonly<ToolState>): void {
+    /** Call after each game step with what the tools are doing, the round's moment and where the player looks. */
+    update(dt: number, tools: Readonly<ToolState>, moment?: RoundMoment, yaw = 0): void {
       if (tools.action && tools.action !== action && (tools.action === 'spray' || rested >= QUIET)) {
         try {
           host.vibrate?.(PULSE);
@@ -96,7 +105,13 @@ export function createSound(host: SoundHost = browser()) {
       action = tools.action;
       rested = action ? 0 : rested + dt;
       const levels = state.step(dt, tools);
-      if (engine && ctx?.state === 'running') engine.apply(levels, ctx.currentTime);
+      if (!engine || ctx?.state !== 'running') return;
+      engine.apply(levels, ctx.currentTime);
+      try {
+        pit?.update(tools.action !== null, moment, yaw);
+      } catch {
+        pit = null;
+      }
     },
     /** For the debug readout: 'off' before the first gesture, 'failed' without support, else the context's state. */
     get state(): string {

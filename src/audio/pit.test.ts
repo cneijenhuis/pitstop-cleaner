@@ -1,0 +1,356 @@
+import { describe, expect, it } from 'vitest';
+import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
+import type { RoundMoment, RoundPhase } from '../round/phase.ts';
+import { stopPlan } from '../round/stop-plan.ts';
+import { limiterCurve, CEILING } from './balance.ts';
+import { crewCues } from './crew-cues.ts';
+import { firingHz, MOTORS } from './motors.ts';
+import { motorParts } from './motor-voice.ts';
+import { ownEngine } from './own-car.ts';
+import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
+import { PitSounds } from './pit.ts';
+import { beep, clank, clunk, fuel, gun, knock, putDown, starter, thud } from './samples.ts';
+import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, trafficSchedule } from './schedule.ts';
+import { LATE, StopSounds } from './stop-sounds.ts';
+import { panAt, sidePan, straightPan } from './stereo.ts';
+
+const take = <T>(next: () => T, n: number) => Array.from({ length: n }, next);
+
+describe('schedule', () => {
+  const events = take(eventSchedule(3), 500);
+  const groups = take(trafficSchedule(3), 500);
+
+  it('gives the same for the same seed and other for another', () => {
+    expect(take(eventSchedule(3), 500)).toEqual(events);
+    expect(take(trafficSchedule(3), 500)).toEqual(groups);
+    expect(take(eventSchedule(4), 20)).not.toEqual(events.slice(0, 20));
+    expect(take(trafficSchedule(4), 20)).not.toEqual(groups.slice(0, 20));
+  });
+
+  it('spaces events irregularly, at least four in every minute', () => {
+    const gaps = events.slice(1).map((e, i) => e.at - events[i]!.at);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(EVENT_GAP.most);
+    expect(new Set(gaps.map((g) => g.toFixed(3))).size).toBeGreaterThan(400);
+    for (let from = 0; from < 1000; from += 7) {
+      expect(events.filter((e) => e.at >= from && e.at < from + 60).length).toBeGreaterThanOrEqual(4);
+    }
+    const cheers = events.filter((e) => e.kind === 'cheer');
+    cheers.slice(1).forEach((c, i) => expect(c.at - cheers[i]!.at).toBeGreaterThanOrEqual(CHEER_GAP.least - 1e-9));
+    expect(new Set(events.map((e) => e.kind))).toEqual(new Set(['gun', 'clank', 'putdown', 'cheer']));
+  });
+
+  it('sends single cars and groups of two to five', () => {
+    expect(new Set(groups.map((g) => g.length))).toEqual(new Set([1, 2, 3, 4, GROUP_MOST]));
+    groups.forEach((group, i) => {
+      group.slice(1).forEach((car, k) => {
+        const gap = car.at - group[k]!.at;
+        expect(gap).toBeGreaterThanOrEqual(CAR_GAP.least - 1e-9);
+        expect(gap).toBeLessThanOrEqual(CAR_GAP.most + 1e-9);
+        expect(car.kind).not.toBe(group[k]!.kind);
+      });
+      if (!i) return;
+      const gap = group[0]!.at - groups[i - 1]!.at(-1)!.at;
+      expect(gap).toBeGreaterThanOrEqual(GROUP_GAP.least - 1e-9);
+      expect(gap).toBeLessThanOrEqual(GROUP_GAP.most + 1e-9);
+    });
+  });
+
+  it('never has more cars in hearing than a group holds', () => {
+    const times = groups.flat().map((c) => c.at);
+    for (const at of times) {
+      const now = at - LEAD;
+      expect(times.filter((t) => t - LEAD <= now && t + TAIL > now).length).toBeLessThanOrEqual(GROUP_MOST);
+    }
+  });
+});
+
+describe('a passing car', () => {
+  it('drops in pitch from about 1.25 to 0.8', () => {
+    expect(doppler(70, -2)).toBeGreaterThan(1.2);
+    expect(doppler(70, 0)).toBeCloseTo(1, 5);
+    expect(doppler(70, 2)).toBeLessThan(0.85);
+  });
+
+  it('is loudest and brightest at the pass and silent at both ends', () => {
+    expect(loudness(0)).toBeCloseTo(1, 2);
+    expect(loudness(-LEAD)).toBe(0);
+    expect(loudness(TAIL)).toBe(0);
+    expect(loudness(-1.5)).toBeGreaterThan(0.05);
+    expect(loudness(2)).toBeGreaterThan(0.05);
+    expect(brightness(0)).toBeGreaterThan(brightness(1.5) * 2);
+  });
+
+  it('goes from one side to the other, and the other way round for a turned head', () => {
+    const pan = (t: number, yaw: number) => {
+      const { along, abeam } = place(70, t);
+      return straightPan(along, abeam, yaw);
+    };
+    for (const yaw of [0, 0.31]) {
+      expect(pan(-2, yaw)).toBeLessThan(-0.6);
+      expect(pan(2, yaw)).toBeGreaterThan(0.6);
+    }
+    expect(pan(-2, Math.PI)).toBeGreaterThan(0.6);
+    expect(pan(2, Math.PI)).toBeLessThan(-0.6);
+  });
+
+  it('places the straight on the left and the garages on the right of someone facing +z', () => {
+    expect(sidePan(1, 0)).toBeLessThan(0);
+    expect(sidePan(-1, 0)).toBeGreaterThan(0);
+    expect(sidePan(1, Math.PI)).toBeGreaterThan(0);
+    expect(panAt(5, 0, 0)).toBeLessThan(-0.8);
+    expect(panAt(0, 5, 0)).toBeCloseTo(0);
+  });
+
+  it('has engines that fire at different rates', () => {
+    expect(firingHz(MOTORS.v8, 7000)).toBeCloseTo(466.7, 0);
+    const rates = Object.values(MOTORS).map((m) => firingHz(m, m.rpm));
+    expect(new Set(rates.map(Math.round)).size).toBe(3);
+  });
+});
+
+const STOPS = [10, 30, 120];
+const moment = (phase: RoundPhase, t: number, stop = 30): RoundMoment => ({ phase, t, stop });
+
+describe('own car', () => {
+  const engine = (phase: RoundPhase, t: number) => ({ ...ownEngine(moment(phase, t), stopPlan(30)) });
+
+  it('drives in from far off, slows to its mark and is switched off', () => {
+    expect(engine('arriving', 0.5).z).toBeGreaterThan(40);
+    expect(engine('arriving', 1).level).toBeLessThan(engine('arriving', ARRIVE_TIME - 0.5).level + 0.5);
+    expect(engine('arriving', ARRIVE_TIME).z).toBe(0);
+    expect(engine('arriving', ARRIVE_TIME).rpm).toBeLessThan(engine('arriving', 1).rpm);
+    for (const t of [0.4, 5, 15, 29]) expect(engine('stopped', t).level).toBe(0);
+  });
+
+  it('fires again before it leaves, idles through an overrun and drives away', () => {
+    expect(engine('stopped', 30).level).toBeGreaterThan(0.3);
+    expect(engine('stopped', 44).level).toBeGreaterThan(0.3);
+    expect(engine('leaving', 1).rpm).toBeGreaterThan(engine('stopped', 44).rpm + 2000);
+    expect(engine('leaving', LEAVE_TIME).z).toBeLessThan(-25);
+    expect(engine('leaving', LEAVE_TIME).level).toBeLessThan(engine('leaving', 0.5).level);
+    expect(engine('over', 2).level).toBe(0);
+    expect(engine('ready', 0).level).toBe(0);
+  });
+});
+
+describe('cues of the crew', () => {
+  it.each(STOPS)('follow the timetable of a %i s stop', (stop) => {
+    const plan = stopPlan(stop);
+    const { shots, lasting } = crewCues(plan);
+    expect(lasting.filter((c) => c.sound === 'gun').map((c) => c.from).sort()).toEqual(
+      plan.wheels.flatMap((w) => [w.loosen.from, w.tighten.from]).sort(),
+    );
+    expect(lasting.find((c) => c.sound === 'fuel')).toMatchObject(plan.fuel);
+    expect(shots.filter((s) => s.sound === 'beep').map((s) => s.at)).toEqual([5, 4, 3, 2, 1].map((n) => stop - n));
+    expect(shots.find((s) => s.sound === 'thud')!.at).toBe(plan.down.to);
+    for (const c of lasting) expect(c.to).toBeLessThanOrEqual(stop);
+  });
+});
+
+/** Just enough of Web Audio to see which sources play when. */
+function fakeContext() {
+  const sources: { from: number; to: number; buffer: unknown; alive: boolean; onended: null | ((e?: unknown) => void) }[] = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setValueCurveAtTime() {}, cancelScheduledValues() {} });
+  const node = () => ({ connect() {}, disconnect() {}, gain: param(), frequency: param(), Q: param(), pan: param(), detune: param(), playbackRate: param(), delayTime: param(), type: '', curve: null, setPeriodicWave() {} });
+  const source = () => {
+    const s = {
+      ...node(),
+      buffer: null as unknown,
+      loop: false,
+      from: Infinity,
+      to: Infinity,
+      alive: true,
+      onended: null as null | ((e?: unknown) => void),
+      start(at = 0) {
+        s.from = Math.max(at, ctx.currentTime);
+        if (!s.loop && s.buffer) s.to = s.from + (s.buffer as { duration: number }).duration;
+      },
+      stop(at = 0) {
+        s.to = at;
+      },
+    };
+    sources.push(s);
+    return s;
+  };
+  const ctx = {
+    currentTime: 0,
+    sampleRate: 8000,
+    destination: {},
+    createBuffer: (_: number, length: number) => ({ length, duration: length / 8000, copyToChannel() {} }),
+    createBufferSource: source,
+    createOscillator: source,
+    createGain: node,
+    createBiquadFilter: node,
+    createStereoPanner: node,
+    createWaveShaper: node,
+    createDelay: node,
+    createPeriodicWave: () => ({}),
+  };
+  /** Moves the clock on and reports the sources that have ended. */
+  const advance = (to: number) => {
+    ctx.currentTime = to;
+    for (const s of sources) {
+      if (!s.alive || s.to > to) continue;
+      s.alive = false;
+      s.onended?.();
+    }
+  };
+  /** Sources that are or will be heard. */
+  const playing = () => sources.filter((s) => s.to > ctx.currentTime);
+  return { ctx: ctx as unknown as AudioContext, sources, advance, playing };
+}
+
+function setup() {
+  const fake = fakeContext();
+  const parts = motorParts({ duration: 11 } as AudioBuffer);
+  const out = fake.ctx.createGain();
+  const stop = new StopSounds(fake.ctx, parts, out);
+  let now = 1;
+  /** One game step with the audio clock `dt` further on. */
+  const step = (m: RoundMoment | undefined, dt = 1 / 60) => {
+    fake.advance((now += dt));
+    const before = fake.sources.length;
+    stop.update(now, m, 0);
+    return fake.sources.slice(before);
+  };
+  /** Steps through a phase and says at which moments sources were made. */
+  const run = (phase: RoundPhase, from: number, to: number, length = 30) => {
+    const made: { t: number; source: (typeof fake.sources)[number] }[] = [];
+    for (let i = 0; from + i / 60 <= to; i++) {
+      const t = from + i / 60;
+      for (const source of step(moment(phase, t, length))) made.push({ t, source });
+    }
+    return made;
+  };
+  return { ...fake, stop, step, run };
+}
+
+describe('sounds of the stop', () => {
+  it.each(STOPS)('start on time and leave nothing behind in a %i s stop', (length) => {
+    const s = setup();
+    s.run('arriving', 0, ARRIVE_TIME, length);
+    const made = s.run('stopped', 0, length + 3, length);
+    const plan = stopPlan(length);
+    const { shots, lasting } = crewCues(plan);
+    const due = [...shots.map((c) => c.at), ...lasting.map((c) => c.from)].sort((a, b) => a - b);
+    // Every source but the engine's three belongs to a cue and comes within 0.05 s of it.
+    const times = made.filter((m) => m.source.to !== Infinity).map((m) => m.t);
+    expect(times.length).toBe(due.length);
+    times.forEach((t, i) => {
+      expect(t).toBeGreaterThanOrEqual(due[i]! - 1e-9);
+      expect(t - due[i]!).toBeLessThanOrEqual(LATE);
+    });
+    // Over: only the engine idles.
+    expect(s.stop.count).toBe(1);
+    s.run('leaving', 0, LEAVE_TIME, length);
+    s.run('over', 0, 3, length);
+    s.step(moment('over', 3.1, length), 1);
+    expect([s.stop.count, s.playing().length]).toEqual([0, 0]);
+  });
+
+  it('cuts each gun off with the end of its stretch, even if no step follows', () => {
+    const s = setup();
+    const loosen = stopPlan(30).wheels[0]!.loosen;
+    s.run('stopped', 0, loosen.from + 0.1);
+    const from = s.ctx.currentTime;
+    for (const source of s.playing()) expect(source.to - from).toBeLessThan(1.5);
+    s.advance(from + 2);
+    expect(s.playing()).toEqual([]);
+  });
+
+  it('plays nothing late after a page hidden for a minute', () => {
+    const s = setup();
+    s.run('stopped', 0, 1.3);
+    s.stop.hush(s.ctx.currentTime);
+    s.advance(s.ctx.currentTime + 0.1);
+    expect(s.playing()).toEqual([]);
+    // Back with the round far on: only what runs at that moment, no knocks from in between.
+    const made = s.step(moment('stopped', 20), 60);
+    const running = crewCues(stopPlan(30)).lasting.filter((c) => c.from <= 20 && c.to > 20);
+    expect(made.length).toBe(running.length);
+  });
+
+  it('drops what runs when the moment jumps, and plays no missed sound', () => {
+    const s = setup();
+    s.run('stopped', 0, 1.3);
+    expect(s.stop.count).toBeGreaterThan(0);
+    // A jump past the loosening and the knocks.
+    expect(s.step(moment('stopped', 2.6)).filter((x) => x.to - x.from < 0.5)).toEqual([]);
+    s.advance(s.ctx.currentTime + 0.1);
+    for (const source of s.playing()) expect(source.to - s.ctx.currentTime).toBeGreaterThan(1);
+    // A slow frame: the moment falls behind the audio clock.
+    s.step(moment('stopped', 2.62), 0.5);
+    expect(s.stop.count).toBeGreaterThan(0);
+  });
+
+  it.each(['ready', 'arriving'] as const)('falls quiet at once for a new round (%s)', (phase) => {
+    const s = setup();
+    s.run('stopped', 0, 2);
+    s.step(moment(phase, 0));
+    s.advance(s.ctx.currentTime + 0.3);
+    // At the start of an arrival the engine is not to be heard yet.
+    expect(s.stop.count).toBe(0);
+    expect(s.playing()).toEqual([]);
+  });
+
+  it('beeps "time up" when the car is released at once', () => {
+    const s = setup();
+    s.run('stopped', 29.5, 29.99);
+    const made = s.step(moment('leaving', 0));
+    expect(made.some((x) => Math.abs((x.buffer as { duration: number } | null)?.duration! - 0.6) < 0.01)).toBe(true);
+  });
+
+  it('is silent without a round', () => {
+    const s = setup();
+    expect(s.step(undefined)).toEqual([]);
+  });
+});
+
+describe('everything together', () => {
+  it('keeps the number of sources bounded over ten minutes', () => {
+    const fake = fakeContext();
+    const pit = new PitSounds(fake.ctx, fake.ctx.createGain(), 9);
+    let most = 0;
+    for (let i = 0; i < 600 * 30; i++) {
+      fake.advance(i / 30);
+      pit.update(false, undefined, 0);
+      most = Math.max(most, fake.playing().length);
+    }
+    expect(fake.sources.length).toBeGreaterThan(300);
+    expect(most).toBeLessThan(45);
+    expect(pit.count).toBeLessThanOrEqual(GROUP_MOST);
+  });
+});
+
+describe('samples', () => {
+  const rate = 48000;
+  it.each([
+    ['knock', knock(rate)],
+    ['thud', thud(rate)],
+    ['clunk', clunk(rate)],
+    ['clank', clank(rate)],
+    ['put down', putDown(rate)],
+    ['gun', gun(rate)],
+    ['starter', starter(rate)],
+    ['beep', beep(rate, 1050, 0.11)],
+  ])('%s starts and ends in silence and stays within range', (_, data) => {
+    expect(Math.abs(data[0]!) + Math.abs(data.at(-1)!)).toBe(0);
+    expect(data.every((v) => Math.abs(v) <= 1)).toBe(true);
+    expect(data.some((v) => Math.abs(v) > 0.5)).toBe(true);
+  });
+
+  it('loops the fuel without a jump', () => {
+    const data = fuel(rate);
+    let step = 0;
+    for (let i = 1; i < data.length; i++) step = Math.max(step, Math.abs(data[i]! - data[i - 1]!));
+    expect(Math.abs(data[0]! - data.at(-1)!)).toBeLessThanOrEqual(step);
+  });
+
+  it('limits without touching what is moderate', () => {
+    const curve = limiterCurve(4097);
+    expect(curve[2048]).toBe(0);
+    expect(curve[2048 + 1024]).toBeCloseTo(0.5, 6);
+    expect(Math.max(...curve)).toBeLessThan(CEILING);
+  });
+});
