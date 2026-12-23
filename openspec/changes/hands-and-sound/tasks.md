@@ -10,7 +10,7 @@
 
 ## 3. Pump
 - [x] 3.1 One squirt per press in `src/tools/` and the input layer; scripted stops with single squirts. Verify: Vitest for every changed scenario of `cleaning-tools`, frame-rate independence, waiting tap, two thumbs, key repeat.
-- [ ] 3.2 Trigger, mist, raised bottle and hiss per squirt. Verify: Vitest; frames of four quick taps; Playwright by touch and mouse at the three sizes.
+- [x] 3.2 Trigger, mist, raised bottle and hiss per squirt. Verify: Vitest; frames of four quick taps; Playwright by touch and mouse at the three sizes.
 - [ ] 3.3 Phone test by the user: tapping, spot size, sound in silent mode.
 
 ## 4. Docs

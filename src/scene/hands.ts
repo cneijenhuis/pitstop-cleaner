@@ -28,7 +28,7 @@ import { SPRAY_DWELL, createReach, eased, stepReach } from '../tools/reach.ts';
 import type { Reach } from '../tools/reach.ts';
 import type { Tool } from '../tools/controls.ts';
 import type { ToolState } from '../tools/tools.ts';
-import { SPRAY_RADIUS, SQUIRT_TIME } from '../tools/values.ts';
+import { SPRAY_RADIUS } from '../tools/values.ts';
 import { glassFrame } from './glass-surface.ts';
 import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, triggerMesh, triggerTurn } from './hand-bottle.ts';
 import { FIST, clothMesh, hangFor } from './hand-cloth.ts';
@@ -36,7 +36,7 @@ import { mixHandPose, newHandPose, sprayingHand, wipingHand } from './hand-reach
 import type { HandPose as HandPlace } from './hand-reach.ts';
 import { ClothSheet } from './hand-sheet.ts';
 import type { Laid } from './hand-sheet.ts';
-import { MIST_FLIGHT, createMist } from './mist.ts';
+import { MIST_BURST, MIST_FLIGHT, createMist } from './mist.ts';
 import { Glove, GloveTrack, openness } from './hand-glove.ts';
 import { at, smoothNormals } from './hand-mesh.ts';
 import type { Arm } from './hand-arm.ts';
@@ -408,7 +408,7 @@ export function createHands(environment: Texture | null): Hands {
     leftGlove.bend(shown);
 
     const age = between(puff.prevAge, puff.age, alpha);
-    mist.points.visible = k > 0.01 && age < SQUIRT_TIME + MIST_FLIGHT;
+    mist.points.visible = k > 0.01 && age < MIST_BURST + MIST_FLIGHT;
     if (mist.points.visible) {
       const u = mist.uniforms;
       // Where the glass gets wet, not where the bottle is still swinging to.

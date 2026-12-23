@@ -1,13 +1,14 @@
 import { BufferAttribute, BufferGeometry, Points, ShaderMaterial, Vector2, Vector3 } from 'three';
-import { SQUIRT_TIME } from '../tools/values.ts';
 
 const DROPS = 260;
-/** Seconds the last drops of a squirt still fly after it has ended. */
+/** Seconds drops leave the nozzle: less than the squirt, so that a puff ends before the next begins. */
+export const MIST_BURST = 0.1;
+/** Seconds the last drops still fly after that. */
 export const MIST_FLIGHT = 0.4;
 
 /**
  * The fine mist between nozzle and glass: one draw call of soft round points, moved in the vertex shader, no
- * textures. It leaves the nozzle for as long as a squirt lasts and lands in the circle that gets wet.
+ * textures. It leaves the nozzle in one puff per squirt and lands in the circle that gets wet.
  * `age` is the time since the squirt began. All places are in the space of the hands' camera.
  */
 export function createMist() {
@@ -28,7 +29,7 @@ export function createMist() {
     time: { value: 0 },
     strength: { value: 0 },
     age: { value: 0 },
-    squirt: { value: SQUIRT_TIME },
+    squirt: { value: MIST_BURST },
     pixels: { value: 1 },
   };
   const material = new ShaderMaterial({
@@ -45,7 +46,7 @@ export function createMist() {
         float haze = step(0.72, seed.w);
         float speed = mix(4.6, 2.6, haze);
         float way = fract(seed.z + time * speed);
-        // Only drops that left the nozzle during the squirt.
+        // Only drops that left the nozzle during the puff.
         float born = age - way / speed;
         vec2 off = vec2(cos(seed.x), sin(seed.x)) * seed.y * mix(0.96, 0.7, haze);
         vec3 end = target + right * off.x + up * off.y;
