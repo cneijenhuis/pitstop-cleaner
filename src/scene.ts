@@ -22,6 +22,7 @@ import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
+import { createPlay } from './scene/play.ts';
 import { duskLighting } from './scene/time-of-day.ts';
 import { addDirt } from './scene/windscreen-material.ts';
 import { Controls } from './tools/controls.ts';
@@ -49,7 +50,7 @@ export function createScene(
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  // The shadow casters never move: render the shadow map once instead of every frame.
+  // Rendered only when something with a shadow has moved (see `play.shadowsChanged`).
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -61,6 +62,7 @@ export function createScene(
   const pit = buildPit();
   const car = buildCar();
   scene.add(pit.group, car.group);
+  const play = createPlay(car, pit);
 
   const params = duskLighting();
   const rig = createLightRig(scene, pit.lampMaterial);
@@ -162,7 +164,7 @@ export function createScene(
       camRig.controller.follow(round.stance);
       prevLift = lift;
       lift = carLift(round.moment, plan);
-      // The moving car and the crew go here: play.step(dt, round.moment), and play.apply(alpha) in `render`.
+      play.step(dt, round.moment);
       camRig.update(dt);
       useTools(dt);
       const { view, currentPhase } = camRig.controller;
@@ -171,6 +173,8 @@ export function createScene(
     },
     render(alpha: number) {
       const height = prevLift + (lift - prevLift) * alpha;
+      play.apply(alpha);
+      if (play.shadowsChanged) renderer.shadowMap.needsUpdate = true;
       camRig.apply(alpha, height);
       camRig.camera.updateMatrixWorld();
       carView.copy(camRig.camera.matrixWorldInverse).multiply(raised.makeTranslation(0, height, 0));

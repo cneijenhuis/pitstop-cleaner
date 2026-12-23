@@ -2,7 +2,6 @@ import {
   BufferGeometry,
   Float32BufferAttribute,
   Group,
-  LatheGeometry,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -24,6 +23,8 @@ import { archBottom, cutBelow, loft, resample, resampleParts, roundedPath, sampl
 import type { LoftStation, P2, Section } from './loft.ts';
 import { PANELS, createLiveryTexture, createRoughnessTexture, panelUv, swatchUv } from './textures.ts';
 import type { Panel, PanelName, SideGirth, Swatch } from './textures.ts';
+import { FRONT_AXLE, REAR_AXLE, buildWheels, hub } from './wheels.ts';
+import type { Wheels } from './wheels.ts';
 import {
   GLASS,
   GLASS_LIFT,
@@ -40,15 +41,15 @@ import {
  * canopy, a low deck with the doors, and rear fenders. Everything is merged into one mesh per material.
  */
 
-/** Axles: z position, tyre radius and width, wheel centre. The loaded tyres sit 15 mm flat. */
-export const FRONT_AXLE = { z: -1.375, y: 0.325, r: 0.34, w: 0.29, x: 0.775 };
-export const REAR_AXLE = { z: 1.63, y: 0.34, r: 0.355, w: 0.31, x: 0.765 };
 const LAMP_BOOST = 2.4;
+
+/** Where the fuel nozzle meets the car: its left flank behind the door, and the outward direction there. */
+export const FUEL_PORT: [number, number, number] = [-0.337, 0.78, 0.3];
+const FUEL_PORT_NORMAL: [number, number, number] = [-0.86, 0.49, 0.13];
 
 const CARBON = 0x15181a;
 const TEAL_DARK = 0x0a4a52;
 const YELLOW = 0xe0a410;
-const TYRE = 0x111213;
 const RIM = 0x1d2124;
 /** Darker than the trim: the pit lamps light the wiper almost head-on. */
 const WIPER = 0x0a0c0d;
@@ -570,49 +571,6 @@ function indexed(g: BufferGeometry): BufferGeometry {
   return g;
 }
 
-/** Tyre, rim with spokes, brake disc and centre-lock nut; outer face towards +x before mirroring. */
-function wheel(axle: typeof FRONT_AXLE, side: 1 | -1): BufferGeometry[] {
-  const { r, w } = axle;
-  const rimR = 0.229; // 18 inch
-  const h = w / 2;
-  const tyreProfile = [
-    [rimR, -h + 0.01],
-    [r - 0.05, -h],
-    [r - 0.018, -h + 0.012],
-    [r, -h + 0.045],
-    [r, h - 0.045],
-    [r - 0.018, h - 0.012],
-    [r - 0.05, h],
-    [rimR, h - 0.01],
-  ].map(([a, b]) => new Vector2(a, b));
-  const rimProfile = [
-    [rimR - 0.004, h - 0.012],
-    [rimR - 0.02, h - 0.02],
-    [rimR - 0.02, -h + 0.03],
-    [rimR - 0.004, -h + 0.02],
-  ].map(([a, b]) => new Vector2(a, b));
-  // Lathe axis is local y; turn it to x with the outer face (+y) towards the car's outside.
-  const place = (g: BufferGeometry) =>
-    g.rotateZ(side > 0 ? -Math.PI / 2 : Math.PI / 2).translate(side * axle.x, axle.y, axle.z);
-  const out: BufferGeometry[] = [
-    trim(place(new LatheGeometry(tyreProfile, 24)), TYRE),
-    trim(place(new LatheGeometry(rimProfile, 20)), RIM),
-    // An opaque dark well behind the spokes, closed towards the inside too.
-    trim(place(new LatheGeometry([new Vector2(rimR - 0.012, h - 0.075), new Vector2(0.03, h - 0.06), new Vector2(0.03, h - 0.09), new Vector2(rimR - 0.012, h - 0.095)], 18)), WELL),
-  ];
-  // Fine spokes from the hub to the rim lip, set near the outer face.
-  const SPOKES = 15;
-  for (let k = 0; k < SPOKES; k++) {
-    const spoke = box(0.012, 0.018, rimR - 0.04, 0, 0, 0)
-      .translate(0, h - 0.034, (rimR + 0.04) / 2 - 0.008)
-      .rotateY((k / SPOKES) * Math.PI * 2);
-    out.push(trim(place(spoke), RIM));
-  }
-  out.push(trim(place(new LatheGeometry([new Vector2(0.001, h - 0.014), new Vector2(0.045, h - 0.02), new Vector2(0.055, h - 0.055)].reverse(), 14)), RIM));
-  out.push(trim(place(new LatheGeometry([new Vector2(0.001, h - 0.005), new Vector2(0.03, h - 0.012), new Vector2(0.034, h - 0.05)].reverse(), 12)), YELLOW));
-  return out;
-}
-
 /** A plate in the x-z plane from a plan outline (x, z), between heights y0 and y1. */
 const plate = (outline: P2[], y0: number, y1: number) => prism(outline, 'y', y0, y1);
 
@@ -787,9 +745,11 @@ function trimParts(): BufferGeometry[] {
     parts.push(trim(limb([at(px), py - 0.004, pz], [at(px), py + 0.004, pz], 0.015, 10), RIM), trim(limb([at(px), py, pz], [at(px), py + 0.007, pz], 0.006, 6), 0x8fa0a6));
     // Tail light housing at the rear corner.
     parts.push(trim(box(0.07, 0.3, 0.05, at(0.9), 0.4, TAIL_Z - 0.03), CARBON));
-    // Wheels.
-    parts.push(...wheel(FRONT_AXLE, s), ...wheel(REAR_AXLE, s));
+    parts.push(...hub(FRONT_AXLE, s), ...hub(REAR_AXLE, s));
   }
+  // Fuel filler: a dark ring in the left flank.
+  const port = (d: number) => FUEL_PORT.map((v, i) => v + (FUEL_PORT_NORMAL[i] as number) * d) as [number, number, number];
+  parts.push(trim(limb(port(-0.015), port(0.014), 0.06, 16), WELL));
   // Scoop opening: a dark rounded slot.
   parts.push(trim(prism([[-0.085, 0.998], [0.085, 0.998], [0.108, 1.012], [0.108, 1.036], [0.09, 1.05], [-0.09, 1.05], [-0.108, 1.036], [-0.108, 1.012]], 'z', -0.506, -0.49), 0x050606));
 
@@ -834,6 +794,8 @@ function wiper(): BufferGeometry[] {
 
 export interface Car {
   group: Group;
+  /** Part of `group`, so that they show and hide with it, but placed in the world on their own. */
+  wheels: Wheels;
   windscreen: Mesh<BufferGeometry, MeshStandardMaterial>;
   /** Hands the reflection map to every material that sets its own strength for it. */
   reflect(env: Texture | null): void;
@@ -912,11 +874,12 @@ export function buildCar(): Car {
   const lampMesh = new Mesh(mergeAll(lamps), new MeshBasicMaterial({ vertexColors: true }));
   lampMesh.name = 'car-lamps';
 
-  group.add(body, trimMesh, lampMesh, cockpit.group, windscreen);
+  const wheels = buildWheels();
+  group.add(body, trimMesh, lampMesh, cockpit.group, wheels.mesh, windscreen);
   const reflect = (env: Texture | null) => {
     aimReflections(glass, env);
     cockpit.reflect(env);
   };
-  return { group, windscreen, reflect };
+  return { group, wheels, windscreen, reflect };
 }
 

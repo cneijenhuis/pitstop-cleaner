@@ -5,7 +5,7 @@ import { ARRIVE_TIME, LEAVE_TIME } from './round/phase.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), player: null as unknown, controls: null as unknown }));
+const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -24,6 +24,7 @@ vi.mock('./scene/car.ts', () => ({
   buildCar: () => ({ group: new Group(), windscreen: new Mesh(new BufferGeometry(), new MeshStandardMaterial()), reflect() {} }),
 }));
 vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ group: new Object3D() }) }));
+vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, shadowsChanged: false }) }));
 vi.mock('./scene/lighting.ts', () => ({ applyLighting() {}, createEnvironment: () => null, createLightRig() {} }));
 vi.mock('./camera/input.ts', () => ({
   attachInput: (_: unknown, player: unknown, controls: unknown) => {
@@ -180,6 +181,16 @@ describe('scene wiring of the round', () => {
     player.hopOff();
     steps(11 * 60);
   }
+
+  it('shows the car and the crew the moment of every step', () => {
+    seen.play.mockClear();
+    const { steps } = arrived(10);
+    const calls = seen.play.mock.calls.length;
+    steps(60);
+    expect(seen.play.mock.calls.length).toBe(calls + 60);
+    expect(seen.play.mock.lastCall![0]).toBeCloseTo(1 / 60);
+    expect(seen.play.mock.lastCall![1]).toMatchObject({ phase: 'stopped', stop: 10 });
+  });
 
   it('records the stop and starts the next one with a fresh windscreen in the same grid', () => {
     let seed = 100;

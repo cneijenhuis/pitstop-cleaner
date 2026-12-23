@@ -66,9 +66,13 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
 - `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
   vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
   UVs: u left to right and v bottom to top as seen from the hood), `pit.ts` (ground, pit wall, garage front,
-  masts, gantry, crew, fuel rig), `lighting.ts` (light rig, sky dome, PMREM reflection map),
+  masts, gantry, fuel rig, and the lane on to both sides), `lighting.ts` (light rig, sky dome, PMREM reflection map),
   `time-of-day.ts` (pure `lightingFor(hours)`; only dusk, 20.5 h, is used), `textures.ts` (canvas
   livery and ground markings), `geo.ts` (loft and merge helpers).
+- `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: the way of the car), `headlights.ts`, `wheels.ts`
+  (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop),
+  `crew.ts` (figures, guns, wheels in their hands, hose), `crew-body.ts` (figure and joints) and `bones.ts` (many moving parts in
+  one draw call). `play.shadowsChanged` tells when the shadow map has to be drawn again.
 - `src/scene/cockpit.ts`: what is behind the glass (dark tub, dashboard, `steering.ts`, seat, cage) and `driver.ts` with
   `driver-helmet.ts`: the strapped-in driver, a node `driver` with the child node `driver-head`. `driver-eye.ts` holds the one
   shared eye position. `cockpit-mesh.ts` has the mesh and baked-shading helpers, `canopy.ts` the canopy surface and the outline

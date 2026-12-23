@@ -6,8 +6,8 @@
 
 ## 2. Scene
 - [x] 2.1 New standing pose and stumble. Verify: Vitest for the clearance; screenshots at the three sizes.
-- [ ] 2.2 Car arrives and leaves: wheels, shadow, dive. Verify: frame strips; Vitest for the final position; draw calls and frame cost.
-- [ ] 2.3 Crew waits, works and steps back; hose. Verify: frame strips from both poses; no figure in the car's path.
+- [x] 2.2 Car arrives and leaves: wheels, shadow, dive. Verify: frame strips; Vitest for the final position; draw calls and frame cost.
+- [x] 2.3 Crew waits, works and steps back; hose. Verify: frame strips from both poses; no figure in the car's path.
 
 ## 3. Gauge and card
 - [x] 3.1 Gauge, last five seconds, overrun counter, end card. Verify: screenshots at the three sizes, nothing over the windscreen.
