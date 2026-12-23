@@ -1,12 +1,12 @@
 import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
-import { through } from '../round/stop-plan.ts';
+import { patHeight, through } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
 import { BODY_BONES, BODY_ORIGINS, CHANNELS, HAND, HIP, LEAN, LOOK, STEP, TWIST, bodyGeometry, onBone, poseBody } from './crew-body.ts';
-import { NEW_END, OLD_END, POSES, REACH, besideWheel, fuelKeys, mechanicKeys } from './crew-plan.ts';
+import { FUEL_PAT, FUEL_WAIT, NEW_END, OLD_END, PAT_POINT, POSES, REACH, besideWheel, fuelKeys, mechanicKeys } from './crew-plan.ts';
 import type { Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { box, colored, limb, merge } from './geo.ts';
 import { CORNERS, facing } from './wheels.ts';
@@ -143,10 +143,10 @@ export function createCrew(wheels: Wheels) {
       o.pitch = 0.5;
     } else if (where === 'ground') {
       // Standing on its grip beside the front foot.
-      o.x = side * 1.42;
+      o.x = side * 1.46;
       o.y = 0.19;
-      o.z = axle.z - side * 0.42;
-      o.yaw += side * 0.3;
+      o.z = axle.z - side * 0.3;
+      o.yaw += side * 0.1;
     } else {
       o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : 0));
       o.y = car.wheelY[corner]!;
@@ -156,9 +156,10 @@ export function createCrew(wheels: Wheels) {
 
   function nozzleAt(where: NozzleAt, o: Tool): void {
     if (where === 'carry') {
-      local(o, 0.12, 0.92, 0.55);
-      o.yaw = root.yaw + 0.35;
-      o.pitch = 0.55;
+      // At his right side, where the hose passes his arm.
+      local(o, -0.02, 0.88, 0.62);
+      o.yaw = root.yaw + 0.58;
+      o.pitch = 0.4;
       return;
     }
     const back = where === 'near' ? 0.16 : 0;
@@ -232,7 +233,7 @@ export function createCrew(wheels: Wheels) {
     } else {
       const isGun = what === 'gun';
       const o = isGun ? gun : nozzle;
-      const back = isGun ? (side ? 0.28 : 0.15) : side ? 0.52 : 0.33;
+      const back = isGun ? (side ? 0.28 : 0.15) : side ? 0.52 : 0.4;
       const down = isGun ? (side ? 0.09 : 0.05) : 0.01;
       const aside = isGun ? (side ? -0.02 : 0.06) : side ? -0.03 : 0.05;
       const s = Math.sin(o.yaw);
@@ -306,8 +307,11 @@ export function createCrew(wheels: Wheels) {
     channels[LOOK + 1] = channels[LOOK + 1]! + (down - channels[LOOK + 1]!) * amount;
   }
 
-  /** One figure at `t` seconds of the stop. `calm` lowers the raised arm again, `watch` turns the head to the car. */
-  function figure(i: number, t: number, idle: number, calm: number, watch: number): void {
+  /**
+   * One figure at `t` seconds of the stop. `calm` lowers the raised arm again, `watch` turns the head to the car.
+   * The fuel man is `pat` of the way to where he pats the car, and raises his arm by `raise`.
+   */
+  function figure(i: number, t: number, idle: number, calm: number, watch: number, pat: number, raise: number): void {
     const list = keys[i]!;
     let k = 0;
     while (k < list.length - 2 && list[k + 1]!.t <= t) k++;
@@ -326,12 +330,27 @@ export function createCrew(wheels: Wheels) {
       channels[n] = v + (POSES.stand[n]! - v) * calm;
     }
     walk(b.x - a.x, b.z - a.z, b.yaw - a.yaw, u);
+    const near = eased(pat);
+    if (pat > 0) {
+      root.x += (FUEL_PAT.x - root.x) * near;
+      root.z += (FUEL_PAT.z - root.z) * near;
+      for (let n = 0; n < CHANNELS; n++) channels[n] = channels[n]! + (POSES.pat[n]! - channels[n]!) * near;
+      walk(FUEL_PAT.x - FUEL_WAIT.x, FUEL_PAT.z - FUEL_WAIT.z, 0, pat);
+    }
     breathe(i, idle);
 
     if (i === FUEL_MAN) {
       nozzleAt(a.nozzle, toolA);
       nozzleAt(b.nozzle, nozzle);
       mixTool(nozzle, toolA, e);
+      if (pat > 0) {
+        // Held beside him, out of the car's way.
+        local(toolA, -0.32, 0.72, 0.2);
+        toolA.yaw = root.yaw - 0.5;
+        toolA.pitch = 1.05;
+        mixTool(toolA, nozzle, near);
+        mixTool(nozzle, toolA, 0);
+      }
       placeTool(NOZZLE, nozzle, 0);
     } else {
       gunAt(a.gun, toolA);
@@ -362,6 +381,27 @@ export function createCrew(wheels: Wheels) {
       channels[h] = x + (hand.x - x) * e;
       channels[h + 1] = y + (hand.y - y) * e;
       channels[h + 2] = z + (hand.z - z) * e;
+    }
+    // A free hand that wipes, in small circles.
+    const rub = a.rub + (b.rub - a.rub) * e;
+    if (rub !== 0) {
+      const h = rub > 0 ? HAND + 3 : HAND;
+      const f = t * (4.6 + 0.3 * i);
+      channels[h] = channels[h]! + 0.05 * Math.abs(rub) * Math.sin(f);
+      channels[h + 1] = channels[h + 1]! + 0.05 * Math.abs(rub) * Math.cos(f);
+    }
+    if (pat > 0) {
+      const s = Math.sin(root.yaw);
+      const c = Math.cos(root.yaw);
+      const y = PAT_POINT.y + 0.1 * patHeight(t - plan.done);
+      channels[HAND] = channels[HAND]! + ((PAT_POINT.x - root.x) * c - (PAT_POINT.z - root.z) * s - channels[HAND]!) * near;
+      channels[HAND + 1] = channels[HAND + 1]! + (y - channels[HAND + 1]!) * near;
+      channels[HAND + 2] = channels[HAND + 2]! + ((PAT_POINT.x - root.x) * s + (PAT_POINT.z - root.z) * c - channels[HAND + 2]!) * near;
+    }
+    if (raise > 0) {
+      for (let k = 0; k < 3; k++) channels[HAND + k] = channels[HAND + k]! + (POSES.signal[HAND + k]! - channels[HAND + k]!) * raise;
+      // In a bow before him, so that the elbow swings instead of snapping over.
+      channels[HAND + 2] = channels[HAND + 2]! + 1.2 * raise * (1 - raise);
     }
     if (watch > 0) lookAt(car.z - 0.6, watch);
     poseBody(bones, i * BODY_BONES, channels, root.x, root.z, root.yaw);
@@ -417,9 +457,9 @@ export function createCrew(wheels: Wheels) {
     },
     /**
      * Draws a moment: `t` seconds into its phase, `since` seconds after the car stood still (also while it leaves; 0
-     * before). `idle` runs on all the time, for the small motion of people who wait.
+     * before). `pat`: how near the fuel man is to the car he pats. `idle` runs on all the time, for the small motion of people who wait.
      */
-    show(phase: RoundPhase, t: number, since: number, now: CarNow, idle: number): void {
+    show(phase: RoundPhase, t: number, since: number, now: CarNow, idle: number, pat: number): void {
       car = now;
       for (let i = 0; i <= FUEL_MAN; i++) {
         // After the car has gone the arms come down again, one after the other.
@@ -428,7 +468,8 @@ export function createCrew(wheels: Wheels) {
         if (phase === 'arriving') watch = smooth(0.2, 1 + 0.1 * i, t);
         else if (phase === 'stopped') watch = Math.min(1, 1 - smooth(0, 0.5, t) + through(plan.down, t) * (i === FUEL_MAN ? 0.8 : 0) + smooth(plan.done, plan.done + 0.6, t) * 0.8);
         else if (phase === 'leaving') watch = 1 - smooth(2.2, 3, t);
-        figure(i, since, idle, calm, watch);
+        const fuelling = i === FUEL_MAN;
+        figure(i, since, idle, calm, watch, fuelling ? pat : 0, fuelling && phase === 'leaving' ? smooth(0, 0.8, t) * (1 - calm) : 0);
         if (i === FUEL_MAN) continue;
         // While it is on the car, the car moves it.
         if (since > plan.wheels[i]!.off.from) wheels.place(i, oldWheel);

@@ -18,4 +18,6 @@ export interface RoundMoment {
   t: number;
   /** Seconds the crew works, from the moment the car stands still: they are done when `t` of 'stopped' reaches it. */
   stop: number;
+  /** When the player began to hop off for the last time (s of 'stopped'), once they have. */
+  off?: number;
 }

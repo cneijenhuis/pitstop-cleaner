@@ -3,10 +3,11 @@
  * clock of its own: what lasts is cut to end with its stretch, what is short plays only if it is due now, and
  * when the moment jumps (a new round, a stall, sound that slept) everything is dropped and taken up afresh.
  */
-import { stopPlan } from '../round/stop-plan.ts';
+import { lastPat, stopPlan } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { crewCues } from './crew-cues.ts';
+import { PAT_CUE } from './crew-cues.ts';
 import type { LastingCue, Shot, ShotCue } from './crew-cues.ts';
 import { motorVoice } from './motor-voice.ts';
 import type { MotorParts, MotorVoice } from './motor-voice.ts';
@@ -46,6 +47,8 @@ export class StopSounds {
   private stop = 30;
   private phase: RoundPhase | null = null;
   private t = 0;
+  /** The last pat on the car that was due. */
+  private pat: number | null = null;
   /** Audio clock less the moment's time, when they were last in step. */
   private offset = 0;
   private motor: MotorVoice | null = null;
@@ -117,6 +120,9 @@ export class StopSounds {
     if (timeUp) this.shot(this.cues.shots[this.cues.shots.length - 1]!, now, yaw);
     if (phase === 'stopped') {
       for (const cue of this.cues.shots) if (cue.at > after && cue.at <= t && t - cue.at <= LATE) this.shot(cue, now, yaw);
+      const pat = lastPat(moment);
+      if (pat !== null && pat !== this.pat && t - pat <= LATE) this.shot(PAT_CUE, now, yaw);
+      this.pat = pat;
       for (const cue of this.cues.lasting) {
         if (t < cue.from || t >= cue.to || this.running.some((r) => r.cue === cue)) continue;
         this.running.push(this.start(cue, now, t, yaw));

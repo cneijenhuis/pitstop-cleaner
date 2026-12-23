@@ -8,7 +8,7 @@ import { applyDrag } from './look.ts';
 import { DEG, lerp, smoothstep } from './math.ts';
 import type { Vec3 } from './math.ts';
 import type { Pose } from './pose.ts';
-import { hoodPoseAt, standingPose } from './pose.ts';
+import { STAND_TARGET, hoodPoseAt, standingPose } from './pose.ts';
 
 export type Phase = 'standing' | 'hood' | 'jumping';
 
@@ -27,6 +27,9 @@ export function fovFor(aspect: number): number {
 /** Fraction of the limiting screen dimension the glass should fill on the hood (spec: at least 0.85). */
 export const HOOD_FILL = 0.9;
 const BOB_FADE_IN = 0.4;
+/** How much of the way to the arriving car the narrowest view turns, and how long it takes to turn there (s). */
+const WATCH = 0.6;
+const WATCH_TIME = 0.8;
 
 export interface Glass {
   /** Points on the glass outline. */
@@ -70,6 +73,8 @@ export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect))
 export class CameraController {
   private phase: Phase = 'standing';
   private look: Look = { yaw: 0, pitch: 0 };
+  /** Turn towards the arriving car; the player's own look comes on top. */
+  private lead = 0;
   private jumpFrom: Pose = standingPose();
   private jumpTo: Pose = standingPose();
   private standing: Pose = standingPose();
@@ -109,6 +114,7 @@ export class CameraController {
     this.phase = 'standing';
     this.look = { yaw: 0, pitch: 0 };
     this.stumble = null;
+    this.lead = 0;
     this.clock = this.settled = this.board = this.prevBoard = 0;
     this.curr = this.prev = this.compute();
   }
@@ -147,6 +153,17 @@ export class CameraController {
       if (this.phase === 'standing') this.look = { yaw: 0, pitch: 0 };
       this.settled = 0;
     }
+  }
+
+  /**
+   * Fixed step, before `follow`: the car is `z` metres before its mark, `t` seconds into its arrival. A narrow
+   * view would only see it from close by, so it turns towards it, and is back at rest when the car stands.
+   */
+  watch(z: number, t: number): void {
+    const { x, z: from } = this.standing.position;
+    const towards = (at: number) => Math.atan2(STAND_TARGET.x - x, at - from);
+    const narrow = Math.min(1, Math.max(0, 1 - this.aspect) / 0.5);
+    this.lead = z > 0 && narrow > 0 ? (towards(STAND_TARGET.z) - towards(STAND_TARGET.z + z)) * WATCH * narrow * smoothstep(Math.min(1, t / WATCH_TIME)) : 0;
   }
 
   /** Drag deltas in pixels. Turns the view in the standing pose only. */
@@ -196,7 +213,7 @@ export class CameraController {
     if (this.phase === 'jumping') return jumpPose(this.jumpFrom, this.jumpTo, this.jumpT);
     if (this.phase === 'hood') return this.hood;
     const s = this.standing;
-    return { position: s.position, yaw: s.yaw + this.look.yaw, pitch: s.pitch + this.look.pitch };
+    return { position: s.position, yaw: s.yaw + this.look.yaw + this.lead, pitch: s.pitch + this.look.pitch };
   }
 
   private compute(): Pose {

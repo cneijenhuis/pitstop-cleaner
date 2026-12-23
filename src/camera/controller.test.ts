@@ -197,3 +197,69 @@ describe('CameraController', () => {
     expect(moved).toBeGreaterThan(0.001);
   });
 });
+
+describe('the arriving car', () => {
+  /** The view through an arrival: yaw per step, with what the player does meanwhile. */
+  function arrival(aspect: number, during: (c: CameraController, step: number) => void = () => {}) {
+    const c = new CameraController(glass);
+    c.setAspect(aspect);
+    const rest = c.view.yaw;
+    const yaws: number[] = [];
+    for (let i = 1; i <= 240; i++) {
+      const t = i / 60;
+      during(c, i);
+      c.watch(i === 240 ? 0 : 44 * (1 - t / 4) ** 2, t);
+      c.follow({ at: 'standing', stumble: null });
+      c.update(STEP);
+      yaws.push(c.view.yaw - rest);
+    }
+    return { c, rest, yaws };
+  }
+
+  it('is followed by an upright view, softly, which is back at rest when the car stands', () => {
+    const { yaws } = arrival(390 / 844);
+    const far = Math.max(...yaws.map(Math.abs));
+    expect(far).toBeGreaterThan(8 * DEG);
+    expect(far).toBeLessThan(25 * DEG);
+    yaws.forEach((yaw, i) => expect(Math.abs(yaw - (yaws[i - 1] ?? 0))).toBeLessThan(1 * DEG));
+    expect(Math.abs(yaws[0]!)).toBeLessThan(0.2 * DEG);
+    expect(yaws[239]).toBe(0);
+  });
+
+  it('does not turn a wide view', () => {
+    expect(arrival(844 / 390).yaws.every((yaw) => yaw === 0)).toBe(true);
+  });
+
+  it('leaves the turn of the player on top', () => {
+    const { yaws } = arrival(390 / 844, (c, i) => i === 60 && c.drag(40, 0, 390));
+    const plain = arrival(390 / 844).yaws;
+    const turned = yaws[239]!;
+    expect(Math.abs(turned)).toBeGreaterThan(1 * DEG);
+    yaws.forEach((yaw, i) => i >= 60 && expect(yaw - plain[i]!).toBeCloseTo(turned, 6));
+  });
+
+  it('lets a jump at the moment the car stands land on the exact hood pose', () => {
+    const { c, rest } = arrival(390 / 844);
+    c.watch(0, 0);
+    leap(c);
+    c.update(STEP);
+    expect(c.view.yaw).toBeCloseTo(rest, 6);
+    run(c, JUMP_DURATION + 0.05);
+    expect(c.currentPhase).toBe('hood');
+    expect(c.view.yaw).toBe(0);
+  });
+
+  it('keeps turning evenly through a stumble', () => {
+    const c = new CameraController(glass);
+    c.setAspect(390 / 844);
+    let last = c.view.yaw;
+    for (let i = 1; i <= 300; i++) {
+      c.watch(Math.max(0, 44 * (1 - Math.min(1, i / 240)) ** 2), i / 60);
+      c.follow({ at: 'standing', stumble: i > 100 && i < 160 ? (i - 100) / 60 : null });
+      c.update(STEP);
+      expect(Math.abs(c.view.yaw - last)).toBeLessThan(1 * DEG);
+      last = c.view.yaw;
+    }
+    expect(last).toBeCloseTo(standingPose(390 / 844).yaw, 9);
+  });
+});

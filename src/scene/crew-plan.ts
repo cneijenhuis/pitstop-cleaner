@@ -1,6 +1,6 @@
 import { WHEEL_DOWN, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
-import { CHANNELS, HAND, HIP, LEAN, LOOK, STEP, TWIST } from './crew-body.ts';
+import { CHANNELS, HAND, HIP, LEAN, LOOK, SIDE, STEP, TWIST } from './crew-body.ts';
 import { CORNERS, facing } from './wheels.ts';
 
 /*
@@ -11,11 +11,12 @@ import { CORNERS, facing } from './wheels.ts';
 type V3 = readonly [number, number, number];
 
 /** A pose in the figure's own frame; feet stand flat unless a tilt onto the toes is given. */
-function pose(hip: V3, lean: number, look: [number, number], left: V3, right: V3, feet: [V3, V3], tilt: [number, number] = [0, 0], twist = 0): Float64Array {
+function pose(hip: V3, lean: number, look: [number, number], left: V3, right: V3, feet: [V3, V3], tilt: [number, number] = [0, 0], twist = 0, side = 0): Float64Array {
   const p = new Float64Array(CHANNELS);
   p.set(hip, HIP);
   p[LEAN] = lean;
   p[TWIST] = twist;
+  p[SIDE] = side;
   p.set(look, LOOK);
   p.set(left, HAND);
   p.set(right, HAND + 3);
@@ -35,6 +36,11 @@ export const POSES = {
   kneel: pose([0, 0.5, 0.08], 0.68, [0, 0.55], [0.26, 0.62, 0.5], [-0.16, 0.45, 0.6], KNEEL, TOES),
   /** The same, a little back, looking at the brake: one arm on the knee, the other hand near the disc. */
   brake: pose([0, 0.5, 0.05], 0.6, [-0.1, 0.5], [0.19, 0.58, 0.42], [-0.08, 0.5, 0.66], KNEEL, TOES, 0.12),
+  /** The same, bent down to the right, where the gun stands. */
+  drop: pose([-0.05, 0.49, 0.03], 0.95, [-0.75, 0.65], [0.2, 0.55, 0.42], [-0.34, 0.12, 0.0], KNEEL, TOES, 0, -1.15),
+  /** The same, close to the hub with a hand on the caliper, and with the left hand on the rim of the new wheel. */
+  check: pose([0, 0.5, 0.1], 0.82, [0.1, 0.35], [0.2, 0.58, 0.44], [-0.16, 0.42, 0.72], KNEEL, TOES, 0.2),
+  polish: pose([0, 0.5, 0.06], 0.66, [0.05, 0.5], [0.13, 0.48, 0.68], [0.06, 0.62, 0.4], KNEEL, TOES, -0.15),
   /** The same, sitting back on the heel, both arms on the knee. */
   rest: pose([0, 0.5, -0.02], 0.34, [0.05, 0.3], [0.2, 0.6, 0.42], [0.06, 0.62, 0.4], KNEEL, TOES),
   /** Bent deep over a wheel on the ground. */
@@ -43,6 +49,8 @@ export const POSES = {
   signal: pose([0, 0.94, 0], -0.03, [0, 0.05], [0.3, 1.98, 0.08], [-0.17, 0.98, 0.24], STAND),
   /** At the fuel port, both hands on the nozzle. */
   fuel: pose([0, 0.91, 0.02], 0.2, [0.1, 0.35], [0.1, 1.05, 0.4], [-0.1, 1.0, 0.3], [[0.16, 0.09, 0.2], [-0.15, 0.09, -0.16]]),
+  /** Bent over the car, the left hand on it: hurry up. */
+  pat: pose([0, 0.9, 0.05], 0.88, [0.25, 0.45], [0.2, 0.95, 0.6], [-0.2, 0.95, 0.2], [[0.15, 0.09, 0.0], [-0.15, 0.09, -0.24]], [0, 0], -0.25),
   /** At the pit wall with a clipboard, and waiting with folded hands. */
   watch: pose([0, 0.94, 0], 0.02, [0, 0.12], [0.1, 1.16, 0.3], [-0.12, 1.12, 0.27], STAND),
   wait: pose([0.02, 0.94, 0], 0.03, [0, 0.05], [0.06, 0.92, 0.2], [-0.04, 0.9, 0.22], STAND),
@@ -68,6 +76,8 @@ export interface Key {
   old: WheelAt;
   new: WheelAt;
   nozzle: NozzleAt;
+  /** A free hand wipes in small circles: 1 the right one, -1 the left one. */
+  rub: number;
 }
 
 /** Distances of the mechanics from the middle of the car: waiting, and at the wheel. */
@@ -88,7 +98,7 @@ const WORK_Z = [0.03, 0.2, -0.04, 0.05];
 /** Where a figure stands that turns to a wheel on the ground; `end`: 1 towards the rear of the car. */
 export const besideWheel = (corner: number, end: 1 | -1) => {
   const { axle, side } = CORNERS[corner]!;
-  return { x: side * (WORK_X + ASIDE), z: axle.z, yaw: facing(side) + side * end * TURN };
+  return { x: side * (WORK_X + ASIDE), z: axle.z + end * 0.14, yaw: facing(side) + side * end * TURN };
 };
 
 /** The new wheel waits towards the rear of the car, the old one goes to the other side. */
@@ -117,58 +127,71 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   const waiting = { x: side * WAIT_X, z: axle.z + WAIT_Z[corner]!, yaw: base };
   const aim = side * Math.atan2(-WORK_Z[corner]!, WORK_X - axle.x);
   const working = { x: side * WORK_X, z: axle.z + WORK_Z[corner]!, yaw: base + aim };
-  const { keys, add } = track({ t: 0, ...waiting, pose: 'stand', left: 'gun', right: 'gun', gun: 'carry', old: 'car', new: 'flat', nozzle: 'carry' });
+  const { keys, add } = track({ t: 0, ...waiting, pose: 'stand', left: 'gun', right: 'gun', gun: 'carry', old: 'car', new: 'flat', nozzle: 'carry', rub: 0 });
+
+  /** One small job after the other from one time to another, each at a pace of his own. */
+  const work = (from: number, to: number, jobs: Change[]) => {
+    const count = Math.floor((to - from) / (2.7 + 0.35 * corner));
+    for (let k = 1; k < count; k++) {
+      const at = from + ((to - from) * k) / count;
+      add(at);
+      add(at + 0.95, jobs[(k - 1) % jobs.length]!);
+    }
+  };
 
   const arrive = w.loosen.from - 0.18;
   add(arrive - STEP_UP);
   add(arrive, { ...working, pose: 'kneel', left: 'old', gun: 'near' });
   add(w.loosen.from, { gun: 'nut' });
   add(w.loosen.to);
-  // The gun stands on the ground, both hands take the wheel and pull it off.
-  add(w.off.from + 0.12, { gun: 'ground' });
-  add(w.off.from + WHEEL_FREE, { right: 'old' });
+  // He bends down to stand the gun on the ground, then both hands take the wheel and pull it off.
+  add(w.off.from + 0.32, { gun: 'ground', pose: 'drop' });
+  add(w.off.from + WHEEL_FREE, { right: 'old', pose: 'kneel' });
   add(w.off.to, { old: 'held' });
   add(w.off.to + 0.42, { ...besideWheel(corner, OLD_END), pose: 'low' });
   add(w.off.to + WHEEL_DOWN, { old: 'flat' });
-  const free = w.off.to + 1.05;
-  add(free, { ...working, pose: 'brake', left: 'pose', right: 'pose' });
-
-  // A look at the brake, then a rest on the knee, and again; each at a pace of his own.
-  const fetch = w.on.from - 0.95;
-  const idle = fetch - free;
-  const turns = Math.max(0, Math.floor(idle / (3.6 + 0.7 * corner)));
-  for (let k = 1; k <= turns; k++) {
-    const at = free + (idle * k) / (turns + 1);
-    add(at - 0.5);
-    add(at + 0.5, { pose: k % 2 ? 'rest' : 'brake' });
-  }
+  const fetch = w.on.from - 1.15;
+  const free = Math.min(w.off.to + 1.25, fetch);
+  const wipe: Change = { ...working, pose: 'brake', left: 'pose', right: 'pose', rub: 1 };
+  add(free, wipe);
+  // Until the new wheel is due he sees to the hub, and to the wheel that waits.
+  work(free, fetch, [
+    { ...working, pose: 'check', left: 'pose', right: 'pose', rub: 0 },
+    { ...besideWheel(corner, NEW_END), pose: 'low', left: 'new', right: 'new', rub: 0 },
+    wipe,
+  ]);
   // The new wheel is in the hands when its time begins.
-  add(fetch);
-  add(fetch + 0.4, { ...besideWheel(corner, NEW_END), pose: 'low', left: 'new', right: 'new' });
-  add(fetch + 0.5);
+  add(fetch, { rub: 0 });
+  add(fetch + 0.54, { ...besideWheel(corner, NEW_END), pose: 'low', left: 'new', right: 'new' });
+  add(fetch + 0.6);
   add(w.on.from, { ...working, pose: 'kneel', new: 'held' });
   add(w.on.from + WHEEL_SEATED, { new: 'car' });
   // One hand holds it while the other one gets the gun.
-  add(w.on.from + 0.56, { right: 'gun' });
-  add(w.on.to, { gun: 'near' });
+  add(w.on.from + 0.7, { right: 'gun', pose: 'drop' });
+  add(w.on.to, { gun: 'near', pose: 'kneel' });
   add(w.tighten.from, { gun: 'nut' });
   add(w.tighten.to);
   add(w.tighten.to + 0.22, { gun: 'near' });
-  add(w.tighten.to + 0.7, { gun: 'carry', left: 'pose', pose: 'rest' });
+  const fitted = w.tighten.to + 0.7;
+  add(fitted, { gun: 'carry', left: 'pose', pose: 'rest' });
+  work(fitted, plan.down.to - 0.5, [{ pose: 'polish', rub: -1 }, { pose: 'rest', rub: 0 }]);
   // Off the knee as the car touches the ground, then back.
-  add(plan.down.to - 0.1);
+  add(plan.down.to - 0.1, { pose: 'rest', rub: 0 });
   add(plan.done, { pose: 'stand' });
   add(plan.done + STEP_BACK + RAISE[corner]!, { ...waiting, pose: 'signal' });
   return keys;
 }
 
-/** The fuel man, to the left of the car behind its door. */
-const FUEL_WAIT = { x: -1.95, z: 1.0, yaw: Math.PI / 2 };
-const FUEL_WORK = { x: -1.33, z: 0.34, yaw: Math.PI / 2 };
+/** The fuel man, to the left of the car beside its door. What he does once all is done follows from the round. */
+export const FUEL_WAIT = { x: -1.75, z: 0.05, yaw: Math.PI / 2 };
+const FUEL_WORK = { x: -1.2, z: 0.01, yaw: Math.PI / 2 - 0.25 };
+/** Where he pats the car: he stands beside the windscreen, and his palm meets the edge of the roof. */
+export const FUEL_PAT = { x: -1.15, z: -0.36, yaw: Math.PI / 2 };
+export const PAT_POINT = { x: -0.34, y: 0.82, z: -0.58 };
 
 export function fuelKeys(plan: StopPlan): Key[] {
   const { fuel, done } = plan;
-  const { keys, add } = track({ t: 0, ...FUEL_WAIT, pose: 'stand', left: 'nozzle', right: 'nozzle', gun: 'carry', old: 'car', new: 'flat', nozzle: 'carry' });
+  const { keys, add } = track({ t: 0, ...FUEL_WAIT, pose: 'stand', left: 'nozzle', right: 'nozzle', gun: 'carry', old: 'car', new: 'flat', nozzle: 'carry', rub: 0 });
   const arrive = fuel.from - 0.3;
   add(arrive - STEP_UP);
   add(arrive, { ...FUEL_WORK, pose: 'fuel', nozzle: 'near' });
@@ -178,6 +201,5 @@ export function fuelKeys(plan: StopPlan): Key[] {
   add(fuel.to + 0.45);
   add(fuel.to + 1.55, { ...FUEL_WAIT, pose: 'stand', nozzle: 'carry' });
   add(done);
-  add(done + STEP_BACK + RAISE[4]!, { pose: 'signal', left: 'pose' });
   return keys;
 }

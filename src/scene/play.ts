@@ -8,7 +8,7 @@ import { createHeadlights } from './headlights.ts';
 import type { PitScene } from './pit.ts';
 import { CORNERS, DROOP, facing } from './wheels.ts';
 import { ARRIVE_TIME } from '../round/phase.ts';
-import { stopPlan } from '../round/stop-plan.ts';
+import { patting, stopPlan } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import type { RoundMoment } from '../round/phase.ts';
 
@@ -91,7 +91,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
     const { up, down } = plan;
     const out = phase === 'stopped' ? Math.min(1, Math.max(0, (t - up.from) / JACK_TIME + 1)) * (1 - Math.min(1, Math.max(0, (t - down.to) / JACK_TIME))) : 0;
     car.wheels.jacks(place.z, place.visible ? out : null);
-    crew.show(phase, t, since, carNow, idle - (1 - blend) * step);
+    crew.show(phase, t, since, carNow, idle - (1 - blend) * step, patting(shown));
     mounted(since);
 
     frame++;
@@ -104,6 +104,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
     o.phase = from.phase;
     o.t = from.t;
     o.stop = from.stop;
+    o.off = from.off;
   }
 
   crew.setPlan(plan);

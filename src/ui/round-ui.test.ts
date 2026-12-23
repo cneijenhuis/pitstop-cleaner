@@ -83,4 +83,19 @@ describe('the round on screen', () => {
     }
     expect(words).toEqual(['', 'Too early!', '']);
   });
+
+  it('covers the change to the next stop for a moment, except with reduced motion', () => {
+    vi.stubGlobal('document', { createElement: () => new Fake() });
+    const overlay = new Fake();
+    const ui = createRoundUi(overlay as unknown as HTMLElement, new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => ({ coverage: 0, quality: 1 })), () => {});
+    const animate = vi.fn();
+    Object.assign(overlay.children.find((c) => c.className === 'dark')!, { animate });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    ui.cover();
+    expect(animate).not.toHaveBeenCalled();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    ui.cover();
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.calls[0]![0].at(-1)).toEqual({ opacity: 0 });
+  });
 });

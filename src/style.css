@@ -105,6 +105,14 @@ body {
   display: none;
 }
 
+#overlay .dark {
+  position: absolute;
+  inset: 0;
+  background: #05070a;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Left of the hop-off button (76 px wide, 8 px from the edge). */
 #overlay .gauge {
   position: absolute;

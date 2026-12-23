@@ -184,6 +184,22 @@ describe('round', () => {
     expect(round.record).toMatchObject({ overrun: 0, hoodTime: 0 });
   });
 
+  it('says since when the player is on the way off, for the crew to make room', () => {
+    const { round, arrive, run } = setup(10);
+    arrive();
+    round.jump();
+    run(2);
+    expect(round.moment.off).toBeUndefined();
+    round.hopOff();
+    const { t } = round.moment;
+    run(0.2);
+    expect(round.moment.off).toBe(t);
+    run(1);
+    round.jump();
+    run(0.2);
+    expect(round.moment.off).toBeUndefined();
+  });
+
   it('goes on to the next stop from the end card, but not at once', () => {
     const { round, arrive, run, until } = setup(10);
     expect(round.next(1)).toBe(false);

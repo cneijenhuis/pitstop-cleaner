@@ -44,7 +44,7 @@ export const DROOP = 0.03;
  * Moments of a wheel change that are both seen and heard (s): the old wheel breaks free after the start of
  * `off` and touches the ground after its end; the new one is on the hub after the start of `on`.
  */
-export const WHEEL_FREE = 0.35;
+export const WHEEL_FREE = 0.68;
 export const WHEEL_DOWN = 0.7;
 export const WHEEL_SEATED = 0.33;
 
@@ -61,14 +61,48 @@ export function stopPlan(stop: number): StopPlan {
     down: span(stop - 1.1, 0.7),
     wheels: STARTS.map((start, i) => {
       const loosen = span(1.1 + start, 0.5);
-      const off = span(loosen.to + 0.1, 0.6);
-      const on = span(3.4 + (stop - 3.8 - 3.4) * SHARES[i]!, 0.7);
+      const off = span(loosen.to + 0.1, 0.95);
+      const on = span(3.9 + (stop - 3.8 - 3.9) * SHARES[i]!, 0.95);
       return { loosen, off, on, tighten: span(on.to + 0.1, 0.75) };
     }),
     fuel: { from: 1.5, to: stop - 2.6 },
     ignition: stop - 0.3,
     done: stop,
   };
+}
+
+/**
+ * While the player keeps the car waiting, the fuel man pats it beside the windscreen: two pats, a pause, and
+ * again. The first one comes this long after the crew is done, the second one follows, then the next pair (s).
+ */
+export const PAT_FIRST = 0.95;
+export const PAT_SECOND = 0.36;
+export const PAT_EVERY = 1.8;
+/** He steps up to the car in this time, and is away from it as fast once the player hops off (s). */
+export const PAT_STEP = 0.7;
+export const PAT_AWAY = 0.64;
+
+/** How near the fuel man is to the car, 0 to 1, evenly in time. */
+export function patting({ phase, t, stop, off = Infinity }: RoundMoment): number {
+  if (phase !== 'stopped' || t <= stop || off <= stop) return 0;
+  const until = Math.min(t, off);
+  return Math.max(0, Math.min(1, (until - stop) / PAT_STEP) - Math.max(0, t - off) / PAT_AWAY);
+}
+
+/** How far the patting hand is from the car, 0 (it touches) to 1, `late` seconds after the crew is done. */
+export function patHeight(late: number): number {
+  const c = (late - PAT_FIRST + PAT_EVERY) % PAT_EVERY;
+  if (c < PAT_SECOND) return 0.7 * Math.sin((Math.PI * c) / PAT_SECOND);
+  return eased(Math.min(1, (c - PAT_SECOND) / 0.3, (PAT_EVERY - c) / 0.3));
+}
+
+/** When the hand last touched the car up to now (s of 'stopped'), or null if it has not yet. */
+export function lastPat({ phase, t, stop, off = Infinity }: RoundMoment): number | null {
+  const late = Math.min(t, off) - stop - PAT_FIRST;
+  if (phase !== 'stopped' || late < 0 || off <= stop) return null;
+  const pair = Math.floor(late / PAT_EVERY);
+  const second = late - pair * PAT_EVERY >= PAT_SECOND;
+  return stop + PAT_FIRST + pair * PAT_EVERY + (second ? PAT_SECOND : 0);
 }
 
 /** How far `t` is through a stretch: 0 before, 1 after. */

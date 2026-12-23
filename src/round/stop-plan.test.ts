@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LIFT, carLift, stopPlan } from './stop-plan.ts';
+import { JUMP_DURATION } from '../camera/jump.ts';
+import { LIFT, PAT_AWAY, PAT_EVERY, PAT_FIRST, PAT_SECOND, carLift, lastPat, patHeight, patting, stopPlan } from './stop-plan.ts';
 
 const STOPS = [10, 11.5, 30, 120];
 
@@ -34,5 +35,26 @@ describe('stop plan', () => {
     expect([lift('stopped', 1), lift('stopped', 15), lift('stopped', 28.8)]).toEqual([LIFT, LIFT, LIFT]);
     expect([lift('stopped', 29.7), lift('stopped', 44)]).toEqual([0, 0]);
     for (let t = 0; t < 31; t += 1 / 60) expect(Math.abs(lift('stopped', t + 1 / 60) - lift('stopped', t))).toBeLessThan(0.005);
+  });
+
+  it('has the fuel man pat the car twice, pause and repeat, only in an overrun and until the player hops off', () => {
+    const pats = (off?: number) => {
+      const times = new Set<number>();
+      for (let t = 0; t < 35; t += 1 / 60) {
+        const at = lastPat({ phase: 'stopped', t, stop: 30, off });
+        if (at !== null) times.add(at);
+      }
+      return [...times].map((at) => at - 30);
+    };
+    expect(pats().slice(0, 4).map((at) => +at.toFixed(6))).toEqual([PAT_FIRST, PAT_FIRST + PAT_SECOND, PAT_FIRST + PAT_EVERY, PAT_FIRST + PAT_EVERY + PAT_SECOND].map((at) => +at.toFixed(6)));
+    for (const at of pats()) expect(patHeight(at)).toBeCloseTo(0, 6);
+    expect(pats(30 + PAT_FIRST + 0.1)).toHaveLength(1);
+    expect(pats(29.8)).toEqual([]);
+    expect(patting({ phase: 'stopped', t: 30, stop: 30 })).toBe(0);
+    expect(patting({ phase: 'stopped', t: 32, stop: 30 })).toBe(1);
+    // Away again by the time the player lands and the car goes.
+    expect(PAT_AWAY).toBeLessThan(JUMP_DURATION);
+    expect(patting({ phase: 'stopped', t: 32 + PAT_AWAY, stop: 30, off: 32 })).toBeCloseTo(0, 9);
+    expect(patting({ phase: 'leaving', t: 0, stop: 30, off: 32 })).toBe(0);
   });
 });

@@ -24,7 +24,7 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 3. The crew works for 30 seconds. The ring beside "Hop off" runs empty and turns yellow for the last five.
 4. Hop off before it is empty. You may jump back on while the crew still works. Staying on holds the car: the
    ring counts the overrun up, and after 15 seconds the crew pulls you off. A jump just before the end is
-   allowed; its landing already counts as overrun.
+   allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
 5. When the car has left, a card shows how much is cleaned, how much is smeared and the overrun. "Next stop"
    (or Enter or Space) brings a new windscreen.
 

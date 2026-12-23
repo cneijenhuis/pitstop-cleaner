@@ -61,6 +61,8 @@ export class Round {
   private stumbled: number | null = null;
   /** The jump a stumble has put off. */
   private pending = false;
+  /** When the player's jump off the car began, while there has been none back on. */
+  private off: number | undefined;
   private late = 0;
   private hoodTime = 0;
   private result: RoundRecord | null = null;
@@ -84,7 +86,9 @@ export class Round {
   }
 
   get moment(): RoundMoment {
-    return { phase: this.current, t: this.t, stop: this.settings.stop };
+    const moment: RoundMoment = { phase: this.current, t: this.t, stop: this.settings.stop };
+    if (this.current === 'stopped' && this.off !== undefined) moment.off = this.off;
+    return moment;
   }
 
   get stance(): Stance {
@@ -152,6 +156,7 @@ export class Round {
     this.jumped = this.late = this.hoodTime = 0;
     this.stumbled = null;
     this.pending = false;
+    this.off = undefined;
     this.result = null;
     return true;
   }
@@ -196,6 +201,7 @@ export class Round {
   private leap(to: 'hood' | 'standing'): void {
     this.place = 'jumping';
     this.to = to;
+    this.off = to === 'standing' ? this.t : undefined;
     this.jumped = 0;
   }
 

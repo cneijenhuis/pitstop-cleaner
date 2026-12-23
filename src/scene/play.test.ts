@@ -2,7 +2,10 @@ import { Group, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
-import { LIFT, stopPlan } from '../round/stop-plan.ts';
+import { hoodPoseFor, fovFor } from '../camera/controller.ts';
+import { project } from '../camera/framing.ts';
+import { JUMP_DURATION } from '../camera/jump.ts';
+import { LIFT, PAT_FIRST, PAT_SECOND, lastPat, stopPlan } from '../round/stop-plan.ts';
 import { buildCar } from './car.ts';
 import type { Car } from './car.ts';
 import { ARRIVE_WAY, carPlace } from './drive.ts';
@@ -10,7 +13,9 @@ import { buildPit } from './pit.ts';
 import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
+import { FUEL_PAT, PAT_POINT } from './crew-plan.ts';
 import { CORNERS } from './wheels.ts';
+import { glassCenter, glassOutline } from './windscreen.ts';
 
 // Drawn on a canvas, which does not exist here.
 vi.mock('./textures.ts', async (original) => ({
@@ -34,8 +39,8 @@ beforeAll(() => {
 });
 
 /** Shows a moment directly. */
-function show(phase: RoundPhase, t: number, stop = 30): void {
-  const moment: RoundMoment = { phase, t, stop };
+function show(phase: RoundPhase, t: number, stop = 30, off?: number): void {
+  const moment: RoundMoment = { phase, t, stop, off };
   play.step(DT, moment);
   play.apply(1);
 }
@@ -53,6 +58,11 @@ function vertices(mesh: SkinnedMesh, visit: (p: Vector3, bone: number) => void, 
   }
 }
 const BODY = 13;
+/** The middle of a figure's left (0) or right (1) palm. */
+function palm(figure: number, hand: number): Vector3 {
+  const f = crew.skeleton.bones[figure * BODY + 5 + hand]!.matrixWorld.elements;
+  return new Vector3(f[12]! - f[4]! * 0.33, f[13]! - f[5]! * 0.33, f[14]! - f[6]! * 0.33);
+}
 const wheelBone = (k: number) => (car.wheels.mesh.skeleton.bones[k]!.matrixWorld.elements);
 
 describe('the car on its way', () => {
@@ -133,7 +143,9 @@ describe('the crew', () => {
     for (let t = 0; t <= LEAVE_TIME; t += 0.2) moments.push(['leaving', t]);
     for (const stop of STOPS) {
       for (const [phase, t] of moments) {
-        show('stopped', stop, stop); // the player was off in time
+        // Off in time, and only after a few seconds more, in the middle of a pat.
+        const over = t % 1 < 0.5 ? 0 : PAT_FIRST + JUMP_DURATION;
+        show('stopped', stop + over, stop, stop + over - JUMP_DURATION);
         show(phase, t, stop);
         let nearest = 9;
         vertices(crew, (p) => (nearest = Math.min(nearest, Math.abs(p.x))), 5);
@@ -191,21 +203,161 @@ describe('the crew', () => {
   it.each(STOPS)('moves without jumps through the whole stop, also at the turns between phases (stop %i)', (stop) => {
     const joints = Array.from({ length: 7 * BODY + 5 }, (_, k) => k);
     let last: number[][] | null = null;
+    const off = stop + PAT_FIRST + 1;
     const check = (phase: RoundPhase, t: number) => {
-      show(phase, t, stop);
+      show(phase, t, stop, phase === 'stopped' && t >= off ? off : undefined);
       const now = joints.map((k) => Array.from(crew.skeleton.bones[k]!.matrixWorld.elements.slice(12, 15)));
       if (last) for (const k of joints) expect(Math.hypot(...[0, 1, 2].map((c) => now[k]![c]! - last![k]![c]!)), `bone ${k} at ${phase} ${t.toFixed(2)}`).toBeLessThan(0.115);
       last = now;
     };
     for (let t = 3; t < ARRIVE_TIME; t += DT) check('arriving', t);
-    for (let t = 0; t < stop + 2; t += DT) if (t < 10 || t > stop - 9) check('stopped', t);
+    for (let t = 0; t < off + JUMP_DURATION; t += DT) if (t < 10 || t > stop - 9) check('stopped', t);
       else last = null;
     for (let t = 0; t < LEAVE_TIME; t += DT) check('leaving', t);
   });
 
+  it.each(STOPS)('moves its hands no faster than people do (stop %i)', (stop) => {
+    const palms = new Float64Array(15 * 2);
+    let last: Float64Array | null = null;
+    for (let t = 0; t < stop + 1; t += DT) {
+      if (t > 12 && t < stop - 20) {
+        last = null;
+        continue;
+      }
+      show('stopped', t, stop);
+      for (let i = 0; i < 5; i++) for (const h of [0, 1]) palm(i, h).toArray(palms, (i * 2 + h) * 3);
+      if (last) for (let k = 0; k < 10; k++) expect(Math.hypot(...[0, 1, 2].map((c) => palms[k * 3 + c]! - last![k * 3 + c]!)) / DT, `hand ${k} at ${t.toFixed(2)}`).toBeLessThan(5.2);
+      last = palms.slice();
+    }
+  });
+
+  it('has every mechanic busy all the time from the first wheel to the last (stop 120)', () => {
+    for (let i = 0; i < 4; i++) {
+      for (let from = 5; from < 114; from += 4) {
+        const box = [new Vector3(9, 9, 9), new Vector3(-9, -9, -9)] as const;
+        for (let t = from; t < from + 4; t += 0.2) {
+          show('stopped', t, 120);
+          for (const h of [0, 1]) if (h || t > 60) (box[0].min(palm(i, h)), box[1].max(palm(i, h)));
+        }
+        expect(box[0].distanceTo(box[1]), `mechanic ${i} from ${from}`).toBeGreaterThan(0.09);
+      }
+    }
+  });
+
+  it('holds what it carries: the guns until they stand on the ground, and the nozzle with both hands', () => {
+    const plan = stopPlan(30);
+    const at = (bone: number, x: number, y: number, z: number) => new Vector3(x, y, z).applyMatrix4(crew.skeleton.bones[bone]!.matrixWorld);
+    for (let t = 1; t < 29; t += 0.05) {
+      show('stopped', t);
+      plan.wheels.forEach((w, i) => {
+        if (t < w.off.from + 0.32 || t > w.on.from + 0.7) expect(palm(i, 1).distanceTo(at(7 * BODY + i, -0.02, -0.09, -0.28)), `gun ${i} at ${t}`).toBeLessThan(0.06);
+      });
+      if (t > 1.3) for (const [hand, x, z] of [[0, 0.05, -0.4], [1, -0.03, -0.52]] as const) expect(palm(4, hand).distanceTo(at(7 * BODY + 4, x, -0.01, z)), `nozzle, hand ${hand} at ${t}`).toBeLessThan(0.05);
+    }
+  });
+
+  it('stands the guns clear of the wheels that lie beside them', () => {
+    const plan = stopPlan(30);
+    plan.wheels.forEach((w, i) => {
+      for (const [t, wheel] of [[w.off.to + 1, i], [w.on.from - 1.2, i], [w.off.to + 1, i + 4]] as const) {
+        show('stopped', t);
+        const { r, w: width } = CORNERS[i]!.axle;
+        const e = wheelBone(wheel);
+        let near = 9;
+        vertices(crew, (v, bone) => {
+          if (bone === 7 * BODY + i && v.y < width) near = Math.min(near, Math.hypot(v.x - e[12]!, v.z - e[14]!) - r);
+        });
+        expect(near, `gun ${i}, wheel ${wheel}`).toBeGreaterThan(0.005);
+      }
+    });
+  });
+
+  it('has the hose beside the fuel man, never through him, and him clear of the wheels on the ground', () => {
+    const p = new Vector3();
+    for (let t = 0; t < 36; t += 0.07) {
+      show('stopped', t);
+      const chest = crew.skeleton.bones[4 * BODY + 1]!.matrixWorld.clone().invert();
+      for (let k = 0; k < 40; k++) {
+        const [a, b] = [Math.floor(k / 3), Math.min(13, Math.floor(k / 3) + 1)].map((n) => new Vector3().setFromMatrixPosition(crew.skeleton.bones[7 * BODY + 5 + n]!.matrixWorld));
+        p.lerpVectors(a!, b!, (k % 3) / 3).applyMatrix4(chest);
+        if (p.y > -0.2 && p.y < 0.4) expect(Math.hypot(p.x / 0.2, p.z / 0.14), `hose at ${t.toFixed(2)}`).toBeGreaterThan(1.05);
+      }
+      let near = 9;
+      vertices(crew, (v, bone) => {
+        if (Math.floor(bone / BODY) !== 4 || v.y > 0.4) return;
+        for (let w = 0; w < 8; w++) {
+          const e = wheelBone(w);
+          if (e[13]! < 0.25 && Math.abs(e[9]!) > 0.9) near = Math.min(near, Math.hypot(v.x - e[12]!, v.z - e[14]!) - 0.36);
+        }
+      }, 3);
+      expect(near, `wheel at ${t.toFixed(2)}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('pats the car while the player overstays, where they see it, and never on the glass', () => {
+    const outline = glassOutline();
+    for (const stop of STOPS) {
+      const first = stop + PAT_FIRST;
+      for (const t of [first, first + PAT_SECOND, first + 1.8 * 3]) {
+        expect(lastPat({ phase: 'stopped', t: t + 1e-6, stop })).toBeCloseTo(t, 5);
+        show('stopped', t, stop);
+        const hand = palm(4, 0);
+        expect(hand.distanceTo(new Vector3(PAT_POINT.x, PAT_POINT.y, PAT_POINT.z))).toBeLessThan(0.02);
+        for (const [width, height] of [[390, 844], [844, 390]] as const) {
+          const aspect = width / height;
+          const view = { ...hoodPoseFor({ outline, center: glassCenter() }, aspect), fovY: fovFor(aspect), aspect };
+          const pixel = (v: { x: number; y: number; z: number }) => {
+            const q = project(view, v)!;
+            return [((q.x + 1) / 2) * width, ((1 - q.y) / 2) * height] as const;
+          };
+          const [x, y] = pixel(hand);
+          expect(Math.min(x, y, width - x, height - y)).toBeGreaterThan(20);
+          // Left of the gauge or below it, and outside the glass.
+          expect(x < width - 92 - 64 - 20 || y > 100).toBe(true);
+          let inside = false;
+          const ring = outline.map(pixel);
+          ring.forEach(([ax, ay], k) => {
+            const [bx, by] = ring[(k + 1) % ring.length]!;
+            if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+          });
+          expect(inside).toBe(false);
+        }
+      }
+      // The hand lifts in between, and he is back before the car can go.
+      show('stopped', first + PAT_SECOND / 2, stop);
+      expect(palm(4, 0).y).toBeGreaterThan(PAT_POINT.y + 0.05);
+      show('stopped', first + JUMP_DURATION, stop, first);
+      expect(palm(4, 0).x).toBeLessThan(-1.1);
+    }
+  });
+
+  it('pats bodywork, not air, and leans over the car without standing in it', () => {
+    show('stopped', 30 + PAT_FIRST);
+    /** Height of the body above (x, z), and its half width at z up to the height of a leg. */
+    const hull = (car.group.getObjectByName('car-body') as Mesh).geometry;
+    const [p, index] = [hull.getAttribute('position'), hull.index];
+    let top = 0;
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    for (let i = 0; i < (index ?? p).count; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, index ? index.getX(i + k) : i + k));
+      const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+      const u = ((b.z - c.z) * (PAT_POINT.x - c.x) + (c.x - b.x) * (PAT_POINT.z - c.z)) / d;
+      const v = ((c.z - a.z) * (PAT_POINT.x - c.x) + (a.x - c.x) * (PAT_POINT.z - c.z)) / d;
+      if (u >= 0 && v >= 0 && u + v <= 1) top = Math.max(top, u * a.y + v * b.y + (1 - u - v) * c.y);
+    }
+    expect(palm(4, 0).y - top).toBeGreaterThan(0.01);
+    expect(palm(4, 0).y - top).toBeLessThan(0.05);
+    let side = 0;
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - FUEL_PAT.z) < 0.35 && p.getY(i) < 0.6) side = Math.max(side, Math.abs(p.getX(i)));
+    let near = 9;
+    vertices(crew, (v, bone) => Math.floor(bone / BODY) === 4 && v.y < 0.6 && (near = Math.min(near, -v.x)));
+    expect(near).toBeGreaterThan(side - 0.02);
+  });
+
   it('has stepped back with an arm in the air one second after it is done', () => {
     for (const stop of STOPS) {
-      show('stopped', stop + 1, stop);
+      show('stopped', stop, stop);
+      show('leaving', 1, stop);
       for (let i = 0; i < 5; i++) {
         let [high, near] = [0, 9];
         vertices(crew, (p, bone) => {

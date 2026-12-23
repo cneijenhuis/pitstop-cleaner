@@ -51,6 +51,10 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
     if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) onNext();
   });
 
+  // Over everything, but no tap ever meets it.
+  const dark = element('div', 'dark', overlay);
+  dark.setAttribute('aria-hidden', 'true');
+
   const shown = { hint: '', fill: -1, level: '', text: '', card: false, ready: false };
   return {
     /** Call once per frame; the DOM is only written when something changed. */
@@ -99,8 +103,12 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
         next.setAttribute('aria-disabled', String(!ready));
       }
     },
+    /** The box is made ready for the next stop: a short dark moment, in which old wheels and dirt change. */
+    cover(): void {
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) dark.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 240, easing: 'ease-out' });
+    },
     dispose(): void {
-      for (const e of [hint, gauge, card]) e.remove();
+      for (const e of [hint, gauge, card, dark]) e.remove();
     },
   };
 }

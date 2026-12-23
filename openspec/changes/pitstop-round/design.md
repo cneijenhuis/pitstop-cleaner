@@ -20,6 +20,8 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 ### Car and crew
 - The car group moves along z with a braking curve and a slight dive of the nose; wheels become their own mesh (one more draw call). The shadow map is rendered only in frames where something with a shadow moves; its cost is measured, and crew motion while the car stands uses at most every second frame.
 - Crew: each figure is one part of a single skinned or instanced mesh, or a few small meshes; at most 8 more draw calls in total. Three states per figure (waiting, working, done) with short steps between. Working is a small repeating motion.
+- Ready signal: raised arms are outside the steep view from the hood, so in an overrun the fuel man pats the edge of the roof beside the glass. `RoundMoment.off` says since when the player is on the way off, so that he is clear of the lane by the landing. The pats (`patting`, `patHeight`, `lastPat` in `stop-plan.ts`) are shared by picture and sound.
+- The change to the next stop, where old wheels and dirt are replaced, lies under a dark layer that fades out in about 0.2 s; it takes no input and is left out with reduced motion.
 - The hose is connected only while refuelling; before and after it hangs at the rig.
 
 ### Gauge and card

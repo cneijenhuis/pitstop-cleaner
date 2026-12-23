@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
-import { stopPlan, carLift, DROOP, touchdown } from '../round/stop-plan.ts';
+import { stopPlan, carLift, DROOP, touchdown, PAT_EVERY, PAT_FIRST, PAT_SECOND } from '../round/stop-plan.ts';
 import { limiterCurve, CEILING } from './balance.ts';
 import { crewCues } from './crew-cues.ts';
 import { firingHz, FIRING_MOST, MOTORS } from './motors.ts';
@@ -260,7 +260,10 @@ describe('sounds of the stop', () => {
     const made = s.run('stopped', 0, length + 3, length);
     const plan = stopPlan(length);
     const { shots, lasting } = crewCues(plan);
-    const due = [...shots.map((c) => c.at), ...lasting.map((c) => c.from)].sort((a, b) => a - b);
+    // The player stays on for three seconds more: the fuel man pats the car.
+    const pats = [0, PAT_SECOND, PAT_EVERY, PAT_EVERY + PAT_SECOND].map((d) => length + PAT_FIRST + d).filter((at) => at <= length + 3);
+    expect(pats.length).toBeGreaterThan(2);
+    const due = [...shots.map((c) => c.at), ...lasting.map((c) => c.from), ...pats].sort((a, b) => a - b);
     // Every source but the engine's three belongs to a cue and comes within 0.05 s of it.
     const times = made.filter((m) => m.source.to !== Infinity).map((m) => m.t);
     expect(times.length).toBe(due.length);
@@ -303,11 +306,11 @@ describe('sounds of the stop', () => {
     s.run('stopped', 0, 1.3);
     expect(s.stop.count).toBeGreaterThan(0);
     // A jump past the loosening and the knocks.
-    expect(s.step(moment('stopped', 2.6)).filter((x) => x.to - x.from < 0.5)).toEqual([]);
+    expect(s.step(moment('stopped', 2.64)).filter((x) => x.to - x.from < 0.5)).toEqual([]);
     s.advance(s.ctx.currentTime + 0.1);
     for (const source of s.playing()) expect(source.to - s.ctx.currentTime).toBeGreaterThan(1);
     // A slow frame: the moment falls behind the audio clock.
-    s.step(moment('stopped', 2.62), 0.5);
+    s.step(moment('stopped', 2.66), 0.5);
     expect(s.stop.count).toBeGreaterThan(0);
   });
 

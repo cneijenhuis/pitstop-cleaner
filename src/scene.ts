@@ -22,6 +22,7 @@ import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
+import { carPlace } from './scene/drive.ts';
 import { createPlay } from './scene/play.ts';
 import { duskLighting } from './scene/time-of-day.ts';
 import { addDirt } from './scene/windscreen-material.ts';
@@ -86,6 +87,7 @@ export function createScene(
   /** How high the car stands, now and one step earlier. */
   let lift = 0;
   let prevLift = 0;
+  const arriving = { visible: false, z: 0, pitch: 0, lift: 0 };
   /** Takes the car's coordinates, in which the glass, the hands and the tools live, to the camera's. */
   const carView = new Matrix4();
   const raised = new Matrix4();
@@ -98,6 +100,7 @@ export function createScene(
     tools.reset();
     controls.release();
     controls.select('cloth');
+    ui?.cover();
   }
   const player: InputTarget = {
     get currentPhase() {
@@ -165,10 +168,12 @@ export function createScene(
     update(dt: number) {
       time += dt;
       round.step(dt);
+      const moment = round.moment;
+      camRig.controller.watch(moment.phase === 'arriving' ? carPlace(moment, plan, arriving).z : 0, moment.t);
       camRig.controller.follow(round.stance);
       prevLift = lift;
-      lift = carLift(round.moment, plan);
-      play.step(dt, round.moment);
+      lift = carLift(moment, plan);
+      play.step(dt, moment);
       camRig.update(dt);
       useTools(dt);
       const { view, currentPhase } = camRig.controller;

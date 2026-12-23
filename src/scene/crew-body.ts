@@ -208,7 +208,8 @@ export const TWIST = 4; // of the chest, to the left
 export const LOOK = 5; // heading of the head to the left, against the figure's own; then downwards
 export const HAND = 7; // x, y, z of the left and of the right palm
 export const STEP = 13; // x, y, z of the left ankle and its tilt onto the toes, then of the right one
-export const CHANNELS = 21;
+export const SIDE = 21; // which way the lean goes: 0 forward, positive to the left
+export const CHANNELS = 22;
 
 /** Rotation columns that `basis` and `limb` leave behind. */
 const R = new Float64Array(9);
@@ -277,7 +278,8 @@ export function poseBody(bones: ArrayLike<number[]>, base: number, p: Float64Arr
   const hz = wz(p[HIP]!, p[HIP + 2]!);
   const lean = p[LEAN]!;
 
-  basis(yaw, lean * 0.6, p[TWIST]! * 0.3);
+  const side = p[SIDE]!;
+  basis(yaw + side, lean * 0.6, p[TWIST]! * 0.3 - side);
   put(bones[base + PELVIS]!, hx, hy, hz);
   const up = WAIST_Y - HIP_Y;
   const cx = hx + R[3]! * up;
@@ -299,7 +301,7 @@ export function poseBody(bones: ArrayLike<number[]>, base: number, p: Float64Arr
     put(bones[base + FOOT + s]!, wx(p[f]!, p[f + 2]!), p[f + 1]!, wz(p[f]!, p[f + 2]!));
   }
 
-  basis(yaw, lean, p[TWIST]!);
+  basis(yaw + side, lean, p[TWIST]! - side);
   put(bones[base + CHEST]!, cx, cyy, cz);
   const rise = SHOULDER[1] - WAIST_Y;
   const fwd = SHOULDER[2];
