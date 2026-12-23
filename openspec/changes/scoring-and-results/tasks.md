@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Score
-- [ ] 1.1 Weight of the sight zone 2. Verify: existing measurement tests, scripted stops still within their limits.
+- [ ] 1.1 Direct zone (3) and wider zone (2). Verify: existing measurement tests, scripted stops still within their limits.
 - [ ] 1.2 `score.ts` with curve, smears, overrun and grade. Verify: Vitest for every scenario and the edges of the curve.
 - [ ] 1.3 Cleaned share of zone and rest in the record; `radio.ts`. Verify: Vitest per fault, same record gives the same line.
 
