@@ -1,0 +1,19 @@
+/* What the round tells the scene, the sounds and the display. */
+
+/**
+ * ready: the pit box is empty and waits for a tap. arriving: the car drives in. stopped: it stands at its mark,
+ * until the crew is done and the player is off. leaving: it drives away. over: the box is empty again.
+ */
+export type RoundPhase = 'ready' | 'arriving' | 'stopped' | 'leaving' | 'over';
+
+/** Seconds the car takes to drive in and stand still, and to drive out of sight. */
+export const ARRIVE_TIME = 4;
+export const LEAVE_TIME = 3;
+
+export interface RoundMoment {
+  phase: RoundPhase;
+  /** Seconds since the phase began. */
+  t: number;
+  /** Seconds the crew works, from the moment the car stands still: they are done when `t` of 'stopped' reaches it. */
+  stop: number;
+}

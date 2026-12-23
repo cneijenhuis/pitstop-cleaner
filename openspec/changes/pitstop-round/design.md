@@ -12,6 +12,8 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 - Stumble: the attempt is stored; the jump starts by itself 1 s after the car has stopped. The camera trips forward, dips and recovers. One stumble per arrival.
 - Tools work only on the hood; strokes end with the hop-off.
 
+- Shared contract: `src/round/phase.ts`. The round hands out a `RoundMoment`; car and crew derive everything they show from it, as pure functions of phase and time, so that any moment can be drawn directly.
+
 ### Player position
 - Standing about 2.3 m beside the centre line, level with the nose, looking at the car and up the lane. In portrait the whole car must still be in the picture; checked at the three sizes. The jump arc starts there; its length stays 0.65 s.
 
