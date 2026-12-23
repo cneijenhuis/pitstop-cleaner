@@ -1,11 +1,7 @@
-/* The round's few things on screen, as plain DOM over the canvas: a hint, the gauge and the end card. */
+/* The round's few things on screen, as plain DOM over the canvas: a hint and the end card. The time
+ * left is not shown: the crew and the beeps tell it, as in a real stop. */
 import { CARD_GUARD } from '../round/round.ts';
 import type { Round, RoundRecord } from '../round/round.ts';
-import { gaugeOf } from './gauge.ts';
-
-/** The ring's radius in its 64-unit box. */
-const RADIUS = 27;
-const LENGTH = 2 * Math.PI * RADIUS;
 
 /** The end card's lines: share cleaned, share smeared, seconds over the stop. */
 export function cardLines(record: Readonly<RoundRecord>): [label: string, value: string][] {
@@ -25,14 +21,6 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
     return e;
   };
   const hint = element('div', 'hint', overlay);
-  const gauge = element('div', 'gauge', overlay);
-  gauge.hidden = true;
-  gauge.setAttribute('role', 'timer');
-  gauge.setAttribute('aria-label', 'Time left in the stop');
-  gauge.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="rail" cx="32" cy="32" r="${RADIUS}"/><circle class="left" cx="32" cy="32" r="${RADIUS}" stroke-dasharray="${LENGTH}" transform="rotate(-90 32 32)"/></svg><span></span>`;
-  const ring = gauge.querySelector('.left') as SVGCircleElement;
-  const count = gauge.querySelector('span') as HTMLSpanElement;
-
   const card = element('div', 'card', overlay);
   card.hidden = true;
   card.setAttribute('role', 'dialog');
@@ -55,7 +43,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
   const dark = element('div', 'dark', overlay);
   dark.setAttribute('aria-hidden', 'true');
 
-  const shown = { hint: '', fill: -1, level: '', text: '', card: false, ready: false };
+  const shown = { hint: '', card: false, ready: false };
   return {
     /** Call once per frame; the DOM is only written when something changed. */
     update(): void {
@@ -65,23 +53,6 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
         shown.hint = words;
         hint.textContent = words;
         hint.hidden = !words;
-      }
-
-      const g = gaugeOf(moment, round.overrun);
-      if (!g !== gauge.hidden) gauge.hidden = !g;
-      if (g) {
-        if (g.fill !== shown.fill) {
-          shown.fill = g.fill;
-          ring.setAttribute('stroke-dashoffset', String(LENGTH * (1 - g.fill)));
-        }
-        if (g.level !== shown.level) {
-          shown.level = g.level;
-          gauge.dataset.level = g.level;
-        }
-        if (g.text !== shown.text) {
-          shown.text = g.text;
-          count.textContent = g.text;
-        }
       }
 
       const record = moment.phase === 'over' ? round.record : null;
@@ -108,7 +79,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) dark.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 240, easing: 'ease-out' });
     },
     dispose(): void {
-      for (const e of [hint, gauge, card, dark]) e.remove();
+      for (const e of [hint, card, dark]) e.remove();
     },
   };
 }

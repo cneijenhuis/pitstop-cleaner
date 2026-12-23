@@ -13,8 +13,8 @@ import type { Action } from './tools.ts';
 export const STOP_SECONDS = 25;
 const SPEED = 500;
 const DT = 1 / 60;
-/** Seconds from one squirt to the next: three per second. */
-export const PUMP_PERIOD = 1 / 3;
+/** Seconds from one squirt to the next: two per second, as fast as the pump allows. */
+export const PUMP_PERIOD = 1 / 2;
 
 const POINTS = Array.from(GLASS_CELLS, cellCentre);
 const TOP = Math.max(...POINTS.map((p) => p[1]));

@@ -7,7 +7,7 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 ## Decisions
 
 ### State machine (`src/round/`, pure)
-- `Round` holds the settings, the phase and the clock. Inputs: `start`, `jump`, `hopOff`, `next`. It is stepped with the fixed 1/60 s update, and the camera, tools, car, crew, gauge and sounds only read it.
+- `Round` holds the settings, the phase and the clock. Inputs: `start`, `jump`, `hopOff`, `next`. It is stepped with the fixed 1/60 s update, and the camera, tools, car, crew and sounds only read it.
 - Times: arriving 4 s, stop 30 s, leaving 3 s, jump 0.65 s. The crew is done exactly at the end of the stop. The hop-off counts until the landing.
 - Stumble: the attempt is stored; the jump starts by itself 1 s after the car has stopped. The camera trips forward, dips and recovers. One stumble per arrival.
 - Tools work only on the hood; strokes end with the hop-off.
@@ -24,8 +24,8 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 - The change to the next stop, where old wheels and dirt are replaced, lies under a dark layer that fades out in about 0.2 s; it takes no input and is left out with reduced motion.
 - The hose is connected only while refuelling; before and after it hangs at the rig.
 
-### Gauge and card
-- A thin ring or bar near the hop-off button, filled at the start and running empty, white, yellow in the last five seconds, plus a short beep per second. In overrun it counts up in yellow. Red is not used.
+### No timer, and the card
+- First built with a ring that ran empty and counted the overrun; removed after the user's test: a countdown on the screen is not wanted. The time is told by the crew's work, the hose leaving, the car coming down, a beep for each of the last five seconds, the engine and the pat on the car.
 - Plain DOM over the canvas, updated at most ten times a second.
 
 ### Sound

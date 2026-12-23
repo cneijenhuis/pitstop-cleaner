@@ -22,3 +22,7 @@
 ## Risks
 - The sound itself can only be judged by ear, on the user's phone.
 - iOS suspends audio after calls or when switching apps: resume on the next touch.
+
+### Limits of the arm (after the user's test of the full stop)
+- Reaching 100% was too easy. The cloth is limited to 0.8 m/s and the pump to two squirts per second. In a simulation one round over the whole glass now takes about 12 instead of 4 seconds, but still cleans about 98%: if it stays too easy, the next step is dirt that needs several sprays and passes.
+- The limit is in `Tools`, so that dirt, hand and sound all follow the cloth and not the finger.

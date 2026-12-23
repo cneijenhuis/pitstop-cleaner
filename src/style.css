@@ -84,7 +84,7 @@ body {
   font: 600 14px/1 system-ui, -apple-system, sans-serif;
 }
 
-/* Words and the gauge never take a tap from the game. */
+/* Words never take a tap from the game. */
 #overlay .hint {
   position: absolute;
   left: 50%;
@@ -100,7 +100,6 @@ body {
 }
 
 #overlay .hint[hidden],
-#overlay .gauge[hidden],
 #overlay .card[hidden] {
   display: none;
 }
@@ -111,63 +110,6 @@ body {
   background: #05070a;
   opacity: 0;
   pointer-events: none;
-}
-
-/* Left of the hop-off button (76 px wide, 8 px from the edge). */
-#overlay .gauge {
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + 8px);
-  right: calc(env(safe-area-inset-right) + 92px);
-  width: clamp(64px, 10vmin, 96px);
-  height: clamp(64px, 10vmin, 96px);
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.55);
-  color: #ffd23f;
-  font: 700 16px/1 system-ui, -apple-system, sans-serif;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.gauge svg {
-  position: absolute;
-  inset: 0;
-}
-
-.gauge circle {
-  fill: none;
-  stroke-width: 9;
-}
-
-.gauge .rail {
-  stroke: rgba(255, 255, 255, 0.18);
-}
-
-.gauge .left {
-  stroke: #fff;
-}
-
-/* A beat every second while time runs out. */
-@media (prefers-reduced-motion: no-preference) {
-  .gauge[data-level='last'],
-  .gauge[data-level='over'] {
-    animation: beat 1s ease-out infinite;
-  }
-}
-
-@keyframes beat {
-  0% {
-    transform: scale(1.14);
-  }
-  40% {
-    transform: scale(1);
-  }
-}
-
-.gauge[data-level='last'] .left,
-.gauge[data-level='over'] .left {
-  stroke: #ffd23f;
 }
 
 #overlay .card {

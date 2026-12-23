@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, round, stop timetable, gauge, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound)
+npm test           # Vitest (loop, sizing, fps meter, round, stop timetable, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound)
 npm run typecheck
 npm run build      # static site in dist/
 ```
@@ -42,7 +42,8 @@ On the nose:
   or dragging adds nothing. You can also hold the bottle with one thumb and tap with the other hand.
 - Mouse: drag with the left button to wipe; each right click or press of Space sprays once at the cursor, also
   in the middle of a wipe.
-- Up to five squirts a second; one tap made sooner is kept and sprayed next. About 15 squirts cover the glass.
+- Up to two squirts a second; one tap made sooner is kept and sprayed next. About 15 squirts cover the glass.
+- The arm wipes at most 0.8 m/s. A quicker finger leaves the cloth behind, which then takes the straight way to it.
 - "Hop off" (top right) or E jumps back.
 
 Spray first and give the fluid time: dust loosens almost at once, rubber within a second, bugs within 2.5
@@ -94,8 +95,8 @@ for the departure. All of it steps back a little while a tool is used.
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
-  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/ui/`: the hint, the
-  gauge (`gauge.ts`, pure) and the end card (`round-ui.ts`).
+  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/ui/`: the hint
+  and the end card (`round-ui.ts`); the time left is not shown, only heard and seen in the box.
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
   `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
   are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools),

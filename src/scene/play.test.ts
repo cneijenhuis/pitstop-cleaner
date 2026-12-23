@@ -312,8 +312,8 @@ describe('the crew', () => {
           };
           const [x, y] = pixel(hand);
           expect(Math.min(x, y, width - x, height - y)).toBeGreaterThan(20);
-          // Left of the gauge or below it, and outside the glass.
-          expect(x < width - 92 - 64 - 20 || y > 100).toBe(true);
+          // Clear of the hop-off button, and outside the glass.
+          expect(x < width - 92 - 20 || y > 100).toBe(true);
           let inside = false;
           const ring = outline.map(pixel);
           ring.forEach(([ax, ay], k) => {

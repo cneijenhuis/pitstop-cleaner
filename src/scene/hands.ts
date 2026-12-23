@@ -54,7 +54,7 @@ const FOLLOW = 0.04;
 const CHOICE_TIME = 0.06;
 const SQUEEZE_TIME = 0.06;
 /** Fully out again within the shortest pause between two squirts. */
-const RELEASE_TIME = 0.05;
+const RELEASE_TIME = 0.2;
 
 /** How low a hand goes while the other one works, in steps of `restingPlace`. */
 const OUT_OF_THE_WAY = -2;

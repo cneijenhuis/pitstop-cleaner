@@ -1,7 +1,7 @@
 import { CELL_MM, cellAt } from '../dirt/grid.ts';
 import type { DirtGrid } from '../dirt/grid.ts';
 import type { GlassPoint } from './glass-hit.ts';
-import { CLOTH_LENGTH, CLOTH_WIDTH, PRESS_LENGTH, SQUIRT_GAP, SQUIRT_TIME } from './values.ts';
+import { CLOTH_LENGTH, CLOTH_SPARE, CLOTH_SPEED, CLOTH_WIDTH, NEW_STROKE, PRESS_LENGTH, SQUIRT_GAP, SQUIRT_TIME } from './values.ts';
 import { WetCells } from './soak.ts';
 import { spray } from './spray.ts';
 import { underCloth, wipe } from './wipe.ts';
@@ -13,7 +13,7 @@ export type Action = 'spray' | 'wipe';
 export interface ToolState {
   /** Null while no tool touches the glass. */
   action: Action | null;
-  /** The aimed point, or null beside the glass. */
+  /** Where the tool is: the point sprayed at, or the cloth, which may be behind the finger. Null beside the glass. */
   aim: GlassPoint | null;
   /** Unit direction of the latest stroke, kept while it rests. */
   direction: GlassPoint;
@@ -33,6 +33,10 @@ export class Tools {
   private readonly wet: WetCells;
   /** Where the last wiped stroke ended: the cloth lies there, however rarely the pointer reports. */
   private cloth: GlassPoint | null = null;
+  /** Where the finger wants the cloth: it follows as fast as the arm can. Null once it has been lifted. */
+  private wanted: GlassPoint | null = null;
+  /** Way it could have gone lately but did not have to (mm). */
+  private spare = 0;
   /** The squirt under way or about to start, with the seconds of it still to come; and one waiting. */
   private squirting: { at: GlassPoint; left: number } | null = null;
   private waiting: GlassPoint | null = null;
@@ -58,7 +62,7 @@ export class Tools {
 
   /** Forget the squirts and what waits for them: the player let go of everything. */
   clear(): void {
-    this.squirting = this.waiting = null;
+    this.squirting = this.waiting = this.wanted = null;
     this.recovering = 0;
     this.deferred = [];
     this.deferredTime = 0;
@@ -75,7 +79,8 @@ export class Tools {
   /**
    * One step of `dt` seconds. `wiping`: the cloth is on the glass, at `aim` (null beside it), and `strokes`
    * are the pieces of glass it travelled over since the last step. A squirt under way goes first: the state
-   * reports it, and the cloth's way is wiped afterwards.
+   * reports it, and the cloth's way is wiped afterwards. The cloth goes the finger's way as far as the arm is
+   * fast enough; once behind, it takes the straight way to where the finger is. Lifted, it stops where it is.
    */
   step(dt: number, wiping: boolean, aim: GlassPoint | null = null, strokes: readonly (readonly [GlassPoint, GlassPoint])[] = []): void {
     const squirt = this.recovering > 1e-9 ? null : this.squirting;
@@ -93,9 +98,10 @@ export class Tools {
       time += this.deferredTime;
     }
     if (!squirt) this.deferredTime = 0;
+    // Lifted: the rest of the way is off.
+    if (!wiping && !strokes.length && !this.deferred.length) this.wanted = null;
     const state = this.state;
     state.action = action;
-    state.aim = squirt ? squirt.at : action ? aim : null;
     let travelled = 0;
     const met: Met = { dry: 0, all: 0 };
     /** Path the cloth cleaned in this step, dabs included, and the fluid it ran into. */
@@ -103,7 +109,7 @@ export class Tools {
     let wetness = 0;
     // Strokes deferred by a squirt are wiped even if the cloth has been lifted since.
     if (!squirt) {
-      for (const [from, to] of strokes) {
+      for (const [from, to] of this.follow(strokes, CLOTH_SPEED * time)) {
         const length = Math.hypot(to.x - from.x, to.y - from.y);
         if (length <= 0) {
           const half = PRESS_LENGTH / 2;
@@ -132,6 +138,9 @@ export class Tools {
         this.recovering = SQUIRT_GAP;
       }
     }
+    // Beside the glass the cloth is nowhere, once it has gone the rest of its way.
+    const behind = this.wanted !== null && this.cloth !== null && this.cloth !== this.wanted;
+    state.aim = squirt ? squirt.at : action && (aim || behind) ? (this.cloth ?? aim) : null;
     state.speed = time > 0 ? travelled / time : 0;
     // A resting cloth keeps what it lies on: nothing.
     state.wetness = wetness;
@@ -139,9 +148,51 @@ export class Tools {
     state.grime = cleaned > 0 ? met.all / ((cleaned * CLOTH_WIDTH) / (CELL_MM.u * CELL_MM.v)) : 0;
     if (met.all > 0) state.dryness = met.dry / met.all;
 
-    if (action !== 'wipe') this.cloth = null;
-    const cloth = this.cloth;
+    // It lies on the glass only while it wipes; during a squirt its place is kept, to go on from there.
+    if (!action) this.cloth = null;
+    const cloth = action === 'wipe' ? this.cloth : null;
     this.wet.soak(this.grid, dt, cloth && ((x, y) => underCloth(cloth, state.direction, x, y)));
+  }
+
+  /** The pieces the cloth really goes for these strokes of the finger, at most `reach` mm; dabs as they are. */
+  private follow(strokes: readonly (readonly [GlassPoint, GlassPoint])[], reach: number): (readonly [GlassPoint, GlassPoint])[] {
+    const way: (readonly [GlassPoint, GlassPoint])[] = [];
+    let at = this.wanted && this.cloth;
+    // Already behind, it goes straight to the finger, not along all its turns.
+    let behind = at !== null && at !== this.wanted;
+    let ahead: GlassPoint[] = behind ? [this.wanted!] : [];
+    for (const [from, to] of strokes) {
+      const dab = from.x === to.x && from.y === to.y;
+      if (dab || !at || !this.wanted || Math.hypot(from.x - this.wanted.x, from.y - this.wanted.y) > NEW_STROKE) {
+        // Put down anew.
+        at = from;
+        ahead = [];
+        behind = false;
+        this.spare = 0;
+        if (dab) way.push([from, from]);
+      }
+      if (!dab) {
+        if (behind) ahead = [to];
+        else ahead.push(to);
+      }
+      this.wanted = to;
+    }
+    reach += this.spare;
+    for (const to of ahead) {
+      if (!at || reach <= 0) break;
+      const length = Math.hypot(to.x - at.x, to.y - at.y);
+      if (length <= 0) {
+        at = to;
+        continue;
+      }
+      const k = reach / length;
+      const next: GlassPoint = k >= 1 ? to : { x: at.x + (to.x - at.x) * k, y: at.y + (to.y - at.y) * k };
+      way.push([at, next]);
+      at = next;
+      reach -= length;
+    }
+    this.spare = Math.min(CLOTH_SPARE, Math.max(0, reach));
+    return way;
   }
 
   /** The most fluid at three places along the leading edge of a cloth at `at`. */

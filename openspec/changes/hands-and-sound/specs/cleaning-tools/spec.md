@@ -3,11 +3,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: Tools on the hood
-In the hood pose the player SHALL have two tools, spray and cloth, with the cloth active at first. Pressing on the windscreen SHALL use the active tool at that point at once; dragging SHALL move the cloth along, but SHALL NOT spray. Tools SHALL do nothing in the standing pose, during a jump or when the press starts beside the windscreen and never reaches it.
+In the hood pose the player SHALL have two tools, spray and cloth, with the cloth active at first. Pressing on the windscreen SHALL use the active tool at that point at once; dragging SHALL move the cloth along as fast as the arm can, but SHALL NOT spray. Tools SHALL do nothing in the standing pose, during a jump or when the press starts beside the windscreen and never reaches it.
 
 #### Scenario: Drag with the cloth
 - **WHEN** the cloth is active and the player drags across the glass
-- **THEN** the glass is wiped along the whole path, without gaps even in a fast drag
+- **THEN** the glass is wiped without gaps along the way of the cloth, which is the finger's way up to the speed of the arm
 
 #### Scenario: Leaving the glass
 - **WHEN** a drag leaves the windscreen and comes back
@@ -36,23 +36,51 @@ With a mouse, the left button SHALL wipe and each click of the right button SHAL
 - **THEN** one squirt lands there and no context menu opens
 
 ### Requirement: Spray
-The bottle has a pump: each tap, click or key press SHALL give one squirt of 0.1 to 0.2 seconds at the point aimed at, and holding SHALL give no more. A squirt SHALL wet a round area of 20 to 30 cm, strongest in the middle, which is fully wet afterwards. Squirts SHALL follow each other as fast as five per second; one tap made sooner SHALL be kept and sprayed next. Spraying SHALL NOT remove dirt.
+The bottle has a pump: each tap, click or key press SHALL give one squirt of 0.1 to 0.2 seconds at the point aimed at, and holding SHALL give no more. A squirt SHALL wet a round area of 20 to 30 cm, strongest in the middle, which is fully wet afterwards. Squirts SHALL follow each other at most twice per second; one tap made sooner SHALL be kept and sprayed next. Spraying SHALL NOT remove dirt.
 
 #### Scenario: Short and long
 - **WHEN** the player taps one spot briefly and presses another for two seconds
 - **THEN** both are equally wet, and coverage has not changed
 
 #### Scenario: Fast tapping
-- **WHEN** the player taps four different points within one second
-- **THEN** all four are sprayed, each at its own point
+- **WHEN** the player taps four different points within half a second
+- **THEN** the first and the last are sprayed, half a second apart, each at its own point
+
+### Requirement: Wiping and smearing
+One pass of the cloth, 18 to 22 cm wide, SHALL take away the fluid, all loosened dirt and existing smears that are wet. Of dirt that is not loosened it SHALL take only a part, dust the most and bugs the least, and SHALL leave smears in proportion to the dry dirt it met. The result SHALL depend on the way of the cloth, not on frame rate or speed.
+
+#### Scenario: Wiping dry
+- **WHEN** a dry dirty windscreen is wiped once all over
+- **THEN** coverage is between 0.25 and 0.6, and quality falls below 0.7
+
+#### Scenario: Repairing a smear
+- **WHEN** a smeared area is sprayed and wiped again
+- **THEN** the smears there are gone
+
+#### Scenario: Frame rate
+- **WHEN** the same stroke is made at 30 and at 120 input events per second
+- **THEN** the amounts left on the glass differ by at most 2%
 
 ### Requirement: Achievable in a stop
 At medium dirtiness, spraying the whole glass and wiping it with one more round for the bugs SHALL be possible within 30 seconds by a practised player.
 
 #### Scenario: Scripted good stop
-- **WHEN** a script sprays the glass with at most three squirts per second, then wipes at a steady 0.5 m/s, and does both again, for 25 seconds
+- **WHEN** a script sprays the glass with at most two squirts per second, then wipes at a steady 0.5 m/s, and does both again, for 25 seconds
 - **THEN** coverage is at least 0.9 and quality at least 0.95
 
 #### Scenario: Scripted careless stop
 - **WHEN** a script wipes the whole glass for the same time without spraying
 - **THEN** quality is at least 0.3 lower than in the good stop
+
+## ADDED Requirements
+
+### Requirement: Speed of the arm
+The cloth SHALL move over the glass no faster than 0.8 m/s. Up to that it SHALL be exactly under the finger or cursor. When they are quicker it SHALL fall behind and take the straight way to them, visibly, and SHALL stop where it is when they are lifted. A new press SHALL put it down at that point.
+
+#### Scenario: A quick swipe
+- **WHEN** the player swipes 60 cm in 0.2 seconds and keeps the finger down
+- **THEN** the hand with the cloth arrives there about 0.75 seconds after the start, and everything on its way is wiped
+
+#### Scenario: Hectic scrubbing
+- **WHEN** the finger goes to and fro over 50 cm ten times a second
+- **THEN** the cloth moves less than 12 cm to and fro

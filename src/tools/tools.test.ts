@@ -5,6 +5,7 @@ import { coverage, markStart } from '../dirt/measure.ts';
 import type { GlassPoint } from './glass-hit.ts';
 import { CARELESS_STOP, GOOD_STOP, PUMP_PERIOD, play, rows } from './scripted-stop.ts';
 import { Tools } from './tools.ts';
+import { CLOTH_SPEED, SQUIRT_GAP, SQUIRT_TIME } from './values.ts';
 import { underCloth, wipe } from './wipe.ts';
 
 // The scripted stops play many seconds of game; slow build machines need the room.
@@ -39,7 +40,8 @@ const drench = (grid: DirtGrid) => {
 const wait = (tools: Tools, seconds: number) => {
   for (let i = 0; i < steps(seconds); i++) tools.step(DT, false);
 };
-const wipeOnce = (tools: Tools, from: GlassPoint = FROM, to: GlassPoint = TO) => tools.step(DT, true, to, [[from, to]]);
+/** A stroke in one long step, which is time enough for the arm. */
+const wipeOnce = (tools: Tools, from: GlassPoint = FROM, to: GlassPoint = TO) => tools.step(1, true, to, [[from, to]]);
 /** Cells a straight stroke from FROM to TO covers over a full cloth length, away from the corners. */
 const lane = Array.from(GLASS_CELLS).filter((c) => {
   const [x, y] = cellCentre(c);
@@ -54,7 +56,7 @@ function pump(tools: Tools, dt = DT): number {
   for (let i = 0; i < 1000; i++) {
     tools.step(dt, false);
     if (tools.state.action === 'spray') sprayed++;
-    else if (i > 2 / dt / 10) break;
+    else if (i > 0.5 / dt) break;
   }
   return sprayed;
 }
@@ -112,7 +114,7 @@ describe('spray', () => {
     tools.squirt(a);
     tools.squirt(b);
     tools.squirt(c);
-    expect(trace(tools, 30)).toBe('s'.repeat(9) + '---' + 's'.repeat(9) + '-'.repeat(9));
+    expect(trace(tools, 45)).toBe('s'.repeat(9) + '-'.repeat(21) + 's'.repeat(9) + '-'.repeat(6));
     expect([a, b, c].map((p) => grid.fluid[cellAt(p.x, p.y)]!)).toEqual([1, 0, 1]);
   });
 
@@ -121,16 +123,16 @@ describe('spray', () => {
     tools.squirt(MID);
     trace(tools, 9);
     tools.squirt(MID);
-    expect(trace(tools, 6)).toBe('---sss');
+    expect(trace(tools, 24)).toBe('-'.repeat(21) + 'sss');
   });
 
-  it('sprays four points tapped within a second, each at its own', () => {
+  it('sprays four points tapped within two seconds, each at its own', () => {
     const grid = evenly();
     const tools = new Tools(grid);
     const points = [130, 330, 550, 750].map((x) => ({ x, y: 260 }));
     for (const p of points) {
       tools.squirt(p);
-      trace(tools, steps(0.2));
+      trace(tools, steps(0.5));
     }
     for (const p of points) expect(grid.fluid[cellAt(p.x, p.y)]!).toBe(1);
   });
@@ -171,7 +173,7 @@ describe('spray', () => {
     tools.step(DT, true, TO, [[FROM, TO]]);
     expect(sum(grid, 'dust')).toBeCloseTo(0.5 * lane.length, 3);
     trace(tools, 12);
-    expect(sum(grid, 'dust')).toBeLessThan(0.45 * lane.length);
+    expect(sum(grid, 'dust')).toBeLessThan(0.47 * lane.length);
   });
 });
 
@@ -228,7 +230,7 @@ describe('soaking', () => {
 });
 
 describe('wiping', () => {
-  it('cleans along the whole path without gaps, however fast', () => {
+  it('cleans along the whole path without gaps, however long the steps are', () => {
     const grid = evenly();
     drench(grid);
     const tools = new Tools(grid);
@@ -329,10 +331,85 @@ describe('wiping', () => {
       { x: FROM.x + ((TO.x - FROM.x) * i) / 97, y: FROM.y },
       { x: FROM.x + ((TO.x - FROM.x) * (i + 1)) / 97, y: FROM.y },
     ]);
-    new Tools(many).step(DT, true, TO, pieces);
+    new Tools(many).step(1, true, TO, pieces);
     for (const field of ['dust', 'bugs', 'rubber', 'smear'] as const) {
       for (const c of GLASS_CELLS) expect(many[field][c]!).toBeCloseTo(one[field][c]!, 4);
     }
+  });
+});
+
+describe('the speed of the arm', () => {
+  const at = (x: number, y = 260): GlassPoint => ({ x, y });
+  /** Where the cloth is after each of `count` steps with a finger that has come to rest. */
+  const follow = (tools: Tools, count: number, aim: GlassPoint | null) =>
+    Array.from({ length: count }, () => {
+      tools.step(DT, true, aim);
+      return tools.state.aim;
+    });
+
+  it('keeps up exactly with a finger that is slower', () => {
+    const tools = new Tools(evenly());
+    for (let i = 0; i < 30; i++) {
+      tools.step(DT, true, at(200 + (i + 1) * 12), [[at(200 + i * 12), at(200 + (i + 1) * 12)]]);
+      expect(tools.state.aim).toEqual(at(200 + (i + 1) * 12));
+    }
+    expect(tools.state.speed).toBeCloseTo(720, 6);
+  });
+
+  it('falls behind a quicker one, no faster than it can, and arrives where the finger waits', () => {
+    const grid = evenly();
+    const tools = new Tools(grid);
+    tools.step(DT, true, TO, [[FROM, FROM], [FROM, TO]]);
+    expect(tools.state.aim!.x).toBeCloseTo(FROM.x + CLOTH_SPEED * DT, 6);
+    expect(tools.state.speed).toBeCloseTo(CLOTH_SPEED, 6);
+    expect(grid.dust[cellAt(TO.x, TO.y)]!).toBeCloseTo(0.5, 6);
+    const way = follow(tools, 40, TO);
+    for (let i = 1; i < way.length; i++) expect(way[i]!.x - way[i - 1]!.x).toBeLessThanOrEqual(CLOTH_SPEED * DT + 1e-6);
+    expect(way.at(-1)).toEqual(TO);
+    expect(tools.state.speed).toBe(0);
+    expect(grid.dust[cellAt(TO.x - 5, TO.y)]!).toBeLessThan(0.4);
+  });
+
+  it('goes straight to the finger once it is behind, so that hectic wiping cleans little', () => {
+    const tools = new Tools(evenly());
+    const xs: number[] = [];
+    for (let i = 0; i < 90; i++) {
+      // To and fro over 50 cm ten times a second.
+      const [from, to] = i % 6 < 3 ? [at(200 + (i % 6) * 167), at(200 + ((i % 6) + 1) * 167)] : [at(701 - ((i % 6) - 3) * 167), at(701 - ((i % 6) - 2) * 167)];
+      tools.step(DT, true, to, [[from, to]]);
+      if (i > 60) xs.push(tools.state.aim!.x);
+    }
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(120);
+  });
+
+  it('stops where it is when it is lifted, and starts anew at the next press', () => {
+    const grid = evenly();
+    const tools = new Tools(grid);
+    tools.step(DT, true, TO, [[FROM, FROM], [FROM, TO]]);
+    tools.step(DT, false);
+    const left = sum(grid, 'dust');
+    wait(tools, 1);
+    expect(sum(grid, 'dust')).toBe(left);
+    tools.step(DT, true, MID, [[MID, { ...MID }]]);
+    expect(tools.state.aim).toEqual(MID);
+  });
+
+  it('does not go on after a squirt with a stroke that was lifted before', () => {
+    const grid = evenly();
+    const tools = new Tools(grid);
+    tools.step(DT, true, TO, [[FROM, FROM], [FROM, TO]]);
+    const left = sum(grid, 'dust');
+    squirt(tools, { x: 440, y: 480 });
+    expect(sum(grid, 'dust')).toBe(left);
+  });
+
+  it('goes the rest of its way when the finger leaves the glass, and on where it comes back', () => {
+    const tools = new Tools(evenly());
+    tools.step(DT, true, null, [[at(600), at(600)], [at(600), at(700)]]);
+    expect(follow(tools, 20, null)[5]!.x).toBeCloseTo(600 + CLOTH_SPEED * DT * 7, 4);
+    expect(tools.state.aim).toBeNull();
+    tools.step(DT, true, at(695, 400), [[at(700, 400), at(695, 400)]]);
+    expect(tools.state.aim).toEqual(at(695, 400));
   });
 });
 
@@ -340,7 +417,7 @@ describe('a dab', () => {
   it('cleans like 40 mm of path, along the last stroke', () => {
     const [dabbed, stroked] = [evenly(), evenly()];
     new Tools(dabbed).step(DT, true, null, [[MID, { ...MID }]]);
-    new Tools(stroked).step(DT, true, null, [[{ x: MID.x - 20, y: MID.y }, { x: MID.x + 20, y: MID.y }]]);
+    new Tools(stroked).step(1, true, null, [[{ x: MID.x - 20, y: MID.y }, { x: MID.x + 20, y: MID.y }]]);
     for (const field of DIRT) expect(dabbed[field]).toEqual(stroked[field]);
     expect(dabbed.dust[cellAt(MID.x, MID.y)]!).toBeLessThan(0.5);
   });
@@ -349,11 +426,11 @@ describe('a dab', () => {
 describe('what the tools report', () => {
   it('gives action, aim, direction, speed and how dry the dirt under the cloth is', () => {
     const dry = new Tools(evenly());
-    dry.step(DT, true, TO, [[FROM, TO]]);
+    wipeOnce(dry);
     expect(dry.state.action).toBe('wipe');
     expect(dry.state.aim).toEqual(TO);
     expect(dry.state.direction).toEqual({ x: 1, y: 0 });
-    expect(dry.state.speed).toBeCloseTo(380 / DT, 6);
+    expect(dry.state.speed).toBeCloseTo(380, 6);
     expect(dry.state.dryness).toBe(1);
     const grid = evenly();
     drench(grid);
@@ -375,9 +452,9 @@ describe('what the tools report', () => {
 });
 
 describe('achievable in a stop', () => {
-  it('pumps at most three times a second, and about 15 squirts cover the glass', () => {
+  it('pumps at most twice a second, and about 15 squirts cover the glass', () => {
     const [{ path }] = GOOD_STOP as [(typeof GOOD_STOP)[number]];
-    expect(PUMP_PERIOD).toBeGreaterThanOrEqual(1 / 3);
+    expect(PUMP_PERIOD).toBeGreaterThanOrEqual(SQUIRT_TIME + SQUIRT_GAP);
     expect(path.length).toBeLessThanOrEqual(15);
     const grid = evenly();
     const tools = new Tools(grid);
@@ -431,7 +508,7 @@ describe('direction of a smear', () => {
     const on = (a: number) => ({ x: MID.x - 200 + 250 * Math.cos(a), y: MID.y - 200 + 250 * Math.sin(a) });
     const pieces: [GlassPoint, GlassPoint][] = [];
     for (let i = 0; i < 12; i++) pieces.push([on((i * Math.PI) / 24), on(((i + 1) * Math.PI) / 24)]);
-    tools.step(1 / 60, true, null, pieces);
+    tools.step(1, true, null, pieces);
     for (const a of [Math.PI / 8, Math.PI / 4, (3 * Math.PI) / 8]) {
       const c = cellAt(on(a).x, on(a).y);
       // Twice the angle of the tangent.
@@ -444,7 +521,7 @@ describe('direction of a smear', () => {
   it('keeps the latest direction for a press that does not move', () => {
     const grid = generate(7, 1);
     const tools = new Tools(grid);
-    tools.step(1 / 60, true, null, [[{ x: MID.x - 250, y: MID.y - 100 }, { x: MID.x - 250, y: MID.y + 100 }]]);
+    tools.step(1, true, null, [[{ x: MID.x - 250, y: MID.y - 100 }, { x: MID.x - 250, y: MID.y + 100 }]]);
     const c = cellAt(MID.x, MID.y);
     tools.step(1 / 60, true, null, [[MID, { ...MID }]]);
     expect(grid.strokeX[c]!).toBeLessThan(0.1);
@@ -452,7 +529,7 @@ describe('direction of a smear', () => {
 });
 
 describe('what the sound hears of a wipe', () => {
-  const stroke: [GlassPoint, GlassPoint][] = [[MID, { x: MID.x + 20, y: MID.y }]];
+  const stroke: [GlassPoint, GlassPoint][] = [[MID, { x: MID.x + 10, y: MID.y }]];
 
   it('reports the fluid ahead of the cloth and the dirt it meets', () => {
     const tools = new Tools(evenly());

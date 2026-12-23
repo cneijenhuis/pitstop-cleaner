@@ -15,3 +15,7 @@
 
 ## 4. Docs
 - [x] 4.1 README. Verify: `npm run typecheck && npm test && npm run build`, `openspec validate hands-and-sound --strict`.
+
+## After the user's test of the full stop
+- [x] Cloth at most 0.8 m/s, pump at most two squirts per second.
+- [ ] Phone test: does the lag feel like an arm, and is it harder to reach 100%?

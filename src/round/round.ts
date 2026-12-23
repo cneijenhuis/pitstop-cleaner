@@ -1,7 +1,7 @@
 /*
  * One pit stop as a state machine: the car's way in and out, the crew's time, the player's jumps and what is
  * recorded of it. Pure and stepped with the game, so that the same settings and inputs give the same round.
- * The camera, tools, car, crew, gauge and sounds only read it.
+ * The camera, tools, car, crew and sounds only read it.
  */
 import { JUMP_DURATION } from '../camera/jump.ts';
 import { ARRIVE_TIME, LEAVE_TIME } from './phase.ts';

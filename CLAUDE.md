@@ -35,4 +35,6 @@ This file only holds how we work and what is easy to get wrong.
 ## Preferences
 - Red is only for errors (never a fill elsewhere). Short answers. When a sensible default exists, state
   the assumption instead of asking.
+- No timer, gauge or meter on the screen while playing: time and result are told by the pit itself, the numbers
+  come at the end.
 - For creative choices (designs, looks) produce options in one contact sheet, then ask for a letter.
