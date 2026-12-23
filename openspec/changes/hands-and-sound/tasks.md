@@ -1,8 +1,8 @@
 # Tasks
 
 ## 1. Hands
-- [ ] 1.1 Bunched cloth, closed grip, flat wiping hand and the change between them. Verify: review rounds against photos; frames of start, end and interruption; Vitest for the budget.
-- [ ] 1.2 Trigger finger. Verify: frames of a spray stroke.
+- [x] 1.1 Bunched cloth, closed grip, flat wiping hand and the change between them. Verify: review rounds against photos; frames of start, end and interruption; Vitest for the budget.
+- [x] 1.2 Trigger finger. Verify: frames of a spray stroke.
 
 ## 2. Sound
 - [ ] 2.1 Pure mapping from tool state to sound levels. Verify: Vitest for wet against dry, speed, start and stop.

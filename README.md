@@ -54,11 +54,11 @@ seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe a
   only when the grid changed), tiling noise and a shader patch on top of `glass.ts`. The shader draws the
   specks and hair-thin lines inside the 5 mm cells. `createScene` returns the grid as `grid`; whatever is changed there shows in the next frame.
 - `src/scene/hands.ts`: the first-person hands, built from pure modules in millimetres: `hand-skeleton.ts` (joint
-  angles to bones), `hand-poses.ts` (grip and wiping pose), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
-  (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
-  `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
+  angles to bones), `hand-poses.ts` (grip on the bottle, fist round the cloth, flat hand), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
+  (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull and the opening hand), `hand-bottle.ts`,
+  `hand-cloth.ts` (one cloth in two shapes: bunched and flat), `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
   At work: `hand-reach.ts` (hand on the glass, bottle aimed at it), `hand-arm.ts` (bending wrist and sleeve),
-  `hand-sheet.ts` (lays the cloth on exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
+  `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
   `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
@@ -71,7 +71,7 @@ seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe a
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
   (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
-  on jumps and lag on turns, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`),
+  on jumps and lag on turns, `swing` = loose ends of the cloth, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`),
   `input.ts` (canvas and key events) and `hud.ts` (the buttons over the hands and hop off).
   The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
   limiting screen dimension (90% targeted), and the field of view is 60 degrees vertical in landscape and 50 degrees horizontal in portrait (`fovFor`).

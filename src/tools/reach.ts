@@ -6,6 +6,8 @@ export const REACH_TIME = 0.1;
 export const DWELL = 0.18;
 /** Seconds for the way back to the corner after that. */
 export const RETURN_TIME = 0.2;
+/** Seconds for the hand to open flat, from the moment it sets off. It closes on the way back to the corner. */
+export const OPEN_TIME = 0.17;
 /** Path (mm) over which the drawn cloth turns into a new direction: single pixels must not make it shiver. */
 const TURN_PATH = 15;
 /** Seconds in which it turns the rest while the finger lies still. */
@@ -25,11 +27,14 @@ export interface Reach {
   y: number;
   /** Turn of the cloth on the glass: the direction of the stroke in radians, its long side across it. */
   turn: number;
+  /** 0 closed round the cloth, 1 flat; use `eased`. */
+  open: number;
   /** The values one step earlier, to draw between two steps. */
   prevK: number;
   prevX: number;
   prevY: number;
   prevTurn: number;
+  prevOpen: number;
   touching: boolean;
   /** Seconds since the tool was last used. */
   idle: number;
@@ -41,7 +46,7 @@ export interface Reach {
 
 export function createReach(): Reach {
   return {
-    k: 0, x: 0, y: 0, turn: EASY_TURN, prevK: 0, prevX: 0, prevY: 0, prevTurn: EASY_TURN,
+    k: 0, x: 0, y: 0, turn: EASY_TURN, open: 0, prevK: 0, prevX: 0, prevY: 0, prevTurn: EASY_TURN, prevOpen: 0,
     touching: false, idle: Infinity, glide: 0, fromX: 0, fromY: 0,
   };
 }
@@ -61,6 +66,7 @@ export function stepReach(r: Reach, dt: number, using: boolean, aim: GlassPoint 
   r.prevX = r.x;
   r.prevY = r.y;
   r.prevTurn = r.turn;
+  r.prevOpen = r.open;
   if (dt <= 0) return;
   if (using) r.idle = 0;
   else r.idle += dt;
@@ -84,16 +90,23 @@ export function stepReach(r: Reach, dt: number, using: boolean, aim: GlassPoint 
     r.y = aim.y + r.fromY * rest;
     r.turn += (nearest(stroke, r.turn) - r.turn) * (1 - Math.exp(-path / TURN_PATH - dt / TURN_TIME));
     r.k = Math.min(1, r.k + dt / REACH_TIME);
+    r.open = Math.min(1, r.open + dt / OPEN_TIME);
     r.touching = true;
     return;
   }
   r.touching = false;
-  if (r.k > 0 && using) r.k = Math.min(1, r.k + dt / REACH_TIME);
-  if (r.k > 0 && !using && (away || r.idle > DWELL)) {
+  if (r.k <= 0) return;
+  if (using || (!away && r.idle <= DWELL)) {
+    // Also after a short dab: a hand that stops half way and half open would shiver with the next one.
+    r.k = Math.min(1, r.k + dt / REACH_TIME);
+    r.open = Math.min(1, r.open + dt / OPEN_TIME);
+  } else {
     // The shortest way to unwind the cloth.
     const unwound = nearest(r.turn, EASY_TURN);
     r.prevTurn += unwound - r.turn;
     r.turn = unwound;
     r.k = Math.max(0, r.k - dt / RETURN_TIME);
+    // Closed when it arrives, however far it was open.
+    r.open = Math.min(r.k, Math.max(0, r.open - dt / RETURN_TIME));
   }
 }

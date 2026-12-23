@@ -1,11 +1,11 @@
 import { Euler, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bottleShell, bottleSolid } from '../scene/hand-bottle.ts';
-import { clothMesh } from '../scene/hand-cloth.ts';
+import { FIST, clothMesh, hangFor } from '../scene/hand-cloth.ts';
 import { Glove } from '../scene/hand-glove.ts';
 import { into } from '../scene/hand-mesh.ts';
 import type { V3 } from '../scene/hand-mesh.ts';
-import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_TURN, WIPE_WRIST, gripPose } from '../scene/hand-poses.ts';
+import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, HOLD_POSE, HOLD_TURN, HOLD_WRIST, gripPose } from '../scene/hand-poses.ts';
 import { handCapsules, poseSkeleton } from '../scene/hand-skeleton.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 import { fovFor, hoodPoseFor } from './controller.ts';
@@ -22,23 +22,26 @@ const models = (() => {
     Array.from(idx, (i) => new Vector3(...f([pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!])));
   const lift = (p: V3): V3 => [p[0], p[1] - GRIP_HEIGHT, p[2]];
   const grip = new Glove(gripPose(0), GRIP_WRIST);
-  const wipe = new Glove(WIPE_POSE, WIPE_WRIST, true);
+  const wipe = new Glove(HOLD_POSE, HOLD_WRIST, true);
   const solid = bottleSolid();
   const shell = bottleShell();
-  const cloth = clothMesh(handCapsules(poseSkeleton(WIPE_POSE)));
+  const axis = (x: number, y: number, z: number) => new Vector3(x, y, z).applyEuler(new Euler(...HOLD_TURN, 'ZXY')).toArray() as V3;
+  const cloth = clothMesh(handCapsules(poseSkeleton(HOLD_POSE)), hangFor(axis(-1, 0, 0), axis(0, 1, 0), axis(0, 0, 1)));
+  /** The fist sits in the placement point. */
+  const held = (p: V3): V3 => [p[0] + FIST[0], p[1] - FIST[1], p[2] - FIST[2]];
   const sleeve = (g: Glove, f: (p: V3) => V3): Vector3[] =>
     points(g.position, Array.from({ length: g.position.length / 3 - g.movingVertices }, (_, i) => g.movingVertices + i), f);
   return {
     leftSleeve: sleeve(grip, (p) => lift(into(BOTTLE_IN_HAND, p))),
-    rightSleeve: sleeve(wipe, (p) => [p[0], p[1] - WIPE_CENTRE, p[2]]),
+    rightSleeve: sleeve(wipe, held),
     left: [
       ...points(grip.position, grip.index, (p) => lift(into(BOTTLE_IN_HAND, p))),
       ...points(solid.pos, solid.idx, lift),
       ...points(shell.pos, shell.idx, lift),
     ],
     right: [
-      ...points(wipe.position, wipe.index, (p) => [p[0], p[1] - WIPE_CENTRE, p[2]]),
-      ...points(cloth.pos, cloth.idx, (p) => [-p[0], p[1] - WIPE_CENTRE, p[2]]),
+      ...points(wipe.position, wipe.index, held),
+      ...points(cloth.pos, cloth.idx, (p) => held([-p[0], p[1], p[2]])),
     ],
   };
 })();
@@ -103,7 +106,7 @@ describe('handLayout', () => {
 
     it(`shows cuff and sleeve on both arms (${name})`, () => {
       const halfH = Math.tan((fov * Math.PI) / 360);
-      for (const [points, place, turn] of [[models.leftSleeve, l.left, GRIP_TURN], [models.rightSleeve, l.right, WIPE_TURN]] as const) {
+      for (const [points, place, turn] of [[models.leftSleeve, l.left, GRIP_TURN], [models.rightSleeve, l.right, HOLD_TURN]] as const) {
         const m = new Matrix4().makeRotationFromEuler(new Euler(...turn, 'ZXY'));
         m.scale(new Vector3().setScalar(place.scale * 0.001)).setPosition(place.x, place.y, place.z);
         const seen = points.filter((p) => {
@@ -122,11 +125,11 @@ describe('handLayout', () => {
       restingPlace(l.right, chosen, pr);
       const mask = new Uint8Array(W * H);
       const left = draw(mask, H, models.left, pl, GRIP_TURN, aspect, fov);
-      const right = draw(mask, H, models.right, pr, WIPE_TURN, aspect, fov);
+      const right = draw(mask, H, models.right, pr, HOLD_TURN, aspect, fov);
       // The same hands at their largest lag towards the glass must not hide it either.
       const lag = MAX_LAG * l.left.scale;
       draw(mask, H, models.left, { ...pl, x: pl.x + lag, y: pl.y + lag }, GRIP_TURN, aspect, fov);
-      draw(mask, H, models.right, { ...pr, x: pr.x - lag, y: pr.y + lag }, WIPE_TURN, aspect, fov);
+      draw(mask, H, models.right, { ...pr, x: pr.x - lag, y: pr.y + lag }, HOLD_TURN, aspect, fov);
       // Both can be seen well, the active one higher.
       expect(Math.max(left.y0, right.y0)).toBeLessThan(0.85);
       if (chosen) expect((left.y0 - right.y0) * chosen).toBeGreaterThan(0.03);

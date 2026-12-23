@@ -21,7 +21,7 @@ export const GRIP_POSE: HandPose = {
 
 const PULLED: HandPose = {
   ...GRIP_POSE,
-  fingers: [{ flex: [29.3, 56.3, 33.9], splay: 1.7 }, GRIP_POSE.fingers[1], GRIP_POSE.fingers[2], GRIP_POSE.fingers[3]],
+  fingers: [{ flex: [36.3, 58.3, 39.5], splay: 1.7 }, GRIP_POSE.fingers[1], GRIP_POSE.fingers[2], GRIP_POSE.fingers[3]],
 };
 
 /** Grip with the trigger pulled by 0..1: only the index finger moves, with the trigger. */
@@ -47,14 +47,26 @@ export const WIPE_POSE: HandPose = {
   cup: 3,
 };
 
+/** Right hand closed round the bunched cloth: the grip on the neck, with the index finger closed like the others. */
+export const HOLD_POSE: HandPose = {
+  fingers: [{ flex: [56, 76, 42], splay: -3 }, GRIP_POSE.fingers[1], GRIP_POSE.fingers[2], GRIP_POSE.fingers[3]],
+  thumb: GRIP_POSE.thumb,
+  cup: GRIP_POSE.cup,
+  web: 10,
+};
+
+/** The right hand from the closed grip (0) to lying flat (1). */
+export const openPose = (t: number): HandPose => mixPose(HOLD_POSE, WIPE_POSE, t);
+
 /** How the forearm leaves each hand (degrees, see hand-glove.ts). */
 export const GRIP_WRIST = { side: -14, back: 0 };
+export const HOLD_WRIST = { side: -10, back: 6 };
 export const WIPE_WRIST = { side: -14, back: -18 };
 
 /** Height on the bottle that sits in the left placement point: the middle of the fist. */
 export const GRIP_HEIGHT = 195;
 /** The point of the right hand (mm along the hand) that sits in the right placement point. */
 export const WIPE_CENTRE = 105;
-/** Turn of the bottle and of the flat hand in camera space: Euler angles in radians, order ZXY. */
+/** Turn of the bottle and of the fist with the cloth in camera space: Euler angles in radians, order ZXY. */
 export const GRIP_TURN: V3 = [12 * RAD, 42 * RAD, 9 * RAD];
-export const WIPE_TURN: V3 = [-46 * RAD, 0, 20 * RAD];
+export const HOLD_TURN: V3 = [-6 * RAD, 62 * RAD, 44 * RAD];

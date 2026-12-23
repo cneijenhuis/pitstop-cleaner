@@ -344,14 +344,20 @@ export class GloveTrack {
   private readonly vertices: Uint16Array;
   private readonly frames: Float32Array[] = [];
   private readonly glove: Glove;
+  /** Contact shading of the first and the last pose, for a movement of the whole hand. */
+  private shades: [Float32Array, Float32Array] | null = null;
+  /** Lowest point of the hand itself at every step (z, mm). */
+  private readonly lows: number[] = [];
 
-  constructor(glove: Glove, poseAt: (t: number) => HandPose, steps = 12) {
+  /** `shaded`: the contact shading changes with the movement. */
+  constructor(glove: Glove, poseAt: (t: number) => HandPose, steps = 12, shaded = false) {
     this.glove = glove;
     const n = glove.movingVertices;
     const all: { p: Float32Array; n: Float32Array }[] = [];
     for (let i = 0; i <= steps; i++) {
       glove.setPose(poseAt(i / steps), false);
       all.push({ p: glove.position.slice(0, n * 3), n: glove.normal.slice(0, n * 3) });
+      this.lows.push(all[i]!.p.reduce((low, v, k) => (k % 3 === 2 ? Math.min(low, v) : low), Infinity));
     }
     const first = all[0] as { p: Float32Array; n: Float32Array };
     const moving: number[] = [];
@@ -375,7 +381,23 @@ export class GloveTrack {
       });
       this.frames.push(row);
     }
-    glove.setPose(poseAt(0), false);
+    const shade = (t: number) => {
+      glove.setPose(poseAt(t));
+      return glove.color.slice(0, n * 3);
+    };
+    if (shaded) this.shades = [shade(1), shade(0)].reverse() as [Float32Array, Float32Array];
+    else glove.setPose(poseAt(0), false);
+  }
+
+  get shaded(): boolean {
+    return this.shades !== null;
+  }
+
+  /** Lowest point of the hand (mm) at `t`. */
+  low(t: number): number {
+    const at0 = clamp01(t) * (this.lows.length - 1);
+    const i = Math.min(this.lows.length - 2, Math.floor(at0));
+    return num(this.lows[i] as number, this.lows[i + 1] as number, at0 - i);
   }
 
   /** Write the glove at `t` (0..1) into its buffers. */
@@ -395,5 +417,8 @@ export class GloveTrack {
         normal[o + c] = (a[s + 3 + c] as number) * (1 - k) + (b[s + 3 + c] as number) * k;
       }
     }
+    if (!this.shades) return;
+    const [from, to] = this.shades;
+    for (let i = 0; i < from.length; i++) this.glove.color[i] = (from[i] as number) + ((to[i] as number) - (from[i] as number)) * t;
   }
 }
