@@ -2,11 +2,11 @@ import type { SightZone } from './sight-zone.ts';
 import { driverZone } from './sight-zone.ts';
 import { CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W, cellAt, cellCentre } from './grid.ts';
 import { markStart } from './measure.ts';
-import { hash, mulberry32, noise } from './random.ts';
+import { mulberry32, noise } from './random.ts';
 
 /*
  * All shapes are worked out in millimetres on the unrolled glass (x = u, y = v towards the roof), so that
- * splats are round. Only integer arithmetic, sqrt and basic operations decide a cell.
+ * marks are round. Only integer arithmetic, sqrt and basic operations decide a cell.
  */
 
 type Rand = () => number;
@@ -54,7 +54,7 @@ function bugDensity(cell: number): number {
   const t = (Math.floor(cell / GRID_W) - BOTTOM[i]!) / (TOP[i]! - BOTTOM[i]! + 1);
   // Few right at the edges, where the frame shields the glass.
   const edge = Math.min(1, (EDGE_DISTANCE[cell]! - 0.5) / 6);
-  return (1 - 0.8 * across * across) * (0.1 + 0.9 * (1 - t) * (1 - t)) * edge;
+  return (1 - 0.8 * across * across) * (0.06 + 0.94 * (1 - t) * (1 - t)) * edge;
 }
 
 /**
@@ -107,106 +107,47 @@ function paint(
   }
 }
 
-export interface Splat {
+/** Largest width of a bug mark without its trace, and largest length of a rubber smudge, millimetres. */
+export const MARK_MAX = 20;
+export const SMUDGE_MAX = 40;
+
+export interface Mark {
   x: number;
   y: number;
-  /** Diameter of the core in millimetres, before the irregularity. */
+  /** Width of the spray in millimetres; nothing but the trace lies outside it. */
   size: number;
   seed: number;
-  /** Sideways millimetres of the tail per millimetre up the glass. */
+  /** Sideways millimetres of the trace per millimetre up the glass. */
   lean: number;
-  /** Length of the tail in core diameters; 0 for none, below 2 it is a short smear. */
-  tail: number;
+  /** Length of the thin trace above the mark in millimetres, 0 for none. */
+  trace: number;
 }
 
-/** A random direction, by rejection so that no trigonometry is needed. */
-function direction(r: Rand): [number, number] {
-  for (;;) {
-    const x = between(r, -1, 1);
-    const y = between(r, -1, 1);
-    const l = x * x + y * y;
-    if (l <= 1 && l > 0.01) return [x / Math.sqrt(l), y / Math.sqrt(l)];
-  }
-}
-
-/** One squashed bug: an irregular core, a few spurts and droplets and mostly a tail towards the roof. */
-export function paintSplat(out: Float32Array, splat: Splat): void {
-  const { x, y, size, seed, lean, tail } = splat;
-  const r = mulberry32(seed);
+/**
+ * One small bug: densest at the point of impact, thinning out in a fan towards the roof, sometimes with a
+ * faint trace. The fine specks and lines in it are drawn by the shader.
+ */
+export function paintMark(out: Float32Array, { x, y, size, seed, lean, trace }: Mark): void {
   const radius = size / 2;
-
-  // The tail: the air pushes what is left of the bug up the glass.
-  if (tail > 0) {
-    const short = tail < 2;
-    const length = Math.max(short ? 12 : 30, size * tail);
-    const half = Math.max(4.5, radius * (short ? between(r, 0.7, 0.95) : between(r, 0.45, 0.75)));
-    const side = Math.abs(lean) * length + half * 1.5;
-    paint(out, x - side, x + side, y, y + length, (px, py) => {
-      const t = (py - y) / length;
-      if (t < 0 || t > 1) return 0;
-      const wave = (noise(seed + 1, t * 4, 0) - 0.5) * half * 0.7;
-      const w = half * (1 - 0.65 * t) * (0.65 + 0.8 * noise(seed + 2, px / 7, py / 18));
-      const off = Math.abs(px - x - lean * (py - y) - wave);
-      if (off > w) return 0;
-      return (1 - 0.6 * t) * (noise(seed + 3, (px - lean * py) / 4, py / 22) > 0.25 * t + 0.14 ? 1 : 0.3);
-    });
-  }
-
-  // The core: a disc stretched in some direction, pushed out of shape by noise, with lobes on its side.
-  const wobble = Math.max(4, size * 0.3);
-  const [ax, ay] = direction(r);
-  const stretch = between(r, 1, 1.6);
-  const lobes: [number, number, number][] = [[x, y, radius * between(r, 0.8, 1)]];
-  const extra = Math.floor(r() * 4);
-  for (let k = 0; k < extra; k++) {
-    const [ux, down] = direction(r);
-    const uy = down < -0.3 ? -down : down;
-    const far = radius * between(r, 0.6, 1.2);
-    lobes.push([x + ux * far, y + uy * far, radius * between(r, 0.35, 0.65)]);
-  }
-  const reach = radius * 2.6;
-  paint(out, x - reach, x + reach, y - reach, y + reach, (px, py) => {
-    const bumps = 0.35 + 1.3 * noise(seed + 4, px / wobble, py / wobble) + 0.6 * (noise(seed + 5, px / 4, py / 4) - 0.5);
-    for (let k = 0; k < lobes.length; k++) {
-      const [cx, cy, size] = lobes[k]!;
-      const along = ((px - cx) * ax + (py - cy) * ay) / stretch;
-      const across = (px - cx) * ay - (py - cy) * ax;
-      const limit = size * bumps;
-      if (limit > 0 && along * along + across * across < limit * limit) return 1.15;
-    }
-    return 0;
+  // The impact sits below the middle, the air spreads the rest upwards.
+  const low = y - radius * 0.35;
+  paint(out, x - radius, x + radius, y - radius, y + radius, (px, py) => {
+    const [dx, dy] = [px - x, py - y];
+    const out = Math.sqrt(dx * dx + dy * dy) / radius;
+    if (out >= 1) return 0;
+    const ex = px - x;
+    const ey = (py - low) * (py > low ? 0.55 : 1.5);
+    const from = Math.sqrt(ex * ex + ey * ey) / radius;
+    const ragged = 0.75 + 0.5 * noise(seed, px / 4, py / 7);
+    return Math.min(1, 3 * (1 - out)) * Math.max(0, 1.5 - 1.35 * from) * ragged;
   });
-
-  // Spurts and droplets thrown out, more upwards than down.
-  const fling = (): [number, number] => {
-    const [ux, uy] = direction(r);
-    return [ux, uy < -0.35 ? -uy : uy];
-  };
-  const spurts = Math.floor(r() * 5);
-  for (let k = 0; k < spurts; k++) {
-    const [ux, uy] = fling();
-    const far = radius * between(r, 1.3, 2.3);
-    const thick = Math.max(1.8, radius * 0.2);
-    const x1 = x + ux * far;
-    const y1 = y + uy * far;
-    paint(out, Math.min(x, x1) - thick, Math.max(x, x1) + thick, Math.min(y, y1) - thick, Math.max(y, y1) + thick, (px, py) => {
-      const t = clamp01(((px - x) * ux + (py - y) * uy) / far);
-      const ex = px - x - ux * far * t;
-      const ey = py - y - uy * far * t;
-      return Math.sqrt(ex * ex + ey * ey) < thick * (1 - 0.6 * t) ? 0.9 : 0;
-    });
-  }
-  const drops = 1 + Math.floor(r() * 6);
-  for (let k = 0; k < drops; k++) {
-    const [ux, uy] = fling();
-    const far = radius * between(r, 1.5, 3) + 3;
-    const cx = x + ux * far;
-    const cy = y + uy * far;
-    const dot = between(r, 2, 2 + size * 0.08);
-    paint(out, cx - dot, cx + dot, cy - dot, cy + dot, (px, py) =>
-      (px - cx) * (px - cx) + (py - cy) * (py - cy) < dot * dot ? 0.95 : 0,
-    );
-  }
+  if (trace === 0) return;
+  const side = Math.abs(lean) * trace + 3;
+  paint(out, x - side, x + side, y, y + trace, (px, py) => {
+    const t = (py - y) / trace;
+    if (t < 0 || t > 1) return 0;
+    return Math.abs(px - x - lean * (py - y)) < 2.2 ? 0.55 * (1 - 0.7 * t) : 0;
+  });
 }
 
 /** Scales `raw` so that its weighted sum becomes `target`, without any cell passing 1. */
@@ -236,115 +177,114 @@ function dustLayer(seed: number): Float32Array {
     const patches = noise(seed, x / 170, y / 130) - 0.5;
     const clouds = noise(seed + 1, x / 55, y / 70) - 0.5;
     const grain = noise(seed + 2, x / 11, y / 11) - 0.5;
-    const speck = hash(seed + 3, c, 0) > 0.985 ? 0.6 : 0;
     const near = 1 - Math.min(1, (EDGE_DISTANCE[c]! * CELL_MM.u) / 90);
-    out[c] = Math.max(0.15, 1 + 0.8 * patches + 0.55 * clouds + 0.45 * grain + speck) * (1 + 0.85 * near * near);
+    out[c] = Math.max(0.15, 1 + 0.8 * patches + 0.55 * clouds + 0.15 * grain) * (1 + 0.85 * near * near);
   }
   return out;
 }
 
-function bugLayer(r: Rand, dirtiness: number, weight: Float32Array, target: number): { raw: Float32Array; splats: Splat[] } {
-  const count = Math.round(8 + 37 * dirtiness);
+/** Whether `b` keeps clear of `a` and of the trace above it. */
+function apart(a: Mark, b: Mark): boolean {
+  const up = Math.max(0, Math.min(a.trace, b.y - a.y));
+  const dx = b.x - a.x - a.lean * up;
+  const dy = b.y - a.y - up;
+  const gap = (a.size + b.size) / 2 + 12;
+  return dx * dx + dy * dy > gap * gap;
+}
+
+function bugMarks(r: Rand, dirtiness: number): Mark[] {
+  const count = Math.round(20 + 120 * dirtiness);
   const span = GRID_W * CELL_MM.u;
-  const planned: Splat[] = [];
+  const marks: Mark[] = [];
   for (let n = 0; n < count; n++) {
-    let x = 0;
-    let y = 0;
-    // Keep apart where there is room, so that the splats stay separate.
-    for (let tries = 0; tries < 12; tries++) {
-      const [cx, cy] = cellCentre(drawBugCell(r));
-      x = cx + (r() - 0.5) * CELL_MM.u;
-      y = cy + (r() - 0.5) * CELL_MM.v;
-      if (planned.every((s) => (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) > 45 * 45)) break;
-    }
-    // Many small ones and a few big ones.
+    // Many tiny ones, few that come near the largest.
     const q = r();
-    const size = 8 + 30 * q * q * q * q;
+    // Up to 18 mm, so that whole cells still stay within the limit.
+    const size = 4 + (MARK_MAX - 6) * q * q * q * q;
     // Along the airflow: up, a little outwards towards the sides, within about 15 degrees.
-    const lean = Math.max(-0.27, Math.min(0.27, ((2 * x) / span - 1) * 0.17 + between(r, -0.12, 0.12)));
-    const kind = r();
-    const tail = kind < 0.15 ? 0 : kind < 0.35 ? between(r, 0.8, 1.6) : between(r, 2, 4.2);
-    planned.push({ x, y, size, lean, tail, seed: (r() * 4294967296) >>> 0 });
+    const drift = between(r, -0.12, 0.12);
+    const trace = r() < 0.4 ? Math.min(36, size * between(r, 1.2, 2.5) + 8) : 0;
+    const seed = (r() * 4294967296) >>> 0;
+    // Two empty cells between marks, so that they never grow together into a big one.
+    for (let tries = 0; tries < 30; tries++) {
+      const [cx, cy] = cellCentre(drawBugCell(r));
+      const x = cx + (r() - 0.5) * CELL_MM.u;
+      const y = cy + (r() - 0.5) * CELL_MM.v;
+      const lean = Math.max(-0.27, Math.min(0.27, ((2 * x) / span - 1) * 0.17 + drift));
+      const mark = { x, y, size, lean, trace, seed };
+      if (!marks.every((m) => apart(m, mark) && apart(mark, m))) continue;
+      marks.push(mark);
+      break;
+    }
   }
-
-  const render = (grow: number) => {
-    const splats = planned.map((s) => ({ ...s, size: Math.min(40, Math.max(8, s.size * grow)) }));
-    const raw = new Float32Array(CELL_COUNT);
-    for (const s of splats) paintSplat(raw, s);
-    return { raw, splats };
-  };
-  // Sizes first, within 8 to 40 mm, so that the final scaling hardly has to change the amounts.
-  let grow = 1;
-  let bugs = render(grow);
-  for (let n = 0; n < 2; n++) {
-    let sum = 0;
-    for (const c of GLASS_CELLS) sum += weight[c]! * Math.min(1, bugs.raw[c]!);
-    grow = Math.min(2.5, Math.max(0.3, grow * Math.sqrt(target / sum)));
-    bugs = render(grow);
-  }
-  return bugs;
+  return marks;
 }
 
-/** Dark streaks of tyre rubber thrown up by the cars ahead, running from the base towards the roof. */
-function rubberLayer(r: Rand, dirtiness: number): Float32Array {
-  const out = new Float32Array(CELL_COUNT);
-  const count = Math.round(3 + 11 * dirtiness);
-  const span = GRID_W * CELL_MM.u;
-  for (let n = 0; n < count; n++) {
-    // One per slot across the glass, so that they cannot all pile up.
-    const x0 = span * (0.07 + (0.86 * (n + r())) / count);
-    const column = Math.min(GRID_W - 1, Math.floor(x0 / CELL_MM.u));
-    const base = BOTTOM[column]! * CELL_MM.v;
-    const height = (TOP[column]! + 1) * CELL_MM.v - base;
-    // Most start below the base, so that the edge of the glass cuts them off.
-    const y0 = base + (r() < 0.7 ? -60 : height * between(r, 0.1, 0.35));
-    const length = Math.max(100, (base + height - y0) * between(r, 0.4, 1));
-    // Half widths of 6 to 16 mm, so that with the unevenness a streak stays 1 to 4 cm wide.
-    const half = between(r, 6, 16);
-    // The air spreads outwards as it climbs.
-    const lean = (x0 / span - 0.5) * 0.3 + between(r, -0.04, 0.04);
-    const strength = between(r, 0.35, 0.75);
-    const seed = (r() * 4294967296) >>> 0;
-    const sway = Math.abs(lean) * length + half * 2 + 20;
-    paint(out, x0 - sway, x0 + sway, y0 - 20, y0 + length, (px, py) => {
-      const t = (py - y0) / length;
-      if (t < 0 || t > 1) return 0;
-      const centre = x0 + lean * (py - y0) + (noise(seed, py / 140, 0) - 0.5) * 14;
-      const width = half * (1 - 0.2 * t) * (0.8 + 0.45 * noise(seed + 1, py / 40, 1));
-      const off = (px - centre) / width;
-      if (off <= -1 || off >= 1) return 0;
-      // Fine filaments along the flow, and places where the streak thins out or breaks.
-      const thread = clamp01((noise(seed + 2, (px - centre) / 4.5 + 50, py / 220) - 0.3) * 2.4);
-      const gap = clamp01((noise(seed + 3, px / 30, py / 45) - 0.18 - 0.15 * t) * 2.5);
-      const fade = Math.min(1, (1 - t) * 2.5, y0 > base ? t * 6 : 1);
-      return strength * (1 - off * off * off * off) * (0.15 + 0.85 * thread) * (0.15 + 0.85 * gap) * fade;
-    });
-  }
-  return out;
+export interface Smudge {
+  x: number;
+  y: number;
+  length: number;
+  width: number;
+  /** Sideways millimetres per millimetre up the glass. */
+  lean: number;
+  strength: number;
+  seed: number;
+}
+
+/** Crumbs of tyre rubber all over the glass: most are specks, some were dragged into a short smudge. */
+function rubberSmudges(r: Rand, dirtiness: number): Smudge[] {
+  const count = Math.round(40 + 260 * dirtiness);
+  return Array.from({ length: count }, () => {
+    const [x, y] = cellCentre(GLASS_CELLS[Math.floor(r() * GLASS_CELLS.length)]!);
+    const smudge = r() < 0.16;
+    const q = r();
+    const width = smudge ? between(r, 4, 8) : 2.5 + 5 * q * q;
+    return {
+      x: x + (r() - 0.5) * CELL_MM.u,
+      y: y + (r() - 0.5) * CELL_MM.v,
+      width,
+      length: smudge ? between(r, 12, 32) : width * between(r, 1, 1.4),
+      lean: between(r, -0.6, 0.6),
+      strength: smudge ? between(r, 0.3, 0.75) : between(r, 0.6, 1),
+      seed: (r() * 4294967296) >>> 0,
+    };
+  });
+}
+
+/** One speck or smudge of rubber. */
+export function paintSmudge(out: Float32Array, { x, y, length, width, lean, strength, seed }: Smudge): void {
+  // Unit vector along the smudge.
+  const l = Math.sqrt(1 + lean * lean);
+  const [ux, uy] = [lean / l, 1 / l];
+  const reach = length / 2;
+  paint(out, x - reach, x + reach, y - reach, y + reach, (px, py) => {
+    const along = Math.abs((px - x) * ux + (py - y) * uy) / reach;
+    const across = Math.abs((px - x) * uy - (py - y) * ux) / (width / 2);
+    if (along * along + across * across >= 1) return 0;
+    return length > 2 * width ? strength * (0.5 + noise(seed, px / 5, py / 6)) : strength;
+  });
 }
 
 /** Weighted mean amount of each type on the glass at a dirtiness. */
 const MEAN = {
-  dust: (d: number) => d * (0.32 + 0.19 * d),
-  bugs: (d: number) => 0.085 * d,
-  rubber: (d: number) => d * (0.085 - 0.02 * d),
+  dust: (d: number) => d * (0.46 + 0.2 * d),
+  bugs: (d: number) => 0.036 * d,
+  rubber: (d: number) => 0.032 * d,
 };
 
-/** The weight of the whole glass and a separate random seed per type, so that one does not shift another. */
-function setup(seed: number, weight: Float32Array) {
-  let total = 0;
-  for (const c of GLASS_CELLS) total += weight[c]!;
+/** A separate random seed per type, so that one does not shift another. */
+function seeds(seed: number) {
   const r = mulberry32(seed);
   const [dust, bugs, rubber] = [r, r, r].map((f) => (f() * 4294967296) >>> 0) as [number, number, number];
-  return { total, dust, bugs, rubber };
+  return { dust, bugs, rubber };
 }
 
-/** The bug splats of a windscreen with their final sizes, as `generate` paints them. */
-export function bugSplats(seed: number, dirtiness: number, zone: Pick<SightZone, 'weight'> = driverZone()): Splat[] {
+/** The bug marks and rubber specks of a windscreen, as `generate` paints them. They do not depend on the sight zone. */
+export function placeDirt(seed: number, dirtiness: number): { marks: Mark[]; smudges: Smudge[] } {
   const d = clamp01(dirtiness);
-  if (d === 0) return [];
-  const { total, bugs } = setup(seed, zone.weight);
-  return bugLayer(mulberry32(bugs), d, zone.weight, MEAN.bugs(d) * total).splats;
+  if (d === 0) return { marks: [], smudges: [] };
+  const { bugs, rubber } = seeds(seed);
+  return { marks: bugMarks(mulberry32(bugs), d), smudges: rubberSmudges(mulberry32(rubber), d) };
 }
 
 /** A dirty windscreen: the same seed and dirtiness (0 to 1) always give the same grid. */
@@ -352,11 +292,16 @@ export function generate(seed: number, dirtiness: number, zone: Pick<SightZone, 
   const grid = new DirtGrid(zone.weight);
   const d = clamp01(dirtiness);
   if (d > 0) {
-    const { total, dust, bugs, rubber } = setup(seed, zone.weight);
+    let total = 0;
+    for (const c of GLASS_CELLS) total += zone.weight[c]!;
+    const { marks, smudges } = placeDirt(seed, d);
+    const [bugs, rubber] = [new Float32Array(CELL_COUNT), new Float32Array(CELL_COUNT)];
+    for (const m of marks) paintMark(bugs, m);
+    for (const m of smudges) paintSmudge(rubber, m);
     const layers = {
-      dust: scaleTo(dustLayer(dust), zone.weight, MEAN.dust(d) * total),
-      bugs: scaleTo(bugLayer(mulberry32(bugs), d, zone.weight, MEAN.bugs(d) * total).raw, zone.weight, MEAN.bugs(d) * total),
-      rubber: scaleTo(rubberLayer(mulberry32(rubber), d), zone.weight, MEAN.rubber(d) * total),
+      dust: scaleTo(dustLayer(seeds(seed).dust), zone.weight, MEAN.dust(d) * total),
+      bugs: scaleTo(bugs, zone.weight, MEAN.bugs(d) * total),
+      rubber: scaleTo(rubber, zone.weight, MEAN.rubber(d) * total),
     };
     for (const field of ['dust', 'bugs', 'rubber'] as const) {
       // Steps of 1/255, the precision of the texture: tiny differences cannot matter.

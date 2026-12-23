@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
-import { bugSplats, generate, paintSplat } from './generate.ts';
+import { MARK_MAX, SMUDGE_MAX, generate, paintMark, paintSmudge, placeDirt } from './generate.ts';
 import { CELL_COUNT, CELL_MM, DirtGrid, FIELDS, GLASS_CELLS, GRID_H, GRID_W } from './grid.ts';
-import { weightedDirt } from './measure.ts';
+import { BLOCKING, weightedDirt } from './measure.ts';
 import { createSightZone, driverZone } from './sight-zone.ts';
 
 // These tests generate hundreds of windscreens; slow build machines need the room.
@@ -60,7 +60,7 @@ describe('same stop again', () => {
     // Changing the generator changes this number; update it on purpose only.
     // Every cell weighing the same, so that moving the driver or the zone does not change the number.
     const zone = { weight: new Float32Array(CELL_COUNT).fill(1) };
-    expect(checksum(generate(7, 0.6, zone))).toBe(3998228660);
+    expect(checksum(generate(7, 0.6, zone))).toBe(2284428908);
   });
 
   it('holds amounts in steps of 1/255', () => {
@@ -110,103 +110,109 @@ describe('dirt types', () => {
     }
   });
 
-  it('has at least 8 separate dense bug splats', () => {
-    for (const g of all) expect(blobs(g.bugs, 0.5).filter((b) => b.cells >= 3).length).toBeGreaterThanOrEqual(8);
-  });
-
-  it('has at least 3 rubber streaks running up the glass', () => {
+  it('has at least 8 separate bug marks and 20 separate rubber specks', () => {
     for (const g of all) {
-      const streaks = blobs(g.rubber, 0.12).filter((b) => b.height >= 50 && b.height > 1.5 * b.width);
-      expect(streaks.length).toBeGreaterThanOrEqual(3);
+      expect(blobs(g.bugs, 0.3).length).toBeGreaterThanOrEqual(8);
+      expect(blobs(g.rubber, 0.2).length).toBeGreaterThanOrEqual(20);
     }
   });
 
-  it('keeps the rubber streaks thin and thready instead of broad solid bars', () => {
-    for (const d of LEVELS) {
-      let [full, some] = [0, 0];
-      for (const g of many.get(d)!) {
-        const rubber = GLASS_CELLS.filter((c) => g.rubber[c]! > 0.05);
-        const solid = rubber.filter((c) => g.rubber[c]! >= 0.99);
-        [full, some] = [full + solid.length, some + rubber.length];
-        // Single windscreens may go beyond the 10% below (the worst has 17.5%).
-        expect(solid.length / rubber.length).toBeLessThan(0.2);
+  /** Largest distance between the centres of two cells that show something, across and up the glass. */
+  const extent = (data: Float32Array): [number, number] => {
+    const at = Array.from(data.keys()).filter((c) => data[c]! > 0.05);
+    const [i, j] = [at.map((c) => c % GRID_W), at.map((c) => Math.floor(c / GRID_W))];
+    if (at.length === 0) return [0, 0];
+    return [(Math.max(...i) - Math.min(...i)) * CELL_MM.u, (Math.max(...j) - Math.min(...j)) * CELL_MM.v];
+  };
 
-        // Lengths of the horizontal runs of cells that show as a streak.
-        const runs: number[] = [];
-        for (let j = 0; j < GRID_H; j++) {
-          let run = 0;
-          for (let i = 0; i <= GRID_W; i++) {
-            if (i < GRID_W && g.rubber[j * GRID_W + i]! > 0.12) {
-              run++;
-            } else if (run > 0) {
-              runs.push(run * CELL_MM.u);
-              run = 0;
-            }
-          }
-        }
-        runs.sort((a, b) => a - b);
-        expect(runs[Math.floor(runs.length * 0.9)]!).toBeLessThanOrEqual(40);
-      }
-      expect(full / some).toBeLessThan(0.1);
-    }
-  });
-
-  it('gives a splat with a tail a core and a tail towards the roof', () => {
-    for (let seed = 1; seed <= 20; seed++) {
-      for (const size of [8, 20, 40]) {
+  it('paints no bug mark wider than 20 mm without its trace and no rubber smudge longer than 40 mm', () => {
+    for (const seed of SEEDS) {
+      const { marks, smudges } = placeDirt(seed, 1);
+      for (const m of marks.filter((m) => m.size > 12)) {
         const out = new Float32Array(CELL_COUNT);
-        const [x, y] = [440, 250];
-        paintSplat(out, { x, y, size, seed, lean: 0, tail: 3 });
-        let above = 0;
-        let below = 0;
-        let top = 0;
-        let bottom = 0;
-        let dense = 0;
-        for (let c = 0; c < CELL_COUNT; c++) {
-          if (out[c]! <= 0) continue;
-          const dy = (Math.floor(c / GRID_W) + 0.5) * CELL_MM.v - y;
-          if (dy > 0) above += out[c]!;
-          else below += out[c]!;
-          top = Math.max(top, dy);
-          bottom = Math.max(bottom, -dy);
-          if (out[c]! >= 0.5) dense++;
-        }
-        expect(above).toBeGreaterThan(1.2 * below);
-        expect(top).toBeGreaterThan(1.3 * bottom);
-        expect(top).toBeGreaterThanOrEqual(2.5 * size);
-        expect(dense).toBeGreaterThan(0);
+        paintMark(out, { ...m, trace: 0 });
+        expect(Math.max(...extent(out))).toBeLessThanOrEqual(MARK_MAX);
       }
+      for (const m of smudges.filter((m) => m.length > 28)) {
+        const out = new Float32Array(CELL_COUNT);
+        paintSmudge(out, m);
+        expect(Math.hypot(...extent(out))).toBeLessThanOrEqual(SMUDGE_MAX);
+      }
+      expect(marks.every((m) => m.size <= MARK_MAX)).toBe(true);
+      expect(smudges.every((m) => m.length <= SMUDGE_MAX)).toBe(true);
     }
   });
 
-  it('makes splats of 8 to 40 mm, many small and a few big, not all alike', () => {
+  it('lets no marks grow together into a big blob or a stripe', () => {
+    for (const g of many.get(1)!) {
+      // Cells are counted whole; upwards a mark may have its trace.
+      for (const b of blobs(g.bugs, 0.4)) {
+        expect(b.width).toBeLessThanOrEqual(MARK_MAX + 2 * CELL_MM.u);
+        expect(b.height).toBeLessThanOrEqual(65);
+      }
+      for (const b of blobs(g.rubber, 0.2)) expect(b.height).toBeLessThan(80);
+    }
+  });
+
+  it('has mostly bug marks under 10 mm, some with a trace, leaning outwards', () => {
     for (const d of LEVELS) {
-      const splats = SEEDS.flatMap((seed) => bugSplats(seed, d));
-      const share = (f: (s: (typeof splats)[number]) => boolean) => splats.filter(f).length / splats.length;
-      expect(share((s) => s.size >= 8 && s.size <= 40)).toBe(1);
-      expect(share((s) => s.size < 16)).toBeGreaterThan(0.45);
-      expect(share((s) => s.size > 25)).toBeGreaterThan(0.05);
-      expect(share((s) => s.size > 25)).toBeLessThan(0.3);
-      // Some without a tail, some with a short smear, most with a tail; all within 15 degrees.
-      expect(share((s) => s.tail === 0)).toBeGreaterThan(0.08);
-      expect(share((s) => s.tail > 0 && s.tail < 2)).toBeGreaterThan(0.1);
-      expect(share((s) => s.tail >= 2)).toBeGreaterThan(0.5);
-      expect(share((s) => Math.abs(s.lean) <= 0.27)).toBe(1);
-      const mean = (side: typeof splats) => side.reduce((sum, s) => sum + s.lean, 0) / side.length;
+      const marks = SEEDS.flatMap((seed) => placeDirt(seed, d).marks);
+      const share = (f: (m: (typeof marks)[number]) => boolean) => marks.filter(f).length / marks.length;
+      expect(share((m) => m.size < 10)).toBeGreaterThan(0.6);
+      expect(share((m) => m.size > 12)).toBeGreaterThan(0.05);
+      expect(share((m) => m.trace > 0)).toBeGreaterThan(0.2);
+      expect(share((m) => m.trace > 0)).toBeLessThan(0.6);
+      expect(share((m) => Math.abs(m.lean) <= 0.27)).toBe(1);
+      const mean = (side: typeof marks) => side.reduce((sum, m) => sum + m.lean, 0) / side.length;
       // Outwards: towards -x on the left of the screen, towards +x on the right.
-      expect(mean(splats.filter((s) => s.x < 250))).toBeLessThan(-0.04);
-      expect(mean(splats.filter((s) => s.x > 630))).toBeGreaterThan(0.04);
+      expect(mean(marks.filter((m) => m.x < 250))).toBeLessThan(-0.04);
+      expect(mean(marks.filter((m) => m.x > 630))).toBeGreaterThan(0.04);
     }
   });
 
-  it('has clearly more bugs at dirtiness 1 than at 0.3', () => {
-    for (const seed of SEEDS) expect(bugSplats(seed, 1).length).toBeGreaterThan(2 * bugSplats(seed, 0.3).length);
-    const dense = (d: number) =>
-      many.get(d)!.reduce((sum, g) => sum + GLASS_CELLS.filter((c) => g.bugs[c]! > 0.5).length, 0);
-    expect(dense(1)).toBeGreaterThan(2 * dense(0.3));
+  it('puts the trace of a mark above it, fainter than the mark', () => {
+    const mark = { x: 440, y: 250, size: 10, seed: 3, lean: 0, trace: 25 };
+    const [bare, traced] = [new Float32Array(CELL_COUNT), new Float32Array(CELL_COUNT)];
+    paintMark(bare, { ...mark, trace: 0 });
+    paintMark(traced, mark);
+    const added = Array.from(traced.keys()).filter((c) => traced[c]! > bare[c]!);
+    expect(added.length).toBeGreaterThan(2);
+    for (const c of added) {
+      expect((Math.floor(c / GRID_W) + 1) * CELL_MM.v).toBeGreaterThan(mark.y);
+      expect(traced[c]!).toBeLessThan(0.6);
+    }
   });
 
-  it('keeps the dense part of the splats visible', () => {
+  it('scatters the rubber over the whole glass, not in stripes', () => {
+    const sixths = new Array<number>(6).fill(0);
+    const columns = new Array<number>(6).fill(0);
+    for (const c of GLASS_CELLS) columns[Math.floor(((c % GRID_W) * 6) / GRID_W)]!++;
+    for (const g of many.get(0.6)!) for (const c of GLASS_CELLS) sixths[Math.floor(((c % GRID_W) * 6) / GRID_W)]! += g.rubber[c]!;
+    const density = sixths.map((v, i) => v / columns[i]!);
+    expect(Math.max(...density) / Math.min(...density)).toBeLessThan(1.4);
+  });
+
+  it('has clearly more bugs and rubber at dirtiness 1 than at 0.3', () => {
+    for (const seed of SEEDS) {
+      const [less, more] = [placeDirt(seed, 0.3), placeDirt(seed, 1)];
+      expect(more.marks.length).toBeGreaterThan(2 * less.marks.length);
+      expect(more.smudges.length).toBeGreaterThan(2 * less.smudges.length);
+    }
+  });
+
+  it('gives every type a part of the total that matters', () => {
+    for (const d of LEVELS) {
+      const [sum, total] = [{ dust: 0, bugs: 0, rubber: 0 }, many.get(d)!.reduce((s, g) => s + weightedDirt(g), 0)];
+      for (const g of many.get(d)!) {
+        for (const c of GLASS_CELLS) for (const f of ['dust', 'bugs', 'rubber'] as const) sum[f] += g.weight[c]! * BLOCKING[f] * g[f][c]!;
+      }
+      expect(sum.bugs / total).toBeGreaterThan(0.1);
+      expect(sum.rubber / total).toBeGreaterThan(0.06);
+      expect(sum.dust / total).toBeLessThan(0.85);
+    }
+  });
+
+  it('keeps the middle of the marks visible', () => {
     for (const g of all) {
       let max = 0;
       for (const v of g.bugs) max = Math.max(max, v);
@@ -251,23 +257,18 @@ describe('where the bugs are', () => {
 });
 
 describe('the sight zone stays hidden', () => {
-  it('only scales dust and rubber as a whole, with no shape of its own in them', () => {
+  it('only scales each type as a whole, with no shape of its own in them', () => {
     const zones = [driverZone(), createSightZone({ ...DRIVER_EYE, x: 0.18 })];
     for (const seed of SEEDS.slice(0, 5)) {
       const [a, b] = zones.map((z) => generate(seed, 0.6, z)) as [DirtGrid, DirtGrid];
-      for (const field of ['dust', 'rubber'] as const) {
+      for (const field of ['dust', 'bugs', 'rubber'] as const) {
         const cells = GLASS_CELLS.filter((c) => a[field][c]! > 0.2 && a[field][c]! < 0.8 && b[field][c]! < 1);
         const ratios = Array.from(cells, (c) => b[field][c]! / a[field][c]!);
-        expect(cells.length).toBeGreaterThan(300);
+        expect(cells.length).toBeGreaterThan(field === 'dust' ? 300 : 100);
         // One factor everywhere, up to the 1/255 steps.
         expect(Math.max(...ratios) - Math.min(...ratios)).toBeLessThan(0.05);
       }
     }
-  });
-
-  it('places the bugs without looking at the zone', () => {
-    const place = (x: number) => bugSplats(7, 0.6, createSightZone({ ...DRIVER_EYE, x })).map((s) => [s.x, s.y, s.lean, s.tail]);
-    expect(place(0.18)).toEqual(place(DRIVER_EYE.x));
   });
 
   it('has as much of each type in the zone as in its mirror image, over 100 seeds', () => {

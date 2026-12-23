@@ -3,16 +3,14 @@ import type { WebGLProgramParametersWithUniforms } from 'three';
 import { describe, expect, it } from 'vitest';
 import { generate } from '../dirt/generate.ts';
 import { CELL_COUNT, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
-import { DIRT_LOOKS } from './dirt-looks.ts';
-import type { DirtLook } from './dirt-looks.ts';
 import { createGlassMaterial, patchGlass } from './glass.ts';
-import { addDirt, createDirtTexture, createNoise, patchDirt } from './windscreen-material.ts';
+import { DIRT_COLORS, addDirt, createDirtTexture, createNoise, patchDirt } from './windscreen-material.ts';
 
 const emptyGrid = () => new DirtGrid(new Float32Array(CELL_COUNT).fill(1));
-const shaderOf = (look?: DirtLook) => {
+const shaderOf = () => {
   const shader = { fragmentShader: ShaderLib.physical.fragmentShader };
   patchGlass(shader);
-  patchDirt(shader, look);
+  patchDirt(shader);
   return shader.fragmentShader;
 };
 
@@ -90,11 +88,14 @@ describe('dirt shader', () => {
     expect(shader.fragmentShader).toContain('glassTubes(');
   });
 
-  it.each(Object.entries(DIRT_LOOKS))('look %s has valid numbers and no red', (_, look: DirtLook) => {
-    expect(shaderOf(look)).not.toMatch(/NaN|undefined|Infinity/);
-    for (const [r, g] of [look.dust.color, look.rubber.color, look.smear.color, look.bugs.color, look.bugs.rim, look.bugs.coreColor]) {
-      expect(r).toBeLessThan(1.4 * g);
-    }
+  it('has valid numbers and no red', () => {
+    expect(shaderOf()).not.toMatch(/NaN|undefined|Infinity/);
+    for (const [r, g] of Object.values(DIRT_COLORS)) expect(r).toBeLessThan(1.4 * g);
+  });
+
+  it('reads no more textures than needed: four times the grid and five times the noise', () => {
+    expect(shaderOf().match(/texture2D\( dirtCells/g)).toHaveLength(4);
+    expect(shaderOf().match(/texture2D\( dirtNoise/g)).toHaveLength(5);
   });
 });
 

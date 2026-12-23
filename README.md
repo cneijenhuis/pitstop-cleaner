@@ -38,14 +38,14 @@ Drag (touch or mouse) to look around while standing; tap, click or press Space t
   shared eye position. `cockpit-mesh.ts` has the mesh and baked-shading helpers, `canopy.ts` the canopy surface and the outline
   of its opening, `cut.ts` cuts holes and paint edges into surfaces, `glass.ts` makes the material of the clean windscreen.
 - `src/scene/windscreen-material.ts`: draws the dirt grid on the glass, in the same draw call: a small texture of the cells (sent
-  only when the grid changed), tiling noise and a shader patch on top of `glass.ts`. `dirt-looks.ts` holds the looks as
-  parameter sets. `createScene` returns the grid as `grid`; whatever is changed there shows in the next frame.
+  only when the grid changed), tiling noise and a shader patch on top of `glass.ts`. The shader draws the
+  specks and hair-thin lines inside the 5 mm cells. `createScene` returns the grid as `grid`; whatever is changed there shows in the next frame.
 - `src/scene/hands.ts`: the first-person hands, built from pure modules in millimetres: `hand-skeleton.ts` (joint
   angles to bones), `hand-poses.ts` (grip and wiping pose), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
   `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
-  UVs: dust, bugs, rubber, smear, fluid), `generate.ts` (seeded dust, bug splats and rubber streaks), `random.ts`,
+  UVs: dust, bugs, rubber, smear, fluid), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
   (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
