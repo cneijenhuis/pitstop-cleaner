@@ -89,6 +89,43 @@ describe('reach', () => {
     }
   });
 
+  it('opens the hand from the first step, within 0.1 to 0.25 seconds, and has it closed in the corner', () => {
+    const r = createReach();
+    stepReach(r, DT, true, { x: 300, y: 200 }, right, 0);
+    expect(r.open).toBeGreaterThan(0);
+    run(r, 0.1, true, { x: 300, y: 200 });
+    expect(r.open).toBeLessThan(1);
+    run(r, 0.1, true, { x: 300, y: 200 });
+    expect(r.open).toBe(1);
+    run(r, 0.4, false, null);
+    expect([r.k, r.open]).toEqual([0, 0]);
+  });
+
+  it('keeps the hand flat between quick dabs', () => {
+    const r = createReach();
+    run(r, 0.25, true, { x: 300, y: 200 });
+    for (let n = 0; n < 6; n++) {
+      run(r, 0.15, false, null);
+      expect(r.open).toBe(1);
+      run(r, 0.05, true, { x: 300 + n * 10, y: 200 });
+      expect(r.open).toBe(1);
+    }
+  });
+
+  it('opens and closes from the shape it has when it is interrupted', () => {
+    const r = createReach();
+    let last = 0;
+    for (let i = 0; i < 400; i++) {
+      const using = i % 41 < 3 || i % 29 < 7;
+      stepReach(r, DT, using, using ? { x: 100, y: 100 } : null, right, 0, i > 250);
+      expect(Math.abs(r.open - last)).toBeLessThan(0.12);
+      expect(r.prevOpen).toBe(last);
+      // Never flat in mid-air on the way back.
+      expect(r.open).toBeLessThanOrEqual(Math.max(r.k, 1e-9) + 0.001 + (r.touching || r.idle <= 0.18 ? 1 : 0));
+      last = r.open;
+    }
+  });
+
   it('leaves at once when the player hops off', () => {
     const r = createReach();
     run(r, 0.3, true, { x: 100, y: 100 });

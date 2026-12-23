@@ -23,6 +23,7 @@ import { handLayout, restingPlace } from '../camera/hand-layout.ts';
 import { createHandMotion, motionX, motionY, stepHandMotion } from '../camera/hand-motion.ts';
 import type { HandMotion } from '../camera/hand-motion.ts';
 import type { HandPlacement } from '../camera/hand-layout.ts';
+import { createSwing, stepSwing } from '../camera/swing.ts';
 import { createReach, eased, stepReach } from '../tools/reach.ts';
 import type { Reach } from '../tools/reach.ts';
 import type { Tool } from '../tools/controls.ts';
@@ -30,16 +31,17 @@ import type { ToolState } from '../tools/tools.ts';
 import { SPRAY_RADIUS } from '../tools/values.ts';
 import { glassFrame } from './glass-surface.ts';
 import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, triggerMesh, triggerTurn } from './hand-bottle.ts';
-import { clothMesh } from './hand-cloth.ts';
+import { FIST, clothMesh, hangFor } from './hand-cloth.ts';
 import { mixHandPose, newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
 import type { HandPose as HandPlace } from './hand-reach.ts';
 import { ClothSheet } from './hand-sheet.ts';
+import type { Laid } from './hand-sheet.ts';
 import { createMist } from './mist.ts';
 import { Glove, GloveTrack, openness } from './hand-glove.ts';
 import { at, smoothNormals } from './hand-mesh.ts';
 import type { Arm } from './hand-arm.ts';
 import type { RawMesh, V3 } from './hand-mesh.ts';
-import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_TURN, WIPE_WRIST, gripPose } from './hand-poses.ts';
+import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, HOLD_POSE, HOLD_TURN, HOLD_WRIST, WIPE_CENTRE, WIPE_POSE, gripPose, openPose } from './hand-poses.ts';
 import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
 import type { Capsule, HandPose } from './hand-skeleton.ts';
 import { clothTextures, gloveTextures } from './hand-textures.ts';
@@ -140,6 +142,10 @@ function gloveMesh(glove: Glove, material: MeshStandardMaterial) {
       range.count = (track.to - track.from) * 3;
       if (!position.updateRanges.includes(range)) position.updateRanges.push(range);
       if (!normal.updateRanges.includes(range)) normal.updateRanges.push(range);
+      if (track.shaded) {
+        if (!color.updateRanges.includes(range)) color.updateRanges.push(range);
+        color.needsUpdate = true;
+      }
       position.needsUpdate = true;
       normal.needsUpdate = true;
     },
@@ -225,19 +231,22 @@ export function createHands(environment: Texture | null): Hands {
   bottle.add(leftGlove.mesh, new Mesh(geometryOf(solid, solidNormals), plastic), triggerNode, shellMesh, nozzle);
   left.add(bottle);
 
-  // Right hand, flat on the cloth. Built in left-hand coordinates and mirrored.
+  // Right hand, closed round the cloth or flat on it. Built in left-hand coordinates and mirrored.
   const right = new Group();
   right.name = 'hand-right';
   const wipe = new Group();
   wipe.scale.setScalar(MM);
-  const rightGlove = gloveMesh(new Glove(WIPE_POSE, WIPE_WRIST, true), gloveMat);
+  const holdGlove = new Glove(HOLD_POSE, HOLD_WRIST, true);
+  const opening = new GloveTrack(holdGlove, openPose, 12, true);
+  const rightGlove = gloveMesh(holdGlove, gloveMat);
   rightGlove.mesh.position.y = -WIPE_CENTRE;
+  const holdTurn = new Quaternion().setFromEuler(new Euler(...HOLD_TURN, 'ZXY'));
   const cloth = new Group();
   cloth.name = 'cloth';
   cloth.matrixAutoUpdate = false;
-  const wipeHand = handCapsules(poseSkeleton(WIPE_POSE));
-  const folded = clothMesh(wipeHand);
-  const sheet = new ClothSheet(folded, wipeHand);
+  const axis = (x: number, y: number, z: number): V3 => new Vector3(x, y, z).applyQuaternion(holdTurn).toArray();
+  const folded = clothMesh(handCapsules(poseSkeleton(HOLD_POSE)), hangFor(axis(-1, 0, 0), axis(0, 1, 0), axis(0, 0, 1)));
+  const sheet = new ClothSheet(folded, handCapsules(poseSkeleton(WIPE_POSE)));
   const clothGeometry = new BufferGeometry();
   const clothBuffers = [sheet.position, sheet.normal, sheet.color].map((a) => new BufferAttribute(a, 3).setUsage(DynamicDrawUsage));
   ['position', 'normal', 'color'].forEach((name, i) => clothGeometry.setAttribute(name, clothBuffers[i] as BufferAttribute));
@@ -282,13 +291,22 @@ export function createHands(environment: Texture | null): Hands {
   const work = newHandPose();
   const shown = newHandPose();
   const gripTurn = new Quaternion().setFromEuler(new Euler(...GRIP_TURN, 'ZXY'));
-  const wipeTurn = new Quaternion().setFromEuler(new Euler(...WIPE_TURN, 'ZXY'));
-  /** The folded cloth's place in the right hand. */
+  /** The fist sits where the middle of the flat hand would: from there to the hand's own origin, in metres. */
+  const fist = new Vector3(-FIST[0], FIST[1] - WIPE_CENTRE, FIST[2]).multiplyScalar(-MM);
+  /** The hand's millimetres in the right group. */
   const inHand = new Matrix4().makeScale(MM, MM, MM).setPosition(0, -WIPE_CENTRE * MM, 0);
   const held = new Matrix4();
-  const size = new Vector3();
+  const cornerHeld = new Matrix4();
+  const scratch = new Vector3();
+  const swing = createSwing();
+  const swung = new Vector3();
+  const swungBefore = new Vector3(Infinity, 0, 0);
+  const laid: Laid = { x: 0, y: 0, turn: 0, handTurn: 0, way: 0, spread: 0 };
+  /** How far the right hand is drawn open; -1 after another pose. */
+  let opened = 0;
+  const unturn = new Quaternion();
   const wet = { p: new Vector3(), right: new Vector3(), up: new Vector3(), normal: new Vector3() };
-  let laid = false;
+  let working = false;
 
   const between = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
 
@@ -322,28 +340,54 @@ export function createHands(environment: Texture | null): Hands {
   const amount = (reach: Reach, alpha: number) => eased(between(reach.prevK, reach.k, alpha));
 
   function placeRight(alpha: number): void {
-    rest(r, wipeTurn, WIPE_WRIST, 1.7, between(between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(spraying, alpha)), alpha);
+    rest(r, holdTurn, HOLD_WRIST, 1.7, between(between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(spraying, alpha)), alpha);
+    corner.position.add(scratch.copy(fist).multiplyScalar(corner.scale).applyQuaternion(holdTurn));
     const k = amount(wiping, alpha);
-    const x = between(wiping.prevX, wiping.x, alpha);
-    const y = between(wiping.prevY, wiping.y, alpha);
-    const turn = between(wiping.prevTurn, wiping.turn, alpha);
-    let handTurn = 0;
-    if (k > 0) handTurn = wipingHand(hoodView, x, y, turn, work);
+    const open = eased(between(wiping.prevOpen, wiping.open, alpha));
+    laid.x = between(wiping.prevX, wiping.x, alpha);
+    laid.y = between(wiping.prevY, wiping.y, alpha);
+    laid.turn = between(wiping.prevTurn, wiping.turn, alpha);
+    laid.way = k;
+    laid.spread = open;
+    if (k > 0) {
+      laid.handTurn = wipingHand(hoodView, laid.x, laid.y, laid.turn, work);
+      // A hand that is still closing or opening is thicker: hold it off the glass.
+      const lift = Math.max(0, opening.low(1) - opening.low(open)) * MM;
+      work.position.add(scratch.set(0, 0, lift).applyQuaternion(work.turn));
+    }
     mixHandPose(corner, k > 0 ? work : corner, k, shown);
     put(right, shown);
     rightGlove.bend(shown);
-    // The cloth travels from the corner itself, side by side with the hand.
-    held.compose(corner.position, corner.turn, size.setScalar(corner.scale)).multiply(inHand);
-    if (k > 0) {
-      sheet.lay(hoodView, held, x, y, turn, handTurn, k);
-      cloth.matrix.identity();
-    } else {
-      if (laid) sheet.hold();
-      cloth.matrix.copy(held);
+    if (open !== opened) {
+      if (opened < 0) rightGlove.pose(HOLD_POSE);
+      rightGlove.play(opening, open);
+      opened = open;
     }
-    if (k > 0 || laid) for (const a of clothBuffers) a.needsUpdate = true;
+
+    held.multiplyMatrices(right.matrix, inHand);
+    swung.set(between(swing.prevX, swing.x, alpha), between(swing.prevY, swing.y, alpha), 0);
+    swung.multiplyScalar(1 / (MM * shown.scale)).applyQuaternion(unturn.copy(shown.turn).invert());
+    sheet.swing(swung);
+    if (k > 0) {
+      cornerHeld.compose(corner.position, corner.turn, scratch.setScalar(corner.scale)).multiply(inHand);
+      sheet.lay(hoodView, held, cornerHeld, laid);
+      cloth.matrix.identity();
+      for (const a of clothBuffers) a.needsUpdate = true;
+    } else {
+      cloth.matrix.copy(held);
+      // At rest only the ends move, and only when it shows.
+      if (working || swungBefore.distanceToSquared(swung) > 0.04) {
+        sheet.hang();
+        swungBefore.copy(swung);
+        clothBuffers[0]!.needsUpdate = true;
+      }
+      if (working) {
+        sheet.settle();
+        for (const a of clothBuffers) a.needsUpdate = true;
+      }
+    }
     cloth.matrixWorldNeedsUpdate = true;
-    laid = k > 0;
+    working = k > 0;
   }
 
   function placeLeft(alpha: number): void {
@@ -428,6 +472,12 @@ export function createHands(environment: Texture | null): Hands {
       choice += (wanted - choice) * (1 - Math.exp(-dt / CHOICE_TIME));
       if (Math.abs(wanted - choice) < 0.002) choice = wanted;
       prevSqueezed = squeezed;
+      stepSwing(
+        swing,
+        dt,
+        (motion ? motionX(motion, 1) : 0) * r.scale - eased(wiping.k) * 0.06,
+        (motion ? motionY(motion, 1) : 0) * r.scale + eased(wiping.k) * 0.1 + choice * 0.03,
+      );
       squeezed = spraying.touching ? Math.min(1, squeezed + dt / SQUEEZE_TIME) : Math.max(0, squeezed - dt / SQUEEZE_TIME);
     },
     apply(alpha, view) {
@@ -439,8 +489,9 @@ export function createHands(environment: Texture | null): Hands {
     setTrigger,
     setPose(side, pose) {
       (side === 'left' ? leftGlove : rightGlove).pose(pose);
-      // The next setTrigger puts the hand back on the bottle.
+      // The next movement starts from the own grip again.
       if (side === 'left') pulled = -1;
+      else opened = -1;
     },
     nozzle(position, direction) {
       nozzle.updateWorldMatrix(true, false);

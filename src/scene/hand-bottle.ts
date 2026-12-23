@@ -59,7 +59,7 @@ const BLADE: [x: number, y: number, halfWidth: number, halfThick: number][] = [
   [38.5, -48, 5, 2],
 ];
 /** How far the trigger turns towards the neck when fully pulled (degrees). */
-export const TRIGGER_TRAVEL = 12;
+export const TRIGGER_TRAVEL = 24;
 
 function section(y: number): { rx: number; rz: number; n: number } {
   if (y >= COLLAR.y0) return y <= COLLAR.y1 ? { rx: COLLAR.r, rz: COLLAR.r, n: 2 } : { rx: 14, rz: 13.6, n: 2 };

@@ -12,7 +12,7 @@ import { clothMesh, flatHalf } from './hand-cloth.ts';
 import { Glove } from './hand-glove.ts';
 import { into } from './hand-mesh.ts';
 import type { V3 } from './hand-mesh.ts';
-import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_WRIST, gripPose } from './hand-poses.ts';
+import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_WRIST, HOLD_POSE, WIPE_CENTRE, WIPE_POSE, WIPE_WRIST, gripPose } from './hand-poses.ts';
 import { newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
 import type { HandPose } from './hand-reach.ts';
 import { ClothSheet } from './hand-sheet.ts';
@@ -56,7 +56,7 @@ const matrix = (p: HandPose) => new Matrix4().compose(p.position, p.turn, new Ve
 const wipe = new Glove(WIPE_POSE, WIPE_WRIST, true);
 const grip = new Glove(gripPose(0), GRIP_WRIST);
 const hand = handCapsules(poseSkeleton(WIPE_POSE));
-const folded = clothMesh(hand);
+const folded = clothMesh(handCapsules(poseSkeleton(HOLD_POSE)), { down: [0, -1, 0], eye: [0, 0, 1] });
 const points = (a: ArrayLike<number>, from: number, f: (p: V3) => V3, m: Matrix4): Vector3[] =>
   Array.from({ length: a.length / 3 - from }, (_, k) => {
     const i = (from + k) * 3;
@@ -103,7 +103,7 @@ describe('wiping hand', () => {
       const h = hood(w, height);
       for (const aim of aims(h)) {
         const turn = 0.7;
-        sheet.lay(h.view, new Matrix4(), aim.x, aim.y, turn, 0.3, 1);
+        sheet.lay(h.view, new Matrix4(), new Matrix4(), { x: aim.x, y: aim.y, turn, handTurn: 0.3, way: 1, spread: 1 });
         let seen = 0;
         for (let i = 0; i < sheet.position.length; i += 3 * 37) {
           const at = screenToGlass(h.screen, h.pixel(new Vector3(sheet.position[i], sheet.position[i + 1], sheet.position[i + 2])));
@@ -122,6 +122,25 @@ describe('wiping hand', () => {
     }
     // The cloth is a few millimetres thick, which shows at the sides where the glass turns away.
     expect(worst).toBeLessThan(8);
+  });
+
+  it('starts from the bunched cloth in the fist, with its ends swung aside, and moves without jumps', () => {
+    const h = hood(390, 844);
+    const sheet = new ClothSheet(folded, hand);
+    const held = new Matrix4().makeScale(0.001, 0.001, 0.001).setPosition(0.1, -0.2, -0.5);
+    sheet.swing(new Vector3(5, 0, 0));
+    sheet.hang();
+    const start = points(sheet.position, 0, (p) => p, new Matrix4().setPosition(0.1, -0.2, -0.5));
+    let last: Float32Array | null = null;
+    let largest = 0;
+    for (let k = 0; k <= 1.0001; k += 0.05) {
+      sheet.lay(h.view, held, held, { x: 400, y: 250, turn: 0.4, handTurn: 0.4, way: k, spread: k });
+      if (k === 0) for (let i = 0; i < start.length; i++) expect(start[i]!.x).toBeCloseTo(sheet.position[i * 3]!, 5);
+      const before = last;
+      if (before) sheet.position.forEach((v, i) => (largest = Math.max(largest, Math.abs(v - before[i]!))));
+      last = sheet.position.slice();
+    }
+    expect(largest).toBeLessThan(0.05);
   });
 
   it('puts the palm on the aimed point, the arm above the glass and out of the picture at the lower edge', () => {

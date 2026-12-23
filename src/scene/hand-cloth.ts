@@ -1,187 +1,35 @@
-import { add, clamp01, gridMesh, mul, num, rgb, smoothNormals, step, toSegment } from './hand-mesh.ts';
 import { CLOTH_CORNER, CLOTH_LENGTH, CLOTH_WIDTH } from '../tools/values.ts';
-import type { RawMesh, V3 } from './hand-mesh.ts';
-import type { Capsule } from './hand-skeleton.ts';
 import { openness } from './hand-glove.ts';
+import { add, at, clamp01, cross, dot, into, mul, norm, num, rawMesh, rgb, smoothNormals, step, sub } from './hand-mesh.ts';
+import type { RawMesh, V3 } from './hand-mesh.ts';
+import { BOTTLE_IN_HAND, GRIP_HEIGHT } from './hand-poses.ts';
+import type { Capsule } from './hand-skeleton.ts';
 
-/**
- * Folded microfibre cloth under the wiping hand (mm, left-hand coordinates: mirror it with the hand).
- * One continuous sheet, folded twice like a letter: the free edge peeks out under the front fold, the
- * sides show three layers. The hand presses it flat; around the fingers it swells up again.
+/** The glass under the flat hand, in hand coordinates (mm): its height at the wrist and its slope to the fingertips. */
+export const CLOTH = { glass: -31, slope: -0.059 };
+
+/*
+ * The microfibre cloth (mm, left-hand coordinates: mirror it with the hand) as one closed skin around a folded
+ * cloth of three plies, so that no tilt ever shows a gap. Every vertex has two places: bunched in the fist, with
+ * pleated ends hanging out on both sides, and spread flat on the glass with the outline that is wiped.
  */
-export const CLOTH = {
-  x0: -74,
-  x1: 94,
-  y0: 28,
-  y1: 228,
-  /** Thickness of one layer. */
-  ply: 3.4,
-  /** Height of the loose stack and the least it is pressed to. */
-  loose: 15,
-  pressed: 6,
-  /** Height of the glass at the wrist and its slope towards the fingertips. */
-  glass: -31,
-  slope: -0.059,
+
+/** Even steps with a finer row near both ends, for the rounded rim. */
+const spaced = (n: number, rim: number[]): number[] => {
+  const last = rim[rim.length - 1] as number;
+  const mid = Array.from({ length: n }, (_, i) => num(last, 1 - last, (i + 1) / (n + 1)));
+  return [...rim, ...mid, ...[...rim].reverse().map((v) => 1 - v)];
 };
-
-/** The glass under the cloth: a gentle plane in hand coordinates with a droop to the sides. */
-export function glassHeight(x: number, y: number): number {
-  const dx = (x - 2) / 100;
-  const dy = (y - 110) / 120;
-  return CLOTH.glass + CLOTH.slope * y - 4.5 * dx * dx - 3 * dy * dy;
-}
-
-/** Lowest point of the hand above (x, y), or null beside it; and the distance to the hand in plan. */
-export function handAbove(x: number, y: number, hand: readonly Capsule[]): { low: number | null; beside: number } {
-  let low: number | null = null;
-  let beside = Infinity;
-  for (const c of hand) {
-    const a: V3 = [c.a[0], c.a[1], 0];
-    const b: V3 = [c.b[0], c.b[1], 0];
-    const s = toSegment([x, y, 0], a, b);
-    const r = num(c.ra, c.rb, s.t);
-    beside = Math.min(beside, s.d - r);
-    if (s.d < r) {
-      const z = num(c.a[2], c.b[2], s.t) - Math.sqrt(r * r - s.d * s.d);
-      if (low === null || z < low) low = z;
-    }
-  }
-  return { low, beside };
-}
-
-/** Folds that run out from the pressing hand: start, direction, height and half width; one flank is steeper. */
-const FOLDS: [x: number, y: number, angle: number, height: number, width: number][] = [
-  [34, 166, 0.62, 18, 9],
-  [6, 192, 0.05, 15, 8],
-  [-26, 180, -0.55, 17, 9],
-  [-42, 142, -1.15, 15, 9],
-  [-50, 96, -1.75, 8, 8],
-  [50, 122, 1.2, 15, 9],
-  [58, 84, 1.75, 8, 8],
+/** Places across the cloth (over the pleats) and along it (through the fist). */
+const ACROSS = spaced(27, [0, 0.03, 0.065]);
+const ALONG = [
+  0, 0.008, 0.03, 0.06, 0.095, 0.13, 0.165, 0.2, 0.235, 0.27, 0.3, 0.335, 0.4, 0.47, 0.55, 0.58, 0.61, 0.645, 0.685, 0.73, 0.775, 0.82, 0.865,
+  0.905, 0.94, 0.97, 0.992, 1,
 ];
-
-/** Height of the folds alone, 0 under the hand. */
-function foldHeight(x: number, y: number, beside: number): number {
-  let h = 0;
-  for (const [cx, cy, a, k, w0] of FOLDS) {
-    const ux = Math.sin(a);
-    const uy = Math.cos(a);
-    const along = (x - cx) * ux + (y - cy) * uy;
-    // The crest wanders a little, so the folds do not look like rays.
-    const across = (x - cx) * uy - (y - cy) * ux + 3.5 * Math.sin(along * 0.07 + cx);
-    const w = (w0 + Math.max(0, along) * 0.06) * (across > 0 ? 1.0 : 1.35);
-    h = Math.max(h, k * Math.exp(-((across / w) ** 2)) * step(-2, 22, along));
-  }
-  return h * step(0, 14, beside);
-}
-
-function stackHeight(x: number, y: number, hand: readonly Capsule[], calm = 1): { height: number; relief: number } {
-  const { low, beside } = handAbove(x, y, hand);
-  const folds = foldHeight(x, y, beside) * (0.3 + 0.7 * calm);
-  let h = num(CLOTH.pressed + 1.5, CLOTH.loose, step(-4, 24, beside));
-  h += folds;
-  // The cloth bunches up a little ahead of the pushing fingertips.
-  h += 4 * Math.exp(-(((beside - 13) / 6) ** 2)) * step(120, 185, y);
-  h += 2 * Math.sin(x * 0.085 + y * 0.045) * step(6, 30, beside);
-  if (low !== null) h = Math.max(CLOTH.pressed, Math.min(h, low - glassHeight(x, y)));
-  return { height: h, relief: folds };
-}
-
-/** How far a point belongs to the loose corner that has flipped up ahead of the little finger (0..1). */
-const flap = (x: number, y: number): number => step(0, 62, -x - 34 + (y - 182) * 0.9);
-
-/** Lift of the loose corners: the one ahead of the little finger, and one trailing by the heel. */
-function cornerLift(x: number, y: number): number {
-  const a = step(18, 62, -x - 14 + (90 - y) * 0.35);
-  return flap(x, y) ** 1.5 * 20 + a * a * 18;
-}
-
-/** The free rim hangs down where no corner lifts it. */
-function droop(x: number, y: number): number {
-  const front = step(196, 232, y) * (1 - flap(x, y));
-  const side = step(66, 100, x);
-  return 9 * front * (0.6 + 0.4 * Math.sin(x * 0.07 + 1)) + 8 * side * (0.6 + 0.4 * Math.sin(y * 0.06));
-}
-
-/** Uneven front edge (the fold) and back edge of the sheet. */
-const frontEdge = (u: number) =>
-  CLOTH.y1 - 6 + 9 * (u - 0.5) - 8 * Math.abs(u * 2 - 1) ** 5 + 3 * Math.sin(u * 5.2 + 0.4);
-const backEdge = (u: number) => CLOTH.y0 - 7 * (u - 0.5) + 6 * Math.abs(u * 2 - 1) ** 5 + 4 * Math.sin(u * 5.3 + 2);
-
-interface SheetPoint {
-  p: V3;
-  /** 0 in the valleys, 1 on the crest of a fold. */
-  relief: number;
-}
-
-/** Position on the folded sheet: `u` across (0..1), layer 0 (bottom) to 2 (top), `t` along the hand, side of the ply. */
-function sheetPoint(u: number, layer: number, t: number, up: number, hand: readonly Capsule[], pinch: number): SheetPoint {
-  const skew = [4, -3, 0][Math.round(layer)] ?? 0;
-  const y = num(backEdge(u), frontEdge(u), t);
-  const tt = Math.min(1, Math.max(0, t));
-  // The sides are not parallel and every ply ends a little differently.
-  const left = 3 * Math.sin(tt * 4.4 + layer * 0.5) + skew - 5 * tt;
-  const right = 3 * Math.sin(tt * 4.2 + 1.9 + layer * 0.5) - skew * 0.8 - 5 * (1 - tt);
-  const roundEnds = 6 * Math.abs(tt * 2 - 1) ** 6;
-  const x = num(CLOTH.x0 + left + roundEnds, CLOTH.x1 + right - roundEnds, u);
-  const { height: T, relief } = stackHeight(x, y, hand, step(0, 0.14, Math.min(u, 1 - u)));
-  // Plies fan open a little at the free sides.
-  const open = 1 + 0.3 * step(0.82, 1, Math.abs(u * 2 - 1));
-  const w = (layer + 0.5) / 3;
-  const half = (Math.min(CLOTH.ply, (T / 3) * 0.9) / 2) * (1 - pinch * 0.94);
-  const turned = flap(x, y) ** 2;
-  const z = glassHeight(x, y) - droop(x, y) + cornerLift(x, y) + T * w * open + up * half;
-  return { p: [x + 13 * turned, y - 13 * turned, z], relief: relief / 12 };
-}
-
-/** Rows of the top ply along the hand. */
-const TOP = [0, 0.09, 0.18, 0.27, 0.35, 0.42, 0.485, 0.55, 0.61, 0.665, 0.715, 0.76, 0.805, 0.85, 0.89, 0.93, 0.965];
-/** Rows of the faces between the plies: the same as the top ply, so that they follow it. */
-const INNER = TOP.filter((t, i) => i > 0 && t < 0.92);
-
-type Line = [layer: number, t: number, up: number, shade: number];
-
-/** Outline of the folded sheet from the top hem, over the front fold, to the bottom hem and back. */
-function outline(): Line[] {
-  const inner = (layer: number, up: number, back: boolean): Line[] =>
-    (back ? [...INNER].reverse() : INNER).map((t) => [layer, t, up, 0.65]);
-  return [
-    [2, -0.015, 0, 0.8],
-    ...TOP.map((t): Line => [2, t, 1, t < 0.05 ? 0.86 : 1]),
-    // Front fold: a half circle round the edges of layers 2 and 1.
-    [1.9, 0.99, 1, 1], [1.5, 1.004, 0, 1], [1.1, 0.99, -1, 0.95], [1, 0.95, -1, 0.9],
-    ...inner(1, -1, true),
-    ...inner(0, 1, false),
-    // The free edge of the bottom layer looks out under the fold.
-    [0, 0.96, 1, 0.7], [0, 1.025, 1, 0.95], [0, 1.045, 0, 0.85], [0, 1.025, -1, 0.7],
-    [0, 0.6, -1, 0.5], [0, 0.03, -1, 0.6],
-    // Back fold between the bottom and the middle layer.
-    [0.1, 0, -1, 0.7], [0.5, -0.02, 0, 0.8], [0.9, 0, 1, 0.8],
-    ...inner(1, 1, false),
-    [1, 0.93, 1, 0.9], [2, 0.93, -1, 0.9],
-    ...inner(2, -1, true),
-    [2, 0, -1, 0.7], [2, -0.015, 0, 0.8],
-  ];
-}
-
-const COLOR = 0xffd052;
-/** Columns across the sheet; the first and last two steps are the rounded rims. */
-const COLUMNS = [0, 0.012, 0.045, ...Array.from({ length: 18 }, (_, i) => 0.0875 + (i / 17) * 0.825), 0.955, 0.988, 1];
-/** Between the plies only the outer 8 mm can be seen; the rest is left out. */
-const RIM = 2;
-
-export interface ClothMesh extends RawMesh {
-  nor: Float32Array;
-  /** Triangles of the first `topTriangles` entries belong to the visible top ply. */
-  topTriangles: number;
-  /**
-   * The same vertices spread flat for wiping: across and along the cloth from its middle, and height above
-   * the glass (mm), with the outline that `src/tools/wipe.ts` cleans.
-   */
-  flat: number[];
-  /** Vertex colours without the shade of the hand. */
-  plain: number[];
-}
+/** The rim: three rounded plies with a groove between them. Height in the stack, inset (mm) and shade. */
+const RIM: [height: number, inset: number, shade: number][] = [
+  [0.5, 1, 0.98], [0.33, 0, 1], [0.17, 1.3, 0.55], [0, 0, 0.92], [-0.17, 1.3, 0.55], [-0.33, 0, 0.85], [-0.5, 1, 0.75],
+];
 
 /** Half the width of the flat cloth, `along` mm from its middle: the rounded rectangle of the wipe. */
 export function flatHalf(along: number): number {
@@ -190,91 +38,215 @@ export function flatHalf(along: number): number {
   return corner <= 0 ? half : half - CLOTH_CORNER + Math.sqrt(Math.max(0, CLOTH_CORNER ** 2 - corner ** 2));
 }
 
-/** Thickness of one ply of the pressed cloth (mm). */
-const PRESSED_PLY = 1.6;
+/** Thickness of the cloth pressed on the glass and hanging in the hand. */
+const PRESSED = 4.8;
+const LOOSE = 5;
 
-/** A vertex of the flat cloth. Soft waves that look the same half a turn on, as the cloth itself does. */
-function flatPoint(u: number, layer: number, t: number, up: number, pinch: number): V3 {
-  const along = (clamp01(t) - 0.5) * CLOTH_WIDTH;
-  const across = (u * 2 - 1) * flatHalf(along);
-  const rim = Math.min(1, (100 - Math.abs(along)) / 12, (flatHalf(along) - Math.abs(across)) / 12);
+/** Flat on the glass. Soft waves that look the same half a turn on, as the cloth itself does. */
+function flatPoint(u: number, t: number, height: number, inset: number): V3 {
+  const along = (t - 0.5) * CLOTH_WIDTH;
+  const half = flatHalf(along);
+  const across = (u * 2 - 1) * half;
+  // Inwards, square to the outline: from the nearest point inside the rounded corners.
+  const core: V3 = [
+    Math.min(CLOTH_LENGTH / 2 - CLOTH_CORNER, Math.max(CLOTH_CORNER - CLOTH_LENGTH / 2, across)),
+    Math.min(CLOTH_WIDTH / 2 - CLOTH_CORNER, Math.max(CLOTH_CORNER - CLOTH_WIDTH / 2, along)),
+    0,
+  ];
+  const out = norm(sub([across, along, 0], core));
+  const rim = clamp01(Math.min((CLOTH_WIDTH / 2 - Math.abs(along)) / 12, (half - Math.abs(across)) / 12));
   const waves = Math.cos(along * 0.075 + across * 0.05) * Math.cos(across * 0.09 - along * 0.02);
-  const top = layer > 1.5 && up > 0 ? 1.3 * (1 + waves) * Math.max(0, rim) : 0;
-  return [across, along, (layer + 0.5 + (up / 2) * (1 - pinch)) * PRESSED_PLY + top];
+  const top = height >= 0.5 ? 1.3 * (1 + waves) * rim : 0;
+  return [across - out[0] * inset, along - out[1] * inset, (height + 0.5) * PRESSED + top];
 }
 
-export function clothMesh(hand: readonly Capsule[]): ClothMesh {
-  const line = outline();
+/** The hollow of the fist: the cloth goes through it along `y`, towards the thumb. */
+const HOLLOW = { ...BOTTLE_IN_HAND, o: at(BOTTLE_IN_HAND, 0, GRIP_HEIGHT, 0) };
+/** Middle of the fist in hand coordinates. */
+export const FIST: V3 = HOLLOW.o;
+
+/** One loose end: where it leaves the fist, how long it hangs, how wide it opens and how soon it gives in to its weight. */
+interface End {
+  from: number;
+  length: number;
+  half: number;
+  depth: number;
+  pleats: number;
+  phase: number;
+  /** Millimetres after which it hangs. */
+  stiff: number;
+  /** Extra length of the two corners. */
+  corners: [number, number];
+}
+const TUFT: End = { from: 33, length: 90, half: 50, depth: 10, pleats: 1.3, phase: 2.4, stiff: 40, corners: [0.5, 0.05] };
+const TAIL: End = { from: -56, length: 138, half: 50, depth: 12, pleats: 2.5, phase: 2.2, stiff: 24, corners: [0.3, -0.06] };
+/** Share of the cloth's length that is the tuft at the thumb, and that ends where the tail starts. */
+const SHARE: [number, number] = [0.33, 0.55];
+/** Half width and depth of the cloth squeezed in the fist. */
+const SQUEEZED = 14;
+
+/** Which way is down and where the player's eye is for the hand at rest (unit vectors in hand coordinates). */
+export interface Hang {
+  down: V3;
+  eye: V3;
+}
+
+interface Station {
+  p: V3;
+  /** Direction towards the tail, across and up out of the cloth. */
+  dir: V3;
+  side: V3;
+  up: V3;
+  /** Millimetres out of the fist, 0 inside. */
+  out: number;
+}
+
+/** The middle line of the cloth outside the fist: straight out at first, then bending down. */
+function hanging(end: End, sign: number, hang: Hang, reach: number): Station {
+  const axis = mul(HOLLOW.y, sign);
+  const n = 24;
+  let p = at(HOLLOW, 0, end.from, 0);
+  let dir = axis;
+  for (let i = 0; i < n; i++) {
+    const s = ((i + 0.5) / n) * reach;
+    const fall = 1 - Math.exp(-((s / end.stiff) ** 1.6));
+    dir = norm(add(mul(axis, 1 - fall), mul(hang.down, fall * 1.15)));
+    p = add(p, mul(dir, reach / n));
+  }
+  return { p, dir, side: [0, 0, 0], up: [0, 0, 0], out: reach };
+}
+
+/** A pleat with one steep flank. */
+const fold = (a: number) => Math.sin(a + 0.55 * Math.sin(a));
+
+/** A place on the middle surface of the bunched cloth. */
+function bunchPoint(u: number, t: number, hang: Hang): { p: V3; crest: number; out: number } {
+  const w = u * 2 - 1;
+  let st: Station;
+  let end: End;
+  if (t < SHARE[0]) {
+    end = TUFT;
+    const long = 1 + end.corners[0] * step(0.2, 1, -w) + end.corners[1] * step(0.2, 1, w) + 0.07 * Math.sin(w * 6 + end.phase);
+    st = hanging(end, 1, hang, (1 - t / SHARE[0]) * end.length * long);
+    st.dir = mul(st.dir, -1);
+  } else if (t > SHARE[1]) {
+    end = TAIL;
+    const long = 1 + end.corners[0] * step(0.2, 1, -w) + end.corners[1] * step(0.2, 1, w) + 0.07 * Math.sin(w * 6 + end.phase);
+    st = hanging(end, -1, hang, ((t - SHARE[1]) / (1 - SHARE[1])) * end.length * long);
+  } else {
+    const k = (t - SHARE[0]) / (SHARE[1] - SHARE[0]);
+    end = k < 0.5 ? TUFT : TAIL;
+    st = { p: at(HOLLOW, 0, num(TUFT.from, TAIL.from, k), 0), dir: mul(HOLLOW.y, -1), side: [0, 0, 0], up: [0, 0, 0], out: 0 };
+  }
+  // The pleats lie open towards the player.
+  st.side = norm(cross(hang.eye, st.dir));
+  st.up = cross(st.dir, st.side);
+  const open = 1 - Math.exp(-((st.out / (end.length * 0.5)) ** 1.5));
+  const half = num(SQUEEZED, end.half, open) * (1 + 0.05 * Math.sin(t * 23 + 1));
+  // Inside the fist the folds stay within a round bundle.
+  const bundle = SQUEEZED * Math.sqrt(Math.max(0.05, 1 - w * w * 0.95));
+  const depth = num(bundle, end.depth * (1 - 0.35 * Math.abs(w)), open);
+  // Going through the fist, one set of pleats turns into the other.
+  const swap = step(0.38, 0.5, t);
+  const wave = (e: End) => fold(w * Math.PI * e.pleats + e.phase + st.out * 0.012) + 0.3 * Math.sin(w * 11 + e.phase * 3 - st.out * 0.02);
+  const crest = num(wave(TUFT), wave(TAIL), swap);
+  const p = add(add(st.p, mul(st.side, w * half)), mul(st.up, crest * depth - open * 9 * w * w));
+  return { p, crest, out: st.out };
+}
+
+const COLOR = 0xffd052;
+
+export interface ClothMesh extends RawMesh {
+  /** Normals of the bunched cloth (`pos`), whose colours `col` hold the shade of the fist and the pleats. */
+  nor: Float32Array;
+  /** The same vertices spread flat: across and along the cloth from its middle, and height above the glass. */
+  flat: number[];
+  /** Vertex colours of the flat cloth, without the shade of the hand. */
+  plain: number[];
+  /** How freely a vertex swings: 0 in the fist to 1 at the end of the tail. */
+  loose: number[];
+}
+
+export function clothMesh(fist: readonly Capsule[], hang: Hang): ClothMesh {
+  const nu = ACROSS.length;
+  const nt = ALONG.length;
+  const surface = ALONG.map((t) => ACROSS.map((u) => bunchPoint(u, t, hang)));
+  const point = (r: number, k: number): V3 => (surface[Math.min(nt - 1, Math.max(0, r))] as { p: V3 }[])[Math.min(nu - 1, Math.max(0, k))]!.p;
+  const m = rawMesh();
+  const flat: number[] = [];
+  const plain: number[] = [];
+  const loose: number[] = [];
   const base = rgb(COLOR);
-  const points = COLUMNS.map((u, r) => {
-    const rim = Math.min(r, COLUMNS.length - 1 - r);
-    const pinch = rim === 0 ? 1 : rim === 1 ? 0.3 : 0;
-    return line.map(([layer, t, up]) => sheetPoint(u, layer, t, up, hand, pinch));
-  });
-  const flat = COLUMNS.flatMap((u, r) => {
-    const rim = Math.min(r, COLUMNS.length - 1 - r);
-    return line.flatMap(([layer, t, up]) => flatPoint(u, layer, t, up, rim === 0 ? 1 : 0));
-  });
-  const m = gridMesh(
-    points.map((row) => row.map((q) => q.p)),
-    (r, k) => [COLUMNS[r] as number, (line[k] as Line)[1]],
-    (r, k) => {
-      const [layer, , up, shade] = line[k] as Line;
-      const relief = layer === 2 && up > 0 ? num(0.74, 1.12, clamp01(((points[r] as SheetPoint[])[k] as SheetPoint).relief)) : 1;
-      return mul(base, shade * relief);
-    },
-  );
-  const covered = ([layer, t, up]: Line) => (layer === 2 && up < 0) || layer === 1 || (layer === 0 && up > 0 && t < 0.97);
-  const top: number[] = [];
-  const rest: number[] = [];
-  const w = line.length - 1;
-  for (let q = 0; q < m.idx.length / 6; q++) {
-    const row = Math.floor(q / w);
-    const a = line[q % w] as Line;
-    const b = line[(q % w) + 1] as Line;
-    const quad = m.idx.slice(q * 6, q * 6 + 6);
-    if (a[0] === 2 && b[0] === 2 && a[2] > 0 && b[2] > 0) top.push(...quad);
-    // The underside lies on the glass or points away from the player.
-    else if (a[0] === 0 && b[0] === 0 && a[2] < 0 && b[2] < 0) continue;
-    else if (covered(a) && covered(b) && row >= RIM && row < COLUMNS.length - 1 - RIM) continue;
-    else rest.push(...quad);
-  }
-  // The front fold is open at both sides: close it with a small cap on vertices of its own, for a crisp edge.
-  const bend = line.flatMap(([layer, t], k) => (layer >= 1 && t >= 0.93 ? [k] : []));
-  for (const r of [0, COLUMNS.length - 1]) {
+
+  /** One vertex on grid place (row, column) at a height in the stack; `inset` counts for the rim only. */
+  const vertex = (r: number, k: number, height: number, inset: number, shade: number): number => {
+    const u = ACROSS[k] as number;
+    const t = ALONG[r] as number;
+    const s = (surface[r] as (typeof surface)[number])[k] as (typeof surface)[number][number];
+    const du = norm(sub(point(r, k + 1), point(r, k - 1)));
+    const dt = norm(sub(point(r + 1, k), point(r - 1, k)));
+    const n = norm(cross(du, dt));
+    // Out of the cloth at its rim.
+    const edge = add(mul(du, k === 0 ? -1 : k === nu - 1 ? 1 : 0), mul(dt, r === 0 ? -1 : r === nt - 1 ? 1 : 0));
+    const p = add(add(s.p, mul(n, height * LOOSE)), mul(edge, -inset));
+    m.pos.push(...p);
+    m.uv.push(u, t);
+    // The hidden side of a pleat lies in the shade.
+    const relief = num(0.7, 1.12, clamp01(0.5 + (s.crest * Math.sign(height || 1)) / 2.1));
+    m.col.push(...mul(base, shade * relief));
+    flat.push(...flatPoint(u, t, height, inset));
+    plain.push(...mul(base, shade));
+    loose.push((s.out / (TAIL.length * 1.3)) ** 1.5);
+    return m.pos.length / 3 - 1;
+  };
+
+  for (const height of [0.5, -0.5]) {
     const first = m.pos.length / 3;
-    for (const k of bend) {
-      const v = (r * line.length + k) * 3;
-      for (let c = 0; c < 3; c++) {
-        m.pos.push(m.pos[v + c] as number);
-        flat.push(flat[v + c] as number);
-        m.col.push((base[c] as number) * 0.85);
+    for (let r = 0; r < nt; r++) {
+      for (let k = 0; k < nu; k++) vertex(r, k, height, r === 0 || k === 0 || r === nt - 1 || k === nu - 1 ? 1 : 0, 1);
+    }
+    for (let r = 0; r < nt - 1; r++) {
+      for (let k = 0; k < nu - 1; k++) {
+        const a = first + r * nu + k;
+        if (height > 0) m.idx.push(a, a + 1, a + nu + 1, a, a + nu + 1, a + nu);
+        else m.idx.push(a, a + nu + 1, a + 1, a, a + nu, a + nu + 1);
       }
-      m.uv.push(COLUMNS[r] as number, (line[k] as Line)[1]);
-    }
-    for (let i = 1; i < bend.length - 1; i++) rest.push(first, ...(r ? [first + i, first + i + 1] : [first + i + 1, first + i]));
-  }
-  // A coarse floor in place of the underside, so that gaps between the plies show cloth and not the scene.
-  const floor = m.pos.length / 3;
-  for (let i = 0; i <= 3; i++) {
-    for (let j = 0; j <= 2; j++) {
-      const [u, t] = [num(0.03, 0.97, i / 3), num(0.02, 0.97, j / 2)];
-      m.pos.push(...sheetPoint(u, 0, t, -1, hand, 0).p);
-      flat.push(...flatPoint(u, 0, t, -1, 0));
-      m.col.push(...mul(base, 0.6));
-      m.uv.push(u, t);
-      const a = floor + i * 3 + j;
-      if (i < 3 && j < 2) rest.push(a, a + 3, a + 4, a, a + 4, a + 1);
     }
   }
-  m.idx = [...top, ...rest];
+  const loop: [number, number][] = [
+    ...Array.from({ length: nu - 1 }, (_, k): [number, number] => [0, k]),
+    ...Array.from({ length: nt - 1 }, (_, r): [number, number] => [r, nu - 1]),
+    ...Array.from({ length: nu - 1 }, (_, k): [number, number] => [nt - 1, nu - 1 - k]),
+    ...Array.from({ length: nt - 1 }, (_, r): [number, number] => [nt - 1 - r, 0]),
+  ];
+  const first = m.pos.length / 3;
+  for (const [height, inset, shade] of RIM) for (const [r, k] of loop) vertex(r, k, height, inset, shade);
+  for (let h = 0; h < RIM.length - 1; h++) {
+    for (let i = 0; i < loop.length; i++) {
+      const a = first + h * loop.length + i;
+      const b = first + h * loop.length + ((i + 1) % loop.length);
+      m.idx.push(a, a + loop.length, b + loop.length, a, b + loop.length, b);
+    }
+  }
+
   const nor = smoothNormals(m.pos, m.idx);
-  const plain = [...m.col];
   for (let i = 0; i < m.pos.length; i += 3) {
     const p: V3 = [m.pos[i] as number, m.pos[i + 1] as number, m.pos[i + 2] as number];
     const n: V3 = [nor[i] as number, nor[i + 1] as number, nor[i + 2] as number];
-    const o = openness(add(p, n), n, hand);
+    const o = openness(add(p, n), n, fist);
     for (let c = 0; c < 3; c++) m.col[i + c] = (m.col[i + c] as number) * num(0.25, 1, o);
   }
-  return { ...m, nor, topTriangles: top.length / 3, flat, plain };
+  return { ...m, nor, flat, plain, loose };
 }
+
+/** Distance (mm) of a point in hand coordinates from the middle line of the hollow, and the place along it. */
+export function inHollow(p: V3): { along: number; radius: number } {
+  const q = into(HOLLOW, p);
+  return { along: q[1], radius: Math.hypot(q[0], q[2]) };
+}
+
+/** `down` and `eye` of a hand whose axes in camera space are given. */
+export const hangFor = (x: V3, y: V3, z: V3): Hang => {
+  const local = (d: V3): V3 => norm([dot(d, x), dot(d, y), dot(d, z)]);
+  return { down: local([0, -1, -0.35]), eye: local([-0.2, 0.35, 0.9]) };
+};
