@@ -1,10 +1,10 @@
-import { BufferGeometry, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
+import { BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraController } from './camera/controller.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ update: vi.fn(), apply: vi.fn(), controller: null as unknown, controls: null as unknown }));
+const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), controller: null as unknown, controls: null as unknown }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -32,7 +32,7 @@ vi.mock('./camera/input.ts', () => ({
   },
 }));
 vi.mock('./scene/hands.ts', () => ({
-  createHands: () => ({ scene: new Scene(), camera: new PerspectiveCamera(), update: seen.update, apply: seen.apply, resize() {} }),
+  createHands: () => ({ scene: new Scene(), camera: new PerspectiveCamera(), update: seen.update, use: seen.use, apply: seen.apply, resize() {} }),
 }));
 
 describe('scene wiring of the hands', () => {
@@ -59,7 +59,7 @@ describe('scene wiring of the hands', () => {
     const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
     game.update(1 / 60);
     game.render(0.25);
-    expect(seen.apply).toHaveBeenLastCalledWith(0.25);
+    expect(seen.apply).toHaveBeenLastCalledWith(0.25, expect.any(Matrix4));
   });
 });
 
@@ -103,6 +103,18 @@ describe('scene wiring of the tools', () => {
     steps(1);
     expect(game.tools.action).toBe('wipe');
     expect(dirt()).toBeLessThan(before - 5);
+  });
+
+  it('tells the hands which tool is active on the hood, and none elsewhere', () => {
+    const { game, controller, controls, steps } = start();
+    steps(1);
+    expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), null, game.tools);
+    controller.toggle();
+    steps(60);
+    expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), 'cloth', game.tools);
+    controls.select('spray');
+    steps(1);
+    expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), 'spray', game.tools);
   });
 
   it('leaves the dirt alone standing and jumping, and needs a new press after the landing', () => {

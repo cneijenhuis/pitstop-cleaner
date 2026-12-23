@@ -13,19 +13,31 @@ import {
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
+  Quaternion,
   Scene,
   Vector2,
   Vector3,
 } from 'three';
 import type { Texture } from 'three';
-import { handLayout } from '../camera/hand-layout.ts';
+import { handLayout, restingPlace } from '../camera/hand-layout.ts';
 import { createHandMotion, motionX, motionY, stepHandMotion } from '../camera/hand-motion.ts';
 import type { HandMotion } from '../camera/hand-motion.ts';
 import type { HandPlacement } from '../camera/hand-layout.ts';
+import { createReach, eased, stepReach } from '../tools/reach.ts';
+import type { Reach } from '../tools/reach.ts';
+import type { Tool } from '../tools/controls.ts';
+import type { ToolState } from '../tools/tools.ts';
+import { SPRAY_RADIUS } from '../tools/values.ts';
+import { glassFrame } from './glass-surface.ts';
 import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, triggerMesh, triggerTurn } from './hand-bottle.ts';
 import { clothMesh } from './hand-cloth.ts';
+import { mixHandPose, newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
+import type { HandPose as HandPlace } from './hand-reach.ts';
+import { ClothSheet } from './hand-sheet.ts';
+import { createMist } from './mist.ts';
 import { Glove, GloveTrack, openness } from './hand-glove.ts';
 import { at, smoothNormals } from './hand-mesh.ts';
+import type { Arm } from './hand-arm.ts';
 import type { RawMesh, V3 } from './hand-mesh.ts';
 import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_TURN, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_TURN, WIPE_WRIST, gripPose } from './hand-poses.ts';
 import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
@@ -35,29 +47,40 @@ import { clothTextures, gloveTextures } from './hand-textures.ts';
 /** The hand models are built in millimetres. */
 const MM = 0.001;
 
+/** Seconds: the bottle's lag behind the aim, the change of the chosen hand, and the pull of the trigger. */
+const FOLLOW = 0.04;
+const CHOICE_TIME = 0.06;
+const SQUEEZE_TIME = 0.08;
+
+/** How low a hand goes while the other one works, in steps of `restingPlace`. */
+const OUT_OF_THE_WAY = -2;
+
 export interface Hands {
   scene: Scene;
   camera: PerspectiveCamera;
   left: Group;
   right: Group;
-  /** The cloth's own node inside the right hand. */
+  /** The cloth: in the right hand's space at rest, in the camera's while it is on the glass. */
   cloth: Group;
   resize(aspect: number, fovY: number): void;
   /** Fixed step: idle motion at `t` seconds, plus the answer to the body: view direction (radians) and jump. */
   update(t: number, dt?: number, yaw?: number, pitch?: number, jumping?: boolean): void;
-  /** Place the hands between the last two steps (0..1), as `CameraRig.apply` does for the view. */
-  apply(alpha: number): void;
+  /**
+   * Fixed step: what the tools do. `tool` is the active one, null away from the hood, where the hands show no
+   * choice and come back at once.
+   */
+  use(dt: number, tool: Tool | null, tools: Readonly<ToolState>): void;
+  /**
+   * Place the hands between the last two steps (0..1), as `CameraRig.apply` does for the view. `view` takes the
+   * car's space to the drawn camera's.
+   */
+  apply(alpha: number, view: Matrix4): void;
   /** Pull the trigger: 0 is released, 1 fully pulled. Index finger and trigger move together. */
   setTrigger(pull: number): void;
   /** Bend the fingers of a hand into another pose. */
   setPose(side: 'left' | 'right', pose: HandPose): void;
   /** The nozzle outlet in the hands' camera space (metres), and the direction it points. */
   nozzle(position: Vector3, direction?: Vector3): Vector3;
-}
-
-function place(group: Group, p: HandPlacement): void {
-  group.position.set(p.x, p.y, p.z);
-  group.scale.setScalar(p.scale);
 }
 
 function geometryOf(m: RawMesh, normals?: Float32Array): BufferGeometry {
@@ -68,16 +91,6 @@ function geometryOf(m: RawMesh, normals?: Float32Array): BufferGeometry {
   g.setAttribute('color', new Float32BufferAttribute(m.col, 3));
   g.setIndex(m.idx);
   return g;
-}
-
-/** Mirror a mesh in x: left-hand coordinates to the right hand. */
-function mirrored(m: RawMesh, normals: Float32Array): { mesh: RawMesh; normals: Float32Array } {
-  const idx = [...m.idx];
-  for (let t = 0; t < idx.length; t += 3) [idx[t + 1], idx[t + 2]] = [idx[t + 2] as number, idx[t + 1] as number];
-  return {
-    mesh: { ...m, pos: m.pos.map((v, i) => (i % 3 ? v : -v)), idx },
-    normals: normals.map((v, i) => (i % 3 ? v : -v)),
-  };
 }
 
 /** A glove mesh whose moving vertices are rewritten when the pose changes. */
@@ -95,6 +108,8 @@ function gloveMesh(glove: Glove, material: MeshStandardMaterial) {
   // The hands are always on screen, so skip bounds that would go stale with the pose.
   mesh.frustumCulled = false;
   const range = { start: 0, count: 0 };
+  const sleeve = { start: glove.movingVertices * 3, count: glove.position.length - glove.movingVertices * 3 };
+  const arm: Arm = { side: NaN, back: 0, stretch: 0 };
   return {
     mesh,
     /** Any pose, with fresh contact shading. Allocates: for a change of pose, not for every frame. */
@@ -105,6 +120,17 @@ function gloveMesh(glove: Glove, material: MeshStandardMaterial) {
         a.addUpdateRange(0, glove.movingVertices * 3);
         a.needsUpdate = true;
       }
+    },
+    /** Turn the forearm; cheap enough for every frame, and free while it keeps still. */
+    bend(to: Arm) {
+      if (Math.abs(to.side - arm.side) < 0.01 && Math.abs(to.back - arm.back) < 0.01 && Math.abs(to.stretch - arm.stretch) < 0.1) return;
+      arm.side = to.side;
+      arm.back = to.back;
+      arm.stretch = to.stretch;
+      glove.bendArm(arm);
+      for (const a of [position, normal]) if (!a.updateRanges.includes(sleeve)) a.updateRanges.push(sleeve);
+      position.needsUpdate = true;
+      normal.needsUpdate = true;
     },
     /** A prepared movement; cheap enough for every frame. */
     play(track: GloveTrack, t: number) {
@@ -208,19 +234,27 @@ export function createHands(environment: Texture | null): Hands {
   rightGlove.mesh.position.y = -WIPE_CENTRE;
   const cloth = new Group();
   cloth.name = 'cloth';
-  cloth.position.y = -WIPE_CENTRE;
-  const sheet = clothMesh(handCapsules(poseSkeleton(WIPE_POSE)));
-  const flipped = mirrored(sheet, sheet.nor);
-  cloth.add(new Mesh(
-    geometryOf(flipped.mesh, flipped.normals),
+  cloth.matrixAutoUpdate = false;
+  const wipeHand = handCapsules(poseSkeleton(WIPE_POSE));
+  const folded = clothMesh(wipeHand);
+  const sheet = new ClothSheet(folded, wipeHand);
+  const clothGeometry = new BufferGeometry();
+  const clothBuffers = [sheet.position, sheet.normal, sheet.color].map((a) => new BufferAttribute(a, 3).setUsage(DynamicDrawUsage));
+  ['position', 'normal', 'color'].forEach((name, i) => clothGeometry.setAttribute(name, clothBuffers[i] as BufferAttribute));
+  clothGeometry.setAttribute('uv', new Float32BufferAttribute(folded.uv, 2));
+  // Mirrored in x, so the triangles turn the other way.
+  clothGeometry.setIndex(folded.idx.map((_, i, all) => all[i % 3 ? i - (i % 3) + 3 - (i % 3) : i] as number));
+  const clothSheet = new Mesh(
+    clothGeometry,
     new MeshStandardMaterial({ vertexColors: true, ...clothTextures(), roughness: 1, metalness: 0, side: DoubleSide }),
-  ));
-  wipe.add(rightGlove.mesh, cloth);
+  );
+  clothSheet.frustumCulled = false;
+  cloth.add(clothSheet);
+  wipe.add(rightGlove.mesh);
   right.add(wipe);
 
-  left.setRotationFromEuler(new Euler(...GRIP_TURN, 'ZXY'));
-  right.setRotationFromEuler(new Euler(...WIPE_TURN, 'ZXY'));
-  scene.add(left, right);
+  const mist = createMist();
+  scene.add(left, right, cloth, mist.points);
 
   // Made from the first view, so that the hands do not slide in from another direction.
   let motion: HandMotion | null = null;
@@ -228,11 +262,125 @@ export function createHands(environment: Texture | null): Hands {
   let now = 0;
   let { left: l, right: r } = handLayout(1, 60);
   let pulled = 0;
-  function sway(g: Group, base: HandPlacement, phase: number, alpha: number): void {
-    const t = before + (now - before) * alpha;
+
+  // The two hands on their way between corner and glass.
+  const wiping = createReach();
+  const spraying = createReach();
+  /** The place the bottle is held at follows the aim softly (mm on the glass). */
+  const near = { x: 0, y: 0, prevX: 0, prevY: 0 };
+  let onHood = false;
+  /** -1 with the bottle active, 1 with the cloth, 0 away from the hood; and one step earlier. */
+  let choice = 0;
+  let prevChoice = 0;
+  let squeezed = 0;
+  let prevSqueezed = 0;
+  let drawnSqueeze = 0;
+  /** The hood's view. Kept while the player hops off, so that the hands come back smoothly. */
+  const hoodView = new Matrix4();
+  const spot: HandPlacement = { x: 0, y: 0, z: 0, scale: 1 };
+  const corner = newHandPose();
+  const work = newHandPose();
+  const shown = newHandPose();
+  const gripTurn = new Quaternion().setFromEuler(new Euler(...GRIP_TURN, 'ZXY'));
+  const wipeTurn = new Quaternion().setFromEuler(new Euler(...WIPE_TURN, 'ZXY'));
+  /** The folded cloth's place in the right hand. */
+  const inHand = new Matrix4().makeScale(MM, MM, MM).setPosition(0, -WIPE_CENTRE * MM, 0);
+  const held = new Matrix4();
+  const size = new Vector3();
+  const wet = { p: new Vector3(), right: new Vector3(), up: new Vector3(), normal: new Vector3() };
+  let laid = false;
+
+  const between = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
+
+  /**
+   * The resting place of a hand into `corner`: idle sway, dip and lag, and whether its tool is chosen. While the
+   * other hand works, it goes lower still and leaves the view of the glass free.
+   */
+  function rest(base: HandPlacement, turn: Quaternion, wrist: { side: number; back: number }, phase: number, chosen: number, alpha: number): void {
+    const t = between(before, now, alpha);
+    restingPlace(base, chosen, spot);
     // The answer to the body scales with the hands, so that it looks the same on narrow screens.
-    g.position.x = base.x + Math.sin(t * 0.9 + phase) * 0.002 + (motion ? motionX(motion, alpha) : 0) * base.scale;
-    g.position.y = base.y + Math.sin(t * 1.3 + phase) * 0.003 + (motion ? motionY(motion, alpha) : 0) * base.scale;
+    corner.position.set(
+      spot.x + Math.sin(t * 0.9 + phase) * 0.002 + (motion ? motionX(motion, alpha) : 0) * base.scale,
+      spot.y + Math.sin(t * 1.3 + phase) * 0.003 + (motion ? motionY(motion, alpha) : 0) * base.scale,
+      spot.z,
+    );
+    corner.turn.copy(turn);
+    corner.scale = spot.scale;
+    corner.side = wrist.side;
+    corner.back = wrist.back;
+    corner.stretch = 0;
+  }
+
+  function put(group: Group, pose: HandPlace): void {
+    group.position.copy(pose.position);
+    group.quaternion.copy(pose.turn);
+    group.scale.setScalar(pose.scale);
+    group.updateMatrix();
+  }
+
+  const amount = (reach: Reach, alpha: number) => eased(between(reach.prevK, reach.k, alpha));
+
+  function placeRight(alpha: number): void {
+    rest(r, wipeTurn, WIPE_WRIST, 1.7, between(between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(spraying, alpha)), alpha);
+    const k = amount(wiping, alpha);
+    const x = between(wiping.prevX, wiping.x, alpha);
+    const y = between(wiping.prevY, wiping.y, alpha);
+    const turn = between(wiping.prevTurn, wiping.turn, alpha);
+    let handTurn = 0;
+    if (k > 0) handTurn = wipingHand(hoodView, x, y, turn, work);
+    mixHandPose(corner, k > 0 ? work : corner, k, shown);
+    put(right, shown);
+    rightGlove.bend(shown);
+    // The cloth travels from the corner itself, side by side with the hand.
+    held.compose(corner.position, corner.turn, size.setScalar(corner.scale)).multiply(inHand);
+    if (k > 0) {
+      sheet.lay(hoodView, held, x, y, turn, handTurn, k);
+      cloth.matrix.identity();
+    } else {
+      if (laid) sheet.hold();
+      cloth.matrix.copy(held);
+    }
+    if (k > 0 || laid) for (const a of clothBuffers) a.needsUpdate = true;
+    cloth.matrixWorldNeedsUpdate = true;
+    laid = k > 0;
+  }
+
+  function placeLeft(alpha: number): void {
+    rest(l, gripTurn, GRIP_WRIST, 0, between(-between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(wiping, alpha)), alpha);
+    const k = amount(spraying, alpha);
+    const x = between(spraying.prevX, spraying.x, alpha);
+    const y = between(spraying.prevY, spraying.y, alpha);
+    if (k > 0) {
+      const tan = Math.tan((camera.fov * Math.PI) / 360);
+      sprayingHand(hoodView, x, y, between(near.prevX, near.x, alpha), between(near.prevY, near.y, alpha), tan, camera.aspect, l.scale, work);
+    }
+    mixHandPose(corner, k > 0 ? work : corner, k, shown);
+    put(left, shown);
+    leftGlove.bend(shown);
+
+    const strength = k * between(prevSqueezed, squeezed, alpha);
+    mist.points.visible = strength > 0.01;
+    if (mist.points.visible) {
+      const u = mist.uniforms;
+      glassFrame(hoodView, x, y, wet);
+      u.strength.value = strength;
+      u.time.value = between(before, now, alpha) % 100;
+      u.target.value.copy(wet.p);
+      u.right.value.copy(wet.right).multiplyScalar(SPRAY_RADIUS * MM);
+      u.up.value.copy(wet.up).multiplyScalar(SPRAY_RADIUS * MM);
+      u.nozzle.value.set(NOZZLE_TIP[0], NOZZLE_TIP[1] - GRIP_HEIGHT, NOZZLE_TIP[2]).multiplyScalar(MM).applyMatrix4(left.matrix);
+    }
+  }
+
+  function setTrigger(pull: number): void {
+    const p = Math.min(1, Math.max(0, pull));
+    if (p === pulled) return;
+    triggerNode.rotation.z = triggerTurn(p);
+    // After another pose the whole hand has to come back to the bottle, not just the index finger.
+    if (pulled < 0) leftGlove.pose(gripPose(p));
+    else leftGlove.play(squeeze, p);
+    pulled = p;
   }
 
   function resize(aspect: number, fovY: number): void {
@@ -242,8 +390,8 @@ export function createHands(environment: Texture | null): Hands {
     const layout = handLayout(aspect, fovY);
     l = layout.left;
     r = layout.right;
-    place(left, l);
-    place(right, r);
+    placeLeft(1);
+    placeRight(1);
   }
   resize(1, 60);
 
@@ -260,19 +408,35 @@ export function createHands(environment: Texture | null): Hands {
       before = now;
       now = t;
     },
-    apply(alpha) {
-      sway(left, l, 0, alpha);
-      sway(right, r, 1.7, alpha);
+    use(dt, tool, tools) {
+      onHood = tool !== null;
+      const path = tools.speed * dt;
+      stepReach(wiping, dt, tools.action === 'wipe', tools.aim, tools.direction, path, !onHood);
+      const start = spraying.k <= 0;
+      stepReach(spraying, dt, tools.action === 'spray', tools.aim, tools.direction, path, !onHood);
+      near.prevX = near.x;
+      near.prevY = near.y;
+      const follow = 1 - Math.exp(-dt / FOLLOW);
+      near.x += (spraying.x - near.x) * follow;
+      near.y += (spraying.y - near.y) * follow;
+      if (start) {
+        near.x = near.prevX = spraying.x;
+        near.y = near.prevY = spraying.y;
+      }
+      prevChoice = choice;
+      const wanted = tool === null ? 0 : tool === 'cloth' ? 1 : -1;
+      choice += (wanted - choice) * (1 - Math.exp(-dt / CHOICE_TIME));
+      if (Math.abs(wanted - choice) < 0.002) choice = wanted;
+      prevSqueezed = squeezed;
+      squeezed = spraying.touching ? Math.min(1, squeezed + dt / SQUEEZE_TIME) : Math.max(0, squeezed - dt / SQUEEZE_TIME);
     },
-    setTrigger(pull: number) {
-      const p = Math.min(1, Math.max(0, pull));
-      if (p === pulled) return;
-      triggerNode.rotation.z = triggerTurn(p);
-      // After another pose the whole hand has to come back to the bottle, not just the index finger.
-      if (pulled < 0) leftGlove.pose(gripPose(p));
-      else leftGlove.play(squeeze, p);
-      pulled = p;
+    apply(alpha, view) {
+      if (onHood) hoodView.copy(view);
+      if (squeezed !== prevSqueezed || drawnSqueeze !== squeezed) setTrigger(drawnSqueeze = between(prevSqueezed, squeezed, alpha));
+      placeLeft(alpha);
+      placeRight(alpha);
     },
+    setTrigger,
     setPose(side, pose) {
       (side === 'left' ? leftGlove : rightGlove).pose(pose);
       // The next setTrigger puts the hand back on the bottle.

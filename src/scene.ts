@@ -97,10 +97,12 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
       useTools(dt);
       const { view, currentPhase } = camRig.controller;
       hands.update(time, dt, view.yaw, view.pitch, currentPhase === 'jumping');
+      hands.use(dt, currentPhase === 'hood' ? this.activeTool : null, tools.state);
     },
     render(alpha: number) {
       camRig.apply(alpha);
-      hands.apply(alpha);
+      camRig.camera.updateMatrixWorld();
+      hands.apply(alpha, camRig.camera.matrixWorldInverse);
       drawnDirt.update();
       hud?.update(size.width, size.height, size.fovY);
       renderer.info.reset();

@@ -11,7 +11,7 @@
 
 ## 3. First playable version
 - [x] 3.1 Look of fluid, soaking and smears. Verify: contact sheet dry, wet, soaking, wiped, smeared; cost under 3 ms per frame.
-- [ ] 3.2 Existing hands follow the tools; mist. Verify: frames of a spray and a wipe in all three sizes.
+- [x] 3.2 Existing hands follow the tools; mist. Verify: frames of a spray and a wipe in all three sizes.
 - [ ] 3.3 Phone test by the user: feel, soaking times, finger hiding the spot.
 
 ## 4. Hands and sound

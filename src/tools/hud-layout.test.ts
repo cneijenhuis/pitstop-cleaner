@@ -47,8 +47,8 @@ describe('hud layout', () => {
   });
 
   it('puts the tool buttons over the hands: at least 44 px, on screen, apart, clear of the middle', () => {
-    for (const [width, height] of SIZES) {
-      const { bottle, cloth } = toolButtons(width, height, fovFor(width / height));
+    for (const [width, height] of SIZES) for (const active of ['spray', 'cloth'] as const) {
+      const { bottle, cloth } = toolButtons(width, height, fovFor(width / height), active);
       for (const r of [bottle, cloth]) {
         expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(MIN_TARGET);
         expect(r.left).toBeGreaterThanOrEqual(0);

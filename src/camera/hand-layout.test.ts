@@ -10,7 +10,7 @@ import { handCapsules, poseSkeleton } from '../scene/hand-skeleton.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 import { fovFor, hoodPoseFor } from './controller.ts';
 import { project } from './framing.ts';
-import { HAND_DEPTH, HAND_WIDTH, MAX_REACH, handLayout } from './hand-layout.ts';
+import { HAND_DEPTH, HAND_WIDTH, MAX_REACH, handLayout, restingPlace } from './hand-layout.ts';
 import type { HandPlacement } from './hand-layout.ts';
 import { MAX_LAG } from './hand-motion.ts';
 
@@ -114,15 +114,22 @@ describe('handLayout', () => {
       }
     });
 
-    it(`keeps the drawn hands low, apart and off the windscreen (${name})`, () => {
+    for (const [held, chosen, limit] of [['no tool shown', 0, 0.05], ['cloth active', 1, 0.2], ['bottle active', -1, 0.2]] as const)
+    it(`keeps the drawn hands low, apart and off the windscreen (${name}, ${held})`, () => {
       const H = Math.round(W / aspect);
+      const [pl, pr] = [{ ...l.left }, { ...l.right }];
+      restingPlace(l.left, -chosen, pl);
+      restingPlace(l.right, chosen, pr);
       const mask = new Uint8Array(W * H);
-      const left = draw(mask, H, models.left, l.left, GRIP_TURN, aspect, fov);
-      const right = draw(mask, H, models.right, l.right, WIPE_TURN, aspect, fov);
+      const left = draw(mask, H, models.left, pl, GRIP_TURN, aspect, fov);
+      const right = draw(mask, H, models.right, pr, WIPE_TURN, aspect, fov);
       // The same hands at their largest lag towards the glass must not hide it either.
       const lag = MAX_LAG * l.left.scale;
-      draw(mask, H, models.left, { ...l.left, x: l.left.x + lag, y: l.left.y + lag }, GRIP_TURN, aspect, fov);
-      draw(mask, H, models.right, { ...l.right, x: l.right.x - lag, y: l.right.y + lag }, WIPE_TURN, aspect, fov);
+      draw(mask, H, models.left, { ...pl, x: pl.x + lag, y: pl.y + lag }, GRIP_TURN, aspect, fov);
+      draw(mask, H, models.right, { ...pr, x: pr.x - lag, y: pr.y + lag }, WIPE_TURN, aspect, fov);
+      // Both can be seen well, the active one higher.
+      expect(Math.max(left.y0, right.y0)).toBeLessThan(0.85);
+      if (chosen) expect((left.y0 - right.y0) * chosen).toBeGreaterThan(0.03);
       expect(left.x1).toBeLessThan(0.45);
       expect(right.x0).toBeGreaterThan(0.55);
       expect(Math.min(left.y0, right.y0)).toBeGreaterThan(0.5);
@@ -148,7 +155,7 @@ describe('handLayout', () => {
         }
       }
       expect(total).toBeGreaterThan(1000);
-      expect(hidden / total).toBeLessThan(0.05);
+      expect(hidden / total).toBeLessThan(limit);
       expect(middle).toBe(0);
     });
   }

@@ -56,9 +56,13 @@ seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe a
   angles to bones), `hand-poses.ts` (grip and wiping pose), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
   `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
+  At work: `hand-reach.ts` (hand on the glass, bottle aimed at it), `hand-arm.ts` (bending wrist and sleeve),
+  `hand-sheet.ts` (lays the cloth on exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
+  space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
   `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
-  are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools), `hud-layout.ts`,
+  are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools),
+  `reach.ts` (a hand's way between corner and aimed point), `hud-layout.ts`,
   `values.ts` (the tuned numbers) and `scripted-stop.ts` (a scripted player for tests and tuning). The DOM side
   is `src/camera/input.ts` and `hud.ts`.
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass

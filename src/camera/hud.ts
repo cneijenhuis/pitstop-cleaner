@@ -4,7 +4,7 @@ import type { InputTarget } from './input.ts';
 import type { ScreenPoint } from '../tools/glass-hit.ts';
 
 /**
- * The buttons over the canvas on the hood: the two hands (transparent, the tool in use softly lit) and
+ * The buttons over the canvas on the hood: the two hands (transparent; the active hand is held higher) and
  * hop off. `onGlass` says whether a canvas point is on the windscreen, where the mouse keeps working the
  * glass even over a hand.
  */
@@ -100,10 +100,10 @@ export function createHud(
         bottle.setAttribute('aria-pressed', String(tool === 'spray'));
         cloth.setAttribute('aria-pressed', String(tool === 'cloth'));
       }
-      const next = `${width} ${height} ${fovY}`;
+      const next = `${width} ${height} ${fovY} ${tool}`;
       if (next !== size) {
         size = next;
-        const rects = toolButtons(width, height, fovY);
+        const rects = toolButtons(width, height, fovY, tool);
         for (const [element, r] of [[bottle, rects.bottle], [cloth, rects.cloth]] as const) {
           Object.assign(element.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
         }

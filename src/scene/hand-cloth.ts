@@ -1,4 +1,5 @@
 import { add, clamp01, gridMesh, mul, num, rgb, smoothNormals, step, toSegment } from './hand-mesh.ts';
+import { CLOTH_CORNER, CLOTH_LENGTH, CLOTH_WIDTH } from '../tools/values.ts';
 import type { RawMesh, V3 } from './hand-mesh.ts';
 import type { Capsule } from './hand-skeleton.ts';
 import { openness } from './hand-glove.ts';
@@ -173,6 +174,33 @@ export interface ClothMesh extends RawMesh {
   nor: Float32Array;
   /** Triangles of the first `topTriangles` entries belong to the visible top ply. */
   topTriangles: number;
+  /**
+   * The same vertices spread flat for wiping: across and along the cloth from its middle, and height above
+   * the glass (mm), with the outline that `src/tools/wipe.ts` cleans.
+   */
+  flat: number[];
+  /** Vertex colours without the shade of the hand. */
+  plain: number[];
+}
+
+/** Half the width of the flat cloth, `along` mm from its middle: the rounded rectangle of the wipe. */
+export function flatHalf(along: number): number {
+  const corner = Math.abs(along) - (CLOTH_WIDTH / 2 - CLOTH_CORNER);
+  const half = CLOTH_LENGTH / 2;
+  return corner <= 0 ? half : half - CLOTH_CORNER + Math.sqrt(Math.max(0, CLOTH_CORNER ** 2 - corner ** 2));
+}
+
+/** Thickness of one ply of the pressed cloth (mm). */
+const PRESSED_PLY = 1.6;
+
+/** A vertex of the flat cloth. Soft waves that look the same half a turn on, as the cloth itself does. */
+function flatPoint(u: number, layer: number, t: number, up: number, pinch: number): V3 {
+  const along = (clamp01(t) - 0.5) * CLOTH_WIDTH;
+  const across = (u * 2 - 1) * flatHalf(along);
+  const rim = Math.min(1, (100 - Math.abs(along)) / 12, (flatHalf(along) - Math.abs(across)) / 12);
+  const waves = Math.cos(along * 0.075 + across * 0.05) * Math.cos(across * 0.09 - along * 0.02);
+  const top = layer > 1.5 && up > 0 ? 1.3 * (1 + waves) * Math.max(0, rim) : 0;
+  return [across, along, (layer + 0.5 + (up / 2) * (1 - pinch)) * PRESSED_PLY + top];
 }
 
 export function clothMesh(hand: readonly Capsule[]): ClothMesh {
@@ -182,6 +210,10 @@ export function clothMesh(hand: readonly Capsule[]): ClothMesh {
     const rim = Math.min(r, COLUMNS.length - 1 - r);
     const pinch = rim === 0 ? 1 : rim === 1 ? 0.3 : 0;
     return line.map(([layer, t, up]) => sheetPoint(u, layer, t, up, hand, pinch));
+  });
+  const flat = COLUMNS.flatMap((u, r) => {
+    const rim = Math.min(r, COLUMNS.length - 1 - r);
+    return line.flatMap(([layer, t, up]) => flatPoint(u, layer, t, up, rim === 0 ? 1 : 0));
   });
   const m = gridMesh(
     points.map((row) => row.map((q) => q.p)),
@@ -215,6 +247,7 @@ export function clothMesh(hand: readonly Capsule[]): ClothMesh {
       const v = (r * line.length + k) * 3;
       for (let c = 0; c < 3; c++) {
         m.pos.push(m.pos[v + c] as number);
+        flat.push(flat[v + c] as number);
         m.col.push((base[c] as number) * 0.85);
       }
       m.uv.push(COLUMNS[r] as number, (line[k] as Line)[1]);
@@ -227,6 +260,7 @@ export function clothMesh(hand: readonly Capsule[]): ClothMesh {
     for (let j = 0; j <= 2; j++) {
       const [u, t] = [num(0.03, 0.97, i / 3), num(0.02, 0.97, j / 2)];
       m.pos.push(...sheetPoint(u, 0, t, -1, hand, 0).p);
+      flat.push(...flatPoint(u, 0, t, -1, 0));
       m.col.push(...mul(base, 0.6));
       m.uv.push(u, t);
       const a = floor + i * 3 + j;
@@ -235,11 +269,12 @@ export function clothMesh(hand: readonly Capsule[]): ClothMesh {
   }
   m.idx = [...top, ...rest];
   const nor = smoothNormals(m.pos, m.idx);
+  const plain = [...m.col];
   for (let i = 0; i < m.pos.length; i += 3) {
     const p: V3 = [m.pos[i] as number, m.pos[i + 1] as number, m.pos[i + 2] as number];
     const n: V3 = [nor[i] as number, nor[i + 1] as number, nor[i + 2] as number];
     const o = openness(add(p, n), n, hand);
     for (let c = 0; c < 3; c++) m.col[i + c] = (m.col[i + c] as number) * num(0.25, 1, o);
   }
-  return { ...m, nor, topTriangles: top.length / 3 };
+  return { ...m, nor, topTriangles: top.length / 3, flat, plain };
 }

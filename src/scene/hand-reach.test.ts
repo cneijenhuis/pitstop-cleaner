@@ -1,0 +1,204 @@
+import { Matrix4, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { fovFor, hoodPoseFor } from '../camera/controller.ts';
+import { handLayout } from '../camera/hand-layout.ts';
+import { project } from '../camera/framing.ts';
+import { CameraRig } from '../camera/rig.ts';
+import { screenToGlass } from '../tools/glass-hit.ts';
+import { underCloth } from '../tools/wipe.ts';
+import { newSurface, surfaceAt } from './glass-surface.ts';
+import { NOZZLE_TIP, bottleShell, bottleSolid } from './hand-bottle.ts';
+import { clothMesh, flatHalf } from './hand-cloth.ts';
+import { Glove } from './hand-glove.ts';
+import { into } from './hand-mesh.ts';
+import type { V3 } from './hand-mesh.ts';
+import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_WRIST, WIPE_CENTRE, WIPE_POSE, WIPE_WRIST, gripPose } from './hand-poses.ts';
+import { newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
+import type { HandPose } from './hand-reach.ts';
+import { ClothSheet } from './hand-sheet.ts';
+import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
+import { glassCenter, glassOutline } from './windscreen.ts';
+
+const SIZES = [[390, 844], [844, 390], [1280, 800]] as const;
+const glass = { outline: glassOutline(), center: glassCenter() };
+
+/** The hood's view, as the pure code and as the drawing camera have it. */
+function hood(width: number, height: number) {
+  const aspect = width / height;
+  const fovY = fovFor(aspect);
+  const pose = hoodPoseFor(glass, aspect);
+  const { camera } = new CameraRig(glass);
+  camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+  camera.rotation.set(pose.pitch, Math.PI - pose.yaw, 0, 'YXZ');
+  camera.updateMatrixWorld();
+  const tan = Math.tan((fovY * Math.PI) / 360);
+  return {
+    aspect, fovY, pose, tan, view: camera.matrixWorldInverse, screen: { pose, fovY, width, height },
+    /** Camera space to canvas pixels. */
+    pixel: (p: Vector3) => ({ x: ((p.x / (-p.z * tan * aspect) + 1) / 2) * width, y: ((1 - p.y / (-p.z * tan)) / 2) * height }),
+  };
+}
+
+/** Aims all over the glass, up to its edges. */
+function aims(h: ReturnType<typeof hood>) {
+  const out: { x: number; y: number }[] = [];
+  const { width, height } = h.screen;
+  for (let j = 0; j <= 16; j++) {
+    for (let i = 0; i <= 16; i++) {
+      const p = screenToGlass(h.screen, { x: (i / 16) * width, y: (j / 16) * height });
+      if (p) out.push(p);
+    }
+  }
+  return out;
+}
+
+const matrix = (p: HandPose) => new Matrix4().compose(p.position, p.turn, new Vector3().setScalar(p.scale));
+const wipe = new Glove(WIPE_POSE, WIPE_WRIST, true);
+const grip = new Glove(gripPose(0), GRIP_WRIST);
+const hand = handCapsules(poseSkeleton(WIPE_POSE));
+const folded = clothMesh(hand);
+const points = (a: ArrayLike<number>, from: number, f: (p: V3) => V3, m: Matrix4): Vector3[] =>
+  Array.from({ length: a.length / 3 - from }, (_, k) => {
+    const i = (from + k) * 3;
+    return new Vector3(...f([a[i]!, a[i + 1]!, a[i + 2]!])).multiplyScalar(0.001).applyMatrix4(m);
+  });
+
+describe('glass surface', () => {
+  it('finds the way back from millimetres on the glass to the point the finger touched', () => {
+    for (const [w, height] of SIZES) {
+      const h = hood(w, height);
+      const s = newSurface();
+      const list = aims(h);
+      expect(list.length).toBeGreaterThan(40);
+      for (const p of list) {
+        surfaceAt(p.x, p.y, 0, s);
+        const q = project({ ...h.pose, fovY: h.fovY, aspect: h.aspect }, { x: s.px, y: s.py, z: s.pz })!;
+        const back = screenToGlass(h.screen, { x: ((q.x + 1) / 2) * w, y: ((1 - q.y) / 2) * height });
+        // At the very edge the way back may miss the glass by a hair.
+        if (back) expect(Math.hypot(back.x - p.x, back.y - p.y)).toBeLessThan(0.5);
+      }
+    }
+  });
+});
+
+describe('wiping hand', () => {
+  it('has a cloth with the outline that the wipe cleans', () => {
+    for (let along = -99; along <= 99; along += 3) {
+      const half = flatHalf(along);
+      // The stroke runs across the long side.
+      expect(underCloth({ x: 0, y: 0 }, { x: 1, y: 0 }, half - 0.01, along)).toBe(true);
+      expect(underCloth({ x: 0, y: 0 }, { x: 1, y: 0 }, half + 0.01, along)).toBe(false);
+    }
+    const flat = folded.flat;
+    const reach = (c: number) => Math.max(...flat.filter((_, i) => i % 3 === c).map(Math.abs));
+    expect(reach(0)).toBeCloseTo(70);
+    expect(reach(1)).toBeCloseTo(100);
+  });
+
+  it('lays the drawn cloth on the millimetres that are wiped, also at the curved sides', () => {
+    const sheet = new ClothSheet(folded, hand);
+    let worst = 0;
+    const s = newSurface();
+    for (const [w, height] of SIZES) {
+      const h = hood(w, height);
+      for (const aim of aims(h)) {
+        const turn = 0.7;
+        sheet.lay(h.view, new Matrix4(), aim.x, aim.y, turn, 0.3, 1);
+        let seen = 0;
+        for (let i = 0; i < sheet.position.length; i += 3 * 37) {
+          const at = screenToGlass(h.screen, h.pixel(new Vector3(sheet.position[i], sheet.position[i + 1], sheet.position[i + 2])));
+          if (!at) continue;
+          seen++;
+          // Where this vertex belongs: mirrored for the right hand, turned with the cloth.
+          const [a, b] = [-folded.flat[i]!, folded.flat[i + 1]!];
+          surfaceAt(aim.x + a * Math.cos(turn) - b * Math.sin(turn), aim.y + a * Math.sin(turn) + b * Math.cos(turn), 0, s);
+          const edge = new Vector3(s.px, s.py, s.pz).applyMatrix4(h.view);
+          const [p, q] = [h.pixel(edge), h.pixel(new Vector3(sheet.position[i], sheet.position[i + 1], sheet.position[i + 2]))];
+          // On screen, in millimetres at the distance of the glass.
+          worst = Math.max(worst, (Math.hypot(p.x - q.x, p.y - q.y) / (height / 2 / h.tan / -edge.z)) * 1000);
+        }
+        expect(seen).toBeGreaterThan(3);
+      }
+    }
+    // The cloth is a few millimetres thick, which shows at the sides where the glass turns away.
+    expect(worst).toBeLessThan(8);
+  });
+
+  it('puts the palm on the aimed point, the arm above the glass and out of the picture at the lower edge', () => {
+    for (const [w, height] of SIZES) {
+      const h = hood(w, height);
+      const out = newHandPose();
+      for (const aim of aims(h)) {
+        for (const cloth of [0, 0.8, 1.57]) {
+          const turn = wipingHand(h.view, aim.x, aim.y, cloth, out);
+          expect(turn).toBeGreaterThan(-0.4);
+          expect(turn).toBeLessThan(1.2);
+          wipe.bendArm(out);
+          const m = matrix(out);
+          const place = (p: V3): V3 => [p[0], p[1] - WIPE_CENTRE, p[2]];
+          const palm = h.pixel(out.position);
+          const s = newSurface();
+          surfaceAt(aim.x, aim.y, 0, s);
+          const wanted = h.pixel(new Vector3(s.px, s.py, s.pz).applyMatrix4(h.view));
+          // The knuckles stand 4 cm above the glass; the hand is 10 cm wide.
+          const mm = Math.hypot(palm.x - wanted.x, palm.y - wanted.y) / (height / 2 / h.tan / -out.position.z / 1000);
+          expect(mm).toBeLessThan(50);
+
+          const sleeve = points(wipe.position, wipe.movingVertices, place, m);
+          for (let i = 0; i < sleeve.length; i += 5) {
+            const p = sleeve[i]!;
+            if (p.z > -0.05) continue;
+            const at = screenToGlass(h.screen, h.pixel(p));
+            if (!at) continue;
+            surfaceAt(at.x, at.y, 0, s);
+            expect(p.z).toBeGreaterThan(new Vector3(s.px, s.py, s.pz).applyMatrix4(h.view).z - 0.004);
+          }
+          // The open end of the sleeve is never seen.
+          const end = sleeve.slice(-19);
+          for (const p of end) if (p.z < -0.05) expect(Math.abs(p.y) < -p.z * h.tan && Math.abs(p.x) < -p.z * h.tan * h.aspect).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe('spraying hand', () => {
+  it('points the nozzle at the aim from 15 to 45 cm, keeps the aim free and hides the end of the sleeve', () => {
+    const solid = bottleSolid().pos;
+    const shell = bottleShell().pos;
+    const lift = (p: V3): V3 => [p[0], p[1] - GRIP_HEIGHT, p[2]];
+    for (const [w, height] of SIZES) {
+      const h = hood(w, height);
+      const out = newHandPose();
+      const scale = handLayout(h.aspect, h.fovY).left.scale;
+      for (const aim of aims(h)) {
+        sprayingHand(h.view, aim.x, aim.y, aim.x, aim.y, h.tan, h.aspect, scale, out);
+        grip.bendArm(out);
+        const m = matrix(out);
+        const s = newSurface();
+        surfaceAt(aim.x, aim.y, 0, s);
+        const target = new Vector3(s.px, s.py, s.pz).applyMatrix4(h.view);
+        const nozzle = new Vector3(NOZZLE_TIP[0], NOZZLE_TIP[1] - GRIP_HEIGHT, 0).multiplyScalar(0.001).applyMatrix4(m);
+        const axis = new Vector3(1, 0, 0).transformDirection(m);
+        const way = target.clone().sub(nozzle);
+        expect(way.length()).toBeGreaterThan(0.15);
+        expect(way.length()).toBeLessThan(0.45);
+        expect(axis.dot(way.normalize())).toBeGreaterThan(0.9999);
+
+        const wanted = h.pixel(target);
+        const all = [
+          ...points(solid, 0, lift, m),
+          ...points(shell, 0, lift, m),
+          ...points(grip.position, 0, (p) => lift(into(BOTTLE_IN_HAND, p)), m),
+        ];
+        const perMetre = height / 2 / h.tan / -target.z;
+        const free = Math.min(...all.filter((p) => p.z < -0.05).map((p) => Math.hypot(h.pixel(p).x - wanted.x, h.pixel(p).y - wanted.y)));
+        expect(free / perMetre).toBeGreaterThan(0.05);
+        const fist = h.pixel(out.position);
+        expect(fist.x).toBeGreaterThan(0);
+        expect(fist.y).toBeLessThan(height);
+        for (const p of all.slice(-19)) if (p.z < -0.05) expect(Math.abs(p.y) < -p.z * h.tan && Math.abs(p.x) < -p.z * h.tan * h.aspect).toBe(false);
+      }
+    }
+  });
+});

@@ -4,6 +4,8 @@ import { IDENTITY } from './hand-mesh.ts';
 import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
 import type { Capsule, HandPose, Skeleton } from './hand-skeleton.ts';
 import { CAGE_POINTS, REGION, gloveCage, palmGrid, placeCage } from './hand-skin.ts';
+import { SleeveBend } from './hand-arm.ts';
+import type { Arm } from './hand-arm.ts';
 import { applySubdivision, subdivide } from './hand-subdivide.ts';
 import type { Subdivision } from './hand-subdivide.ts';
 
@@ -169,6 +171,7 @@ export class Glove {
   private readonly padIndex: number[] = [];
   private readonly mirror: number;
   private readonly blockers: readonly Capsule[];
+  private readonly arm: SleeveBend;
 
   /**
    * `mirror` makes a right hand. `blockers` are extra shapes (in left-hand coordinates) that darken the
@@ -191,7 +194,9 @@ export class Glove {
         }
       }
     }
-    const sleeve = sleeveMesh(wrist);
+    // Built straight and then bent, so that the arm can turn while the game runs.
+    const sleeve = sleeveMesh({ side: 0, back: 0 });
+    this.arm = new SleeveBend(sleeve.pos, smoothNormals(sleeve.pos, sleeve.idx));
     const own = this.skinVerts + this.padVerts;
     const total = own + sleeve.pos.length / 3;
     this.position = new Float32Array(total * 3);
@@ -202,8 +207,6 @@ export class Glove {
     this.uv.set(sleeve.uv, own * 2);
     const plain = cuffUv(0.5, 0.5);
     for (let i = this.skinVerts; i < own; i++) this.uv.set(plain, i * 2);
-    this.position.set(sleeve.pos, own * 3);
-    this.normal.set(smoothNormals(sleeve.pos, sleeve.idx), own * 3);
     const index = [...sub.index, ...this.padIndex.map((i) => i + this.skinVerts), ...sleeve.idx.map((i) => i + own)];
     if (mirror) {
       for (let t = 0; t < index.length; t += 3) {
@@ -211,20 +214,22 @@ export class Glove {
         index[t + 1] = index[t + 2] as number;
         index[t + 2] = b;
       }
-      for (let i = own; i < total; i++) {
-        this.position[i * 3] = -(this.position[i * 3] as number);
-        this.normal[i * 3] = -(this.normal[i * 3] as number);
-      }
     }
     this.index = Uint16Array.from(index);
     this.skeleton = poseSkeleton(pose);
     this.setPose(pose);
+    this.bendArm({ ...wrist, stretch: 0 });
     this.shadeSleeve(sleeve, own);
   }
 
   /** Number of vertices that change with the pose (they come first in the buffers). */
   get movingVertices(): number {
     return this.skinVerts + this.padVerts;
+  }
+
+  /** Turn the forearm at the wrist; cheap enough for every frame. */
+  bendArm(arm: Arm): void {
+    this.arm.bend(arm, this.position, this.normal, this.movingVertices, this.mirror);
   }
 
   /** Lay the skin on a new pose. `shade` also refreshes the contact shading (skip it while animating). */
