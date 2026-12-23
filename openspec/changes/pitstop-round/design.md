@@ -12,7 +12,7 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 - Stumble: the attempt is stored; the jump starts by itself 1 s after the car has stopped. The camera trips forward, dips and recovers. One stumble per arrival.
 - Tools work only on the hood; strokes end with the hop-off.
 
-- Shared contract: `src/round/phase.ts`. The round hands out a `RoundMoment`; car and crew derive everything they show from it, as pure functions of phase and time, so that any moment can be drawn directly.
+- Shared contract: `src/round/phase.ts` and the timetable of a stop in `src/round/stop-plan.ts` (jacks, wheels, guns, fuel, ignition). Picture and sound follow the same timetable. `carLift` gives the height of the car; camera poses on the hood stay in the car's coordinates and get the lift added at the end, so that aiming needs no change. The round hands out a `RoundMoment`; car and crew derive everything they show from it, as pure functions of phase and time, so that any moment can be drawn directly.
 
 ### Player position
 - Standing about 2.3 m beside the centre line, level with the nose, looking at the car and up the lane. In portrait the whole car must still be in the picture; checked at the three sizes. The jump arc starts there; its length stays 0.65 s.
@@ -27,7 +27,7 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 - Plain DOM over the canvas, updated at most ten times a second.
 
 ### Sound
-- Engine as filtered oscillators whose pitch follows the car's speed, air guns as short bursts, the fuel flow as a low hum, all through the same audio layer and quieter than the tools.
+- Engine, air guns, fuel flow and the beeps of the last five seconds are part of `pit-sounds`, which goes live together with this change.
 
 ### Bugs and soaking
 - First played as it is (2.5 s). If waiting feels like dead time under the clock, candidates are 1.5 s, or bugs that need a second pass instead of waiting. Decided by the user after a test.
