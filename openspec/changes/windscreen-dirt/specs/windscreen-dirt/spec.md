@@ -14,7 +14,7 @@ The windscreen's state SHALL be a grid of square cells of at most 6 mm over the 
 - **THEN** no amount in that cell exceeds 1 or falls below 0
 
 ### Requirement: Dirt types
-A dirty windscreen SHALL combine three types: dust as a thin uneven film over the whole glass, bugs as dense splats of 8 to 40 mm with a tail towards the roof, and rubber film as streaks running from the base towards the roof. Bugs SHALL be densest in the lower and middle part of the glass.
+A dirty windscreen SHALL combine three types: dust as a thin uneven film over the whole glass, bugs as dense splats of 8 to 40 mm most with a tail towards the roof, and rubber film as streaks running from the base towards the roof. Bugs SHALL be densest in the lower and middle part of the glass.
 
 #### Scenario: All types present
 - **WHEN** a windscreen is generated at dirtiness 0.3 or higher
@@ -40,7 +40,7 @@ A pure function SHALL create the windscreen from a seed and a dirtiness from 0 t
 - **THEN** the weighted total dirt is 0 at the start and rises with every step
 
 ### Requirement: Driver's sight zone
-The model SHALL define a sight zone: a rounded area in front of the driver's eyes covering 20% to 35% of the glass, centred where the driver's line of sight leaves through the windscreen and derived from the shared eye position. Cells in it SHALL count three times as much as other cells in all measurements, fading to normal weight at its edge. The zone SHALL NOT be shown while cleaning.
+The model SHALL define a sight zone: a rounded area in front of the driver's eyes covering 20% to 35% of the glass, lying fully on the glass and derived from the shared eye position. It SHALL include the point where the driver looks straight ahead through the glass and the part where the player sees the driver's visor from the hood. Cells in it SHALL count three times as much as other cells in all measurements, fading to normal weight at its edge. The zone SHALL NOT be shown while cleaning.
 
 #### Scenario: Dirt in front of the driver
 - **WHEN** the same amount of dirt is removed once inside the zone and once near the opposite edge of the glass

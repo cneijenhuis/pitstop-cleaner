@@ -16,12 +16,12 @@ The windscreen is a tapered patch of a cone, unrolled flat into UVs of 878 × 53
 - One `Float32Array` per field: dust, bugs, rubber, smear, fluid. A precomputed mask and weight per cell.
 - How much each type blocks the view, used by measurements and fairness: dust 0.35, rubber 0.7, bugs 1.
 - The game keeps the weighted starting total. Coverage = 1 − current / starting total. Consequence for `scoring-and-results`: an untouched windscreen has quality 1, so quality must only earn points in proportion to coverage.
-- Sight zone: an ellipse of about 25% of the glass, centred where a line from `DRIVER_EYE` (`src/scene/driver-eye.ts`), straight ahead and 5 degrees down, crosses the glass. The driver sits on the car's left, which is on the right of the screen for the player facing the car; the player can see the driver (`cockpit`), but nothing marks the zone. Weight 3 inside, fading to 1 over 3 cm.
+- Sight zone: an ellipse of about 25% of the glass, centred where a line from `DRIVER_EYE` (`src/scene/driver-eye.ts`), pointing forward and 10 degrees up, crosses the glass. That is higher than the driver's level gaze, which still lies inside the zone: the player looks in from above and sees the visor through the upper part of the glass, and the zone must be where a player would guess it. With the first idea, 5 degrees down, the centre sat at the dashboard edge and a quarter of the ellipse fell off the glass. The driver sits on the car's left, which is on the right of the screen for the player facing the car; the player can see the driver (`cockpit`), but nothing marks the zone. Weight 3 inside, fading to 1 over 3 cm.
 
 ### Generator
 - A small integer random generator (mulberry32) from the seed; no `Math.random`, no engine-dependent functions in anything that decides a cell.
 - Dust: base amount from the dirtiness, varied by smooth value noise, a little thicker towards the edges and corners.
-- Bugs: 8 to 45 splats by dirtiness. Each has an irregular core, a few droplets and a tail towards the roof, because the air pushes it up the glass. Positions are drawn from a density that favours the lower middle.
+- Bugs: 8 to 45 splats by dirtiness. Each has an irregular core and a few droplets; most have a tail towards the roof, some only a short smear or none, because the air pushes it up the glass. Positions are drawn from a density that favours the lower middle.
 - Rubber: 3 to 14 streaks of 1 to 4 cm width along the airflow, broken up by noise.
 - Fairness: after placing, the amounts of each type are scaled to the target total for that dirtiness (limited, so nothing exceeds 1), which keeps seeds within 15%.
 

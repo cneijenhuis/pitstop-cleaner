@@ -9,7 +9,7 @@ Cleaning is only interesting if the dirt is varied and the game can measure, pre
 - A windscreen dirt model: a grid of about 5 mm cells over the windscreen's UV space where each cell stores amounts of several dirt types, smearing and cleaning fluid. Cells outside the tapered glass (`isOnGlass`) hold nothing and do not count in any measurement.
 - Three dirt types that look clearly different:
   - **Dust**: a light film over the whole glass.
-  - **Bugs**: dense splats with a tail pointing up the glass.
+  - **Bugs**: dense splats, most with a tail pointing up the glass.
   - **Rubber film**: dark, matt, oily streaks from the cars ahead.
 - A seeded generator that splatters a believable pattern with a dirtiness level from 0 to 1. The same seed and level always give the same windscreen; different seeds at the same level are about equally dirty.
 - Measurements for the later score: **coverage** (share of the starting dirt that is gone) and **quality** (how little is smeared), both weighted towards the driver's sight zone. The zone is not shown during play, only on the results screen.
