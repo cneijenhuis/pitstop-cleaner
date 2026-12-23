@@ -14,7 +14,7 @@ Within one second after the car has left, a results screen SHALL show over the s
 - **THEN** everything is visible without scrolling and nothing is cut off
 
 ### Requirement: Windscreen before and after
-The results screen SHALL show a picture of the whole windscreen as the player sees it, with its dirt and smears after the stop, and SHALL allow switching to how it was before. Leftover dirt SHALL be easy to find, also small specks. The driver's sight zone SHALL be outlined and named; only here it is ever shown.
+The results screen SHALL show a picture of the whole windscreen as the player sees it, with its dirt and smears after the stop, and SHALL allow switching to how it was before. Leftover dirt SHALL be easy to find, also small specks. The driver's two sight zones SHALL be outlined and named with their weight; only here they are ever shown.
 
 #### Scenario: Where it was missed
 - **WHEN** a few bugs and a strip at the edge were left

@@ -9,7 +9,7 @@
 
 ### Radio line
 - `src/score/radio.ts`, pure, chosen from a small table by the main fault and the round's seed, so that several stops do not repeat one line while the same record gives the same line.
-- The record gets the cleaned share of the sight zone and of the rest, measured when the car is released.
+- The record gets the cleaned share of the direct sight zone and of the rest, measured when the car is released.
 - Short, dry motorsport radio; nothing about the player's person; no real drivers, teams or series.
 
 ### Picture of the glass
@@ -17,7 +17,8 @@
 - Leftover dirt after a good stop is a few cells of 5 mm: contrast is raised in the picture, and single marks get a minimum size, so that they are found at 300 px width.
 - u grows from left to right as the player sees it, v towards the roof: the picture is the view from the hood.
 - For "Before", dust, bugs and rubber are copied when the windscreen is made.
-- Sight zone: a thin dashed white or yellow ellipse with a small label.
+- Sight zones: thin outlines, the direct one stronger, with small labels such as "straight ahead ×3" and "corners ×2".
+- The wider zone is a rounded shape around the direct one, longer sideways and shifted towards the middle of the car, where the driver looks into corners on both sides; up for crests, down for dips. Cut off at the visible glass.
 
 ### Layout
 - One centred panel in upright format: total and grade, radio line, picture with the switch, parts, buttons. In landscape two columns: picture left, the rest right. Safe areas respected. Plain DOM like the card it replaces, with its input rules (a finger presses on its release, guard of 0.4 s).

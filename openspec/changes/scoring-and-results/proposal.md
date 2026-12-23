@@ -11,8 +11,8 @@ A stop needs a result that says how good it was and what to do better. Practised
   - *Smears* take points away as if that share of the glass were still dirty.
   - *Overrun* takes 10 points for every second started. The total never goes below 0.
 - **Grade** S, A, B, C or D and one line from the driver on the radio, which names the main fault.
-- **Results screen** in place of the provisional card: points, grade, radio line, the three parts, the windscreen before and after with the driver's sight zone, and buttons for the same stop again and a new one.
-- The **sight zone counts double** instead of three times.
+- **Results screen** in place of the provisional card: points, grade, radio line, the three parts, the windscreen before and after with the driver's sight zones, and buttons for the same stop again and a new one.
+- **Two sight zones** instead of one: straight ahead counts three times, the wider area for corners, crests and dips twice, the rest once.
 - Still nothing on the screen while cleaning: no timer, no coverage or quality.
 
 ## Out of scope
@@ -27,7 +27,7 @@ A stop needs a result that says how good it was and what to do better. Practised
 
 ### Modified Capabilities
 - `pitstop-round`: The provisional end card goes.
-- `windscreen-dirt`: Weight of the sight zone.
+- `windscreen-dirt`: Two sight zones.
 
 ## Impact
 
