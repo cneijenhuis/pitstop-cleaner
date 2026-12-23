@@ -31,10 +31,14 @@ Drag (touch or mouse) to look around while standing; tap, click or press Space t
   vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
   UVs: u left to right and v bottom to top as seen from the hood), `pit.ts` (ground, pit wall, garage front,
   masts, gantry, crew, fuel rig), `lighting.ts` (light rig, sky dome, PMREM reflection map),
-  `time-of-day.ts` (pure `lightingFor(hours)`; only dusk, 20.5 h, is used), `hands.ts`, `textures.ts` (canvas
+  `time-of-day.ts` (pure `lightingFor(hours)`; only dusk, 20.5 h, is used), `textures.ts` (canvas
   livery and ground markings), `geo.ts` (loft and merge helpers).
-- `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`,
-  `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`) and `input.ts` (DOM events).
+- `src/scene/hands.ts`: the first-person hands, built from pure modules in millimetres: `hand-skeleton.ts` (joint
+  angles to bones), `hand-poses.ts` (grip and wiping pose), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
+  (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
+  `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
+- `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
+  on jumps and lag on turns, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`) and `input.ts` (DOM events).
   The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
   limiting screen dimension (90% targeted), and the field of view is 60 degrees vertical in landscape and 50 degrees horizontal in portrait (`fovFor`).
 

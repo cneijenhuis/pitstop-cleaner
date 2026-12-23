@@ -155,7 +155,7 @@ function capRing(m: RawMesh, ring: V3[], centre: V3, color: V3, down = false): v
 }
 
 /** The clear shell: neck, shoulder and body. */
-export function bottleShell(seg = 16): RawMesh {
+export function bottleShell(seg = 20): RawMesh {
   const rings = BODY.map(([y, rx, rz]) => ringPoints(level(y), rx, rz, seg, BODY_N));
   const m = gridMesh(rings, plain, () => [1, 1, 1]);
   capRing(m, rings[0] as V3[], [0, 0, 0], [1, 1, 1], true);

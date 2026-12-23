@@ -60,6 +60,7 @@ export function createScene(canvas: HTMLCanvasElement) {
     },
     render(alpha: number) {
       camRig.apply(alpha);
+      hands.apply(alpha);
       renderer.info.reset();
       renderer.clear();
       renderer.render(scene, camRig.camera);

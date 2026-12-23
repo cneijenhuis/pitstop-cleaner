@@ -30,10 +30,10 @@ const HAND_SHARE = 0.36;
 export function handLayout(aspect: number, fovY: number): HandLayout {
   const halfH = HAND_DEPTH * Math.tan((fovY * DEG) / 2);
   const halfW = halfH * aspect;
-  const scale = Math.min(1, (halfW * 2 * HAND_SHARE) / HAND_WIDTH);
   const portrait = aspect < 1;
-  const ny = portrait ? -0.6 : -0.5;
-  const nx = portrait ? 0.5 : 0.72;
+  const scale = Math.min(portrait ? 1 : 0.88, (halfW * 2 * HAND_SHARE) / HAND_WIDTH);
+  const ny = portrait ? -0.6 : -0.45;
+  const nx = portrait ? 0.5 : 0.7;
   return {
     left: { x: -nx * halfW, y: ny * halfH, z: -HAND_DEPTH, scale },
     right: { x: (portrait ? 0.56 : nx) * halfW, y: (ny - 0.02) * halfH, z: -HAND_DEPTH, scale },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIP_TIME, FULL_LAG_SPEED, LANDING_DIP, MAX_LAG, TAKE_OFF_DIP, createHandMotion, dipCurve, stepHandMotion } from './hand-motion.ts';
+import { DIP_TIME, FULL_LAG_SPEED, LANDING_DIP, MAX_LAG, TAKE_OFF_DIP, createHandMotion, dipCurve, motionX, motionY, stepHandMotion } from './hand-motion.ts';
 
 /** Turn right at full speed for `turn` seconds, then hold; returns the state at `end`. */
 function turned(fps: number, turn: number, end: number) {
@@ -57,5 +57,20 @@ describe('lag behind a turning view', () => {
     const m = createHandMotion();
     stepHandMotion(m, 0, 1, 1, true);
     expect(m).toEqual(createHandMotion());
+  });
+  it('stays at rest when it starts from the current view', () => {
+    const m = createHandMotion(0.4, -0.3);
+    stepHandMotion(m, 1 / 60, 0.4, -0.3, false);
+    expect(m.x).toBeCloseTo(0);
+    expect(m.y).toBeCloseTo(0);
+  });
+  it('can be drawn between two steps', () => {
+    const m = createHandMotion();
+    stepHandMotion(m, 1 / 60, 0.02, 0.01, true);
+    const [x, y] = [m.x, m.y];
+    stepHandMotion(m, 1 / 60, 0.04, 0.02, true);
+    expect([motionX(m, 0), motionY(m, 0)]).toEqual([x, y]);
+    expect([motionX(m, 1), motionY(m, 1)]).toEqual([m.x, m.y]);
+    expect(motionX(m, 0.5)).toBeCloseTo((x + m.x) / 2);
   });
 });

@@ -19,7 +19,8 @@ import {
 } from 'three';
 import type { Texture } from 'three';
 import { handLayout } from '../camera/hand-layout.ts';
-import { createHandMotion, stepHandMotion } from '../camera/hand-motion.ts';
+import { createHandMotion, motionX, motionY, stepHandMotion } from '../camera/hand-motion.ts';
+import type { HandMotion } from '../camera/hand-motion.ts';
 import type { HandPlacement } from '../camera/hand-layout.ts';
 import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, triggerMesh, triggerTurn } from './hand-bottle.ts';
 import { clothMesh } from './hand-cloth.ts';
@@ -42,8 +43,10 @@ export interface Hands {
   /** The cloth's own node inside the right hand. */
   cloth: Group;
   resize(aspect: number, fovY: number): void;
-  /** Idle motion at `t` seconds, plus the answer to the body: view direction (radians) and jump. */
+  /** Fixed step: idle motion at `t` seconds, plus the answer to the body: view direction (radians) and jump. */
   update(t: number, dt?: number, yaw?: number, pitch?: number, jumping?: boolean): void;
+  /** Place the hands between the last two steps (0..1), as `CameraRig.apply` does for the view. */
+  apply(alpha: number): void;
   /** Pull the trigger: 0 is released, 1 fully pulled. Index finger and trigger move together. */
   setTrigger(pull: number): void;
   /** Bend the fingers of a hand into another pose. */
@@ -219,13 +222,17 @@ export function createHands(environment: Texture | null): Hands {
   right.setRotationFromEuler(new Euler(...WIPE_TURN, 'ZXY'));
   scene.add(left, right);
 
-  const motion = createHandMotion();
+  // Made from the first view, so that the hands do not slide in from another direction.
+  let motion: HandMotion | null = null;
+  let before = 0;
+  let now = 0;
   let { left: l, right: r } = handLayout(1, 60);
   let pulled = 0;
-  function sway(g: Group, base: HandPlacement, t: number, phase: number): void {
+  function sway(g: Group, base: HandPlacement, phase: number, alpha: number): void {
+    const t = before + (now - before) * alpha;
     // The answer to the body scales with the hands, so that it looks the same on narrow screens.
-    g.position.x = base.x + Math.sin(t * 0.9 + phase) * 0.002 + motion.x * base.scale;
-    g.position.y = base.y + Math.sin(t * 1.3 + phase) * 0.003 + motion.y * base.scale;
+    g.position.x = base.x + Math.sin(t * 0.9 + phase) * 0.002 + (motion ? motionX(motion, alpha) : 0) * base.scale;
+    g.position.y = base.y + Math.sin(t * 1.3 + phase) * 0.003 + (motion ? motionY(motion, alpha) : 0) * base.scale;
   }
 
   function resize(aspect: number, fovY: number): void {
@@ -248,9 +255,14 @@ export function createHands(environment: Texture | null): Hands {
     cloth,
     resize,
     update(t, dt = 0, yaw = 0, pitch = 0, jumping = false) {
+      motion ??= createHandMotion(yaw, pitch);
       stepHandMotion(motion, dt, yaw, pitch, jumping);
-      sway(left, l, t, 0);
-      sway(right, r, t, 1.7);
+      before = now;
+      now = t;
+    },
+    apply(alpha) {
+      sway(left, l, 0, alpha);
+      sway(right, r, 1.7, alpha);
     },
     setTrigger(pull: number) {
       const p = Math.min(1, Math.max(0, pull));

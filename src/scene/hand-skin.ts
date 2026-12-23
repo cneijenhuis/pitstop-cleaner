@@ -316,7 +316,7 @@ export function placeCage(s: Skeleton, pose: HandPose, out: Float64Array): void 
   });
   const lift = pose.web ?? 0;
   if (lift) {
-    const up = (p: V3, w: number): V3 => [p[0] + lift * w, p[1] + lift * w * 0.55, p[2]];
+    const up = (p: V3, w: number): V3 => [p[0] + lift * w * 0.9, p[1] + lift * w * 0.8, p[2] - lift * w * 0.25];
     LIFT.forEach((w, k) => {
       first[k] = up(first[k] as V3, w);
       second[k] = up(second[k] as V3, w * 0.35);

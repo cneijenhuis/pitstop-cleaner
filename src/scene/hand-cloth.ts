@@ -50,12 +50,12 @@ export function handAbove(x: number, y: number, hand: readonly Capsule[]): { low
 
 /** Folds that run out from the pressing hand: start, direction, height and half width; one flank is steeper. */
 const FOLDS: [x: number, y: number, angle: number, height: number, width: number][] = [
-  [34, 168, 0.62, 13, 9],
-  [10, 194, 0.12, 9, 8],
-  [-14, 188, -0.3, 11, 8],
-  [-40, 150, -1.05, 12, 9],
+  [34, 166, 0.62, 18, 9],
+  [6, 192, 0.05, 15, 8],
+  [-26, 180, -0.55, 17, 9],
+  [-42, 142, -1.15, 15, 9],
   [-50, 96, -1.75, 8, 8],
-  [52, 118, 1.2, 12, 9],
+  [50, 122, 1.2, 15, 9],
   [58, 84, 1.75, 8, 8],
 ];
 
@@ -68,15 +68,15 @@ function foldHeight(x: number, y: number, beside: number): number {
     const along = (x - cx) * ux + (y - cy) * uy;
     // The crest wanders a little, so the folds do not look like rays.
     const across = (x - cx) * uy - (y - cy) * ux + 3.5 * Math.sin(along * 0.07 + cx);
-    const w = (w0 + Math.max(0, along) * 0.06) * (across > 0 ? 0.62 : 1.25);
-    h = Math.max(h, k * Math.exp(-(Math.abs(across / w) ** 1.5)) * step(-2, 22, along));
+    const w = (w0 + Math.max(0, along) * 0.06) * (across > 0 ? 1.0 : 1.35);
+    h = Math.max(h, k * Math.exp(-((across / w) ** 2)) * step(-2, 22, along));
   }
   return h * step(0, 14, beside);
 }
 
-function stackHeight(x: number, y: number, hand: readonly Capsule[]): { height: number; relief: number } {
+function stackHeight(x: number, y: number, hand: readonly Capsule[], calm = 1): { height: number; relief: number } {
   const { low, beside } = handAbove(x, y, hand);
-  const folds = foldHeight(x, y, beside);
+  const folds = foldHeight(x, y, beside) * (0.3 + 0.7 * calm);
   let h = num(CLOTH.pressed + 1.5, CLOTH.loose, step(-4, 24, beside));
   h += folds;
   // The cloth bunches up a little ahead of the pushing fingertips.
@@ -104,7 +104,7 @@ function droop(x: number, y: number): number {
 
 /** Uneven front edge (the fold) and back edge of the sheet. */
 const frontEdge = (u: number) =>
-  CLOTH.y1 - 6 + 9 * (u - 0.5) - 8 * Math.abs(u * 2 - 1) ** 5 + 4.5 * Math.sin(u * 8.3 + 0.4) + 2 * Math.sin(u * 19 + 1);
+  CLOTH.y1 - 6 + 9 * (u - 0.5) - 8 * Math.abs(u * 2 - 1) ** 5 + 3 * Math.sin(u * 5.2 + 0.4);
 const backEdge = (u: number) => CLOTH.y0 - 7 * (u - 0.5) + 6 * Math.abs(u * 2 - 1) ** 5 + 4 * Math.sin(u * 5.3 + 2);
 
 interface SheetPoint {
@@ -115,15 +115,15 @@ interface SheetPoint {
 
 /** Position on the folded sheet: `u` across (0..1), layer 0 (bottom) to 2 (top), `t` along the hand, side of the ply. */
 function sheetPoint(u: number, layer: number, t: number, up: number, hand: readonly Capsule[], pinch: number): SheetPoint {
-  const skew = [6, -3, 0][Math.round(layer)] ?? 0;
+  const skew = [4, -3, 0][Math.round(layer)] ?? 0;
   const y = num(backEdge(u), frontEdge(u), t);
   const tt = Math.min(1, Math.max(0, t));
   // The sides are not parallel and every ply ends a little differently.
-  const left = 5 * Math.sin(tt * 6.4 + layer * 0.7) + 2 * Math.sin(tt * 15 + 1) + skew - 7 * tt;
-  const right = 4.5 * Math.sin(tt * 5.2 + 1.9 + layer * 0.9) + 2 * Math.sin(tt * 13) - skew * 0.8 - 6 * (1 - tt);
+  const left = 3 * Math.sin(tt * 4.4 + layer * 0.5) + skew - 5 * tt;
+  const right = 3 * Math.sin(tt * 4.2 + 1.9 + layer * 0.5) - skew * 0.8 - 5 * (1 - tt);
   const roundEnds = 6 * Math.abs(tt * 2 - 1) ** 6;
   const x = num(CLOTH.x0 + left + roundEnds, CLOTH.x1 + right - roundEnds, u);
-  const { height: T, relief } = stackHeight(x, y, hand);
+  const { height: T, relief } = stackHeight(x, y, hand, step(0, 0.14, Math.min(u, 1 - u)));
   // Plies fan open a little at the free sides.
   const open = 1 + 0.3 * step(0.82, 1, Math.abs(u * 2 - 1));
   const w = (layer + 0.5) / 3;
@@ -148,7 +148,7 @@ function outline(): Line[] {
     [2, -0.015, 0, 0.8],
     ...TOP.map((t): Line => [2, t, 1, t < 0.05 ? 0.86 : 1]),
     // Front fold: a half circle round the edges of layers 2 and 1.
-    [1.9, 0.99, 1, 1], [1.5, 1.004, 0, 1], [1.1, 0.99, -1, 0.9], [1, 0.95, -1, 0.65],
+    [1.9, 0.99, 1, 1], [1.5, 1.004, 0, 1], [1.1, 0.99, -1, 0.95], [1, 0.95, -1, 0.9],
     ...inner(1, -1, true),
     ...inner(0, 1, false),
     // The free edge of the bottom layer looks out under the fold.
@@ -157,13 +157,13 @@ function outline(): Line[] {
     // Back fold between the bottom and the middle layer.
     [0.1, 0, -1, 0.7], [0.5, -0.02, 0, 0.8], [0.9, 0, 1, 0.8],
     ...inner(1, 1, false),
-    [1, 0.93, 1, 0.5], [2, 0.93, -1, 0.5],
+    [1, 0.93, 1, 0.9], [2, 0.93, -1, 0.9],
     ...inner(2, -1, true),
     [2, 0, -1, 0.7], [2, -0.015, 0, 0.8],
   ];
 }
 
-const COLOR = 0xf0c24a;
+const COLOR = 0xffd052;
 /** Columns across the sheet; the first and last two steps are the rounded rims. */
 const COLUMNS = [0, 0.012, 0.045, ...Array.from({ length: 18 }, (_, i) => 0.0875 + (i / 17) * 0.825), 0.955, 0.988, 1];
 /** Between the plies only the outer 8 mm can be seen; the rest is left out. */
@@ -188,7 +188,7 @@ export function clothMesh(hand: readonly Capsule[]): ClothMesh {
     (r, k) => [COLUMNS[r] as number, (line[k] as Line)[1]],
     (r, k) => {
       const [layer, , up, shade] = line[k] as Line;
-      const relief = layer === 2 && up > 0 ? num(0.86, 1.06, clamp01(((points[r] as SheetPoint[])[k] as SheetPoint).relief)) : 1;
+      const relief = layer === 2 && up > 0 ? num(0.74, 1.12, clamp01(((points[r] as SheetPoint[])[k] as SheetPoint).relief)) : 1;
       return mul(base, shade * relief);
     },
   );
@@ -202,8 +202,36 @@ export function clothMesh(hand: readonly Capsule[]): ClothMesh {
     const b = line[(q % w) + 1] as Line;
     const quad = m.idx.slice(q * 6, q * 6 + 6);
     if (a[0] === 2 && b[0] === 2 && a[2] > 0 && b[2] > 0) top.push(...quad);
+    // The underside lies on the glass or points away from the player.
+    else if (a[0] === 0 && b[0] === 0 && a[2] < 0 && b[2] < 0) continue;
     else if (covered(a) && covered(b) && row >= RIM && row < COLUMNS.length - 1 - RIM) continue;
     else rest.push(...quad);
+  }
+  // The front fold is open at both sides: close it with a small cap on vertices of its own, for a crisp edge.
+  const bend = line.flatMap(([layer, t], k) => (layer >= 1 && t >= 0.93 ? [k] : []));
+  for (const r of [0, COLUMNS.length - 1]) {
+    const first = m.pos.length / 3;
+    for (const k of bend) {
+      const v = (r * line.length + k) * 3;
+      for (let c = 0; c < 3; c++) {
+        m.pos.push(m.pos[v + c] as number);
+        m.col.push((base[c] as number) * 0.85);
+      }
+      m.uv.push(COLUMNS[r] as number, (line[k] as Line)[1]);
+    }
+    for (let i = 1; i < bend.length - 1; i++) rest.push(first, ...(r ? [first + i, first + i + 1] : [first + i + 1, first + i]));
+  }
+  // A coarse floor in place of the underside, so that gaps between the plies show cloth and not the scene.
+  const floor = m.pos.length / 3;
+  for (let i = 0; i <= 3; i++) {
+    for (let j = 0; j <= 2; j++) {
+      const [u, t] = [num(0.03, 0.97, i / 3), num(0.02, 0.97, j / 2)];
+      m.pos.push(...sheetPoint(u, 0, t, -1, hand, 0).p);
+      m.col.push(...mul(base, 0.6));
+      m.uv.push(u, t);
+      const a = floor + i * 3 + j;
+      if (i < 3 && j < 2) rest.push(a, a + 3, a + 4, a, a + 4, a + 1);
+    }
   }
   m.idx = [...top, ...rest];
   const nor = smoothNormals(m.pos, m.idx);

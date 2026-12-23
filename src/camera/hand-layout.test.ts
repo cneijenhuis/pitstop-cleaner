@@ -12,6 +12,7 @@ import { fovFor, hoodPoseFor } from './controller.ts';
 import { project } from './framing.ts';
 import { HAND_DEPTH, HAND_WIDTH, handLayout } from './hand-layout.ts';
 import type { HandPlacement } from './hand-layout.ts';
+import { MAX_LAG } from './hand-motion.ts';
 
 const VIEWS = [['portrait', 390, 844], ['landscape', 844, 390], ['desktop', 1280, 800]] as const;
 
@@ -25,7 +26,11 @@ const models = (() => {
   const solid = bottleSolid();
   const shell = bottleShell();
   const cloth = clothMesh(handCapsules(poseSkeleton(WIPE_POSE)));
+  const sleeve = (g: Glove, f: (p: V3) => V3): Vector3[] =>
+    points(g.position, Array.from({ length: g.position.length / 3 - g.movingVertices }, (_, i) => g.movingVertices + i), f);
   return {
+    leftSleeve: sleeve(grip, (p) => lift(into(BOTTLE_IN_HAND, p))),
+    rightSleeve: sleeve(wipe, (p) => [p[0], p[1] - WIPE_CENTRE, p[2]]),
     left: [
       ...points(grip.position, grip.index, (p) => lift(into(BOTTLE_IN_HAND, p))),
       ...points(solid.pos, solid.idx, lift),
@@ -96,11 +101,28 @@ describe('handLayout', () => {
       for (const p of [l.left, l.right]) expect(Math.abs(p.x) + (HAND_WIDTH * p.scale) / 4).toBeLessThanOrEqual(halfW);
     });
 
+    it(`shows cuff and sleeve on both arms (${name})`, () => {
+      const halfH = Math.tan((fov * Math.PI) / 360);
+      for (const [points, place, turn] of [[models.leftSleeve, l.left, GRIP_TURN], [models.rightSleeve, l.right, WIPE_TURN]] as const) {
+        const m = new Matrix4().makeRotationFromEuler(new Euler(...turn, 'ZXY'));
+        m.scale(new Vector3().setScalar(place.scale * 0.001)).setPosition(place.x, place.y, place.z);
+        const seen = points.filter((p) => {
+          const q = p.clone().applyMatrix4(m);
+          return Math.abs(q.x) < -q.z * halfH * aspect && Math.abs(q.y) < -q.z * halfH;
+        });
+        expect(seen.length / points.length).toBeGreaterThan(0.35);
+      }
+    });
+
     it(`keeps the drawn hands low, apart and off the windscreen (${name})`, () => {
       const H = Math.round(W / aspect);
       const mask = new Uint8Array(W * H);
       const left = draw(mask, H, models.left, l.left, GRIP_TURN, aspect, fov);
       const right = draw(mask, H, models.right, l.right, WIPE_TURN, aspect, fov);
+      // The same hands at their largest lag towards the glass must not hide it either.
+      const lag = MAX_LAG * l.left.scale;
+      draw(mask, H, models.left, { ...l.left, x: l.left.x + lag, y: l.left.y + lag }, GRIP_TURN, aspect, fov);
+      draw(mask, H, models.right, { ...l.right, x: l.right.x - lag, y: l.right.y + lag }, WIPE_TURN, aspect, fov);
       expect(left.x1).toBeLessThan(0.45);
       expect(right.x0).toBeGreaterThan(0.55);
       expect(Math.min(left.y0, right.y0)).toBeGreaterThan(0.5);
@@ -126,7 +148,7 @@ describe('handLayout', () => {
         }
       }
       expect(total).toBeGreaterThan(1000);
-      expect(hidden / total).toBeLessThan(0.2);
+      expect(hidden / total).toBeLessThan(0.05);
       expect(middle).toBe(0);
     });
   }

@@ -127,7 +127,7 @@ export function gloveTextures(): { map: Texture; normalMap: Texture } {
     rect(col, r, 4.6 / 8, -0.01, 7.4 / 8, 1.01, GRIP);
     for (const u of [4.6 / 8, 7.4 / 8]) line(r, [[u, 0], [u, 0.97]]);
     // Fourchette seam on the back edge.
-    for (const u of [0.45 / 8, 3.55 / 8]) line(r, [[u, thumb ? 0.24 : 0], [u, 0.93]], false);
+    for (const u of [0.45 / 8, 3.55 / 8]) line(r, [[u, thumb ? 0.36 : 0], [u, 0.93]], false);
     // Flex pad on the first bone and stretch ribs over the joints.
     if (!thumb) {
       rect(hgt, r, 1.15 / 8, 0.175, 2.85 / 8, 0.335, '#c8c8c8', 14);
@@ -221,22 +221,41 @@ export function clothTextures(): { map: Texture; normalMap: Texture } {
     [128, 110, 146, 118, 170, 112], [34, 108, 20, 104, 3, 112], [36, 70, 20, 60, 4, 62], [126, 60, 148, 52, 172, 58], [118, 140, 140, 150, 170, 150],
   ]) wrinkle(p, 11, '#d8d8d8', '#404040');
   hgt.filter = 'none';
-  // Waffle of 5 mm cells: raised ribs, darker pockets.
-  const cell = 5;
-  for (let y = 0; y < 200; y += cell) {
-    for (let x = 0; x < 174; x += cell) {
-      col.fillStyle = 'rgba(120,70,0,0.16)';
-      hgt.fillStyle = 'rgba(0,0,0,0.13)';
-      for (const c of [col, hgt]) {
-        c.beginPath();
-        c.roundRect((x + 1.1) * mx, (y + 1.1) * my, (cell - 2.0) * mx, (cell - 2.0) * my, 3);
-        c.fill();
-      }
+  // Woven waffle: thin raised ribs both ways, 6 mm apart, over a fine pile. Low contrast: it is felt, not read.
+  for (const c of [col, hgt]) {
+    c.lineWidth = 1.1 * mx;
+    c.strokeStyle = c === col ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.28)';
+    if (c === col) {
+      c.fillStyle = 'rgba(130,75,0,0.22)';
+      c.fillRect(0, 0, w, h);
+    }
+    c.beginPath();
+    for (let x = 6; x < 174; x += 6) {
+      c.moveTo(x * mx, 0);
+      c.lineTo(x * mx, h);
+    }
+    for (let y = 6; y < 200; y += 6) {
+      c.moveTo(0, y * my);
+      c.lineTo(w, y * my);
+    }
+    c.stroke();
+  }
+  // Pressed creases of a cloth that has been folded in the cupboard.
+  for (const [c, light, dark] of [[col, 'rgba(255,255,255,0.25)', 'rgba(120,70,0,0.1)'], [hgt, '#b0b0b0', '#686868']] as const) {
+    for (const [d, st] of [[-1.2, light], [1.2, dark]] as const) {
+      c.strokeStyle = st;
+      c.lineWidth = 2 * mx;
+      c.beginPath();
+      c.moveTo((118 + d) * mx, 0);
+      c.lineTo((120 + d) * mx, h);
+      c.moveTo(0, (72 + d) * my);
+      c.lineTo(w, (70 + d) * my);
+      c.stroke();
     }
   }
   // Overlocked hem along the sides and the back edge.
   for (const [x, y, a, b] of [[0, 0, 5, 200], [169, 0, 5, 200], [0, 194, 174, 6]] as const) {
-    col.fillStyle = '#f4e2ae';
+    col.fillStyle = '#fff6dc';
     col.fillRect(x * mx, y * my, a * mx, b * my);
     hgt.fillStyle = '#a8a8a8';
     hgt.fillRect(x * mx, y * my, a * mx, b * my);
