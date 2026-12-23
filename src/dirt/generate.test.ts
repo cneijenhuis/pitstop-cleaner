@@ -121,6 +121,36 @@ describe('dirt types', () => {
     }
   });
 
+  it('keeps the rubber streaks thin and thready instead of broad solid bars', () => {
+    for (const d of LEVELS) {
+      let [full, some] = [0, 0];
+      for (const g of many.get(d)!) {
+        const rubber = GLASS_CELLS.filter((c) => g.rubber[c]! > 0.05);
+        const solid = rubber.filter((c) => g.rubber[c]! >= 0.99);
+        [full, some] = [full + solid.length, some + rubber.length];
+        // Single windscreens may go beyond the 10% below (the worst has 17.5%).
+        expect(solid.length / rubber.length).toBeLessThan(0.2);
+
+        // Lengths of the horizontal runs of cells that show as a streak.
+        const runs: number[] = [];
+        for (let j = 0; j < GRID_H; j++) {
+          let run = 0;
+          for (let i = 0; i <= GRID_W; i++) {
+            if (i < GRID_W && g.rubber[j * GRID_W + i]! > 0.12) {
+              run++;
+            } else if (run > 0) {
+              runs.push(run * CELL_MM.u);
+              run = 0;
+            }
+          }
+        }
+        runs.sort((a, b) => a - b);
+        expect(runs[Math.floor(runs.length * 0.9)]!).toBeLessThanOrEqual(40);
+      }
+      expect(full / some).toBeLessThan(0.1);
+    }
+  });
+
   it('gives a splat with a tail a core and a tail towards the roof', () => {
     for (let seed = 1; seed <= 20; seed++) {
       for (const size of [8, 20, 40]) {

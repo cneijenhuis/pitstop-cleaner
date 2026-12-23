@@ -2,11 +2,13 @@ import './style.css';
 import { FpsMeter } from './engine/fps.ts';
 import { GameLoop } from './engine/loop.ts';
 import { computeSize } from './engine/sizing.ts';
+import { parseDirtParams } from './dirt/params.ts';
 import { createScene } from './scene.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
-const game = createScene(canvas);
+// A new windscreen for every page load, unless the address fixes it.
+const game = createScene(canvas, parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32)));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const app = document.getElementById('app') as HTMLElement;

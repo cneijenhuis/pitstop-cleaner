@@ -824,7 +824,7 @@ function wiper(): BufferGeometry[] {
 
 export interface Car {
   group: Group;
-  windscreen: Mesh;
+  windscreen: Mesh<BufferGeometry, MeshStandardMaterial>;
   /** Hands the reflection map to every material that sets its own strength for it. */
   reflect(env: Texture | null): void;
 }

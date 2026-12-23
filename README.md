@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, dirt)
+npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, dirt and how it is drawn)
 npm run typecheck
 npm run build      # static site in dist/
 ```
@@ -37,18 +37,27 @@ Drag (touch or mouse) to look around while standing; tap, click or press Space t
   `driver-helmet.ts`: the strapped-in driver, a node `driver` with the child node `driver-head`. `driver-eye.ts` holds the one
   shared eye position. `cockpit-mesh.ts` has the mesh and baked-shading helpers, `canopy.ts` the canopy surface and the outline
   of its opening, `cut.ts` cuts holes and paint edges into surfaces, `glass.ts` makes the material of the clean windscreen.
+- `src/scene/windscreen-material.ts`: draws the dirt grid on the glass, in the same draw call: a small texture of the cells (sent
+  only when the grid changed), tiling noise and a shader patch on top of `glass.ts`. `dirt-looks.ts` holds the looks as
+  parameter sets. `createScene` returns the grid as `grid`; whatever is changed there shows in the next frame.
 - `src/scene/hands.ts`: the first-person hands, built from pure modules in millimetres: `hand-skeleton.ts` (joint
   angles to bones), `hand-poses.ts` (grip and wiping pose), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
   `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
-- `src/dirt/`: the windscreen's dirt as pure logic (not drawn yet). `grid.ts` (176 x 106 cells over the glass
+- `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
   UVs: dust, bugs, rubber, smear, fluid), `generate.ts` (seeded dust, bug splats and rubber streaks), `random.ts`,
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
-  (`seed` and `dirt` address parameters, not wired up yet).
+  (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
   on jumps and lag on turns, `controller` = pose state machine) plus `rig.ts` (owns the `PerspectiveCamera`) and `input.ts` (DOM events).
   The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
   limiting screen dimension (90% targeted), and the field of view is 60 degrees vertical in landscape and 50 degrees horizontal in portrait (`fovFor`).
+
+## Address parameters
+
+- `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one per page load.
+- `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
+- `?debug`: frame rate, draw calls and triangles.
 
 ## Deployment
 

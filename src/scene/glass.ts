@@ -36,9 +36,10 @@ ${TUBES.map((t) => `	light += ${num(t.strength)} * glassBand( q.x - ${num(t.x)},
 }
 `;
 
-type Shader = Pick<WebGLProgramParametersWithUniforms, 'fragmentShader'>;
+export type Shader = Pick<WebGLProgramParametersWithUniforms, 'fragmentShader'>;
 
-function patch(shader: Shader, find: string, replace: string): void {
+/** Replaces a piece of a three.js shader. */
+export function patch(shader: Shader, find: string, replace: string): void {
   // A renamed piece of three.js would otherwise silently bring the plain material back.
   if (!shader.fragmentShader.includes(find)) throw new Error(`glass shader: "${find}" not found`);
   shader.fragmentShader = shader.fragmentShader.replace(find, () => replace);
@@ -52,7 +53,8 @@ function patch(shader: Shader, find: string, replace: string): void {
  *   `glassClean` (1 = clean, 0 = no reflection).
  *
  * A further patch (the dirt) is chained by calling this one first and then adding code after
- * `#include <color_fragment>` that sets `diffuseColor.rgb`, `diffuseColor.a` and `glassClean`.
+ * `#include <color_fragment>` that sets `diffuseColor.rgb`, `diffuseColor.a` and `glassClean`
+ * (see windscreen-material.ts).
  */
 export function patchGlass(shader: Shader): void {
   patch(shader, 'void main() {', `${FUNCTIONS}\nvoid main() {\n\tfloat glassClean = 1.0;`);

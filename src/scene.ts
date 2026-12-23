@@ -7,12 +7,15 @@ import {
 import { CameraRig } from './camera/rig.ts';
 import { attachInput } from './camera/input.ts';
 import { fovFor } from './camera/controller.ts';
+import { generate } from './dirt/generate.ts';
+import type { DirtParams } from './dirt/params.ts';
 import type { CanvasSize } from './engine/sizing.ts';
 import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
 import { duskLighting } from './scene/time-of-day.ts';
+import { addDirt } from './scene/windscreen-material.ts';
 import { glassCenter, glassOutline } from './scene/windscreen.ts';
 
 export interface RenderStats {
@@ -20,8 +23,8 @@ export interface RenderStats {
   triangles: number;
 }
 
-/** The pit box at dusk with the first-person camera and hands. */
-export function createScene(canvas: HTMLCanvasElement) {
+/** The pit box at dusk with the first-person camera and hands, and a windscreen as dirty as `dirt` says. */
+export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -45,6 +48,9 @@ export function createScene(canvas: HTMLCanvasElement) {
   scene.environment = env;
   car.reflect(env);
 
+  const grid = generate(dirt.seed, dirt.dirtiness);
+  const drawnDirt = addDirt(car.windscreen.material, grid);
+
   const hands = createHands(env);
   const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   const detach = attachInput(canvas, camRig.controller);
@@ -53,6 +59,8 @@ export function createScene(canvas: HTMLCanvasElement) {
   let stats: RenderStats = { calls: 0, triangles: 0 };
 
   return {
+    /** The dirt on the windscreen. Tools change it with `set` and `add`; the next frame shows it. */
+    grid,
     update(dt: number) {
       time += dt;
       camRig.update(dt);
@@ -62,6 +70,7 @@ export function createScene(canvas: HTMLCanvasElement) {
     render(alpha: number) {
       camRig.apply(alpha);
       hands.apply(alpha);
+      drawnDirt.update();
       renderer.info.reset();
       renderer.clear();
       renderer.render(scene, camRig.camera);
