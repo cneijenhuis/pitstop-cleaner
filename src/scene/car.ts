@@ -11,7 +11,12 @@ import {
   Vector2,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CANOPY_START, canopyHeight, canopyProfile, inGlass } from './canopy.ts';
+import { buildCockpit } from './cockpit.ts';
+import { cutHole } from './cut.ts';
+import type { Field } from './cut.ts';
 import { creasedNormals } from './normals.ts';
+import { createGlassMaterial } from './glass.ts';
 import { box, colored, limb, prism, ribbon } from './geo.ts';
 import { HOOD_Z, NOSE_Z, TIP_STATIONS, hoodSection } from './hood.ts';
 import { archBottom, cutBelow, loft, resample, resampleParts, roundedPath, samples, sectionProfile, sectionTrack, track } from './loft.ts';
@@ -21,10 +26,7 @@ import type { Panel, PanelName, SideGirth, Swatch } from './textures.ts';
 import {
   GLASS,
   buildWindscreen,
-  coneAtZ,
-  conePoint,
   glassPoint,
-  glassTop,
 } from './windscreen.ts';
 
 /*
@@ -59,6 +61,8 @@ interface Part {
   half?: number;
   /** Colour of the flat end faces, if not the livery's. */
   capPaint?: Swatch;
+  /** The part is opened where all of these are positive (for the cockpit). */
+  hole?: Field[];
   /** Moves the finished surface along z (for faces swept back in plan). */
   sweep?: (x: number, z: number) => number;
 }
@@ -84,7 +88,8 @@ function partGeometry(p: Part): BufferGeometry {
   if (sweep) for (let i = 0; i < d.positions.length; i += 3) {
     d.positions[i + 2] = (d.positions[i + 2] as number) + sweep(d.positions[i] as number, d.positions[i + 2] as number);
   }
-  return surface(d.positions, d.uvs, d.indices);
+  const g = surface(d.positions, d.uvs, d.indices);
+  return p.hole ? cutHole(g, p.hole) : g;
 }
 
 /** Body surface with sharp shading at real edges and smooth shading elsewhere. */
@@ -295,42 +300,6 @@ const scoop = sectionTrack({
   nb: [[-0.5, 5], [1.0, 5]],
 });
 
-/** Canopy behind the glass: roof line, half width at the belt and the squareness of the roof. */
-/** Height at which the canopy's sides run into the deck; it sinks with the tail. */
-const roofBase = (z: number) => Math.min(0.52, roofTop(z) - 0.1);
-const roofTop = track([[-0.72, 0.945], [-0.58, 0.977], [-0.4, 0.995], [-0.15, 1.0], [0.15, 0.985], [0.45, 0.93], [0.8, 0.8], [1.2, 0.67], [1.7, 0.5], [2.05, 0.34]]);
-const roofWidth = track([[-0.7, 0.425], [-0.3, 0.425], [0.1, 0.41], [0.5, 0.37], [0.9, 0.29], [1.3, 0.21], [1.8, 0.13], [2.2, 0.08]]);
-const roofPower = track([[-0.7, 2.25], [0.2, 2.3], [2.2, 2]]);
-const CANOPY_START = GLASS.base.z + 0.01;
-/** Distance behind the glass over which the cone under it blends into the roof. */
-const ROOF_BLEND = 0.3;
-
-/**
- * Half-profile of the canopy at z. Under the glass it follows the glass surface exactly; behind the
- * upper edge it blends smoothly into the roof sections.
- */
-function canopyProfile(z: number): P2[] {
-  const base = roofBase(z);
-  const top: P2[] = [];
-  const N = 22;
-  for (let i = 0; i <= N; i++) {
-    const phi = ((Math.PI / 2) * i) / N;
-    const m = Math.max(0.4, coneAtZ(phi, z));
-    const c = conePoint(phi, m);
-    const past = Math.min(1, Math.max(0, ((glassTop(Math.min(phi, 1.2)) - m) * GLASS.apex) / ROOF_BLEND));
-    const w = past * past * (3 - 2 * past);
-    const e = 2 / roofPower(z);
-    const rx = roofWidth(z) * Math.sin(phi) ** e;
-    const ry = base + (roofTop(z) - base) * Math.cos(phi) ** e;
-    top.push([c.x + (rx - c.x) * w, c.y + (ry - c.y) * w]);
-  }
-  // Below the bubble the sides drop straight into the deck.
-  const kept = top.filter((p) => p[1] > base - 0.06);
-  const edge = (kept.length > 2 ? kept : top.slice(0, 3)).at(-1) as P2;
-  const floor = Math.min(0.3, base - 0.1);
-  return [[0, floor], [edge[0] + 0.004, floor], ...(kept.length > 2 ? kept : top.slice(0, 3)).reverse()];
-}
-
 const mirrorPod = sectionTrack({
   cx: [[-0.7, 0.835]],
   hw: [[-0.7, 0.04], [-0.675, 0.07], [-0.65, 0.082], [-0.575, 0.086]],
@@ -371,11 +340,18 @@ function valleyGeometry(): BufferGeometry {
   return surface(pos, uv, idx);
 }
 
+/** The space under the canopy, down to `floor`: body parts that reach into it are opened for the cockpit. */
+const underCanopy = (floor: number): Field[] => [
+  (x, y, z) => canopyHeight(x, z) + 0.005 - y,
+  (_, __, z) => -0.05 - z,
+  (_, y) => y - floor,
+];
+
 function bodyParts(): Part[] {
   const parts: Part[] = [];
   const hoodZ = samples(HOOD_Z, -0.45, 0.085, [...TIP_STATIONS, -0.8, -0.7]);
-  parts.push({ stations: hoodZ.map((z) => fullStation(z, hoodSection(z), 16)), paint: 'hood', half: 17 });
-  parts.push({ stations: samples(-0.98, 2.1, 0.1, [-0.93]).map((z) => fullStation(z, deck(z), 18)), paint: 'deck', capPaint: 'carbon', half: 19 });
+  parts.push({ stations: hoodZ.map((z) => fullStation(z, hoodSection(z), 16)), paint: 'hood', half: 17, hole: underCanopy(0) });
+  parts.push({ stations: samples(-0.98, 2.1, 0.1, [-0.93]).map((z) => fullStation(z, deck(z), 18)), paint: 'deck', capPaint: 'carbon', half: 19, hole: underCanopy(0.3) });
   const zf = samples(POD_FRONT_Z, -0.6, 0.07, [...frontArch.breaks, -2.107, -2.104, -2.1, -2.093, -2.082, -2.07, -2.055, -2.035, -2.012, -1.99, -1.965, -1.94, -1.915, -1.87, -1.8, -1.73, -0.92, -0.86, -0.74]);
   const zr = samples(0.1, 2.34, 0.08, [...rearArch.breaks, 0.13, 0.22, 0.3, 2.06, 2.14, 2.26]);
   for (const mirror of [false, true]) {
@@ -384,11 +360,12 @@ function bodyParts(): Part[] {
     // Mirror housing: a small rounded pod.
     parts.push({ stations: samples(-0.7, -0.575, 0.025).map((z) => fullStation(z, mirrorPod(z), 8, mirror)), paint: 'teal', half: 9 });
   }
-  parts.push({ stations: stationsOf(samples(-0.5, 1.0, 0.1), scoop), paint: 'tealDark', half: 9 });
+  parts.push({ stations: stationsOf(samples(-0.5, 1.0, 0.1), scoop), paint: 'tealDark', half: 9, hole: underCanopy(0) });
   parts.push({
     stations: samples(CANOPY_START, 1.95, 0.075).map((z) => ({ z, cx: 0, profile: canopyProfile(z) })),
     paint: 'canopy',
     half: 22,
+    hole: inGlass,
   });
   return parts;
 }
@@ -652,9 +629,8 @@ function glassSeal(width: number): BufferGeometry {
   return ribbon(row(width, 0.004), row(-0.006, GLASS_LIFT + 0.002));
 }
 
-/** Height of the glass above the canopy surface, and of the dark interior layer under it. */
+/** Height of the glass above the canopy surface. */
 const GLASS_LIFT = 0.012;
-const INTERIOR_LIFT = 0.006;
 
 /** The splitter: a thin blade with a raised centre section, following `splitterTop` and `splitterEdge`. */
 function splitter(): BufferGeometry[] {
@@ -865,7 +841,7 @@ export function buildCar(): Car {
   const sides: Partial<Record<PanelName, SideGirth>> = {};
   for (const p of parts) if (isPanel(p.paint) && !p.mirror) sides[p.paint] = sideGirth(p.stations);
   const body = new Mesh(
-    mergeAll([...parts.map(partGeometry), apronGeometry(), louvreLip(1), louvreLip(-1), noseLine(), valleyGeometry(), finGeometry()]),
+    mergeAll([...parts.map(partGeometry), cutHole(apronGeometry(), underCanopy(0)), louvreLip(1), louvreLip(-1), noseLine(), valleyGeometry(), finGeometry()]),
     new MeshStandardMaterial({ map: createLiveryTexture(sides), roughnessMap: createRoughnessTexture(), roughness: 1, metalness: 0.1 }),
   );
   body.castShadow = true;
@@ -889,31 +865,15 @@ export function buildCar(): Car {
   wg.setIndex(new Uint16BufferAttribute(wd.indices, 1));
   const windscreen = new Mesh(
     wg,
-    new MeshStandardMaterial({
-      color: 0x050d10,
-      roughness: 0.1,
-      metalness: 0,
-      transparent: true,
-      opacity: 0.8,
-      envMapIntensity: 1.1,
-    }),
+    createGlassMaterial(),
   );
   windscreen.name = 'windscreen';
   windscreen.renderOrder = 2;
 
-  // Unlit parts in one mesh: the dark cockpit interior just under the glass (so only the glass
-  // reflections show on it), white headlights, cool daytime lights and amber tail lights.
-  const dashPos = Float32Array.from(wd.positions, (v, i) => v - (wd.normals[i] as number) * (GLASS_LIFT - INTERIOR_LIFT));
-  const dashCol = new Float32Array(dashPos.length);
-  for (let i = 0; i < dashPos.length / 3; i++) {
-    const v = wd.uvs[i * 2 + 1] as number; // 0 at the base of the glass, 1 at the roof
-    dashCol.set([0.012 + 0.03 * (1 - v), 0.02 + 0.04 * (1 - v), 0.024 + 0.045 * (1 - v)], i * 3);
-  }
-  const dashGeo = new BufferGeometry();
-  dashGeo.setAttribute('position', new Float32BufferAttribute(dashPos, 3));
-  dashGeo.setAttribute('color', new Float32BufferAttribute(dashCol, 3));
-  dashGeo.setIndex(Array.from(wd.indices));
-  const lamps: BufferGeometry[] = [dashGeo];
+  // Unlit parts in one mesh: the lit display and lamps of the cockpit, white headlights, cool daytime
+  // lights and amber tail lights.
+  const cockpit = buildCockpit();
+  const lamps: BufferGeometry[] = [...cockpit.glow];
   // Lamp colours are boosted above 1 so they stay bright white or amber after tone mapping.
   const glow = (g: BufferGeometry, hex: number) => {
     colored(g, hex);
@@ -938,7 +898,7 @@ export function buildCar(): Car {
   const lampMesh = new Mesh(mergeAll(lamps), new MeshBasicMaterial({ vertexColors: true }));
   lampMesh.name = 'car-lamps';
 
-  group.add(body, trimMesh, lampMesh, windscreen);
+  group.add(body, trimMesh, lampMesh, cockpit.group, windscreen);
   return { group, windscreen };
 }
 

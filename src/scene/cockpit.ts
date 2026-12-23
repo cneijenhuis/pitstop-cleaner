@@ -1,0 +1,234 @@
+import { Group, Mesh, MeshStandardMaterial } from 'three';
+import type { BufferGeometry } from 'three';
+import { canopyHeight, canopyProfile, inGlass } from './canopy.ts';
+import { curve, daylight, join, paint, sheet, tube } from './cockpit-mesh.ts';
+import type { Shade } from './cockpit-mesh.ts';
+import { cutHole } from './cut.ts';
+import { DRIVER_EYE } from './driver-eye.ts';
+import { buildDriver, seatParts } from './driver.ts';
+import { box, colored, cylinderX, limb, prism } from './geo.ts';
+import { add, step } from './hand-mesh.ts';
+import type { V3 } from './hand-mesh.ts';
+import { resample, samples } from './loft.ts';
+import type { P2 } from './loft.ts';
+import { WHEEL, onWheel, wheelPoint, wheelRim } from './steering.ts';
+import { glassPoint } from './windscreen.ts';
+
+/*
+ * What the player sees through the windscreen: a closed dark tub with dashboard, steering wheel, seat,
+ * roll cage and an empty passenger side, and the driver in it. One vertex-coloured mesh; its light is
+ * the scene's, shaped by shading baked into the colours. Shapes are original.
+ */
+
+const TUB = 0x434c52;
+const DASH = 0x2c3337;
+const DASH_EDGE = 0x566167;
+const TUBE = 0xaab4b8;
+const CARBON = 0x262c30;
+const GRIP = 0x7d888d;
+const GREY = 0x8c979c;
+const YELLOW = 0xf0b322;
+const TEAL = 0x139aa0;
+
+const FLOOR = 0.2;
+const FRONT = -1.142;
+const REAR = -0.1;
+
+/** Half-profile of the tub's inside: the canopy, moved inwards by its thickness, down to the floor. */
+function insideProfile(z: number): P2[] {
+  const p = canopyProfile(z).slice(2); // without the floor
+  const wall = p.map(([x, y], i): P2 => {
+    const [a, b] = [p[Math.max(0, i - 1)] as P2, p[Math.min(p.length - 1, i + 1)] as P2];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [Math.max(0, x - ((b[1] - a[1]) / l) * 0.016), y - (Math.abs(b[0] - a[0]) / l) * 0.016];
+  });
+  const [x, y] = wall[0] as P2;
+  return [[0, FLOOR], [x * 0.55, FLOOR], [x - 0.04, FLOOR + 0.02], [x, FLOOR + 0.08], [x, (FLOOR + y) / 2], ...resample(wall, 13)];
+}
+
+/** The closed shell around the cockpit, seen from the inside, open under the glass. */
+function tub(): BufferGeometry[] {
+  const ring = (z: number): V3[] => {
+    const half = insideProfile(z);
+    return [...half.map(([x, y]): V3 => [x, y, z]), ...half.slice(1, -1).reverse().map(([x, y]): V3 => [-x, y, z])];
+  };
+  const wall = sheet(samples(FRONT, REAR, 0.115).map(ring), true, true);
+  const cap = (z: number, flip: boolean) => {
+    const r = ring(z);
+    return sheet([r, r.map((): V3 => [0, 0.45, z])], true, flip);
+  };
+  return [paint(cutHole(wall.toNonIndexed(), inGlass), TUB), paint(cap(REAR, true), TUB), paint(cap(FRONT, false), CARBON)];
+}
+
+/** Black band printed around the edge of the glass; it hides the cut edges of canopy and tub. */
+function band(): BufferGeometry[] {
+  const N = 44;
+  const loop: P2[] = [];
+  for (let i = 0; i < N; i++) loop.push([i / N, 0]);
+  for (let i = 0; i < 8; i++) loop.push([1, i / 8]);
+  for (let i = 0; i < 16; i++) loop.push([1 - i / 16, 1]);
+  for (let i = 0; i < 8; i++) loop.push([0, 1 - i / 8]);
+  /** `k` is 0 at the edge of the glass and 1 at the inner edge: widest at the bottom, a line at the roof. */
+  const row = (k: number, lift: number) =>
+    loop.map(([s, t]): V3 => {
+      const [side, low, high] = [0.007 * k, 0.022 * k, 0.007 * k];
+      const p = glassPoint(side + s * (1 - 2 * side), low + t * (1 - low - high), lift);
+      return [p.x, p.y, p.z];
+    });
+  return [paint(sheet([row(0, 0.007), row(1, 0.007), row(1, -0.018)], true), 0x0b0e10, () => 1)];
+}
+
+/** Highest point of the dashboard at x: a low shelf with a hump in front of the driver. */
+const dashTop = (x: number) => 0.648 + 0.03 * Math.exp(-(((x - DRIVER_EYE.x) / 0.13) ** 2));
+const DASH_REAR = -0.985;
+
+function dashboard(): BufferGeometry[] {
+  const xs = Array.from({ length: 21 }, (_, i) => -0.4 + i * 0.04);
+  /** The lower edge of the glass curves back towards the sides; the shelf starts just behind it. */
+  const front = (x: number) => {
+    let z = FRONT;
+    while (z < DASH_REAR - 0.03 && canopyHeight(x, z) < dashTop(x) + 0.004) z += 0.004;
+    return z;
+  };
+  const lip = (x: number) => DASH_REAR - 0.02 * step(0, 0.2, x);
+  const rows = [
+    (x: number): V3 => [x, dashTop(x) - 0.025, front(x) - 0.012],
+    (x: number): V3 => [x, dashTop(x) - 0.012, front(x)],
+    (x: number): V3 => [x, dashTop(x) - 0.004, (front(x) + lip(x)) / 2],
+    (x: number): V3 => [x, dashTop(x), lip(x) - 0.012],
+    (x: number): V3 => [x, dashTop(x) - 0.004, lip(x)],
+    (x: number): V3 => [x, dashTop(x) - 0.02, lip(x) + 0.004],
+    (x: number): V3 => [x, 0.5, lip(x) - 0.03],
+    (x: number): V3 => [x, 0.24, lip(x) - 0.06],
+  ].map((f) => xs.map(f));
+  const [edge0, edge1] = [rows[3] as V3[], rows[4] as V3[]];
+  const lift = (r: V3[], y: number): V3[] => r.map((p) => add(p, [0, y, 0]));
+  return [
+    paint(sheet(rows, false, true), DASH),
+    // A lighter edge draws the outline of the dashboard.
+    paint(sheet([lift(edge0, 0.0015), lift(edge1, 0.0015), lift(rows[5] as V3[], 0).map((p) => add(p, [0, 0, 0.0015]))], false, true), DASH_EDGE),
+    // Air vents on the shelf and a small sensor box.
+    ...[0.08, 0.19].map((x) => paint(box(0.075, 0.008, 0.022, x, dashTop(x) - 0.002, -1.045), 0x0d1012)),
+  ];
+}
+
+/** Steering wheel: a flattened rim with grips, the electronics in the middle, paddles and column. */
+function steeringWheel(): BufferGeometry[] {
+  const rim = wheelRim(26);
+  const rimShade: Shade = (p, n) => daylight(p, n) * 1.05;
+  const plate = (w: number, h: number, z0: number, z1: number) => {
+    const o: P2[] = [[-w, -h * 0.55], [-w * 0.75, -h], [w * 0.75, -h], [w, -h * 0.55], [w, h * 0.7], [w * 0.85, h], [-w * 0.85, h], [-w, h * 0.7]];
+    return onWheel(prism(o, 'z', z0, z1));
+  };
+  const parts = [
+    paint(tube(rim, WHEEL.rim, 6, [0, 0, 1], true), GRIP, rimShade),
+    // Yellow mark at the top of the rim: shows that the wheel points straight ahead.
+    paint(tube([wheelPoint(-0.016, WHEEL.half[1], 0), wheelPoint(0.016, WHEEL.half[1], 0)], WHEEL.rim * 1.12, 7), YELLOW, () => 1),
+    paint(plate(0.078, 0.052, -0.022, 0.012), CARBON, () => 1),
+    paint(plate(0.05, 0.034, -0.034, -0.02), GREY),
+    paint(limb([...WHEEL.centre], add(WHEEL.centre, [0, -0.03, -0.16]), 0.022, 10), GREY),
+    paint(onWheel(box(0.215, 0.022, 0.01, 0, 0.012, -0.006)), CARBON, () => 1),
+  ];
+  for (const s of [-1, 1]) parts.push(paint(onWheel(box(0.045, 0.03, 0.004, s * 0.07, 0.022, -0.034)), TEAL, () => 0.9));
+  return parts;
+}
+
+/** Roll cage: a frame around the glass, the main hoop behind the seats, and its braces. */
+function cage(): BufferGeometry[] {
+  const r = 0.0115;
+  /** Point just inside the canopy at height fraction `phi` of the section at z. */
+  const inside = (z: number, k: number, side: number): V3 => {
+    const p = insideProfile(z).slice(5);
+    const [x, y] = p[Math.round(k * (p.length - 1))] as P2;
+    return [side * Math.max(0, x - 0.018 * (1 - k)), y - 0.004 - 0.014 * k, z];
+  };
+  const hoop = (z: number): V3[] => {
+    const h = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9].map((k) => inside(z, k, 1));
+    return [[(h[0] as V3)[0], 0.26, z], ...h, ...h.slice(0, -1).reverse().map(([x, y]): V3 => [-x, y, z]), [-(h[0] as V3)[0], 0.26, z]];
+  };
+  const bar = (path: V3[], hex = TUBE) => paint(tube(path, r, 6, [0.3, 0.1, 1]), hex);
+  const main = hoop(-0.27);
+  const left = main.at(-3) as V3;
+  const right = main[2] as V3;
+  /** Along the edge of the glass, from the dashboard up and across under the front edge of the roof. */
+  const edge = (e: number, t: number): V3 => {
+    const p = glassPoint(e, t, -0.034);
+    return [p.x, p.y, p.z];
+  };
+  /** Hidden behind the front edge of the roof, clear of the helmet. */
+  const roof = (x: number): V3 => [x, canopyHeight(x, -0.61) - 0.032, -0.61];
+  const pillar = (e: number): V3[] => {
+    const up = [0.02, 0.35, 0.7, 0.92].map((t) => edge(e, t));
+    // Its foot stands outside the driver's arm.
+    return [add(up[0] as V3, [e < 0.5 ? 0.045 : -0.045, -0.2, -0.03]), ...up];
+  };
+  return [
+    bar([...pillar(0.045), ...[0.27, 0.14, 0, -0.14, -0.27].map(roof), ...pillar(0.955).reverse()]),
+    bar(main),
+    bar([right, [-0.02, 0.24, -0.25]]),
+    bar([[0.03, 0.9, -0.27], [0.34, 0.24, -0.25]]),
+    bar([left, [left[0], 0.3, -0.62]]),
+    bar([right, [right[0], 0.34, -0.95]]),
+  ];
+}
+
+/** The unused side: floor panel, electronics box with a lit switch panel, a bottle and a cable. */
+function passengerSide(): { parts: BufferGeometry[]; glow: BufferGeometry[] } {
+  const parts = [
+    // Electronics box, strapped to the floor, with its plugs.
+    paint(prism([[-0.86, 0.2], [-0.5, 0.2], [-0.47, 0.33], [-0.82, 0.36]], 'x', 0.13, 0.32), GREY),
+    ...[-0.77, -0.56].map((z) => paint(prism([[z, 0.2], [z + 0.035, 0.2], [z + 0.035, 0.359 - (z + 0.857) * 0.0857], [z, 0.362 - (z + 0.82) * 0.0857]], 'x', 0.122, 0.328), CARBON)),
+    ...[0.17, 0.225, 0.28].map((x) => paint(limb([x, 0.33, -0.7], [x, 0.366, -0.703], 0.016, 8), CARBON)),
+    paint(cylinderX(0.045, 0.2, 0.22, 0.42, -0.37, 12), 0xd7dcdc),
+    paint(cylinderX(0.047, 0.02, 0.17, 0.42, -0.37, 12), CARBON),
+    paint(cylinderX(0.047, 0.02, 0.27, 0.42, -0.37, 12), CARBON),
+    // Middle console between the seats, sloping up to the dashboard, with the switch panel.
+    paint(prism([[-0.99, 0.24], [-0.6, 0.24], [-0.6, 0.36], [-0.8, 0.44], [-0.99, 0.56]], 'x', 0.035, 0.095), DASH_EDGE),
+    paint(tube(curve([[0.13, 0.38, -0.8], [0.12, 0.47, -0.88], [0.17, 0.52, -0.97]], 4), 0.008, 6), YELLOW),
+  ];
+  const glow: BufferGeometry[] = [];
+  const colours = [0x37e0d8, 0xffc23a, 0x7df08a, 0x37e0d8, 0xffffff, 0xffc23a];
+  colours.forEach((hex, i) => {
+    const k = Math.floor(i / 2) / 2;
+    glow.push(colored(box(0.013, 0.008, 0.013, 0.052 + (i % 2) * 0.026, 0.472 + 0.055 * k, -0.846 - 0.08 * k), hex));
+  });
+  return { parts, glow };
+}
+
+/** Lit parts of the steering wheel: the display and, on the top edge, the row of shift lights. */
+function wheelGlow(): BufferGeometry[] {
+  const out = [colored(onWheel(box(0.1, 0.055, 0.003, 0, 0.012, 0.013)), 0x2fd8d2)];
+  for (let i = 0; i < 7; i++) {
+    out.push(colored(onWheel(box(0.012, 0.007, 0.018, (i - 3) * 0.017, 0.054, -0.006)), i < 3 ? 0x5df08c : i < 5 ? 0xffc43c : 0x49d9ff));
+  }
+  return out;
+}
+
+export interface Cockpit {
+  /** The interior with the driver (named 'driver') in it. */
+  group: Group;
+  /** Unlit parts for the car's lamp mesh. */
+  glow: BufferGeometry[];
+}
+
+export function buildCockpit(): Cockpit {
+  const group = new Group();
+  group.name = 'cockpit';
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05, envMapIntensity: 0.6 });
+  const passenger = passengerSide();
+  const interior = new Mesh(
+    join([...tub(), ...band(), ...dashboard(), ...steeringWheel(), ...cage(), ...passenger.parts, ...seatParts()]),
+    material,
+  );
+  interior.name = 'cockpit-interior';
+  // No shadows in here: the shadow of the roof would hide the driver. The baked shading stands in for it.
+  group.add(interior, buildDriver(material));
+  const glow = [...wheelGlow(), ...passenger.glow];
+  for (const g of glow) {
+    g.deleteAttribute('uv');
+    g.deleteAttribute('normal');
+  }
+  return { group, glow };
+}
+
+
