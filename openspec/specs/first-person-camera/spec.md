@@ -1,0 +1,61 @@
+# first-person-camera Specification
+
+## Purpose
+What the player sees and controls as the windscreen cleaner: standing beside the car's nose, jumping on and off the hood, looking around, and the gloved hands with spray bottle and cloth.
+
+## Requirements
+
+### Requirement: Standing pose with look-around
+The camera SHALL start in a standing pose at eye height (about 1.7 m) beside the pit box, facing the car. Dragging on touch or with the mouse SHALL turn the view, limited to 60 degrees left or right and 25 degrees up or down from the resting direction.
+
+#### Scenario: Drag to look
+- **WHEN** the player drags horizontally across the screen in the standing pose
+- **THEN** the view turns in the drag direction and stops at 60 degrees from the resting direction
+
+### Requirement: Hood pose framing
+On the hood the camera SHALL crouch on the car's nose looking at the windscreen with a fixed view (no look-around). The whole windscreen SHALL be visible and fill at least 85% of the screen dimension that limits it: the width in portrait, the height on phones in landscape, and on wider-than-tall desktop windows whichever of the two the glass reaches first.
+
+#### Scenario: Portrait framing
+- **WHEN** the hood pose is shown at 390x844
+- **THEN** the whole windscreen is visible and spans at least 85% of the screen width
+
+#### Scenario: Landscape framing
+- **WHEN** the hood pose is shown at 844x390
+- **THEN** the whole windscreen is visible and spans at least 85% of the screen height
+
+#### Scenario: Drag on the hood
+- **WHEN** the player drags in the hood pose
+- **THEN** the view does not turn
+
+### Requirement: Jump transition
+Moving between poses SHALL be a smooth jump of 0.5 to 0.8 seconds along an arc that rises above both poses, easing the view direction from one pose to the other. Until a round flow exists, a tap or click without dragging, or the Space key, SHALL toggle between the poses.
+
+#### Scenario: Jump onto the hood
+- **WHEN** the player taps in the standing pose
+- **THEN** the camera arcs onto the nose within 0.8 seconds and ends in the hood pose
+
+#### Scenario: Jump back
+- **WHEN** the player presses Space in the hood pose
+- **THEN** the camera arcs back to the standing pose
+
+#### Scenario: Drag is not a tap
+- **WHEN** the player drags more than 10 pixels in the standing pose
+- **THEN** the view turns and no jump starts
+
+### Requirement: Head bob
+The camera SHALL move with a subtle idle motion in both poses, at most 1.5 cm of displacement, so the view feels alive without making the windscreen hard to aim at.
+
+#### Scenario: Idle on the hood
+- **WHEN** the player stays in the hood pose for 5 seconds
+- **THEN** the camera moves slightly and never more than 1.5 cm from the pose position
+
+### Requirement: First-person hands
+Two gloved hands SHALL be attached to the camera: the left holding a spray bottle in the lower-left corner, the right holding a cloth in the lower-right corner. They SHALL stay in view in both poses and orientations without covering more than 20% of the windscreen in the hood pose.
+
+#### Scenario: Hands in portrait on the hood
+- **WHEN** the hood pose is shown at 390x844
+- **THEN** the bottle and cloth hands are visible in the lower corners and cover at most 20% of the windscreen
+
+#### Scenario: Hands follow the body
+- **WHEN** the player jumps on or off the hood
+- **THEN** the hands dip briefly at take-off and landing, stay in view and settle back in their corners
