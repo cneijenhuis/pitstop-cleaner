@@ -88,7 +88,7 @@ function glassBottom(phi: number): number {
 }
 
 /** Cone coordinates for (s, t) in 0..1 (see `glassPoint`). */
-function glassCone(s: number, t: number): { phi: number; m: number } {
+export function glassCone(s: number, t: number): { phi: number; m: number } {
   const k = 1 - 2 * s;
   const low = glassBottom(k * GLASS.phiBottom);
   const high = glassTop(k * GLASS.phiTop);

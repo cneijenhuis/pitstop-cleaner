@@ -67,6 +67,19 @@ describe('input', () => {
     expect(s.target.toggle).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves Space on a focused button to the button', () => {
+    for (const phase of ['standing', 'hood'] as const) {
+      const s = setup(phase);
+      s.pointer('pointermove', 100, 'mouse');
+      const button = { tagName: 'BUTTON' };
+      const down = s.fire(s.window, 'keydown', { code: 'Space', repeat: false, target: button });
+      const up = s.fire(s.window, 'keyup', { code: 'Space', target: button });
+      expect([down.defaultPrevented, up.defaultPrevented]).toEqual([false, false]);
+      expect(s.target.toggle).not.toHaveBeenCalled();
+      expect(s.controls.take().action).toBeNull();
+    }
+  });
+
   it('keeps nothing held after a hop, blur, a hidden page or a cancel', () => {
     for (const end of ['KeyE', 'blur', 'hidden', 'pointercancel']) {
       const s = setup('hood');

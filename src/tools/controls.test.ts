@@ -17,7 +17,7 @@ describe('one finger', () => {
   it('uses the cloth at first, at once, and drags it along', () => {
     const c = new Controls();
     c.press(1, a);
-    expect(c.take()).toEqual({ action: 'wipe', at: a, moves: [] });
+    expect(c.take()).toEqual({ action: 'wipe', at: a, moves: [[a, a]] });
     c.move(1, b);
     expect(c.take()).toEqual({ action: 'wipe', at: b, moves: [[a, b]] });
     expect(c.take().moves).toEqual([]);
@@ -30,7 +30,7 @@ describe('one finger', () => {
     c.press(1, a);
     c.move(1, b);
     c.lift(1);
-    expect(c.take()).toEqual({ action: 'wipe', at: null, moves: [[a, b]] });
+    expect(c.take()).toEqual({ action: 'wipe', at: null, moves: [[a, a], [a, b]] });
   });
 
   it('sprays after a tap on the bottle, until the cloth is tapped', () => {
@@ -49,9 +49,43 @@ describe('one finger', () => {
     c.press(1, a);
     c.press(2, b);
     c.move(2, a);
-    expect(c.take()).toEqual({ action: 'wipe', at: a, moves: [] });
+    // Only the first finger's dab.
+    expect(c.take()).toEqual({ action: 'wipe', at: a, moves: [[a, a]] });
     c.lift(2);
     expect(c.take().action).toBe('wipe');
+  });
+});
+
+describe('dab', () => {
+  it('cleans where a press does not move, once', () => {
+    const c = new Controls();
+    c.press(1, a);
+    expect(c.take().moves).toEqual([[a, a]]);
+    // Resting adds nothing, nor does a report of the same place.
+    c.move(1, a);
+    expect(c.take().moves).toEqual([]);
+  });
+
+  it('counts a tap that starts and ends between two steps, of a finger or the mouse', () => {
+    const c = new Controls();
+    c.press(1, a);
+    c.lift(1, 5);
+    expect(c.take()).toEqual({ action: 'wipe', at: null, moves: [[a, a]] });
+    c.mouse(b, 1);
+    c.mouse(b, 0);
+    expect(c.take()).toEqual({ action: 'wipe', at: null, moves: [[b, b]] });
+  });
+
+  it('gives nothing for a cancelled press, the spray or Space', () => {
+    const c = new Controls();
+    c.press(1, a);
+    c.lift(1, 5, true);
+    expect(c.take()).toEqual({ action: null, at: null, moves: [] });
+    c.mouse(a, 2);
+    expect(c.take().moves).toEqual([]);
+    c.mouse(a, 0);
+    c.space(true);
+    expect(c.take().moves).toEqual([]);
   });
 });
 
@@ -93,7 +127,7 @@ describe('mouse and keyboard', () => {
     c.select('spray');
     c.mouse(a, 1);
     c.mouse(b, 1);
-    expect(c.take()).toEqual({ action: 'wipe', at: b, moves: [[a, b]] });
+    expect(c.take()).toEqual({ action: 'wipe', at: b, moves: [[a, a], [a, b]] });
     c.mouse(b, 0);
     c.select('cloth');
     c.mouse(b, 2);

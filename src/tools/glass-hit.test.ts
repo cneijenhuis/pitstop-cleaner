@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Raycaster, Ve
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../camera/rig.ts';
 import { fovFor } from '../camera/controller.ts';
-import { GLASS_LIFT, GLASS_UV_SIZE, buildWindscreen, glassCenter, glassOutline, glassPoint, glassUv, isOnGlass } from '../scene/windscreen.ts';
+import { GLASS_LIFT, GLASS_UV_SIZE, buildWindscreen, glassCenter, glassCone, glassNormal, glassOutline, glassPoint, glassUv, isOnGlass } from '../scene/windscreen.ts';
 import { glassSegments, screenToGlass } from './glass-hit.ts';
 import type { ScreenView } from './glass-hit.ts';
 
@@ -64,6 +64,52 @@ describe('screenToGlass', () => {
     }
     for (const at of [{ x: 5, y: 5 }, { x: 195, y: 40 }, { x: 195, y: 800 }, { x: 1, y: 422 }]) {
       expect(screenToGlass(view, at)).toBeNull();
+    }
+  });
+
+  it('hits every point of the drawn glass, the grazing sides included', () => {
+    for (const [width, height] of SIZES) {
+      const { rig, view } = hood(width, height);
+      for (let i = 0; i <= 40; i++) {
+        for (let j = 0; j <= 20; j++) {
+          // Just inside the edges.
+          const [s, t] = [0.002 + (i / 40) * 0.996, 0.002 + (j / 20) * 0.996];
+          if (!isOnGlass(...glassUv(s, t))) continue;
+          const p = glassPoint(s, t, GLASS_LIFT);
+          const n = glassNormal(glassCone(s, t).phi);
+          // Only what faces the camera can be touched.
+          const eye = rig.camera.position;
+          if (n.x * (eye.x - p.x) + n.y * (eye.y - p.y) + n.z * (eye.z - p.z) < 0.01) continue;
+          const q = new Vector3(p.x, p.y, p.z).project(rig.camera);
+          const hit = screenToGlass(view, { x: ((q.x + 1) / 2) * width, y: ((1 - q.y) / 2) * height });
+          expect(hit, `${width}x${height} at ${s}, ${t}`).not.toBeNull();
+          const want = mm(glassUv(s, t));
+          expect(Math.hypot(hit!.x - want.x, hit!.y - want.y)).toBeLessThan(5);
+        }
+      }
+    }
+  });
+
+  it('costs a fast 200 px move only a few pieces, without a gap', () => {
+    const { view } = hood(390, 844);
+    const [from, to] = [{ x: 95, y: 420 }, { x: 295, y: 430 }];
+    const pieces = glassSegments(view, from, to);
+    expect(pieces.length).toBeGreaterThan(5);
+    expect(pieces.length).toBeLessThanOrEqual(25);
+    expect(pieces[0]![0]).toEqual(screenToGlass(view, from));
+    expect(pieces[pieces.length - 1]![1]).toEqual(screenToGlass(view, to));
+    for (let i = 1; i < pieces.length; i++) expect(pieces[i]![0]).toEqual(pieces[i - 1]![1]);
+    // The finger's path stays within a few millimetres of the pieces.
+    for (let k = 0; k <= 50; k++) {
+      const p = screenToGlass(view, { x: from.x + ((to.x - from.x) * k) / 50, y: from.y + ((to.y - from.y) * k) / 50 })!;
+      const off = Math.min(
+        ...pieces.map(([a, b]) => {
+          const [dx, dy] = [b.x - a.x, b.y - a.y];
+          const along = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+          return Math.hypot(p.x - a.x - along * dx, p.y - a.y - along * dy);
+        }),
+      );
+      expect(off).toBeLessThan(3);
     }
   });
 

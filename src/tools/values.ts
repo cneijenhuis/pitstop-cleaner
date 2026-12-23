@@ -7,8 +7,6 @@ export const SPRAY_FILL = 0.4;
 
 /** Seconds on fully wet glass that make `soak` 1. */
 export const SOAK_TIME = 2.5;
-/** The soak at which each kind is fully loose. */
-export const NEED = { dust: 0.12, smear: 0.12, rubber: 0.4, bugs: 1 } as const;
 
 /** Cloth: extent along the stroke and across it, and the radius of its corners (mm). */
 export const CLOTH_LENGTH = 140;

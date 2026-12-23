@@ -1,8 +1,9 @@
 import type { DirtGrid } from '../dirt/grid.ts';
 import { BLOCKING } from '../dirt/measure.ts';
+import { SOAK_NEED } from '../dirt/soaking.ts';
 import type { GlassPoint } from './glass-hit.ts';
 import { cellsIn } from './spray.ts';
-import { CLOTH_CORNER, CLOTH_LENGTH, CLOTH_WIDTH, DRY_FLUID, DRY_RATE, FAINT_SMEAR, LOOSE_RATE, NEED, SMEAR_GAIN } from './values.ts';
+import { CLOTH_CORNER, CLOTH_LENGTH, CLOTH_WIDTH, DRY_FLUID, DRY_RATE, FAINT_SMEAR, LOOSE_RATE, SMEAR_GAIN } from './values.ts';
 
 const TYPES = ['dust', 'rubber', 'bugs'] as const;
 const HALF_LENGTH = CLOTH_LENGTH / 2;
@@ -62,14 +63,14 @@ export function wipe(grid: DirtGrid, from: GlassPoint, to: GlassPoint, met?: Met
       const passes = covered / CLOTH_LENGTH;
       const soak = grid.soak[cell]!;
       const smear = grid.smear[cell]!;
-      const wet = -Math.log(1 - LOOSE_RATE * looseness(soak, NEED.smear));
+      const wet = -Math.log(1 - LOOSE_RATE * looseness(soak, SOAK_NEED.smear));
       const kept = Math.exp(-wet * passes);
       let left = smear * kept;
       let smearing = false;
       for (const type of TYPES) {
         const amount = grid[type][cell]!;
         if (amount <= 0) continue;
-        const loose = looseness(soak, NEED[type]);
+        const loose = looseness(soak, SOAK_NEED[type]);
         const rate = -Math.log(1 - (DRY_RATE[type] + (LOOSE_RATE - DRY_RATE[type]) * loose));
         const remaining = Math.exp(-rate * passes);
         const laid = SMEAR_GAIN * BLOCKING[type] * (1 - loose);

@@ -60,7 +60,7 @@ seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe a
   `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
   are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools), `hud-layout.ts`,
   `values.ts` (the tuned numbers) and `scripted-stop.ts` (a scripted player for tests and tuning). The DOM side
-  is `src/camera/input.ts` and `hud.ts`. Fluid and soak are not drawn yet.
+  is `src/camera/input.ts` and `hud.ts`.
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
   UVs: dust, bugs, rubber, smear, fluid, soak), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`

@@ -33,10 +33,18 @@ export function createHud(
   hop.style.height = `${HOP_OFF.height}px`;
   hop.style.top = `calc(env(safe-area-inset-top) + ${HOP_OFF.margin}px)`;
   hop.style.right = `calc(env(safe-area-inset-right) + ${HOP_OFF.margin}px)`;
-  hop.addEventListener('click', () => {
+  // A finger or pen hops off on its release, since no click comes while another finger is down; keyboard and
+  // mouse click. The phase check keeps a tap that reports both from counting twice.
+  const hopOff = () => {
     if (target.currentPhase !== 'hood') return;
     controls.release();
     target.toggle();
+  };
+  hop.addEventListener('click', hopOff);
+  hop.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const r = hop.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) hopOff();
   });
 
   const point = (e: PointerEvent): ScreenPoint => {

@@ -238,6 +238,16 @@ describe('wiping', () => {
   });
 });
 
+describe('a dab', () => {
+  it('cleans like 40 mm of path, along the last stroke', () => {
+    const [dabbed, stroked] = [evenly(), evenly()];
+    new Tools(dabbed).step(DT, 'wipe', null, [[MID, { ...MID }]]);
+    new Tools(stroked).step(DT, 'wipe', null, [[{ x: MID.x - 20, y: MID.y }, { x: MID.x + 20, y: MID.y }]]);
+    for (const field of DIRT) expect(dabbed[field]).toEqual(stroked[field]);
+    expect(dabbed.dust[cellAt(MID.x, MID.y)]!).toBeLessThan(0.5);
+  });
+});
+
 describe('what the tools report', () => {
   it('gives action, aim, direction, speed and how dry the dirt under the cloth is', () => {
     const dry = new Tools(evenly());
