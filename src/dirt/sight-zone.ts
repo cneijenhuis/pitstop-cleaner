@@ -12,7 +12,7 @@ export const SIGHT_PITCH = 10 * DEG;
 /** Share of the glass cells inside the zone. */
 export const ZONE_SHARE = 0.25;
 /** Weight inside the zone; outside, it falls to 1 over `ZONE_FADE_MM`. */
-export const ZONE_WEIGHT = 3;
+export const ZONE_WEIGHT = 2;
 export const ZONE_FADE_MM = 30;
 /** Width of the ellipse relative to its height. */
 const ASPECT = 1.35;

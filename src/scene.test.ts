@@ -5,7 +5,7 @@ import { ARRIVE_TIME, LEAVE_TIME } from './round/phase.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown }));
+const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown, results: (_: unknown) => {} }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -18,6 +18,13 @@ vi.mock('three', async (original) => ({
     setPixelRatio() {}
     setSize() {}
     render() {}
+  },
+}));
+vi.mock('./camera/hud.ts', () => ({ createHud: () => ({ update() {}, dispose() {} }) }));
+vi.mock('./ui/round-ui.ts', () => ({
+  createRoundUi: (_: unknown, __: unknown, results: unknown) => {
+    seen.results(results);
+    return { update() {}, cover() {}, dispose() {} };
   },
 }));
 vi.mock('./scene/car.ts', () => ({
@@ -221,6 +228,16 @@ describe('scene wiring of the round', () => {
     }
   });
 
+  it('records the sight zone and the rest of the glass by themselves', () => {
+    const scene = arrived(10);
+    play(scene);
+    const { zoneCoverage, restCoverage, coverage } = scene.game.record!;
+    for (const share of [zoneCoverage, restCoverage]) expect(share >= 0 && share <= 1).toBe(true);
+    // The stroke went across below the driver's eyes: it took dirt from around the zone.
+    expect(restCoverage).toBeGreaterThan(zoneCoverage);
+    expect(coverage).toBeGreaterThan(0);
+  });
+
   it('lifts the view and the hands of a player on the hood with the car', () => {
     const scene = arrived(10);
     const { game, player, steps } = scene;
@@ -256,5 +273,42 @@ describe('scene wiring of the round', () => {
     scene.steps(ARRIVE_TIME * 60 + 1);
     play(scene);
     expect({ record: scene.game.record, smear: [...scene.game.grid.smear], fluid: [...scene.game.grid.fluid], dust: [...scene.game.grid.dust] }).toEqual(first);
+  });
+});
+
+describe('same again and next stop', () => {
+  it('keeps the windscreen for one and takes a new one for the other', () => {
+    const made = { ui: null as unknown as { next(): void; same(): void; before: { dust: Float32Array }; after: unknown } };
+    let seed = 100;
+    seen.results = (results) => {
+      made.ui = results as typeof made.ui;
+    };
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, {} as HTMLElement, { stop: 10, nextSeed: () => seed++ });
+    const player = seen.player as InputTarget;
+    const steps = (n: number) => {
+      for (let i = 0; i < n; i++) game.update(1 / 60);
+    };
+    const toResults = () => {
+      player.tap();
+      steps((ARRIVE_TIME + 10 + LEAVE_TIME) * 60 + 40);
+      expect(game.round.phase).toBe('over');
+    };
+    const first = [...game.grid.dust];
+    expect(made.ui.after).toBe(game.grid);
+    toResults();
+    game.grid.set('dust', 0, 0);
+    made.ui.same();
+    expect(game.round.phase).toBe('ready');
+    expect([...game.grid.dust]).toEqual(first);
+    expect([...made.ui.before.dust]).toEqual(first);
+    toResults();
+    made.ui.next();
+    expect([...game.grid.dust]).not.toEqual(first);
+    expect([...made.ui.before.dust]).toEqual([...game.grid.dust]);
+    // Same again after that: the new one, not the first.
+    const second = [...game.grid.dust];
+    toResults();
+    made.ui.same();
+    expect([...game.grid.dust]).toEqual(second);
   });
 });

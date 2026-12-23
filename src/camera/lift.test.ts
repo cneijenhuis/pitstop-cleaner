@@ -14,7 +14,7 @@ const STOP = 10;
 
 /** A round with its rig and the car's height, stepped like the scene does. */
 function setup(width = 390, height = 844) {
-  const round = new Round({ stop: STOP, dirtiness: 0.6, seed: 1 }, () => ({ coverage: 0, quality: 1 }));
+  const round = new Round({ stop: STOP, dirtiness: 0.6, seed: 1 }, () => ({ coverage: 0, quality: 1, zoneCoverage: 0, restCoverage: 0 }));
   const rig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   rig.setAspect(width / height);
   const plan = stopPlan(STOP);

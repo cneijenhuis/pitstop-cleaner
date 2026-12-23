@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generate } from './generate.ts';
 import { CELL_COUNT, DirtGrid, GLASS_CELLS, GRID_W } from './grid.ts';
-import { coverage, markStart, quality, weightedDirt } from './measure.ts';
+import { cleanedShares, copyDirt, coverage, markStart, quality, weightedDirt } from './measure.ts';
 import { driverZone } from './sight-zone.ts';
 
 const zone = driverZone();
@@ -15,8 +15,8 @@ const near = Math.round(zone.v * 106 - 0.5) * GRID_W + Math.round(zone.u * GRID_
 const far = GLASS_CELLS.find((c) => Math.floor(c / GRID_W) === Math.floor(near / GRID_W))! + 2;
 
 describe('coverage and quality', () => {
-  it('counts dirt in front of the driver three times', () => {
-    expect(zone.weight[near]).toBe(3);
+  it('counts dirt in front of the driver twice', () => {
+    expect(zone.weight[near]).toBe(2);
     expect(zone.weight[far]).toBe(1);
     const g = new DirtGrid(zone.weight);
     g.set('bugs', near, 1);
@@ -26,8 +26,8 @@ describe('coverage and quality', () => {
     const inside = coverage(g);
     g.set('bugs', near, 1);
     g.set('bugs', far, 0);
-    expect(inside).toBeCloseTo(3 * coverage(g), 9);
-    expect(inside).toBeCloseTo(0.75, 9);
+    expect(inside).toBeCloseTo(2 * coverage(g), 9);
+    expect(inside).toBeCloseTo(2 / 3, 9);
   });
 
   it('counts each type by how much it blocks the view', () => {
@@ -67,7 +67,7 @@ describe('coverage and quality', () => {
     expect(one).toBeLessThan(1);
     g.set('smear', far, 0);
     g.set('smear', near, 1);
-    expect(1 - quality(g)).toBeCloseTo(3 * (1 - one), 9);
+    expect(1 - quality(g)).toBeCloseTo(2 * (1 - one), 9);
     for (const c of GLASS_CELLS) g.set('smear', c, 1);
     expect(quality(g)).toBeCloseTo(0, 9);
     expect(coverage(g)).toBe(0);
@@ -77,5 +77,20 @@ describe('coverage and quality', () => {
     const g = generate(5, 0);
     expect(coverage(g)).toBe(1);
     expect(quality(g)).toBe(1);
+  });
+});
+
+describe('the sight zone and the rest by themselves', () => {
+  it('says what share of each was cleaned', () => {
+    const g = generate(5, 0.6);
+    const start = copyDirt(g);
+    expect(cleanedShares(start, g, zone.inside)).toEqual({ zoneCoverage: 0, restCoverage: 0 });
+    for (const c of GLASS_CELLS) if (zone.inside[c] !== 1) for (const f of DIRT) g.set(f, c, 0);
+    expect(cleanedShares(start, g, zone.inside)).toEqual({ zoneCoverage: 0, restCoverage: 1 });
+    clean(g);
+    expect(cleanedShares(start, g, zone.inside)).toEqual({ zoneCoverage: 1, restCoverage: 1 });
+    // A copy taken again follows the windscreen; a clean start counts as done.
+    copyDirt(g, start);
+    expect(cleanedShares(start, g, zone.inside)).toEqual({ zoneCoverage: 1, restCoverage: 1 });
   });
 });

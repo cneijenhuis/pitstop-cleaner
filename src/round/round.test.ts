@@ -6,7 +6,7 @@ import { CARD_GUARD, DEFAULT_STOP, PULL_OFF, Round, STUMBLE_TIME, parseStop } fr
 const DT = 1 / 60;
 
 function setup(stop = 30) {
-  const measure = vi.fn(() => ({ coverage: 0.5, quality: 0.9 }));
+  const measure = vi.fn(() => ({ coverage: 0.5, quality: 0.9, zoneCoverage: 0.6, restCoverage: 0.4 }));
   const round = new Round({ stop, dirtiness: 0.6, seed: 7 }, measure);
   let steps = 0;
   const step = () => {
@@ -71,7 +71,7 @@ describe('round', () => {
     run(4);
     expect(round.phase).toBe('leaving');
     expect(measure).toHaveBeenCalledTimes(1);
-    expect(round.record).toEqual({ coverage: 0.5, quality: 0.9, overrun: 0, stumbles: 0, hoodTime: expect.closeTo(5 - JUMP_DURATION, 1) });
+    expect(round.record).toEqual({ coverage: 0.5, quality: 0.9, zoneCoverage: 0.6, restCoverage: 0.4, overrun: 0, stumbles: 0, hoodTime: expect.closeTo(5 - JUMP_DURATION, 1) });
     round.jump();
     expect(round.stance.at).toBe('standing');
     run(LEAVE_TIME);

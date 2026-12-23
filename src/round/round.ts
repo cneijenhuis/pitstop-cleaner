@@ -31,12 +31,18 @@ export interface RoundSettings {
 export interface RoundRecord {
   coverage: number;
   quality: number;
+  /** The cleaned share inside the driver's sight zone, and outside it. */
+  zoneCoverage: number;
+  restCoverage: number;
   /** Seconds the player held the car beyond the crew's work, at most `PULL_OFF`. */
   overrun: number;
   stumbles: number;
   /** Seconds on the hood. */
   hoodTime: number;
 }
+
+/** What is measured on the windscreen. */
+export type Measured = Pick<RoundRecord, 'coverage' | 'quality' | 'zoneCoverage' | 'restCoverage'>;
 
 /** Where the player is. */
 export type Stance =
@@ -72,7 +78,7 @@ export class Round {
 
   constructor(
     settings: RoundSettings,
-    private readonly measure: () => { coverage: number; quality: number },
+    private readonly measure: () => Measured,
   ) {
     this.options = settings;
   }
@@ -192,8 +198,7 @@ export class Round {
       this.leap('standing');
     }
     if (this.place === 'standing' && this.t >= stop - EPS) {
-      const { coverage, quality } = this.measure();
-      this.result = { coverage, quality, overrun: this.late, stumbles: this.stumbled === null ? 0 : 1, hoodTime: this.hoodTime };
+      this.result = { ...this.measure(), overrun: this.late, stumbles: this.stumbled === null ? 0 : 1, hoodTime: this.hoodTime };
       this.enter('leaving', 0);
     }
   }

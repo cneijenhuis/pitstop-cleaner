@@ -75,13 +75,13 @@ describe('sight zone', () => {
     expect(mean(right.inside)).toBeLessThan(mean(zone.inside) - 3);
   });
 
-  it('weighs cells 3 inside, fading to 1 over 3 cm outside', () => {
+  it('weighs cells 2 inside, fading to 1 over 3 cm outside', () => {
     let between = 0;
     for (const c of GLASS_CELLS) {
       const w = zone.weight[c]!;
       expect(w).toBeGreaterThanOrEqual(1);
-      expect(w).toBeLessThanOrEqual(3);
-      if (zone.inside[c]) expect(w).toBe(3);
+      expect(w).toBeLessThanOrEqual(2);
+      if (zone.inside[c]) expect(w).toBe(2);
       else if (w > 1) between++;
     }
     const inside = GLASS_CELLS.filter((c) => zone.inside[c] === 1).length;

@@ -1,49 +1,147 @@
-/* The round's few things on screen, as plain DOM over the canvas: a hint and the end card. The time
- * left is not shown: the crew tells it, as in a real stop. */
+/* The round's things on screen, as plain DOM over the canvas: a hint while playing and the results screen
+ * after it. Nothing tells the time or the state of the glass during a stop: the crew does, as in a real one. */
+import { GLASS_UV_SIZE } from '../scene/windscreen.ts';
+import type { SightZone } from '../dirt/sight-zone.ts';
 import { CARD_GUARD } from '../round/round.ts';
 import type { Round, RoundRecord } from '../round/round.ts';
+import { radioLine } from '../score/radio.ts';
+import { score } from '../score/score.ts';
+import type { Score } from '../score/score.ts';
+import { PICTURE_H, PICTURE_W, glassPixels } from './glass-picture.ts';
+import type { PictureCells } from './glass-picture.ts';
 
-/** The end card's lines: share cleaned, share smeared, seconds over the stop. */
-export function cardLines(record: Readonly<RoundRecord>): [label: string, value: string][] {
-  const percent = (share: number) => `${Math.round(share * 100)}%`;
+export interface Results {
+  /** The windscreen as it was made and as it is now. */
+  before: PictureCells;
+  after: PictureCells;
+  zone: Pick<SightZone, 'u' | 'v' | 'radiusU' | 'radiusV'>;
+  /** The next stop with a new windscreen. */
+  next(): void;
+  /** The same stop again. */
+  same(): void;
+}
+
+const lost = (points: number) => (points < 0 ? `−${-points}` : '0');
+
+/** The three parts: what happened, and what it gave or took. */
+export function resultParts(record: Readonly<RoundRecord>, { clean, smears, overrun }: Score): [label: string, what: string, points: string][] {
+  // All of it only where it gives all the points: never "100%" beside less.
+  const cleaned = clean === 100 ? 100 : Math.min(99, Math.floor(record.coverage * 100 + 1e-6));
+  const smeared = Math.round((1 - record.quality) * 100);
   return [
-    ['Cleaned', percent(record.coverage)],
-    ['Smeared', percent(1 - record.quality)],
-    ['Overrun', record.overrun > 0 ? `+${record.overrun.toFixed(1)} s` : 'none'],
+    ['Cleaned', `${cleaned}%`, String(clean)],
+    ['Smeared', smeared === 0 && smears < 0 ? '<1%' : `${smeared}%`, lost(smears)],
+    // Rounded up, as the points are: a second that has begun shows.
+    ['Overrun', overrun < 0 ? `${(Math.ceil(record.overrun * 10 - 1e-4) / 10).toFixed(1)} s` : 'none', lost(overrun)],
   ];
 }
 
-export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => void) {
-  const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement) => {
+export function createRoundUi(overlay: HTMLElement, round: Round, results: Results) {
+  const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement, text = '') => {
     const e = document.createElement(tag);
     e.className = className;
+    if (text) e.textContent = text;
     parent.append(e);
     return e;
   };
+  /** A button that a finger or pen presses on its release, since no click comes while another finger is down
+   * (as for hop off); keyboard and mouse click. */
+  const button = (className: string, parent: HTMLElement, text: string, press: () => void) => {
+    const b = element('button', className, parent, text);
+    b.type = 'button';
+    b.addEventListener('click', press);
+    b.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const r = b.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) press();
+    });
+    return b;
+  };
+
   const hint = element('div', 'hint', overlay);
-  const card = element('div', 'card', overlay);
-  card.hidden = true;
-  card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-label', 'Result of the stop');
-  const list = element('dl', 'result', card);
-  const next = element('button', 'next', card);
-  next.type = 'button';
-  next.textContent = 'Next stop';
-  next.setAttribute('aria-disabled', 'true');
-  // A finger or pen presses on its release, since no click comes while another finger is down (as for hop
-  // off); keyboard and mouse click. The round refuses the input while the card is new, and a second time.
-  next.addEventListener('click', onNext);
-  next.addEventListener('pointerup', (e) => {
-    if (e.pointerType === 'mouse') return;
-    const r = next.getBoundingClientRect();
-    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) onNext();
-  });
+  const screen = element('div', 'results', overlay);
+  screen.hidden = true;
+  const panel = element('div', 'panel', screen);
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Result of the stop');
+
+  const head = element('div', 'head', panel);
+  const total = element('div', 'total', head);
+  const grade = element('div', 'grade', head);
+  const radio = element('p', 'radio', panel);
+  const figure = element('div', 'picture', panel);
+  const canvas = element('canvas', 'glass', figure);
+  canvas.width = PICTURE_W;
+  canvas.height = PICTURE_H;
+  canvas.setAttribute('role', 'img');
+  const views = element('div', 'views', figure);
+  const list = element('dl', 'parts', panel);
+  const actions = element('div', 'actions', panel);
+  // The round refuses both while the screen is new, and a second press.
+  const same = button('same', actions, 'Same again', () => results.same());
+  const next = button('next', actions, 'Next stop', () => results.next());
+  for (const b of [same, next]) b.setAttribute('aria-disabled', 'true');
+
+  let view: 'before' | 'after' = 'after';
+  function draw(): void {
+    canvas.setAttribute('aria-label', `The windscreen ${view} the stop, with the driver's sight zone`);
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.putImageData(new ImageData(glassPixels(results[view]), PICTURE_W, PICTURE_H), 0, 0);
+    const { u, v, radiusU, radiusV } = results.zone;
+    const x = u * PICTURE_W;
+    const y = (1 - v) * PICTURE_H;
+    const rx = (radiusU / (GLASS_UV_SIZE.u * 1000)) * PICTURE_W;
+    const ry = (radiusV / (GLASS_UV_SIZE.v * 1000)) * PICTURE_H;
+    context.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    context.lineWidth = 2.5;
+    context.setLineDash([9, 8]);
+    context.beginPath();
+    context.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+    context.stroke();
+    context.font = '600 19px system-ui, -apple-system, sans-serif';
+    context.textAlign = 'center';
+    context.lineWidth = 4;
+    context.setLineDash([]);
+    context.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    context.fillStyle = '#fff';
+    // Just inside its lower edge: above it the glass may end.
+    context.strokeText('Sight zone', x, y + ry - 10);
+    context.fillText('Sight zone', x, y + ry - 10);
+  }
+  function show(which: 'before' | 'after'): void {
+    view = which;
+    before.setAttribute('aria-pressed', String(which === 'before'));
+    after.setAttribute('aria-pressed', String(which === 'after'));
+    draw();
+  }
+  // A finger's release and the click after it come here twice: drawn only on a change.
+  const choose = (which: 'before' | 'after') => () => {
+    if (view !== which) show(which);
+  };
+  const before = button('view', views, 'Before', choose('before'));
+  const after = button('view', views, 'After', choose('after'));
+
+  function open(record: Readonly<RoundRecord>): void {
+    const points = score(record);
+    total.textContent = String(points.total);
+    grade.textContent = points.grade;
+    grade.setAttribute('aria-label', `Grade ${points.grade}`);
+    radio.textContent = `“${radioLine(record, points, round.settings.seed)}”`;
+    list.replaceChildren();
+    for (const [label, what, value] of resultParts(record, points)) {
+      element('dt', '', list, label);
+      element('dd', 'what', list, what);
+      element('dd', 'points', list, value);
+    }
+    show('after');
+  }
 
   // Over everything, but no tap ever meets it.
   const dark = element('div', 'dark', overlay);
   dark.setAttribute('aria-hidden', 'true');
 
-  const shown = { hint: '', card: false, ready: false };
+  const shown = { hint: '', results: false, ready: false };
   return {
     /** Call once per frame; the DOM is only written when something changed. */
     update(): void {
@@ -56,22 +154,16 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
       }
 
       const record = moment.phase === 'over' ? round.record : null;
-      if (!!record !== shown.card) {
-        shown.card = !!record;
-        card.hidden = !record;
-        if (record) {
-          list.replaceChildren();
-          for (const [label, value] of cardLines(record)) {
-            element('dt', '', list).textContent = label;
-            element('dd', '', list).textContent = value;
-          }
-        }
+      if (!!record !== shown.results) {
+        shown.results = !!record;
+        screen.hidden = !record;
+        if (record) open(record);
       }
-      // Greyed until it takes a press.
+      // Greyed until they take a press.
       const ready = !!record && moment.t >= CARD_GUARD;
       if (ready !== shown.ready) {
         shown.ready = ready;
-        next.setAttribute('aria-disabled', String(!ready));
+        for (const b of [same, next]) b.setAttribute('aria-disabled', String(!ready));
       }
     },
     /** The box is made ready for the next stop: a short dark moment, in which old wheels and dirt change. */
@@ -79,7 +171,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, onNext: () => 
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) dark.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 240, easing: 'ease-out' });
     },
     dispose(): void {
-      for (const e of [hint, card, dark]) e.remove();
+      for (const e of [hint, screen, dark]) e.remove();
     },
   };
 }

@@ -12,7 +12,8 @@ import { fovFor } from './camera/controller.ts';
 import { generate } from './dirt/generate.ts';
 import type { DirtParams } from './dirt/params.ts';
 import { soil } from './dirt/generate.ts';
-import { coverage, quality } from './dirt/measure.ts';
+import { cleanedShares, copyDirt, coverage, quality } from './dirt/measure.ts';
+import { driverZone } from './dirt/sight-zone.ts';
 import { DEFAULT_STOP, Round } from './round/round.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
@@ -73,6 +74,9 @@ export function createScene(
   car.reflect(env);
 
   const grid = generate(dirt.seed, dirt.dirtiness);
+  /** The windscreen as it came in, for the results. */
+  const before = copyDirt(grid);
+  const zone = driverZone();
   const drawnDirt = addDirt(car.windscreen.material, grid);
 
   const hands = createHands(env);
@@ -82,6 +86,7 @@ export function createScene(
   const round = new Round({ stop: options.stop ?? DEFAULT_STOP, dirtiness: dirt.dirtiness, seed: dirt.seed }, () => ({
     coverage: coverage(grid),
     quality: quality(grid),
+    ...cleanedShares(before, grid, zone.inside),
   }));
   const plan = stopPlan(round.settings.stop);
   /** How high the car stands, now and one step earlier. */
@@ -91,10 +96,11 @@ export function createScene(
   /** Takes the car's coordinates, in which the glass, the hands and the tools live, to the camera's. */
   const carView = new Matrix4();
   const raised = new Matrix4();
-  /** The end card's button: the same pit box, a fresh windscreen in the same grid and textures. */
-  function nextStop(): void {
-    if (!round.next((options.nextSeed ?? (() => dirt.seed))())) return;
+  /** The results' buttons: the same pit box, a windscreen in the same grid and textures. */
+  function restart(seed: number): void {
+    if (!round.next(seed)) return;
     soil(grid, round.settings.seed, round.settings.dirtiness);
+    copyDirt(grid, before);
     camRig.controller.reset();
     lift = prevLift = 0;
     tools.reset();
@@ -102,6 +108,7 @@ export function createScene(
     controls.select('cloth');
     ui?.cover();
   }
+  const nextStop = () => restart((options.nextSeed ?? (() => dirt.seed))());
   const player: InputTarget = {
     get currentPhase() {
       return camRig.controller.currentPhase;
@@ -121,7 +128,8 @@ export function createScene(
   // The pose of the last step, head bob included: what the picture shows, to within a fraction of a step.
   const screen = (): ScreenView => ({ pose: camRig.controller.view, ...size });
   const hud = overlay && createHud(overlay, controls, player, (at: ScreenPoint) => screenToGlass(screen(), at) !== null);
-  const ui = overlay && createRoundUi(overlay, round, nextStop);
+  const ui =
+    overlay && createRoundUi(overlay, round, { before, after: grid, zone, next: nextStop, same: () => restart(round.settings.seed) });
 
   /** Hands the tools what the player did since the last step, on the glass. */
   function useTools(dt: number): void {

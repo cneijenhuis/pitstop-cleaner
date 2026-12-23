@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CARD_GUARD, Round } from '../round/round.ts';
-import { cardLines, createRoundUi } from './round-ui.ts';
+import { score } from '../score/score.ts';
+import { PICTURE_H, PICTURE_W } from './glass-picture.ts';
+import { createRoundUi, resultParts } from './round-ui.ts';
+import type { Results } from './round-ui.ts';
 
 /** Just enough of a DOM element for the round's display. */
 class Fake extends EventTarget {
@@ -30,49 +33,101 @@ class Fake extends EventTarget {
     return { left: 0, top: 0, right: 100, bottom: 50 };
   }
   remove() {}
+  width = 0;
+  height = 0;
+  /** Set by a test that watches what is drawn. */
+  context: object | null = null;
+  getContext() {
+    return this.context;
+  }
 }
+
+const cells = () => ({ dust: new Float32Array(176 * 106), bugs: new Float32Array(176 * 106), rubber: new Float32Array(176 * 106) });
+const results = (): Results => ({ before: cells(), after: cells(), zone: { u: 0.5, v: 0.5, radiusU: 200, radiusV: 150 }, next: vi.fn(), same: vi.fn() });
+const measured = { coverage: 0.5, quality: 0.9, zoneCoverage: 0.5, restCoverage: 0.5 };
+
+/** The overlay with its display, and the parts of the results screen. */
+function setup(round: Round) {
+  vi.stubGlobal('document', { createElement: () => new Fake() });
+  const overlay = new Fake();
+  const actions = results();
+  const ui = createRoundUi(overlay as unknown as HTMLElement, round, actions);
+  const [hint, screen] = overlay.children as [Fake, Fake];
+  const [panel] = screen.children as [Fake];
+  const [head, radio, figure, list, buttons] = panel.children as [Fake, Fake, Fake, Fake, Fake];
+  const [total, grade] = head.children as [Fake, Fake];
+  const [canvas, views] = figure.children as [Fake, Fake];
+  const [before, after] = views.children as [Fake, Fake];
+  const [same, next] = buttons.children as [Fake, Fake];
+  return { overlay, ui, actions, hint, screen, total, grade, radio, list, canvas, before, after, same, next };
+}
+
+const release = (to: Fake, pointerType: string, clientX = 10) =>
+  to.dispatchEvent(Object.assign(new Event('pointerup'), { pointerType, clientX, clientY: 10 }));
 
 describe('the round on screen', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('shows the hints, no time, then the card, whose button takes a finger on its release', () => {
-    vi.stubGlobal('document', { createElement: () => new Fake() });
-    const overlay = new Fake();
-    const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => ({ coverage: 0.5, quality: 0.9 }));
-    const onNext = vi.fn();
-    const ui = createRoundUi(overlay as unknown as HTMLElement, round, onNext);
-    const [hint, card] = overlay.children as [Fake, Fake];
+  it('shows the hints, no time and nothing of the result, then the results', () => {
+    const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured);
+    const { ui, actions, hint, screen, total, grade, radio, list, same, next } = setup(round);
     const run = (seconds: number) => {
       for (let i = 0; i < Math.round(seconds * 60); i++) round.step(1 / 60);
       ui.update();
     };
     run(0);
-    expect([hint.textContent, card.hidden]).toEqual(['Tap to start', true]);
+    expect([hint.textContent, screen.hidden]).toEqual(['Tap to start', true]);
     round.start();
     run(4);
-    expect([hint.textContent, card.hidden]).toEqual(['Tap to jump on', true]);
+    expect([hint.textContent, screen.hidden]).toEqual(['Tap to jump on', true]);
+    expect([total.textContent, list.children.length]).toEqual(['', 0]);
     run(10 + 3);
-    expect(card.hidden).toBe(false);
-    const [list, next] = card.children as [Fake, Fake];
+    expect(screen.hidden).toBe(false);
+    const points = score({ ...measured, overrun: 0 });
+    expect([total.textContent, grade.textContent]).toEqual([String(points.total), 'D']);
+    expect(radio.textContent).toMatch(/^“.+”$/);
     expect(list.children.map((c) => c.textContent)).toContain('50%');
-    expect(next.attributes['aria-disabled']).toBe('true');
+    expect([same, next].map((b) => b.attributes['aria-disabled'])).toEqual(['true', 'true']);
     run(CARD_GUARD + 0.05);
-    expect(next.attributes['aria-disabled']).toBe('false');
-    const release = (pointerType: string, clientX: number) =>
-      next.dispatchEvent(Object.assign(new Event('pointerup'), { pointerType, clientX, clientY: 10 }));
-    release('mouse', 10);
-    release('touch', 300);
-    expect(onNext).not.toHaveBeenCalled();
-    release('touch', 10);
-    expect(onNext).toHaveBeenCalledTimes(1);
+    expect([same, next].map((b) => b.attributes['aria-disabled'])).toEqual(['false', 'false']);
+    release(next, 'mouse');
+    release(next, 'touch', 300);
+    expect(actions.next).not.toHaveBeenCalled();
+    release(next, 'touch');
+    expect(actions.next).toHaveBeenCalledTimes(1);
+    expect(actions.same).not.toHaveBeenCalled();
+    release(same, 'touch');
+    expect(actions.same).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the glass once when the results open, and once per switch', () => {
+    vi.stubGlobal('ImageData', class {
+      constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {}
+    });
+    const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured);
+    const { ui, canvas, before, after } = setup(round);
+    const putImageData = vi.fn();
+    const ignore = () => {};
+    canvas.context = { putImageData, setLineDash: ignore, beginPath: ignore, ellipse: ignore, stroke: ignore, strokeText: ignore, fillText: ignore };
+    expect([canvas.width, canvas.height]).toEqual([PICTURE_W, PICTURE_H]);
+    round.start();
+    for (let i = 0; i < 18 * 60; i++) {
+      round.step(1 / 60);
+      ui.update();
+    }
+    expect(putImageData).toHaveBeenCalledTimes(1);
+    expect(after.attributes['aria-pressed']).toBe('true');
+    release(before, 'touch');
+    before.dispatchEvent(new Event('click'));
+    expect(putImageData).toHaveBeenCalledTimes(2);
+    expect([before.attributes['aria-pressed'], canvas.attributes['aria-label']]).toEqual(['true', expect.stringContaining('before')]);
+    after.dispatchEvent(new Event('click'));
+    expect(putImageData).toHaveBeenCalledTimes(3);
   });
 
   it('says so when the player jumps too early', () => {
-    vi.stubGlobal('document', { createElement: () => new Fake() });
-    const overlay = new Fake();
-    const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => ({ coverage: 0, quality: 1 }));
-    const ui = createRoundUi(overlay as unknown as HTMLElement, round, () => {});
-    const hint = overlay.children[0]!;
+    const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured);
+    const { ui, hint } = setup(round);
     const words: string[] = [];
     round.start();
     for (let i = 0; i < 300; i++) {
@@ -85,9 +140,7 @@ describe('the round on screen', () => {
   });
 
   it('covers the change to the next stop for a moment, except with reduced motion', () => {
-    vi.stubGlobal('document', { createElement: () => new Fake() });
-    const overlay = new Fake();
-    const ui = createRoundUi(overlay as unknown as HTMLElement, new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => ({ coverage: 0, quality: 1 })), () => {});
+    const { overlay, ui } = setup(new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured));
     const animate = vi.fn();
     Object.assign(overlay.children.find((c) => c.className === 'dark')!, { animate });
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
@@ -100,13 +153,25 @@ describe('the round on screen', () => {
   });
 });
 
-describe('end card', () => {
-  it('says what was cleaned, smeared and overrun', () => {
-    expect(cardLines({ coverage: 0.834, quality: 0.94, overrun: 0, stumbles: 0, hoodTime: 1 })).toEqual([
-      ['Cleaned', '83%'],
-      ['Smeared', '6%'],
-      ['Overrun', 'none'],
+describe('the parts of a result', () => {
+  const parts = (coverage: number, quality: number, overrun: number) => {
+    const record = { coverage, quality, overrun, zoneCoverage: coverage, restCoverage: coverage, stumbles: 0, hoodTime: 1 };
+    return resultParts(record, score(record));
+  };
+
+  it('says what happened and what it gave or took', () => {
+    expect(parts(0.96, 1, 1.2)).toEqual([
+      ['Cleaned', '96%', '75'],
+      ['Smeared', '0%', '0'],
+      ['Overrun', '1.2 s', '−20'],
     ]);
-    expect(cardLines({ coverage: 1, quality: 1, overrun: 15, stumbles: 0, hoodTime: 1 })[2]).toEqual(['Overrun', '+15.0 s']);
+    expect(parts(0.96, 1, 0)[2]).toEqual(['Overrun', 'none', '0']);
+  });
+
+  it('never shows 100% beside less than 100 points, nor a second begun as none', () => {
+    expect(parts(0.997, 1, 0)[0]).toEqual(['Cleaned', '99%', '99']);
+    expect(parts(0.999, 1, 0)[0]).toEqual(['Cleaned', '100%', '100']);
+    expect(parts(1, 1, 1.02)[2]).toEqual(['Overrun', '1.1 s', '−20']);
+    expect(parts(0.96, 0.997, 0)[1]).toEqual(['Smeared', '<1%', '−2']);
   });
 });
