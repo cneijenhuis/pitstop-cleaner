@@ -33,7 +33,7 @@ for (let j = 0; j < GRID_H; j++) {
 /** Indices of the cells on the visible glass, for loops that must not visit the others. */
 export const GLASS_CELLS = Uint16Array.from(Array.from(GLASS_MASK.keys()).filter((i) => GLASS_MASK[i] === 1));
 
-export const FIELDS = ['dust', 'bugs', 'rubber', 'smear', 'fluid'] as const;
+export const FIELDS = ['dust', 'bugs', 'rubber', 'smear', 'fluid', 'soak'] as const;
 export type Field = (typeof FIELDS)[number];
 
 /**
@@ -48,6 +48,8 @@ export class DirtGrid {
   readonly rubber = new Float32Array(CELL_COUNT);
   readonly smear = new Float32Array(CELL_COUNT);
   readonly fluid = new Float32Array(CELL_COUNT);
+  /** How long the fluid has worked on the dirt: 1 is 2.5 seconds on fully wet glass. */
+  readonly soak = new Float32Array(CELL_COUNT);
   /** Rises on every change, so that readers (the texture upload) can skip unchanged frames. */
   version = 0;
   /** Weighted dirt the windscreen started with (see `markStart` in measure.ts). */

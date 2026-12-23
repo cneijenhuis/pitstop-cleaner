@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Tool logic
-- [ ] 1.1 Field `soak` in `src/dirt/grid.ts`. Verify: Vitest that measurements ignore it and limits hold.
+- [x] 1.1 Field `soak` in `src/dirt/grid.ts`. Verify: Vitest that measurements ignore it and limits hold.
 - [ ] 1.2 `src/tools/`: screen point to glass, spray, soaking, wipe, smears. Verify: Vitest for every scenario of `cleaning-tools` that needs no input, including frame-rate independence and gaps.
 - [ ] 1.3 Tune against the scripted good and careless stop. Verify: Vitest for both; report the numbers.
 

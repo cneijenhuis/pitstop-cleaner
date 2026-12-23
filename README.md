@@ -45,7 +45,7 @@ Drag (touch or mouse) to look around while standing; tap, click or press Space t
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull), `hand-bottle.ts`,
   `hand-cloth.ts`, `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
-  UVs: dust, bugs, rubber, smear, fluid), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
+  UVs: dust, bugs, rubber, smear, fluid, soak), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
   (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip

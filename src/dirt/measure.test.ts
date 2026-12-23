@@ -47,12 +47,15 @@ describe('coverage and quality', () => {
     expect(coverage(g)).toBe(1);
   });
 
-  it('ignores fluid', () => {
+  it('ignores fluid and soaking', () => {
     const g = generate(5, 0.6);
     for (const c of GLASS_CELLS) g.set('bugs', c, 0);
     g.set('smear', near, 1);
     const before = [coverage(g), quality(g)];
-    for (const c of GLASS_CELLS) g.set('fluid', c, 1);
+    for (const c of GLASS_CELLS) {
+      g.set('fluid', c, 1);
+      g.set('soak', c, 1);
+    }
     expect([coverage(g), quality(g)]).toEqual(before);
   });
 

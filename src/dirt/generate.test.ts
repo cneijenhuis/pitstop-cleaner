@@ -41,10 +41,10 @@ function blobs(data: Float32Array, threshold: number) {
   return found;
 }
 
-/** FNV-1a over all fields in steps of 1/255. */
+/** FNV-1a over the dirt, smears and fluid in steps of 1/255. */
 function checksum(g: DirtGrid): number {
   let h = 0x811c9dc5;
-  for (const f of FIELDS) for (const v of g[f]) h = Math.imul(h ^ Math.round(v * 255), 0x01000193);
+  for (const f of ['dust', 'bugs', 'rubber', 'smear', 'fluid'] as const) for (const v of g[f]) h = Math.imul(h ^ Math.round(v * 255), 0x01000193);
   return h >>> 0;
 }
 
