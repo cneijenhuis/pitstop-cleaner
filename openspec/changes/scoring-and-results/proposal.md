@@ -2,29 +2,33 @@
 
 ## Why
 
-The score has to reward three things the player can feel: cleaning a lot of the screen, cleaning it well, and not holding up the car. It must be explainable at a glance so players know what to improve.
+A stop needs a result that says how good it was and what to do better. Practised players reach 96 to 98% cleaned, so points that simply follow the percentage would put nearly everyone above 90.
 
 ## What Changes
 
-- **Score** from three parts, all computed from the round result by pure functions:
-  - **Coverage** points: how much of the screen is clean, weighted towards the driver's sight zone.
-  - **Quality** points: fewer smears score more, but only in proportion to coverage, so an untouched windscreen scores 0.
-  - **Overrun penalty**: heavy penalty points per second the car was held after the crew finished. (The early-jump stumble needs no separate penalty: it costs cleaning time.)
-- The total is shown as points from 0 to 100: coverage and quality together make up the 100, the overrun penalty is subtracted, and the total never goes below 0.
-- Exact weights in the design, tuned so that a sloppy on-time stop and a perfect stop with a few seconds of overrun both score less than a good on-time stop.
-- Grade from the total (for example D to S) and a short driver radio line as feedback ("Can't see a thing!" up to "Crystal clear, thanks!").
-- **Results screen** over the scene: total, grade, the three parts with their values, a before/after view of the windscreen with the sight zone, and buttons to retry the same stop or start a new one.
-- Nothing is shown during cleaning: no timer, and no coverage or quality meter: like a real cleaner, the player judges the glass by eye, and both are revealed on the results screen.
+- **Points from 0 to 100**, computed by pure functions from the round's record:
+  - *Clean glass*: a curve on the cleaned share in which the last few percent count most (90% gives 50 points, 96% gives 75, 98% gives 88).
+  - *Smears* take points away as if that share of the glass were still dirty.
+  - *Overrun* takes 10 points for every second started. The total never goes below 0.
+- **Grade** S, A, B, C or D and one line from the driver on the radio, which names the main fault.
+- **Results screen** in place of the provisional card: points, grade, radio line, the three parts, the windscreen before and after with the driver's sight zone, and buttons for the same stop again and a new one.
+- The **sight zone counts double** instead of three times.
+- Still nothing on the screen while cleaning: no timer, no coverage or quality.
+
+## Out of scope
+
+- Best scores, difficulty levels and the harder dirt (`game-shell`). The dirt of the normal stop stays as it is.
 
 ## Capabilities
 
 ### New Capabilities
-- `scoring`: Score parts, weights, penalties and grade.
-- `results-screen`: The results overlay, before/after view, radio line, retry and next actions.
+- `scoring`: Points, penalties, grade and radio line.
+- `results-screen`: What is shown after a stop and how it goes on from there.
 
 ### Modified Capabilities
-None.
+- `pitstop-round`: The provisional end card goes.
+- `windscreen-dirt`: Weight of the sight zone.
 
 ## Impact
 
-`src/score/` (pure, unit tested), `src/ui/results.ts`, `src/ui/hud.ts`. Depends on `pitstop-round` and `windscreen-dirt`.
+`src/score/` (pure, unit tested), `src/ui/`, `src/dirt/sight-zone.ts`, `src/scene.ts`. Depends on `pitstop-round` and `windscreen-dirt`.
