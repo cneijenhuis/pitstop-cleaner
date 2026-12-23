@@ -29,7 +29,14 @@ export class Controls {
 
   /** A finger or pen went down on the canvas. Only one at a time uses a tool. */
   press(id: number, at: ScreenPoint): void {
-    this.finger ??= { id, at };
+    if (this.finger) return;
+    this.finger = { id, at };
+    this.dab(at);
+  }
+
+  /** A press that does not move still cleans: a move of no length. */
+  private dab(at: ScreenPoint): void {
+    if (this.use()?.action === 'wipe') this.moves.push({ action: 'wipe', from: at, to: at });
   }
 
   move(id: number, at: ScreenPoint): void {
@@ -41,7 +48,11 @@ export class Controls {
 
   /** A finger went up or was cancelled, on the canvas or on the bottle. */
   lift(id: number, time = 0, cancelled = false): void {
-    if (this.finger?.id === id) this.finger = null;
+    if (this.finger?.id === id) {
+      this.finger = null;
+      // A cancelled press was no press: drop its dab.
+      if (cancelled) this.moves = this.moves.filter((m) => m.from !== m.to);
+    }
     const bottle = this.bottle;
     if (bottle?.id !== id) return;
     this.bottle = null;
@@ -64,7 +75,10 @@ export class Controls {
     this.cursor = at;
     if (from) this.track(from, at, true);
     for (const [button, bit] of BITS) {
-      if (buttons & bit && !(this.mouseButtons & bit)) this.pressed.push(button);
+      if (buttons & bit && !(this.mouseButtons & bit)) {
+        this.pressed.push(button);
+        if (!this.finger) this.dab(at);
+      }
       else if (!(buttons & bit)) this.pressed = this.pressed.filter((b) => b !== button);
     }
     this.mouseButtons = buttons;
@@ -103,7 +117,7 @@ export class Controls {
   }
 
   private track(from: ScreenPoint, to: ScreenPoint, mouse = false): void {
-    if (mouse && this.finger) return;
+    if ((mouse && this.finger) || (from.x === to.x && from.y === to.y)) return;
     const use = this.use();
     if (use) this.moves.push({ action: use.action, from, to });
   }

@@ -230,12 +230,13 @@ export function isOnVisibleGlass(u: number, v: number): boolean {
  * The point need not be on the glass (see `isOnGlass`).
  */
 export function glassHit(origin: Vec3, dir: Vec3, lift = 0): [u: number, v: number] | null {
-  let hit = coneHit(origin, dir);
-  // The lift runs along the normal, which only depends on the angle: shift the ray back by it and repeat.
-  for (let n = 0; n < 3 && hit && lift; n++) {
-    const up = glassNormal(hit.phi);
-    hit = coneHit({ x: origin.x - up.x * lift, y: origin.y - up.y * lift, z: origin.z - up.z * lift }, dir);
-  }
+  const shifted = (phi: number) => {
+    const up = glassNormal(phi);
+    return coneHit({ x: origin.x - up.x * lift, y: origin.y - up.y * lift, z: origin.z - up.z * lift }, dir);
+  };
+  // At the sides a ray can see the lifted glass and still pass the cone itself: start from a side angle then.
+  let hit = coneHit(origin, dir) ?? (lift ? (shifted(GLASS.phiBottom) ?? shifted(-GLASS.phiBottom)) : null);
+  for (let n = 0; n < 6 && hit && lift; n++) hit = shifted(hit.phi);
   return hit && toUv(flat(hit.phi, hit.m));
 }
 

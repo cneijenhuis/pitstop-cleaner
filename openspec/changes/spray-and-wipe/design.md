@@ -15,7 +15,7 @@ The dirt grid, its look and the hands exist; nothing changes the grid yet. The h
 - Screen point to glass: a ray from the hood camera onto the cone (`windscreen.ts`), solved directly, giving millimetres on the unrolled glass. Tools work in those millimetres.
 - New field `soak` (0 to 1, where 1 is 2.5 s on fully wet glass). It grows with fluid x time and is cleared when the fluid is wiped away. A type is loosened by `min(1, soak / need)`, with need 0.12 for dust and smears, 0.4 for rubber, 1 for bugs.
 - Spray: radius 85 mm, soft edge, full in the middle after 0.4 s.
-- Wipe: the cloth is a rounded rectangle, 200 x 140 mm, long side across the stroke. A cell's removal grows with the length of the path that passes over it, as `1 - (1 - rate)^(length / 140 mm)`, so that events, frame rate and speed do not matter. Loosened dirt: rate 0.97. Dry dirt: dust 0.5, rubber 0.25, bugs 0.1. Smear added in proportion to the dry dirt met. Start values, tuned against the scripted stops.
+- Wipe: the cloth is a rounded rectangle, 200 x 140 mm, long side across the stroke. A cell's removal grows with the length of the path that passes over it, as `1 - (1 - rate)^(length / 140 mm)`, so that events, frame rate and speed do not matter. Loosened dirt: rate 0.97. Dry dirt: dust 0.35, rubber 0.25, bugs 0.1. Smear added in proportion to the dry dirt met. A press that does not move cleans like 40 mm of path, so that a dab counts. Start values, tuned against the scripted stops.
 - Smears clean like dust: wet them and wipe. The mistake costs time, not the round.
 
 ### Look

@@ -70,7 +70,7 @@ describe('screenToGlass', () => {
   it('cuts a move into connected pieces and leaves out what lies beside the glass', () => {
     const { view } = hood(390, 844);
     const whole = glassSegments(view, { x: 80, y: 420 }, { x: 310, y: 420 });
-    expect(whole.length).toBeGreaterThan(20);
+    expect(whole.length).toBeGreaterThan(10);
     for (let i = 1; i < whole.length; i++) expect(whole[i]![0]).toEqual(whole[i - 1]![1]);
     // Off the top and back again in one move each way.
     const out = glassSegments(view, { x: 195, y: 420 }, { x: 195, y: 100 });

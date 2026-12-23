@@ -21,6 +21,8 @@ export function createHud(
     b.setAttribute('aria-label', label);
     b.textContent = text;
     b.hidden = true;
+    // A mouse click must not leave the focus here: Space sprays.
+    b.addEventListener('mousedown', (e) => e.preventDefault());
     overlay.append(b);
     return b;
   };

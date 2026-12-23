@@ -16,7 +16,9 @@ export const CLOTH_WIDTH = 200;
 export const CLOTH_CORNER = 25;
 /** Share taken by a whole cloth length passing over a cell: loosened, and dry by kind. */
 export const LOOSE_RATE = 0.97;
-export const DRY_RATE = { dust: 0.5, rubber: 0.25, bugs: 0.1 } as const;
+export const DRY_RATE = { dust: 0.35, rubber: 0.25, bugs: 0.1 } as const;
+/** A press without moving counts as this much path (mm). */
+export const PRESS_LENGTH = 40;
 /** Smear laid down per cloth length over dry dirt, per unit of how much that dirt blocks the view. */
 export const SMEAR_GAIN = 2.6;
 /** Less fluid than this is gone, and less smear once no new one is being laid: nobody could see it. */

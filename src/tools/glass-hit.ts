@@ -43,6 +43,26 @@ export function screenToGlass(view: ScreenView, at: ScreenPoint): GlassPoint | n
 /** Screen distance between the samples of a move, in pixels. */
 const STEP_PX = 4;
 
+/** Longest merged piece and how far its points may lie off it, millimetres. */
+const MERGE_LENGTH = 40;
+const MERGE_OFF = 2;
+
+/** Adds a piece, lengthening the one before when both make a nearly straight line: every wipe costs. */
+function append(segments: [GlassPoint, GlassPoint][], from: GlassPoint, to: GlassPoint): void {
+  const last = segments[segments.length - 1];
+  if (last && last[1] === from) {
+    const [start] = last;
+    const dx = to.x - start.x;
+    const dy = to.y - start.y;
+    const length = Math.hypot(dx, dy);
+    if (length > 0 && length <= MERGE_LENGTH && Math.abs((from.x - start.x) * dy - (from.y - start.y) * dx) <= MERGE_OFF * length) {
+      last[1] = to;
+      return;
+    }
+  }
+  segments.push([from, to]);
+}
+
 /**
  * The pieces of a straight screen move that run over the glass, as segments on the glass. The move is
  * sampled closely, so a fast drag that leaves the glass and returns leaves out just what lies beside it.
@@ -53,7 +73,7 @@ export function glassSegments(view: ScreenView, from: ScreenPoint, to: ScreenPoi
   let last = screenToGlass(view, from);
   for (let i = 1; i <= n; i++) {
     const next = screenToGlass(view, { x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n });
-    if (last && next) segments.push([last, next]);
+    if (last && next) append(segments, last, next);
     last = next;
   }
   return segments;

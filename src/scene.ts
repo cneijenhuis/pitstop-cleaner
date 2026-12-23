@@ -113,6 +113,8 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
     resize(next: CanvasSize) {
       renderer.setPixelRatio(next.pixelRatio);
       renderer.setSize(next.width, next.height, false);
+      // Screen points held by the controls mean other places on a canvas of another size.
+      if (next.width !== size.width || next.height !== size.height) controls.release();
       camRig.setAspect(next.aspect);
       size = { width: next.width, height: next.height, fovY: fovFor(next.aspect) };
       hands.resize(next.aspect, size.fovY);

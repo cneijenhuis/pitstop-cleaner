@@ -158,7 +158,7 @@ describe('wiping', () => {
     const grid = evenly(0.2, 0.2, 0.2);
     wipeOnce(new Tools(grid));
     const [dust, rubber, bugs] = (['dust', 'rubber', 'bugs'] as const).map((f) => 1 - sum(grid, f) / (lane.length * 0.2));
-    expect(dust).toBeCloseTo(0.5, 2);
+    expect(dust).toBeCloseTo(0.35, 2);
     expect(rubber).toBeCloseTo(0.25, 2);
     expect(bugs).toBeCloseTo(0.1, 2);
     const little = evenly(0.04, 0.04, 0.04);

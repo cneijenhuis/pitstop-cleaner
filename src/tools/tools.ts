@@ -1,5 +1,6 @@
 import type { DirtGrid } from '../dirt/grid.ts';
 import type { GlassPoint } from './glass-hit.ts';
+import { PRESS_LENGTH } from './values.ts';
 import { WetCells } from './soak.ts';
 import { spray } from './spray.ts';
 import { underCloth, wipe } from './wipe.ts';
@@ -45,7 +46,13 @@ export class Tools {
     if (action === 'wipe') {
       for (const [from, to] of strokes) {
         const length = Math.hypot(to.x - from.x, to.y - from.y);
-        if (length <= 0) continue;
+        if (length <= 0) {
+          const half = PRESS_LENGTH / 2;
+          const { x, y } = state.direction;
+          wipe(this.grid, { x: from.x - x * half, y: from.y - y * half }, { x: from.x + x * half, y: from.y + y * half }, met);
+          this.cloth = from;
+          continue;
+        }
         travelled += length;
         state.direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
         wipe(this.grid, from, to, met);

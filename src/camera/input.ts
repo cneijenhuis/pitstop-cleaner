@@ -55,7 +55,8 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
       if (!e.repeat && target.currentPhase === 'hood') jump();
       return;
     }
-    if (e.code !== 'Space') return;
+    // Space on a focused button presses that button.
+    if (e.code !== 'Space' || (e.target as { tagName?: string } | null)?.tagName === 'BUTTON') return;
     e.preventDefault();
     if (e.repeat) return;
     if (target.currentPhase === 'standing') jump();
@@ -63,7 +64,7 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
   };
   const keyup = (e: KeyboardEvent) => {
     if (e.code !== 'Space') return;
-    e.preventDefault();
+    if ((e.target as { tagName?: string } | null)?.tagName !== 'BUTTON') e.preventDefault();
     controls.space(false);
   };
   const lost = () => {
