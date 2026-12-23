@@ -144,18 +144,25 @@ describe('playing and stopping', () => {
 });
 
 describe('page hidden', () => {
-  it('cuts the sound and suspends, and waits for a gesture to come back', () => {
+  it('cuts the sound and suspends, and comes back with the page or else the next gesture', () => {
     const s = setup();
     s.gesture();
     s.sound.update(1 / 60, spray);
     s.hide(true);
     expect(s.levels()).toEqual([0, 0, 0, 0]);
     expect(s.ctx.suspend).toHaveBeenCalledTimes(1);
+    const before = s.ctx.resume.mock.calls.length;
     s.gesture('keydown');
+    expect(s.ctx.resume).toHaveBeenCalledTimes(before);
     s.hide(false);
-    expect(s.ctx.resume).toHaveBeenCalledTimes(1);
-    s.gesture();
-    expect(s.ctx.resume).toHaveBeenCalledTimes(2);
+    expect(s.ctx.resume).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it('makes no context when the page comes back before any gesture', () => {
+    const s = setup();
+    s.hide(true);
+    s.hide(false);
+    expect(s.createContext).not.toHaveBeenCalled();
   });
 });
 

@@ -78,6 +78,13 @@ describe('sound over time', () => {
     expect((steps + 1) * DT).toBeLessThan(0.06);
   });
 
+  it('keeps scratching over a step without a pointer report', () => {
+    const s = new SoundState();
+    const moving = s.step(DT, tools(dry));
+    const between = s.step(DT, tools({ dryness: 1, speed: 0, grime: 0 }));
+    expect([between.rub, between.scratch]).toEqual([moving.rub, moving.scratch]);
+  });
+
   it('stops at once with the tool', () => {
     const s = new SoundState();
     s.step(DT, tools());

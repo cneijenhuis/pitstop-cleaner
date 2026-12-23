@@ -75,6 +75,8 @@ const DAMP_TIME = 2.5;
 export class SoundState {
   private readonly motion: Motion = { speed: 0, path: 0, turns: 0, damp: 0 };
   private still = 0;
+  /** The dirt met in the last step that moved: a step without a pointer report meets none. */
+  private grime = 0;
   private heading: { x: number; y: number } | null = null;
 
   step(dt: number, tools: Readonly<ToolState>): Levels {
@@ -86,6 +88,7 @@ export class SoundState {
     } else if (tools.speed > STILL_SPEED) {
       this.still = 0;
       motion.speed = tools.speed;
+      this.grime = tools.grime;
       const { x, y } = tools.direction;
       // A turn back, or round a corner, starts the squeak anew.
       if (this.heading && this.heading.x * x + this.heading.y * y < 0.2) {
@@ -100,6 +103,7 @@ export class SoundState {
       this.still += dt;
       if (this.still > HOLD) motion.speed = 0;
     }
-    return soundLevels(tools, motion);
+    // Such a step still sounds like the dirt of the last one that moved.
+    return soundLevels(tools.speed > STILL_SPEED ? tools : { ...tools, grime: this.grime }, motion);
   }
 }

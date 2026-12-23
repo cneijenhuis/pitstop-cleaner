@@ -7,7 +7,8 @@ import type { Action, ToolState } from '../tools/tools.ts';
 import { SoundEngine } from './engine.ts';
 import { SoundState } from './levels.ts';
 
-const GESTURES = ['pointerdown', 'touchend', 'keydown'] as const;
+/** Browsers differ in which of these they count as a gesture, so each one tries. */
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
 
 /** Vibration (ms) when a tool starts, after it has rested for at least this long (s). */
 const PULSE = 15;
@@ -58,7 +59,9 @@ export function createSound(host: SoundHost = browser()) {
     }
   };
   const visibility = () => {
-    if (!host.page.hidden || !ctx) return;
+    if (!ctx) return;
+    // Back again: works without a gesture in some browsers; if not, the next one wakes it.
+    if (!host.page.hidden) return wake();
     try {
       engine?.silence(ctx.currentTime);
       if (ctx.state !== 'closed') void ctx.suspend()?.catch(ignore);
