@@ -3,12 +3,14 @@ import { FpsMeter } from './engine/fps.ts';
 import { GameLoop } from './engine/loop.ts';
 import { computeSize } from './engine/sizing.ts';
 import { parseDirtParams } from './dirt/params.ts';
+import { createSound } from './audio/sound.ts';
 import { createScene } from './scene.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
 // A new windscreen for every page load, unless the address fixes it.
 const game = createScene(canvas, parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32)), overlay);
+const sound = createSound();
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const app = document.getElementById('app') as HTMLElement;
@@ -38,7 +40,10 @@ if (new URLSearchParams(location.search).has('debug')) {
 
 const loop = new GameLoop({
   now: () => performance.now(),
-  update: (dt) => game.update(dt),
+  update: (dt) => {
+    game.update(dt);
+    sound.update(dt, game.tools);
+  },
   render: (alpha) => game.render(alpha),
 });
 

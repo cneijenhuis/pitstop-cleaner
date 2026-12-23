@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, dirt and how it is drawn)
+npm test           # Vitest (loop, sizing, fps meter, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, dirt and how it is drawn, sound)
 npm run typecheck
 npm run build      # static site in dist/
 ```
@@ -29,6 +29,10 @@ On the nose:
 
 Spray first and give the fluid time: dust loosens almost at once, rubber within a second, bugs within 2.5
 seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe again to repair it.
+
+You hear it: the spray hisses, a cloth on wet glass rubs softly and squeaks now and then, on dry dirt it
+scratches. Sound starts with the first touch or key (the iPhone's silent switch may mute it); where the browser
+can vibrate, which iOS cannot, a tool starts with a short pulse.
 
 ## Structure
 
@@ -66,6 +70,10 @@ seconds. Wiping dry takes off only part of the dirt and smears; spray and wipe a
   `reach.ts` (a hand's way between corner and aimed point), `hud-layout.ts`,
   `values.ts` (the tuned numbers) and `scripted-stop.ts` (a scripted player for tests and tuning). The DOM side
   is `src/camera/input.ts` and `hud.ts`.
+- `src/audio/`: sound made in code, no files. `levels.ts` (pure: what the tools do to loudness and pitch),
+  `engine.ts` (one looped noise buffer through Web Audio filters; the same for the live and an offline context)
+  and `sound.ts` (context made and woken inside a gesture, asleep while hidden, vibration, a master `volume`
+  for the sound switch to come). `src/main.ts` feeds it after every step.
 - `src/dirt/`: the windscreen's dirt as pure logic. `grid.ts` (176 x 106 cells over the glass
   UVs: dust, bugs, rubber, smear, fluid, soak), `generate.ts` (seeded dust, bug marks and rubber specks), `random.ts`,
   `sight-zone.ts` (the driver's sight zone from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
