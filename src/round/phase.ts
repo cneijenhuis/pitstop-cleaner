@@ -8,6 +8,8 @@ export type RoundPhase = 'ready' | 'arriving' | 'stopped' | 'leaving' | 'over';
 
 /** Seconds the car takes to drive in and stand still, and to drive out of sight. */
 export const ARRIVE_TIME = 4;
+/** When the driver starts to brake (s into the arrival), seen and heard. */
+export const BRAKE_AT = 1.9;
 export const LEAVE_TIME = 3;
 
 export interface RoundMoment {

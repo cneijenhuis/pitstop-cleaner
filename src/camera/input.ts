@@ -2,10 +2,13 @@ import type { Controls } from '../tools/controls.ts';
 import { PressTracker } from './pointer.ts';
 import type { Phase } from './controller.ts';
 
+/** A press longer than this may be a thumb that only rested on the screen. */
+const SLOW_MS = 300;
+
 export interface InputTarget {
   readonly currentPhase: Phase;
-  /** A tap, click or Space beside the car: starts the round, or jumps on. */
-  tap(): void;
+  /** A tap, click or Space beside the car: starts the round, or jumps on. `slow`: the finger had rested there. */
+  tap(slow?: boolean): void;
   /** E: jump back off the car. */
   hopOff(): void;
   /** Enter or Space where no tool is in use: the next stop, once the round is over. */
@@ -23,14 +26,15 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
   const tracker = new PressTracker();
   /** The pointer that may turn the view or jump. */
   let looking: number | null = null;
+  let since = 0;
 
   const point = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const tap = () => {
+  const tap = (slow = false) => {
     controls.release();
-    target.tap();
+    target.tap(slow);
   };
 
   const down = (e: PointerEvent) => {
@@ -40,6 +44,7 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
     // The latest finger counts: one that rests on the screen must not block the jump.
     if (target.currentPhase !== 'standing' || (e.pointerType === 'mouse' && e.button !== 0)) return;
     looking = e.pointerId;
+    since = e.timeStamp;
     tracker.begin(e.clientX, e.clientY);
   };
   const move = (e: PointerEvent) => {
@@ -54,7 +59,7 @@ export function attachInput(canvas: HTMLElement, target: InputTarget, controls: 
     else controls.lift(e.pointerId, e.type !== 'pointerup');
     if (e.pointerId !== looking) return;
     looking = null;
-    if (e.type === 'pointerup' && tracker.end() === 'tap' && target.currentPhase === 'standing') tap();
+    if (e.type === 'pointerup' && tracker.end() === 'tap' && target.currentPhase === 'standing') tap(e.timeStamp - since > SLOW_MS);
   };
   const keydown = (e: KeyboardEvent) => {
     if (e.code === 'KeyE') {

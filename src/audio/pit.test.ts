@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
-import { stopPlan } from '../round/stop-plan.ts';
+import { stopPlan, carLift, DROOP, touchdown } from '../round/stop-plan.ts';
 import { limiterCurve, CEILING } from './balance.ts';
 import { crewCues } from './crew-cues.ts';
 import { firingHz, FIRING_MOST, MOTORS } from './motors.ts';
@@ -13,6 +13,7 @@ import { beep, clank, clunk, fuel, gun, knock, putDown, starter, thud } from './
 import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, trafficSchedule } from './schedule.ts';
 import { LATE, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
+import { mechanicKeys } from '../scene/crew-plan.ts';
 
 const take = <T>(next: () => T, n: number) => Array.from({ length: n }, next);
 
@@ -131,9 +132,15 @@ describe('own car', () => {
     for (const t of [0.4, 5, 15, 29]) expect(engine('stopped', t).level).toBe(0);
   });
 
+  it('idles far quieter in an overrun than it drives away, so that wiping is still heard', () => {
+    const plan = stopPlan(30);
+    const level = (phase: 'stopped' | 'leaving', t: number) => ownEngine({ phase, t, stop: 30 }, plan).level;
+    expect(level('stopped', 35)).toBeLessThan(0.3 * level('leaving', 0.5));
+  });
+
   it('fires again before it leaves, idles through an overrun and drives away', () => {
     expect(engine('stopped', 30).level).toBeGreaterThan(0.3);
-    expect(engine('stopped', 44).level).toBeGreaterThan(0.3);
+    expect(engine('stopped', 44).level).toBeGreaterThan(0.1);
     expect(engine('leaving', 1).rpm).toBeGreaterThan(engine('stopped', 44).rpm + 2000);
     expect(engine('leaving', LEAVE_TIME).z).toBeLessThan(-25);
     expect(engine('leaving', LEAVE_TIME).level).toBeLessThan(engine('leaving', 0.5).level);
@@ -151,7 +158,19 @@ describe('cues of the crew', () => {
     );
     expect(lasting.find((c) => c.sound === 'fuel')).toMatchObject(plan.fuel);
     expect(shots.filter((s) => s.sound === 'beep').map((s) => s.at)).toEqual([5, 4, 3, 2, 1].map((n) => stop - n));
-    expect(shots.find((s) => s.sound === 'thud')!.at).toBe(plan.down.to);
+    expect(shots.find((s) => s.sound === 'thud')!.at).toBe(touchdown(plan));
+    // The tyres are down then, and not a moment before.
+    const lift = (t: number) => carLift({ phase: 'stopped', t, stop });
+    expect(lift(touchdown(plan))).toBeCloseTo(DROOP, 6);
+    // The wheels are heard when the picture moves them.
+    plan.wheels.forEach((_, i) => {
+      const keys = mechanicKeys(i, plan);
+      const seated = keys.find((k) => k.new === 'car')!.t;
+      const down = keys.find((k) => k.old === 'flat')!.t;
+      const knocks = shots.filter((s) => s.sound === 'knock').map((s) => s.at);
+      expect(knocks).toContain(seated);
+      expect(knocks).toContain(down);
+    });
     for (const c of lasting) expect(c.to).toBeLessThanOrEqual(stop);
   });
 });

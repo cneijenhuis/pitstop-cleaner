@@ -104,7 +104,11 @@ export function createScene(
       return camRig.controller.currentPhase;
     },
     // Before the start a tap starts the round, and is never also a jump.
-    tap: () => (round.phase === 'ready' ? round.start() : round.jump()),
+    // Lifting a thumb that rested on the screen is no attempt to jump at a car still driving in.
+    tap: (slow) => {
+      if (round.phase === 'ready') round.start();
+      else if (!slow || round.phase !== 'arriving') round.jump();
+    },
     hopOff: () => round.hopOff(),
     confirm: nextStop,
     drag: (dx, dy, width) => camRig.controller.drag(dx, dy, width),

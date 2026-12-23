@@ -1,3 +1,4 @@
+import { DROOP } from '../round/stop-plan.ts';
 import { BufferAttribute, LatheGeometry, MeshStandardMaterial, Vector2 } from 'three';
 import type { BufferGeometry } from 'three';
 import { boneMesh, hideBone, setBone } from './bones.ts';
@@ -16,8 +17,7 @@ export const CORNERS: readonly { axle: Axle; side: 1 | -1 }[] = [
   { axle: REAR_AXLE, side: -1 },
   { axle: REAR_AXLE, side: 1 },
 ];
-/** How far the wheels hang down when the jacks lift the car (m). */
-export const DROOP = 0.03;
+export { DROOP };
 
 const YELLOW = 0xe0a410;
 const TYRE = 0x111213;

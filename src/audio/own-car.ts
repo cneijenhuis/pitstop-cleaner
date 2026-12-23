@@ -2,7 +2,7 @@
  * The engine of the own car, from the moment of the round alone: it drives in on the pit limiter and brakes,
  * is off while the crew works, fires again for the departure, idles through an overrun and drives away. Pure.
  */
-import { ARRIVE_TIME } from '../round/phase.ts';
+import { ARRIVE_TIME, BRAKE_AT } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 
@@ -21,7 +21,7 @@ export interface OwnEngine {
 /** Speed limit in the pit lane (m/s). */
 const PIT_SPEED = 16.7;
 /** Seconds of braking at the end of the arrival, and of reaching the limit when leaving. */
-const BRAKING = 1.6;
+const BRAKING = ARRIVE_TIME - BRAKE_AT;
 const PULLING = 1.4;
 /** Seconds the engine takes to die, and the starter to make it fire. */
 const DYING = 0.35;
@@ -70,7 +70,8 @@ export function ownEngine(
     // It catches with a bark and settles to a lumpy idle.
     const bark = bump(running, 0.12, 0.2);
     const lope = Math.sin(running * 11) * Math.sin(running * 4.3);
-    return set(out, IDLE + 2600 * bark + 90 * lope, 0.55 + 0.3 * bark, 1800 + 2000 * bark, 0, 0);
+    // Quiet once it has caught: an overrun must not drown the wiping.
+    return set(out, IDLE + 2600 * bark + 90 * lope, 0.14 + 0.6 * bark, 1800 + 2000 * bark, 0, 0);
   }
   if (phase === 'leaving' || phase === 'over') {
     // Past the end of the leaving phase it goes on fading down the lane.

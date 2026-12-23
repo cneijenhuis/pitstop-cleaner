@@ -79,8 +79,9 @@ export class StopSounds {
     for (const source of this.short) source.stop(now);
     this.short.clear();
     this.motor?.level.cancelScheduledValues(0);
-    this.motor?.level.setValueAtTime(0, now);
-    this.motor?.stop(now);
+    // Let go, not cut: a cut clicks.
+    this.motor?.level.setTargetAtTime(0, now, 0.01);
+    this.motor?.stop(now + 0.08);
     this.motor = null;
     this.phase = null;
   }

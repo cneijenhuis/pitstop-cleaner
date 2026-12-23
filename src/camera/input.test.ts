@@ -50,6 +50,21 @@ describe('input', () => {
     expect(s.target.tap).toHaveBeenCalledTimes(2);
   });
 
+  it('lets the latest finger jump while another one rests, and marks a long press', () => {
+    const s = setup('standing');
+    s.pointer('pointerdown', 20, 'touch', 0, 1);
+    s.pointer('pointerdown', 200, 'touch', 0, 2);
+    s.pointer('pointerup', 200, 'touch', 0, 2);
+    expect(s.target.tap).toHaveBeenLastCalledWith(false);
+    s.pointer('pointerup', 20, 'touch', 0, 1);
+    expect(s.target.tap).toHaveBeenCalledTimes(1);
+    const down = s.pointer('pointerdown', 100);
+    vi.spyOn(Event.prototype, 'timeStamp', 'get').mockReturnValue(down.timeStamp + 400);
+    s.pointer('pointerup', 100);
+    vi.restoreAllMocks();
+    expect(s.target.tap).toHaveBeenLastCalledWith(true);
+  });
+
   it('uses a tool, not a jump, for a tap or Space on the hood; E hops off', () => {
     const s = setup('hood');
     s.pointer('pointerdown', 100);

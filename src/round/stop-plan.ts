@@ -37,6 +37,17 @@ export interface StopPlan {
 /** How far the jacks lift the car (m). */
 export const LIFT = 0.09;
 
+/** How far the wheels hang down when the jacks lift the car (m). */
+export const DROOP = 0.03;
+
+/**
+ * Moments of a wheel change that are both seen and heard (s): the old wheel breaks free after the start of
+ * `off` and touches the ground after its end; the new one is on the hub after the start of `on`.
+ */
+export const WHEEL_FREE = 0.35;
+export const WHEEL_DOWN = 0.7;
+export const WHEEL_SEATED = 0.33;
+
 /** When each mechanic starts, and where in the time between them the new wheels go on: never all at once. */
 const STARTS = [0, 0.18, 0.32, 0.11];
 const SHARES = [0.45, 0.68, 1, 0.86];
@@ -64,6 +75,17 @@ export function stopPlan(stop: number): StopPlan {
 export const through = (s: Span, t: number): number => Math.min(1, Math.max(0, (t - s.from) / (s.to - s.from)));
 
 const eased = (k: number) => k * k * (3 - 2 * k);
+
+/** The moment the tyres are back on the ground: the body still settles until `down.to`. */
+export function touchdown({ down }: StopPlan): number {
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 30; i++) {
+    const k = (low + high) / 2;
+    if (LIFT * (1 - eased(k)) > DROOP) low = k;
+    else high = k;
+  }
+  return down.from + high * (down.to - down.from);
+}
 
 /** How high the car stands above the ground now (m). Whoever is on its hood goes up and down with it. */
 export function carLift({ phase, t, stop }: RoundMoment, plan = stopPlan(stop)): number {

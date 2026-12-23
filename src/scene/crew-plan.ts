@@ -1,3 +1,4 @@
+import { WHEEL_DOWN, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { CHANNELS, HAND, HIP, LEAN, LOOK, STEP, TWIST } from './crew-body.ts';
 import { CORNERS, facing } from './wheels.ts';
@@ -125,10 +126,10 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   add(w.loosen.to);
   // The gun stands on the ground, both hands take the wheel and pull it off.
   add(w.off.from + 0.12, { gun: 'ground' });
-  add(w.off.from + 0.35, { right: 'old' });
+  add(w.off.from + WHEEL_FREE, { right: 'old' });
   add(w.off.to, { old: 'held' });
   add(w.off.to + 0.42, { ...besideWheel(corner, OLD_END), pose: 'low' });
-  add(w.off.to + 0.7, { old: 'flat' });
+  add(w.off.to + WHEEL_DOWN, { old: 'flat' });
   const free = w.off.to + 1.05;
   add(free, { ...working, pose: 'brake', left: 'pose', right: 'pose' });
 
@@ -146,7 +147,7 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   add(fetch + 0.4, { ...besideWheel(corner, NEW_END), pose: 'low', left: 'new', right: 'new' });
   add(fetch + 0.5);
   add(w.on.from, { ...working, pose: 'kneel', new: 'held' });
-  add(w.on.from + 0.33, { new: 'car' });
+  add(w.on.from + WHEEL_SEATED, { new: 'car' });
   // One hand holds it while the other one gets the gun.
   add(w.on.from + 0.56, { right: 'gun' });
   add(w.on.to, { gun: 'near' });

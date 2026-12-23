@@ -1,13 +1,12 @@
-import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
+import { ARRIVE_TIME, BRAKE_AT, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { carLift } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 
 /* Where the car is at a moment of the round: it runs along x = 0 towards -z. Pure. */
 
-/** Speed in the pit lane (m/s), and when the driver starts to brake. */
+/** Speed in the pit lane (m/s). */
 const LANE_SPEED = 16;
-const BRAKE_AT = 1.9;
 const BRAKE_TIME = ARRIVE_TIME - BRAKE_AT;
 /** Shape of the braking: hard at first, soft at the end. */
 const FADE = 1.4;
