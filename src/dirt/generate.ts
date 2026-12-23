@@ -340,7 +340,7 @@ function setup(seed: number, weight: Float32Array) {
 }
 
 /** The bug splats of a windscreen with their final sizes, as `generate` paints them. */
-export function bugSplats(seed: number, dirtiness: number, zone: SightZone = driverZone()): Splat[] {
+export function bugSplats(seed: number, dirtiness: number, zone: Pick<SightZone, 'weight'> = driverZone()): Splat[] {
   const d = clamp01(dirtiness);
   if (d === 0) return [];
   const { total, bugs } = setup(seed, zone.weight);
@@ -348,7 +348,7 @@ export function bugSplats(seed: number, dirtiness: number, zone: SightZone = dri
 }
 
 /** A dirty windscreen: the same seed and dirtiness (0 to 1) always give the same grid. */
-export function generate(seed: number, dirtiness: number, zone: SightZone = driverZone()): DirtGrid {
+export function generate(seed: number, dirtiness: number, zone: Pick<SightZone, 'weight'> = driverZone()): DirtGrid {
   const grid = new DirtGrid(zone.weight);
   const d = clamp01(dirtiness);
   if (d > 0) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
-import { buildWindscreen, glassPoint, glassUv } from '../scene/windscreen.ts';
-import { GLASS_CELLS, GRID_W } from './grid.ts';
+import { buildWindscreen, glassPoint, glassUv, isOnGlass } from '../scene/windscreen.ts';
+import { CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellAt } from './grid.ts';
 import { SIGHT_PITCH, createSightZone, driverZone, sightPoint } from './sight-zone.ts';
 
 const zone = driverZone();
@@ -17,10 +17,29 @@ describe('sight zone', () => {
     }
   });
 
-  it('is centred where the line of sight, 5 degrees down, leaves through the glass', () => {
+  it('lies fully on the glass', () => {
+    const [width, height] = [GRID_W * CELL_MM.u, GRID_H * CELL_MM.v];
+    for (let k = 0; k < 360; k++) {
+      const a = (k * Math.PI) / 180;
+      const x = zone.u * width + zone.radiusU * Math.cos(a);
+      const y = zone.v * height + zone.radiusV * Math.sin(a);
+      // The centre is rounded to whole millimetres.
+      expect(isOnGlass(x / width, y / height)).toBe(true);
+    }
+  });
+
+  it('contains the point where the driver looks straight ahead through the glass', () => {
+    const level = sightPoint(DRIVER_EYE, 0);
+    expect(level.point.y).toBeCloseTo(DRIVER_EYE.y, 9);
+    const cell = cellAt(level.u * GRID_W * CELL_MM.u, level.v * GRID_H * CELL_MM.v);
+    expect(zone.inside[cell]).toBe(1);
+  });
+
+  it('is centred where a line 10 degrees up from the eyes leaves through the glass', () => {
+    expect(SIGHT_PITCH).toBeCloseTo((10 * Math.PI) / 180, 12);
     const { point } = zone;
     expect(point.x).toBeCloseTo(DRIVER_EYE.x, 9);
-    expect(Math.atan2(DRIVER_EYE.y - point.y, DRIVER_EYE.z - point.z)).toBeCloseTo(SIGHT_PITCH, 9);
+    expect(Math.atan2(point.y - DRIVER_EYE.y, DRIVER_EYE.z - point.z)).toBeCloseTo(SIGHT_PITCH, 9);
     // On the driver's side, which is the right of the screen (u above the middle).
     expect(zone.u).toBeGreaterThan(0.5);
   });
@@ -31,7 +50,7 @@ describe('sight zone', () => {
       const p = glassPoint(s, t);
       // An eye placed so that its line of sight passes through the glass point.
       const d = 0.3;
-      const found = sightPoint({ x: p.x, y: p.y + d * Math.sin(SIGHT_PITCH), z: p.z + d * Math.cos(SIGHT_PITCH) });
+      const found = sightPoint({ x: p.x, y: p.y - d * Math.sin(SIGHT_PITCH), z: p.z + d * Math.cos(SIGHT_PITCH) });
       const [u, v] = glassUv(s, t);
       // Within 3 mm: the mesh is flat between its vertices.
       expect(Math.abs(found.u - u)).toBeLessThan(0.0035);

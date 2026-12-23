@@ -4,8 +4,11 @@ import { DRIVER_EYE } from '../scene/driver-eye.ts';
 import { buildWindscreen } from '../scene/windscreen.ts';
 import { CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellCentre } from './grid.ts';
 
-/** How far below straight ahead the driver looks. */
-export const SIGHT_PITCH = 5 * DEG;
+/**
+ * Pitch of the line that marks the zone's centre, upwards from level: higher than the driver's gaze, where
+ * the player looking in from above sees the visor. The level line still crosses inside the zone.
+ */
+export const SIGHT_PITCH = 10 * DEG;
 /** Share of the glass cells inside the zone. */
 export const ZONE_SHARE = 0.25;
 /** Weight inside the zone; outside, it falls to 1 over `ZONE_FADE_MM`. */
@@ -29,10 +32,10 @@ export interface SightZone {
   weight: Float32Array;
 }
 
-/** Where the line of sight crosses the windscreen mesh, with the UV the mesh has there. */
-export function sightPoint(eye: Vec3): { u: number; v: number; point: Vec3 } {
+/** Where a line forward from the eye crosses the windscreen mesh, with the UV the mesh has there. */
+export function sightPoint(eye: Vec3, pitch = SIGHT_PITCH): { u: number; v: number; point: Vec3 } {
   const { positions, uvs, indices } = buildWindscreen();
-  const dir = [0, -Math.sin(SIGHT_PITCH), -Math.cos(SIGHT_PITCH)] as const;
+  const dir = [0, Math.sin(pitch), -Math.cos(pitch)] as const;
   const o = [eye.x, eye.y, eye.z] as const;
   const cross = (a: readonly number[], b: readonly number[]) => [
     a[1]! * b[2]! - a[2]! * b[1]!,

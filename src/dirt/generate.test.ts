@@ -58,9 +58,9 @@ describe('same stop again', () => {
 
   it('matches the stored checksum, the guard for identical results everywhere', () => {
     // Changing the generator changes this number; update it on purpose only.
-    // A fixed eye, so that moving the driver does not change the number.
-    const zone = createSightZone({ x: -0.18, y: 0.86, z: -0.35 });
-    expect(checksum(generate(7, 0.6, zone))).toBe(949195347);
+    // Every cell weighing the same, so that moving the driver or the zone does not change the number.
+    const zone = { weight: new Float32Array(CELL_COUNT).fill(1) };
+    expect(checksum(generate(7, 0.6, zone))).toBe(1403794609);
   });
 
   it('holds amounts in steps of 1/255', () => {
