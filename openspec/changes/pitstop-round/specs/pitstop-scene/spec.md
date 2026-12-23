@@ -9,6 +9,17 @@ The car SHALL drive into the box along the pit lane within 3 to 5 seconds, brake
 - **WHEN** the car has stopped
 - **THEN** it stands exactly where the hood pose expects it and does not move until it is released
 
+### Requirement: Air jacks
+Right after the car has stopped, its built-in air jacks SHALL lift it by 6 to 12 cm with a quick, soft movement; wheels SHALL only be changed while it is up. It SHALL be let down again before the crew is done. The view of a player on the hood SHALL move with the car, and aiming at the windscreen SHALL stay exact during the movement.
+
+#### Scenario: Cleaning while the car goes down
+- **WHEN** the car is let down while the player wipes
+- **THEN** the view sinks with it, and the cloth stays at the point the player touches
+
+#### Scenario: Jumping on while it goes up
+- **WHEN** the player jumps on at the moment the car stops
+- **THEN** they land on the raised hood without a jolt
+
 ### Requirement: Crew at work
 The crew SHALL wait clear of the car's path, step up when it stands, work with moving wheel guns and the fuel hose connected for the length of the stop, and step back when they are done, so that the player can see that the car is ready.
 

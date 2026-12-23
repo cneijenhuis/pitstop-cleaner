@@ -25,11 +25,15 @@ Race cars SHALL pass on the main straight at irregular intervals of 5 to 20 seco
 - **THEN** the cars pass in the opposite direction in stereo
 
 ### Requirement: Own car and crew
-The engine of the own car SHALL follow its arrival, stop and departure. While the crew works, their air guns and the fuel flow SHALL be heard, and SHALL end when the crew is done. In each of the last five seconds of the stop a short beep SHALL be heard.
+The engine of the own car SHALL follow its arrival, stop and departure. The air jacks, the air guns, the wheels and the fuel flow SHALL be heard at the moment they are seen, within 0.05 seconds. In each of the last five seconds of the stop a short beep SHALL be heard.
+
+#### Scenario: Up and down
+- **WHEN** the car is lifted at the beginning of the stop and let down at its end
+- **THEN** a hiss of compressed air accompanies each movement, with a dull thud when the wheels touch the ground
 
 #### Scenario: Ready to leave
 - **WHEN** the crew finishes
-- **THEN** guns and fuel flow fall silent within half a second
+- **THEN** guns and fuel flow have fallen silent, the car is down and its engine starts
 
 #### Scenario: Last five seconds
 - **WHEN** five seconds are left
