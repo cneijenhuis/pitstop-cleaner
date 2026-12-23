@@ -19,6 +19,9 @@ export function motorParts(noise: AudioBuffer): MotorParts {
   return { noise, waves: new Map(), clip };
 }
 
+/** White noise is left this much weaker by the filter at 70 Hz. */
+const BLUR_GAIN = 28;
+
 export interface MotorVoice {
   /** Cycles per second. */
   pitch: AudioParam;
@@ -61,6 +64,9 @@ export function motorVoice(ctx: BaseAudioContext, parts: MotorParts, motor: Moto
 
   // No two turns are alike: the noise read very slowly wobbles pitch and loudness.
   const cents = gain(ctx, 38, osc.detune);
+  const blur = gain(ctx, motor.rough ? motor.rough * BLUR_GAIN : 0, osc.detune);
+  const shake = filter(ctx, 'lowpass', 70, 0.7, blur);
+  if (motor.rough) white.connect(shake);
   const tremble = gain(ctx, 0.16, drive.gain);
   const wobble = loop(ctx, parts.noise, cents, 0.0011, seed * 3.1, at);
   wobble.connect(tremble);
@@ -70,7 +76,7 @@ export function motorVoice(ctx: BaseAudioContext, parts: MotorParts, motor: Moto
   white.connect(tyres);
   osc.start(at);
 
-  const nodes = [place.input, level, bright, formant, body, shaper, drive, raspy, pulses, hiss, cents, tremble, rush, tyres];
+  const nodes = [place.input, level, bright, formant, body, shaper, drive, raspy, pulses, hiss, cents, blur, shake, tremble, rush, tyres];
   osc.onended = () => {
     for (const node of [osc, white, wobble, ...nodes]) node.disconnect();
     ended?.();

@@ -14,6 +14,8 @@ export interface Motor {
   rasp: number;
   /** A broad resonance of the exhaust (Hz). */
   formant: number;
+  /** Fast, irregular wavering of the pitch (cents): blurs the harmonics, which sound like an organ when clean. */
+  rough?: number;
 }
 
 export const MOTORS: Record<EngineKind, Motor> = {

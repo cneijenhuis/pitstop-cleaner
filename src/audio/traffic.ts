@@ -2,6 +2,7 @@
 import { motorVoice } from './motor-voice.ts';
 import type { MotorParts, MotorVoice } from './motor-voice.ts';
 import { cycleHz, MOTORS } from './motors.ts';
+import type { Motor } from './motors.ts';
 import { brightness, doppler, LEAD, loudness, place, revs, rush, TAIL } from './pass.ts';
 import { GROUP_MOST, trafficSchedule } from './schedule.ts';
 import type { PassingCar } from './schedule.ts';
@@ -45,28 +46,35 @@ export class Traffic {
   }
 
   private send(car: PassingCar, at: number, now: number, yaw: number): void {
-    const motor = MOTORS[car.kind];
     // A little ahead: the audio clock may run on while this is planned, and a curve must not start behind it.
     const from = Math.max(now + 0.05, at - LEAD);
-    const length = at + TAIL - from;
-    const curve = (value: (t: number) => number) => {
-      const out = new Float32Array(POINTS);
-      for (let i = 0; i < POINTS; i++) out[i] = value(from - at + (i / (POINTS - 1)) * length);
-      return out;
-    };
-    const entry = { car, at, pan: 0, voice: undefined as unknown as MotorVoice };
-    entry.voice = motorVoice(this.ctx, this.parts, motor, this.out, from, this.made++, () => {
+    const { along, abeam } = place(car.speed, from - at);
+    const pan = straightPan(along, abeam, yaw);
+    const voice = passBy(this.ctx, this.parts, MOTORS[car.kind], this.out, car, at, from, pan, this.made++, () => {
       this.cars.splice(this.cars.indexOf(entry), 1);
     });
-    const { voice } = entry;
-    const { along, abeam } = place(car.speed, from - at);
-    entry.pan = straightPan(along, abeam, yaw);
-    voice.pan?.setValueAtTime(entry.pan, from);
-    voice.pitch.setValueCurveAtTime(curve((t) => cycleHz(motor.rpm) * revs(car, t) * doppler(car.speed, t)), from, length);
-    voice.level.setValueCurveAtTime(curve((t) => car.strength * loudness(t)), from, length);
-    voice.bright.setValueCurveAtTime(curve(brightness), from, length);
-    voice.rush.setValueCurveAtTime(curve((t) => RUSH * car.strength * rush(t)), from, length);
-    voice.stop(from + length + 0.02);
+    const entry = { car, at, pan, voice };
     this.cars.push(entry);
   }
+}
+
+/** One car going by, level with the box at `at` and heard from `from` on; planned whole but for its side. */
+export function passBy(
+  ctx: BaseAudioContext, parts: MotorParts, motor: Motor, out: AudioNode, car: PassingCar,
+  at: number, from: number, pan: number, seed: number, ended?: () => void,
+): MotorVoice {
+  const length = at + TAIL - from;
+  const curve = (value: (t: number) => number) => {
+    const values = new Float32Array(POINTS);
+    for (let i = 0; i < POINTS; i++) values[i] = value(from - at + (i / (POINTS - 1)) * length);
+    return values;
+  };
+  const voice = motorVoice(ctx, parts, motor, out, from, seed, ended);
+  voice.pan?.setValueAtTime(pan, from);
+  voice.pitch.setValueCurveAtTime(curve((t) => cycleHz(motor.rpm) * revs(car, t) * doppler(car.speed, t)), from, length);
+  voice.level.setValueCurveAtTime(curve((t) => car.strength * loudness(t)), from, length);
+  voice.bright.setValueCurveAtTime(curve(brightness), from, length);
+  voice.rush.setValueCurveAtTime(curve((t) => RUSH * car.strength * rush(t)), from, length);
+  voice.stop(from + length + 0.02);
+  return voice;
 }

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Pitstop Cleaner: sounds</title>
+    <style>
+      body {
+        margin: 0 auto;
+        max-width: 560px;
+        padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px);
+        background: #101418;
+        color: #e8eef0;
+        font: 16px/1.4 system-ui, sans-serif;
+      }
+      h1 {
+        font-size: 22px;
+      }
+      h2 {
+        margin: 28px 0 8px;
+        font-size: 16px;
+        color: #7fd3d6;
+      }
+      button {
+        display: block;
+        width: 100%;
+        min-height: 48px;
+        margin: 6px 0;
+        padding: 8px 14px;
+        border: 1px solid #2f3a42;
+        border-radius: 10px;
+        background: #1b2228;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        touch-action: manipulation;
+      }
+      button[aria-pressed='true'] {
+        border-color: #f4b81c;
+        background: #3a3320;
+      }
+      b {
+        display: inline-block;
+        min-width: 2em;
+        color: #f4b81c;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Sounds</h1>
+    <p>Tap to play, tap again to stop. Tell me the numbers that sound off.</p>
+    <main></main>
+    <script type="module" src="/src/sounds-page.ts"></script>
+  </body>
+</html>

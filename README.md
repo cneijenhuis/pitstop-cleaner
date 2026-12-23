@@ -104,6 +104,7 @@ for the departure. All of it steps back a little while a tool is used.
 
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one per page load.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
+- `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).
 
 ## Deployment
