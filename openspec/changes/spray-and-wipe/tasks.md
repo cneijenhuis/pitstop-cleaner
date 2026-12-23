@@ -10,7 +10,7 @@
 - [x] 2.2 Hop-off button and E key; a tap on the hood no longer jumps. Verify: Vitest, Playwright, screenshots at 390x844, 844x390 and 1280x800.
 
 ## 3. First playable version
-- [ ] 3.1 Look of fluid, soaking and smears. Verify: contact sheet dry, wet, soaking, wiped, smeared; cost under 3 ms per frame.
+- [x] 3.1 Look of fluid, soaking and smears. Verify: contact sheet dry, wet, soaking, wiped, smeared; cost under 3 ms per frame.
 - [ ] 3.2 Existing hands follow the tools; mist. Verify: frames of a spray and a wipe in all three sizes.
 - [ ] 3.3 Phone test by the user: feel, soaking times, finger hiding the spot.
 

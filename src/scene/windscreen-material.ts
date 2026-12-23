@@ -3,20 +3,22 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   RGBAFormat,
+  RGFormat,
   RepeatWrapping,
   UnsignedByteType,
 } from 'three';
 import type { MeshStandardMaterial } from 'three';
-import { CELL_COUNT, GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
-import type { DirtGrid } from '../dirt/grid.ts';
-import { hash } from '../dirt/random.ts';
+import { CELL_COUNT, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
+import type { DirtGrid, Field } from '../dirt/grid.ts';
+import { hash, mulberry32 } from '../dirt/random.ts';
+import { SOAK_NEED } from '../dirt/soaking.ts';
 import { patch } from './glass.ts';
 import type { Shader } from './glass.ts';
 import { GLASS_UV_SIZE } from './windscreen.ts';
 
 /*
- * Draws the dirt grid on the windscreen: one small texture with the amounts per cell, and a shader patch on
- * top of the clean glass (`patchGlass`) that turns them into dust, bugs and rubber.
+ * Draws the dirt grid on the windscreen: two small textures with the amounts per cell, and a shader patch
+ * on top of the clean glass (`patchGlass`) that turns them into dust, bugs, rubber, smears and cleaning fluid.
  */
 
 /** Cells within `RIM` cells of the visible glass, and the nearest cell on it for each: [cell, source, …]. */
@@ -38,38 +40,61 @@ const RIM_CELLS = (() => {
   return Uint16Array.from(pairs);
 })();
 
-/**
- * The grid as a texture: red dust, green bugs, blue rubber, alpha smear; row 0 is the base of the glass.
- * The cells next to the visible glass, which the grid keeps empty, repeat their nearest neighbour on it;
- * otherwise the dirt would fade out before it reaches the seal.
- */
-export function createDirtTexture(grid: DirtGrid) {
-  const data = new Uint8Array(CELL_COUNT * 4);
-  const texture = new DataTexture(data, GRID_W, GRID_H, RGBAFormat, UnsignedByteType);
+/** A texture of the grid that holds `fields` in its channels. */
+function cellTexture(grid: DirtGrid, fields: readonly Field[]) {
+  const channels = fields.length;
+  const cells = GLASS_CELLS;
+  const data = new Uint8Array(CELL_COUNT * channels);
+  const texture = new DataTexture(data, GRID_W, GRID_H, channels === 4 ? RGBAFormat : RGFormat, UnsignedByteType);
   texture.magFilter = LinearFilter;
   // Seen from the standing pose a pixel covers several cells.
   texture.minFilter = LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  let shown = -1;
-  /** Call once per frame: sends the grid to the graphics chip if it changed since the last call. */
-  const update = (): void => {
-    if (grid.version === shown) return;
-    shown = grid.version;
-    const { dust, bugs, rubber, smear } = grid;
-    for (let c = 0, k = 0; c < CELL_COUNT; c++, k += 4) {
-      data[k] = dust[c]! * 255 + 0.5;
-      data[k + 1] = bugs[c]! * 255 + 0.5;
-      data[k + 2] = rubber[c]! * 255 + 0.5;
-      data[k + 3] = smear[c]! * 255 + 0.5;
+  texture.needsUpdate = true;
+  /** Copies the cells and marks the texture for upload if one of its values changed. */
+  const copy = (): void => {
+    let changed = false;
+    for (let channel = 0; channel < channels; channel++) {
+      const amounts = grid[fields[channel]!];
+      for (let n = 0; n < cells.length; n++) {
+        const c = cells[n]!;
+        const k = c * channels + channel;
+        const value = (amounts[c]! * 255 + 0.5) | 0;
+        if (data[k] === value) continue;
+        data[k] = value;
+        changed = true;
+      }
     }
+    if (!changed) return;
     for (let n = 0; n < RIM_CELLS.length; n += 2) {
-      const [to, from] = [RIM_CELLS[n]! * 4, RIM_CELLS[n + 1]! * 4];
-      for (let channel = 0; channel < 4; channel++) data[to + channel] = data[from + channel]!;
+      const [to, from] = [RIM_CELLS[n]! * channels, RIM_CELLS[n + 1]! * channels];
+      for (let channel = 0; channel < channels; channel++) data[to + channel] = data[from + channel]!;
     }
     texture.needsUpdate = true;
   };
+  return { texture, copy };
+}
+
+/**
+ * The grid as two textures: `dirt` has red dust, green bugs, blue rubber, alpha smear; `wet` has red fluid,
+ * green soak. Row 0 is the base of the glass. They are apart because soaking changes the second one in
+ * every frame, mostly without the first.
+ * The cells next to the visible glass, which the grid keeps empty, repeat their nearest neighbour on it;
+ * otherwise the dirt would fade out before it reaches the seal.
+ */
+export function createDirtTextures(grid: DirtGrid) {
+  const dirt = cellTexture(grid, ['dust', 'bugs', 'rubber', 'smear']);
+  const wet = cellTexture(grid, ['fluid', 'soak']);
+  let shown = -1;
+  /** Call once per frame: sends what changed since the last call to the graphics chip. */
+  const update = (): void => {
+    if (grid.version === shown) return;
+    shown = grid.version;
+    dirt.copy();
+    wet.copy();
+  };
   update();
-  return { texture, update };
+  return { dirt: dirt.texture, wet: wet.texture, update };
 }
 
 const NOISE_SIZE = 256;
@@ -116,8 +141,58 @@ export function createNoise(): Uint8Array {
   return out;
 }
 
-function createNoiseTexture(): DataTexture {
-  const texture = new DataTexture(createNoise(), NOISE_SIZE, NOISE_SIZE, RGBAFormat, UnsignedByteType);
+const DROPS_SIZE = 256;
+/** Width of a tile of droplets on the glass in millimetres. */
+const DROPS_MM = 170;
+
+/**
+ * Tiling droplets. Red: height of the dome, 0 at its edge (0.25 is stored for that, lower is outside);
+ * green and blue: slope to the right and up the glass (0.5 is flat); alpha: amount of fluid at which the
+ * droplet appears.
+ */
+export function createDroplets(): Uint8Array {
+  const n = DROPS_SIZE;
+  const mm = DROPS_MM / n;
+  const out = new Uint8Array(n * n * 4);
+  for (let k = 0; k < out.length; k += 4) out.set([0, 128, 128, 255], k);
+  const r = mulberry32(5);
+  // Many fine ones from the first mist, fewer big ones that come together later.
+  const sizes: [count: number, from: number, to: number, early: number, late: number][] = [
+    [34, 4.6, 6.6, 0.3, 0.75],
+    [130, 2.7, 4.2, 0.12, 0.6],
+    [420, 1.2, 2.4, 0.02, 0.5],
+  ];
+  for (const [count, from, to, early, late] of sizes) {
+    for (let k = 0; k < count; k++) {
+      const [x, y] = [r() * n, r() * n];
+      const radius = (from + (to - from) * r()) / mm;
+      const appears = Math.round((early + (late - early) * r()) * 255);
+      // Not quite round.
+      const [a, b, c] = [0.3 * (r() - 0.5), 0.3 * (r() - 0.5), 0.35 * (r() - 0.5)];
+      const reach = Math.ceil(radius * 1.6);
+      for (let j = -reach; j <= reach; j++) {
+        for (let i = -reach; i <= reach; i++) {
+          const px = Math.floor(x) + i;
+          const py = Math.floor(y) + j;
+          const [dx, dy] = [(px + 0.5 - x) / radius, (py + 0.5 - y) / radius];
+          const q = dx * dx * (1 + a) + dy * dy * (1 - a) + b * dx * dy + c * dx * dx * dy;
+          const height = 0.25 + 0.75 * (1 - q);
+          const at = ((((py % n) + n) % n) * n + (((px % n) + n) % n)) * 4;
+          if (height * 255 <= out[at]!) continue;
+          const limit = (v: number) => Math.round(127.5 + 127.5 * Math.max(-1, Math.min(1, v)));
+          out[at] = height * 255;
+          out[at + 1] = limit(dx);
+          out[at + 2] = limit(dy);
+          out[at + 3] = appears;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function tile(data: Uint8Array, size: number): DataTexture {
+  const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
@@ -143,6 +218,10 @@ const SIZE_MM = `vec2( ${f(GLASS_UV_SIZE.u * 1000)}, ${f(GLASS_UV_SIZE.v * 1000)
 const FUNCTIONS = `
 uniform sampler2D dirtCells;
 uniform sampler2D dirtNoise;
+uniform sampler2D dirtWet;
+uniform sampler2D dirtDrops;
+// Slope of the film of water on the glass, to the right and up; bends the mirrored lights.
+vec2 wetSlope = vec2( 0.0 );
 // The grid without its cells: a cubic B-spline over 4 x 4 of them, read as four filtered samples.
 vec4 dirtAt( vec2 uv ) {
 	const vec2 size = vec2( ${f(GRID_W)}, ${f(GRID_H)} );
@@ -181,17 +260,40 @@ const CODE = `
 		float runs = texture2D( dirtNoise, mm / vec2( 95.0, 1300.0 ) ).r - 0.5;
 		// Lines as thin as a hair, 2 to 3 cm long, along the airflow.
 		float hairs = texture2D( dirtNoise, ( mm + vec2( 30.0 * patches + 0.8 * n.r, 0.0 ) ) / vec2( 120.0, 2600.0 ) + 0.37 ).b;
-		// Streaks across the glass, as a cloth or the wiper leaves them.
-		float wipes = texture2D( dirtNoise, vec2( 0.97 * mm.x + 0.26 * mm.y, 0.97 * mm.y - 0.26 * mm.x ) / vec2( 1500.0, 110.0 ) ).g - 0.5;
+		// Slightly curved streaks across the glass, as a cloth leaves them.
+		vec2 arc = vec2( mm.x, mm.y + 0.00035 * ( mm.x - 440.0 ) * ( mm.x - 440.0 ) );
+		vec2 wipes = texture2D( dirtNoise, vec2( 0.99 * arc.x + 0.12 * arc.y, 0.99 * arc.y - 0.12 * arc.x ) / vec2( 3000.0, 190.0 ) ).gb - 0.5;
 		vec4 cells = dirtAt( vUv + ( n.rg - 0.5 ) * 6.0 / ${SIZE_MM} );
+
+		// Fluid and soaking change softly, so one sample is enough.
+		vec2 wet = texture2D( dirtWet, vUv + ( n.rg - 0.5 ) * 8.0 / ${SIZE_MM} ).rg;
+		// Droplets grow from their middle and run together into a film where there is much fluid.
+		vec4 drop = texture2D( dirtDrops, ( turned + 5.0 * n.rg ) / ${f(DROPS_MM)} );
+		float grown = clamp( ( wet.r - 0.75 * drop.a ) * 4.0, 0.0, 1.0 );
+		float bead = smoothstep( 0.0, 0.12, drop.r - 0.25 - 0.75 * ( 1.0 - grown ) ) * step( 0.01, wet.r );
+		float film = smoothstep( 0.5, 0.95, wet.r + 0.5 * ( n.a - 0.5 ) );
+		// Only the bigger ones still stand out of the film.
+		bead *= mix( 1.0, smoothstep( 0.36, 0.5, drop.a ), film );
+		float water = max( bead, film );
+		// The dust between the droplets is damp as well.
+		float damp = max( water, 0.85 * smoothstep( 0.05, 0.35, wet.r ) );
+		vec2 dome = ( drop.gb * 2.0 - 1.0 ) * bead;
+		wetSlope = vec2( 0.16 * patches + 0.02 * ( n.a - 0.5 ), 0.05 * ( n.a - 0.5 ) ) * film;
+		// How far each type is loosened.
+		float softDust = min( 1.0, wet.g / ${f(SOAK_NEED.dust)} );
+		float softRubber = min( 1.0, wet.g / ${f(SOAK_NEED.rubber)} );
+		float softBugs = min( 1.0, wet.g / ${f(SOAK_NEED.bugs)} );
 
 		// A heavy uneven haze, never as fine as picture noise.
 		float d = cells.r * max( 0.3, 1.0 + 0.5 * runs + 1.4 * patches + 0.5 * ( n.a - 0.5 ) + 0.25 * ( n.g - 0.5 ) );
-		float dustA = 0.82 * ( 1.0 - exp( - 2.0 * d ) );
+		// Wet dust turns darker and lets more through.
+		float dustA = 0.82 * ( 1.0 - exp( - 2.0 * d ) ) * ( 1.0 - 0.42 * damp ) * ( 1.0 - 0.15 * softDust * damp );
 		// Rubber: small ragged flecks where there is much of it, a faint smudge around. No cloud of dots: that looks like mould.
 		float r = cells.b;
 		float flecks = smoothstep( 0.33, 0.45, r + 0.35 * ( 0.5 - n.b ) * smoothstep( 0.0, 0.2, r ) );
 		float rubberA = max( 0.75 * flecks, 0.25 * smoothstep( 0.08, 0.4, r ) );
+		// Dissolved, it is only a faint cloud.
+		rubberA = mix( rubberA, 0.22 * smoothstep( 0.0, 0.7, r ), softRubber );
 		// Bugs: a spray of specks around a tiny pale middle, thrown out in rays, and hair-thin lines above it.
 		// The amount falls off from the middle, so its slope points there and tells the angle around it.
 		float b = cells.g;
@@ -205,35 +307,62 @@ const CODE = `
 		float spray = smoothstep( 0.9 - 0.5 * thick, 1.1 - 0.5 * thick, n.b );
 		float lines = smoothstep( 0.78 - 0.3 * b, 0.9 - 0.3 * b, hairs );
 		float bugA = smoothstep( 0.02, 0.12, b ) * max( max( 0.6 * spray, 0.65 * lines ), max( 0.22 * smoothstep( 0.05, 0.8, thick ), 0.8 * smoothstep( 1.0, 1.25, b + 0.5 * n.b ) ) );
-		float s = cells.a * ( 0.6 + 1.5 * wipes );
+		bugA = mix( bugA, 0.17 * smoothstep( 0.0, 0.8, b ), softBugs );
+		// Smears: bands and fine lines side by side, as the edge of a cloth leaves them.
+		float s = clamp( cells.a * ( 0.35 + 2.2 * wipes.x + 1.1 * wipes.y ), 0.0, 1.0 ) * ( 1.0 - 0.7 * softDust * damp );
 
 		vec4 layers = vec4( diffuseColor.rgb * diffuseColor.a, diffuseColor.a );
-		dirtOver( layers, ${rgb(DIRT_COLORS.dust)} * ( 1.0 + 0.3 * patches ), dustA );
-		dirtOver( layers, ${rgb(DIRT_COLORS.smear)}, 0.4 * clamp( s, 0.0, 1.0 ) );
+		dirtOver( layers, ${rgb(DIRT_COLORS.dust)} * ( 1.0 + 0.3 * patches ) * ( 1.0 - 0.4 * damp ), dustA );
+		dirtOver( layers, ${rgb(DIRT_COLORS.smear)}, 0.6 * s );
 		dirtOver( layers, ${rgb(DIRT_COLORS.rubber)}, rubberA );
 		dirtOver( layers, ${rgb(DIRT_COLORS.bugs)}, bugA );
+		// The far side of a droplet is dark.
+		dirtOver( layers, vec3( 0.004 ), 0.4 * bead * smoothstep( 0.35, 1.0, length( dome ) ) );
 		// Even a thin film takes the shine off the glass.
-		float dirt = 1.0 - ( 1.0 - min( 1.0, 4.5 * dustA ) ) * ( 1.0 - rubberA ) * ( 1.0 - bugA ) * ( 1.0 - 0.5 * clamp( s, 0.0, 1.0 ) );
+		float dirt = 1.0 - ( 1.0 - min( 1.0, 4.5 * dustA ) ) * ( 1.0 - rubberA ) * ( 1.0 - bugA ) * ( 1.0 - 0.5 * s );
 		diffuseColor = vec4( layers.rgb / layers.a, layers.a );
-		glassClean = pow( 1.0 - dirt, 3.0 );
+		// A film shines over any dirt. Droplets hide the mirrored lights: bent in them, these would flicker.
+		glassClean = max( pow( 1.0 - dirt, 3.0 ), 0.75 * film ) * ( 1.0 - 0.8 * bead );
+		// The pit lights in each droplet: a small point towards them and their light gathered at the far edge.
+		vec2 lit = mat2( 0.82, -0.57, 0.57, 0.82 ) * dome;
+		totalEmissiveRadiance += vec3( 0.85, 0.93, 1.0 ) * bead * ( 0.45 * ( 1.0 - smoothstep( 0.12, 0.34, distance( lit, vec2( -0.3, 0.42 ) ) ) )
+			+ 0.05 * smoothstep( 0.5, 0.9, dot( lit, vec2( 0.55, -0.83 ) ) ) );
+	}`;
+
+/** Tilts the normal by the slope of the water, so that the mirrored lights waver in it. */
+const NORMAL = `
+	{
+		vec2 mm = vUv * ${SIZE_MM};
+		vec2 mx = dFdx( mm );
+		vec2 my = dFdy( mm );
+		vec3 px = dFdx( - vViewPosition );
+		vec3 py = dFdy( - vViewPosition );
+		float turn = mx.x * my.y - mx.y * my.x;
+		vec3 tilt = ( px * my.y - py * mx.y ) * wetSlope.x + ( py * mx.x - px * my.x ) * wetSlope.y;
+		// Millimetres on the glass against metres in the scene. Seen edge-on, "turn" goes to 0.
+		if ( abs( turn ) > 1e-6 ) normal = normalize( normal + tilt * 1000.0 / turn );
 	}`;
 
 /** Shader patch of the dirt; the glass has to be patched before (`patchGlass`). */
 export function patchDirt(shader: Shader): void {
   patch(shader, 'void main() {', `${FUNCTIONS}\nvoid main() {`);
   patch(shader, '#include <color_fragment>', `#include <color_fragment>\n${CODE}`);
+  patch(shader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${NORMAL}`);
 }
 
 /** Shows the grid on the glass, in the same draw call. `update` has to run before every frame. */
 export function addDirt(glass: MeshStandardMaterial, grid: DirtGrid): { update(): void } {
-  const { texture, update } = createDirtTexture(grid);
-  const noise = createNoiseTexture();
+  const { dirt, wet, update } = createDirtTextures(grid);
+  const noise = tile(createNoise(), NOISE_SIZE);
+  const drops = tile(createDroplets(), DROPS_SIZE);
   const clean = glass.onBeforeCompile;
   // Asks three.js for `vUv`, which it otherwise only passes on for its own textures.
   glass.defines = { ...glass.defines, USE_UV: '' };
   glass.onBeforeCompile = (shader, renderer) => {
     clean.call(glass, shader, renderer);
-    shader.uniforms['dirtCells'] = { value: texture };
+    shader.uniforms['dirtCells'] = { value: dirt };
+    shader.uniforms['dirtWet'] = { value: wet };
+    shader.uniforms['dirtDrops'] = { value: drops };
     shader.uniforms['dirtNoise'] = { value: noise };
     patchDirt(shader);
   };
