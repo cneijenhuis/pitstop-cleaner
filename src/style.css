@@ -83,3 +83,106 @@ body {
   color: #fff;
   font: 600 14px/1 system-ui, -apple-system, sans-serif;
 }
+
+/* Words and the gauge never take a tap from the game. */
+#overlay .hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 22%);
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  border-radius: 24px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font: 600 18px/1.3 system-ui, -apple-system, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#overlay .hint[hidden],
+#overlay .gauge[hidden],
+#overlay .card[hidden] {
+  display: none;
+}
+
+/* Left of the hop-off button (76 px wide, 8 px from the edge). */
+#overlay .gauge {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: calc(env(safe-area-inset-right) + 92px);
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffd23f;
+  font: 700 16px/1 system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.gauge svg {
+  position: absolute;
+  inset: 0;
+}
+
+.gauge circle {
+  fill: none;
+  stroke-width: 9;
+}
+
+.gauge .rail {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+
+.gauge .left {
+  stroke: #fff;
+}
+
+.gauge[data-level='last'] .left,
+.gauge[data-level='over'] .left {
+  stroke: #ffd23f;
+}
+
+#overlay .card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(280px, 90%);
+  padding: 20px;
+  border-radius: 16px;
+  background: rgba(10, 14, 18, 0.86);
+  color: #fff;
+  font: 600 18px/1.3 system-ui, -apple-system, sans-serif;
+}
+
+.card dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  margin: 0 0 18px;
+}
+
+.card dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#overlay .card .next {
+  position: static;
+  width: 100%;
+  height: 52px;
+  border-radius: 26px;
+  background: #fff;
+  color: #101418;
+  font: 700 17px/1 system-ui, -apple-system, sans-serif;
+  touch-action: manipulation;
+}
+
+#overlay .card .next[aria-disabled='true'] {
+  opacity: 0.5;
+}

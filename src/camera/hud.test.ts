@@ -33,9 +33,11 @@ function setup(phase: Phase = 'hood') {
   const overlay = { append() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
   const target = {
     currentPhase: phase,
-    toggle: vi.fn(() => {
+    tap: vi.fn(),
+    hopOff: vi.fn(() => {
       target.currentPhase = 'jumping';
     }),
+    confirm: vi.fn(),
     drag: vi.fn(),
   };
   const controls = new Controls();
@@ -157,7 +159,7 @@ describe('hud', () => {
       const s = setup();
       s.controls.press(1, { x: 1, y: 1 });
       for (const [type, props] of events) s.fire(s.hop, type, props);
-      expect(s.target.toggle).toHaveBeenCalledTimes(1);
+      expect(s.target.hopOff).toHaveBeenCalledTimes(1);
       expect(s.controls.take().action).toBeNull();
     }
   });
@@ -166,7 +168,7 @@ describe('hud', () => {
     const s = setup();
     s.fire(s.hop, 'pointerup', { clientX: 100 });
     s.fire(s.hop, 'pointerup', { pointerType: 'mouse' });
-    expect(s.target.toggle).not.toHaveBeenCalled();
+    expect(s.target.hopOff).not.toHaveBeenCalled();
   });
 
   it('keeps the focus off the buttons on a mouse press', () => {

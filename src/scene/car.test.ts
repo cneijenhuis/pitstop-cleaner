@@ -1,6 +1,7 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Raycaster, Texture, Vector3 } from 'three';
+import { Box3, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Raycaster, Texture, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { hoodPoseFor } from '../camera/controller.ts';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HEIGHT } from '../camera/pose.ts';
 import { GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
 import { canopyHeight, inGlass } from './canopy.ts';
 import { buildCar, glassSeal } from './car.ts';
@@ -23,6 +24,15 @@ function meshesOf(group: Group): Mesh[] {
   });
   return out;
 }
+
+describe('car extents', () => {
+  it('stay within what the standing pose counts on', () => {
+    const box = new Box3().setFromObject(car.group);
+    expect(Math.max(-box.min.x, box.max.x)).toBeLessThanOrEqual(CAR_HALF_WIDTH + 1e-6);
+    expect(Math.max(-box.min.z, box.max.z)).toBeLessThanOrEqual(CAR_HALF_LENGTH);
+    expect(box.max.y).toBeLessThanOrEqual(CAR_HEIGHT);
+  });
+});
 
 describe('car reflections', () => {
   it('gives every material that sets its own reflection strength a map of its own', () => {

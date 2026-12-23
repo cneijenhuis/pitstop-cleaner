@@ -12,6 +12,11 @@ export class WetCells {
     for (let c = 0; c < CELL_COUNT; c++) if (grid.fluid[c]! > 0 || grid.soak[c]! > 0) this.add(c);
   }
 
+  clear(): void {
+    this.listed.fill(0);
+    this.count = 0;
+  }
+
   add = (cell: number): void => {
     if (this.listed[cell]) return;
     this.listed[cell] = 1;

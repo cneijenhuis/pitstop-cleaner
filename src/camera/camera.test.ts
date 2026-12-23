@@ -1,3 +1,4 @@
+import { fovFor } from './controller.ts';
 import { describe, expect, it } from 'vitest';
 import { HOOD_BOB, MAX_BOB, STAND_BOB, bobOffset } from './bob.ts';
 import { framingDistance, project, spanOf } from './framing.ts';
@@ -6,10 +7,27 @@ import { MAX_PITCH, MAX_YAW, applyDrag } from './look.ts';
 import { DEG, directionOf } from './math.ts';
 import { PressTracker, classifyPress } from './pointer.ts';
 import { hoodPoseFor } from './controller.ts';
-import { HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HEIGHT, HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
+import { stumbled } from './stumble.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 
 describe('standing pose', () => {
+  // The car's extents, checked against the built model in `scene/car.test.ts`.
+  const sizes = [[390, 844], [844, 390], [1280, 800]] as const;
+
+  it.each(sizes)('has the whole car in the picture at %ix%i', (w, h) => {
+    const corners = [-CAR_HALF_WIDTH, CAR_HALF_WIDTH].flatMap((x) =>
+      [0, CAR_HEIGHT].flatMap((y) => [-CAR_HALF_LENGTH, CAR_HALF_LENGTH].map((z) => ({ x, y, z }))),
+    );
+    const span = spanOf({ ...standingPose(w / h), fovY: fovFor(w / h), aspect: w / h }, corners);
+    expect(span.visible).toBe(true);
+  });
+
+  it.each(sizes)('stays half a metre clear of the car’s path at %ix%i, stumbling included', (w, h) => {
+    // The car drives straight along z, so only the distance to the side counts.
+    for (let i = 0; i <= 20; i++) expect(stumbled(standingPose(w / h), i / 20).position.x - CAR_HALF_WIDTH).toBeGreaterThan(0.5);
+  });
+
   it('stands further back on narrow screens at the same eye height', () => {
     const wide = standingPose(844 / 390);
     const narrow = standingPose(390 / 844);

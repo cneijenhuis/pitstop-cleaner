@@ -5,11 +5,13 @@ import { computeSize } from './engine/sizing.ts';
 import { parseDirtParams } from './dirt/params.ts';
 import { createSound } from './audio/sound.ts';
 import { createScene } from './scene.ts';
+import { parseStop } from './round/round.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
-// A new windscreen for every page load, unless the address fixes it.
-const game = createScene(canvas, parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32)), overlay);
+// A new windscreen for every stop, unless the address fixes it.
+const dirt = () => parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32));
+const game = createScene(canvas, dirt(), overlay, { stop: parseStop(location.search), nextSeed: () => dirt().seed });
 const sound = createSound();
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 

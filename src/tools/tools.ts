@@ -64,6 +64,14 @@ export class Tools {
     this.deferredTime = 0;
   }
 
+  /** As new, for the next windscreen. The state object stays the same one. */
+  reset(): void {
+    this.clear();
+    this.wet.clear();
+    this.cloth = null;
+    Object.assign(this.state, { action: null, aim: null, direction: { x: 1, y: 0 }, speed: 0, dryness: 0, wetness: 0, grime: 0 });
+  }
+
   /**
    * One step of `dt` seconds. `wiping`: the cloth is on the glass, at `aim` (null beside it), and `strokes`
    * are the pieces of glass it travelled over since the last step. A squirt under way goes first: the state

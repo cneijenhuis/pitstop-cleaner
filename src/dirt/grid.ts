@@ -83,6 +83,15 @@ export class DirtGrid {
     this.version++;
   }
 
+  /** A clean windscreen again, in place: the next stop's dirt goes into the same grid. */
+  clear(): void {
+    for (const field of FIELDS) this[field].fill(0);
+    this.strokeX.fill(1);
+    this.strokeY.fill(0.5);
+    this.startDirt = 0;
+    this.version++;
+  }
+
   add(field: Field, cell: number, delta: number): void {
     this.set(field, cell, (this[field][cell] ?? 0) + delta);
   }

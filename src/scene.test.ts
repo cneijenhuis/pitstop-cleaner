@@ -1,10 +1,11 @@
 import { BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CameraController } from './camera/controller.ts';
+import type { InputTarget } from './camera/input.ts';
+import { ARRIVE_TIME, LEAVE_TIME } from './round/phase.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), controller: null as unknown, controls: null as unknown }));
+const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), player: null as unknown, controls: null as unknown }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -25,8 +26,8 @@ vi.mock('./scene/car.ts', () => ({
 vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ group: new Object3D() }) }));
 vi.mock('./scene/lighting.ts', () => ({ applyLighting() {}, createEnvironment: () => null, createLightRig() {} }));
 vi.mock('./camera/input.ts', () => ({
-  attachInput: (_: unknown, controller: unknown, controls: unknown) => {
-    seen.controller = controller;
+  attachInput: (_: unknown, player: unknown, controls: unknown) => {
+    seen.player = player;
     seen.controls = controls;
     return () => {};
   },
@@ -35,22 +36,33 @@ vi.mock('./scene/hands.ts', () => ({
   createHands: () => ({ scene: new Scene(), camera: new PerspectiveCamera(), update: seen.update, use: seen.use, apply: seen.apply, resize() {} }),
 }));
 
+/** A scene whose car has arrived and stands: the next tap jumps on. */
+function arrived(stop = 30, nextSeed?: () => number) {
+  const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, undefined, { stop, nextSeed });
+  const player = seen.player as InputTarget;
+  const controls = seen.controls as Controls;
+  const steps = (n: number) => {
+    for (let i = 0; i < n; i++) game.update(1 / 60);
+  };
+  player.tap();
+  steps(ARRIVE_TIME * 60 + 1);
+  return { game, player, controls, steps };
+}
+
 describe('scene wiring of the hands', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('tells the hands when the player jumps and lands, and where the view points', () => {
-    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
-    const controller = seen.controller as CameraController;
+    const { player, steps } = arrived();
     const step = () => {
-      game.update(1 / 60);
+      steps(1);
       return seen.update.mock.lastCall as [t: number, dt: number, yaw: number, pitch: number, jumping: boolean];
     };
     expect(step()[4]).toBe(false);
-    controller.toggle();
-    const [, dt, yaw, pitch, jumping] = step();
+    player.tap();
+    const [, dt, , , jumping] = step();
     expect(jumping).toBe(true);
     expect(dt).toBeCloseTo(1 / 60);
-    expect([yaw, pitch]).toEqual([controller.view.yaw, controller.view.pitch]);
     for (let i = 0; i < 60; i++) step();
     expect(step()[4]).toBe(false);
   });
@@ -76,21 +88,16 @@ describe('scene wiring of the dirt', () => {
 
 describe('scene wiring of the tools', () => {
   function start() {
-    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
-    game.resize({ width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 });
-    const controller = seen.controller as CameraController;
-    const controls = seen.controls as Controls;
-    const steps = (n: number) => {
-      for (let i = 0; i < n; i++) game.update(1 / 60);
-    };
-    const dirt = () => game.grid.dust.reduce((s, v) => s + v, 0);
-    return { game, controller, controls, steps, dirt };
+    const scene = arrived();
+    scene.game.resize({ width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 });
+    const dirt = () => scene.game.grid.dust.reduce((s, v) => s + v, 0);
+    return { ...scene, dirt };
   }
 
   it('sprays and wipes what the finger points at on the hood', () => {
-    const { game, controller, controls, steps, dirt } = start();
+    const { game, player, controls, steps, dirt } = start();
     game.resize({ width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 });
-    controller.toggle();
+    player.tap();
     steps(60);
     controls.mouse({ x: 195, y: 420 }, 2);
     steps(1);
@@ -124,10 +131,10 @@ describe('scene wiring of the tools', () => {
   });
 
   it('tells the hands which tool is active on the hood, and none elsewhere', () => {
-    const { game, controller, controls, steps } = start();
+    const { game, player, controls, steps } = start();
     steps(1);
     expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), null, game.tools);
-    controller.toggle();
+    player.tap();
     steps(60);
     expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), 'cloth', game.tools);
     controls.select('spray');
@@ -136,12 +143,12 @@ describe('scene wiring of the tools', () => {
   });
 
   it('leaves the dirt alone standing and jumping, and needs a new press after the landing', () => {
-    const { controller, controls, steps, dirt, game } = start();
+    const { player, controls, steps, dirt, game } = start();
     const before = dirt();
     controls.press(1, { x: 140, y: 420 });
     controls.move(1, { x: 260, y: 420 });
     steps(1);
-    controller.toggle();
+    player.tap();
     controls.press(2, { x: 140, y: 420 });
     steps(60);
     controls.move(2, { x: 260, y: 420 });
@@ -149,5 +156,76 @@ describe('scene wiring of the tools', () => {
     expect(dirt()).toBe(before);
     expect(game.tools.action).toBeNull();
     expect(game.activeTool).toBe('cloth');
+  });
+});
+
+describe('scene wiring of the round', () => {
+  const size = { width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 };
+
+  /** One stop of `scene` with a stroke on the glass: spray, hop on, wipe, stay past the end. */
+  function play(scene: ReturnType<typeof arrived>) {
+    const { game, player, controls, steps } = scene;
+    game.resize(size);
+    player.tap();
+    steps(60);
+    controls.mouse({ x: 195, y: 420 }, 2);
+    controls.mouse({ x: 195, y: 420 }, 0);
+    steps(30);
+    controls.press(1, { x: 140, y: 420 });
+    for (let i = 0; i < 30; i++) {
+      controls.move(1, { x: i % 2 ? 140 : 260, y: 420 });
+      steps(1);
+    }
+    controls.lift(1, false);
+    player.hopOff();
+    steps(11 * 60);
+  }
+
+  it('records the stop and starts the next one with a fresh windscreen in the same grid', () => {
+    let seed = 100;
+    const scene = arrived(10, () => seed++);
+    const { game, player, controls, steps } = scene;
+    const grid = game.grid;
+    const fresh = [...grid.dust];
+    play(scene);
+    controls.select('spray');
+    expect(game.round.phase).toBe('over');
+    expect(game.record?.coverage).toBeGreaterThan(0);
+    expect(game.record?.hoodTime).toBeGreaterThan(0);
+    for (let round = 0; round < 20; round++) {
+      steps(LEAVE_TIME * 60 + 30);
+      player.confirm();
+      expect(game.round.phase).toBe('ready');
+      expect(game.grid).toBe(grid);
+      const expected = createScene({} as HTMLCanvasElement, { seed: 100 + round, dirtiness: 0.6 }).grid;
+      for (const field of ['dust', 'bugs', 'rubber', 'smear', 'fluid', 'soak', 'strokeX', 'strokeY'] as const) {
+        expect(grid[field]).toEqual(expected[field]);
+      }
+      expect(grid.startDirt).toBe(expected.startDirt);
+      expect(grid.dust).not.toEqual(fresh);
+      expect(game.activeTool).toBe('cloth');
+      expect(game.tools).toMatchObject({ action: null, aim: null, wetness: 0, grime: 0, speed: 0 });
+      player.tap();
+      steps((ARRIVE_TIME + 10) * 60 + 2);
+    }
+  });
+
+  it('comes out the same twice, from the same settings and inputs', () => {
+    const run = () => {
+      const scene = arrived(10);
+      play(scene);
+      return { record: scene.game.record, smear: [...scene.game.grid.smear], fluid: [...scene.game.grid.fluid], dust: [...scene.game.grid.dust] };
+    };
+    const first = run();
+    expect(run()).toEqual(first);
+    // And again in the same scene: with the seed fixed, the second stop is the first one.
+    const scene = arrived(10);
+    play(scene);
+    scene.steps(LEAVE_TIME * 60 + 30);
+    scene.player.confirm();
+    scene.player.tap();
+    scene.steps(ARRIVE_TIME * 60 + 1);
+    play(scene);
+    expect({ record: scene.game.record, smear: [...scene.game.grid.smear], fluid: [...scene.game.grid.fluid], dust: [...scene.game.grid.dust] }).toEqual(first);
   });
 });

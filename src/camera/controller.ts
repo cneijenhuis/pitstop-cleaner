@@ -1,6 +1,8 @@
 import { HOOD_BOB, STAND_BOB, bobOffset } from './bob.ts';
 import { framingDistance, project } from './framing.ts';
-import { JUMP_DURATION, jumpPose } from './jump.ts';
+import { jumpPose } from './jump.ts';
+import type { Stance } from '../round/round.ts';
+import { stumbled } from './stumble.ts';
 import type { Look } from './look.ts';
 import { applyDrag } from './look.ts';
 import { DEG, lerp } from './math.ts';
@@ -72,6 +74,7 @@ export class CameraController {
   private jumpTo: Pose = standingPose();
   private standing: Pose = standingPose();
   private jumpT = 0;
+  private stumble: number | null = null;
   private jumpTarget: 'standing' | 'hood' = 'hood';
   private clock = 0;
   private settled = 0;
@@ -98,6 +101,15 @@ export class CameraController {
     return this.curr;
   }
 
+  /** As at the start, for the next stop: the same inputs then see the same views. */
+  reset(): void {
+    this.phase = 'standing';
+    this.look = { yaw: 0, pitch: 0 };
+    this.stumble = null;
+    this.clock = this.settled = 0;
+    this.curr = this.prev = this.compute();
+  }
+
   setAspect(aspect: number): void {
     if (Math.abs(aspect - this.aspect) < 1e-6) return;
     this.aspect = aspect;
@@ -113,14 +125,25 @@ export class CameraController {
     this.curr = this.prev = this.compute();
   }
 
-  /** Tap, click or Space: jump to the other pose. Ignored while a jump is running. */
-  toggle(): void {
-    if (this.phase === 'jumping') return;
-    this.jumpFrom = this.basePose();
-    this.jumpTarget = this.phase === 'standing' ? 'hood' : 'standing';
-    this.jumpTo = this.jumpTarget === 'hood' ? this.hood : this.standing;
-    this.jumpT = 0;
-    this.phase = 'jumping';
+  /**
+   * Fixed step, before `update`: where the round says the player is. It starts and ends the jumps; the
+   * camera only draws them.
+   */
+  follow(stance: Stance): void {
+    this.stumble = stance.at === 'standing' ? stance.stumble : null;
+    if (stance.at === 'jumping') {
+      if (this.phase !== 'jumping') {
+        this.jumpFrom = this.basePose();
+        this.jumpTarget = stance.to;
+        this.jumpTo = stance.to === 'hood' ? this.hood : this.standing;
+        this.phase = 'jumping';
+      }
+      this.jumpT = stance.progress;
+    } else if (this.phase !== stance.at) {
+      this.phase = stance.at;
+      if (this.phase === 'standing') this.look = { yaw: 0, pitch: 0 };
+      this.settled = 0;
+    }
   }
 
   /** Drag deltas in pixels. Turns the view in the standing pose only. */
@@ -132,16 +155,7 @@ export class CameraController {
   update(dt: number): void {
     this.prev = this.curr;
     this.clock += dt;
-    if (this.phase === 'jumping') {
-      this.jumpT += dt / JUMP_DURATION;
-      if (this.jumpT >= 1) {
-        this.phase = this.jumpTarget;
-        if (this.phase === 'standing') this.look = { yaw: 0, pitch: 0 };
-        this.settled = 0;
-      }
-    } else {
-      this.settled += dt;
-    }
+    if (this.phase !== 'jumping') this.settled += dt;
     this.curr = this.compute();
   }
 
@@ -171,6 +185,7 @@ export class CameraController {
   private compute(): Pose {
     const base = this.basePose();
     if (this.phase === 'jumping') return base;
+    if (this.stumble !== null) return stumbled(base, this.stumble);
     const weight = Math.min(1, this.settled / BOB_FADE_IN);
     const o = bobOffset(this.clock, this.phase === 'hood' ? HOOD_BOB : STAND_BOB, weight);
     return { position: { x: base.position.x + o.x, y: base.position.y + o.y, z: base.position.z + o.z }, yaw: base.yaw, pitch: base.pitch };

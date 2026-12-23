@@ -290,6 +290,14 @@ export function placeDirt(seed: number, dirtiness: number): { marks: Mark[]; smu
 /** A dirty windscreen: the same seed and dirtiness (0 to 1) always give the same grid. */
 export function generate(seed: number, dirtiness: number, zone: Pick<SightZone, 'weight'> = driverZone()): DirtGrid {
   const grid = new DirtGrid(zone.weight);
+  soil(grid, seed, dirtiness);
+  return grid;
+}
+
+/** Gives `grid` the dirty windscreen of `generate`, whatever was on it before. */
+export function soil(grid: DirtGrid, seed: number, dirtiness: number): void {
+  grid.clear();
+  const zone = { weight: grid.weight };
   const d = clamp01(dirtiness);
   if (d > 0) {
     let total = 0;
@@ -309,5 +317,4 @@ export function generate(seed: number, dirtiness: number, zone: Pick<SightZone, 
     }
   }
   markStart(grid);
-  return grid;
 }
