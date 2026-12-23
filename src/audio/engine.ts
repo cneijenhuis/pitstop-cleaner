@@ -12,9 +12,14 @@ const ATTACK = 0.015;
 const RELEASE = 0.012;
 /** Filters glide at this pace. */
 const GLIDE = 0.04;
-/** The trigger's first push: the hiss starts this much louder and settles. */
-const PUFF = 1.35;
-const PUFF_DECAY = 0.09;
+/** A squirt is a "pfft": a quick push this much louder than GAIN, falling off while the trigger moves. */
+const PUFF = 1.6;
+const PUFF_ATTACK = 0.006;
+const PUFF_HOLD = 0.03;
+const PUFF_REST = 0.5;
+const PUFF_DECAY = 0.06;
+/** A squirt sounds at least this long, even if a slow frame runs all its steps at once. */
+const PUFF_LEAST = 0.1;
 
 const NOISE_SECONDS = 2;
 
@@ -36,6 +41,7 @@ export class SoundEngine {
   private readonly gains: Record<keyof typeof GAIN, GainNode>;
   private readonly filters: { rub: BiquadFilterNode; scratch: BiquadFilterNode; squeak: BiquadFilterNode };
   private last: Levels = SILENT;
+  private puffed = 0;
 
   constructor(ctx: BaseAudioContext, volume = 1) {
     const buffer = ctx.createBuffer(1, NOISE_SECONDS * ctx.sampleRate, ctx.sampleRate);
@@ -120,12 +126,15 @@ export class SoundEngine {
       const param = this.gains[key].gain;
       const target = value * GAIN[key];
       if (key === 'hiss' && value > 0 && last.hiss === 0) {
-        param.setTargetAtTime(target * PUFF, at, ATTACK);
-        param.setTargetAtTime(target, at + 3 * ATTACK, PUFF_DECAY);
-      } else {
-        // Drops what was planned for later, such as the end of a puff.
         param.cancelScheduledValues(at);
-        param.setTargetAtTime(target, at, value > last[key] ? ATTACK : RELEASE);
+        param.setTargetAtTime(target * PUFF, at, PUFF_ATTACK);
+        param.setTargetAtTime(target * PUFF_REST, at + PUFF_HOLD, PUFF_DECAY);
+        this.puffed = at;
+      } else {
+        const from = key === 'hiss' && value === 0 ? Math.max(at, this.puffed + PUFF_LEAST) : at;
+        // Drops what was planned for later.
+        param.cancelScheduledValues(from);
+        param.setTargetAtTime(target, from, value > last[key] ? ATTACK : RELEASE);
       }
       this.last = { ...this.last, [key]: value };
     }

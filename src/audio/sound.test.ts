@@ -233,7 +233,7 @@ describe('without support', () => {
 });
 
 describe('vibration', () => {
-  it('pulses when a tool starts, not for each dab of a quick series', () => {
+  it('pulses for each squirt, and when the cloth starts but not for each dab of a quick series', () => {
     const s = setup();
     const run = (t: ToolState, seconds: number) => {
       for (let i = 0; i < Math.round(seconds * 60); i++) s.sound.update(1 / 60, t);
@@ -246,8 +246,13 @@ describe('vibration', () => {
     }
     expect(s.vibrate).toHaveBeenCalledTimes(1);
     run(idle, 0.6);
-    run(spray, 0.1);
+    run(state('wipe'), 0.1);
     expect(s.vibrate).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 3; i++) {
+      run(idle, 0.05);
+      run(spray, 0.15);
+    }
+    expect(s.vibrate).toHaveBeenCalledTimes(5);
   });
 
   it('ignores a vibration that throws', () => {

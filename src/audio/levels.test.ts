@@ -124,7 +124,7 @@ describe('sound over time', () => {
 describe('with the real tools', () => {
   const stroke = (grid: DirtGrid) => {
     const t = new Tools(grid);
-    t.step(DT, 'wipe', null, [[{ x: 340, y: 265 }, { x: 350, y: 265 }]]);
+    t.step(DT, true, null, [[{ x: 340, y: 265 }, { x: 350, y: 265 }]]);
     return soundLevels(t.state, moving);
   };
 

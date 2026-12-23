@@ -1,10 +1,14 @@
 import { BufferAttribute, BufferGeometry, Points, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { SQUIRT_TIME } from '../tools/values.ts';
 
 const DROPS = 260;
+/** Seconds the last drops of a squirt still fly after it has ended. */
+export const MIST_FLIGHT = 0.4;
 
 /**
  * The fine mist between nozzle and glass: one draw call of soft round points, moved in the vertex shader, no
- * textures. It lands in the circle that gets wet. All places are in the space of the hands' camera.
+ * textures. It leaves the nozzle for as long as a squirt lasts and lands in the circle that gets wet.
+ * `age` is the time since the squirt began. All places are in the space of the hands' camera.
  */
 export function createMist() {
   const geometry = new BufferGeometry();
@@ -23,6 +27,8 @@ export function createMist() {
     up: { value: new Vector3() },
     time: { value: 0 },
     strength: { value: 0 },
+    age: { value: 0 },
+    squirt: { value: SQUIRT_TIME },
     pixels: { value: 1 },
   };
   const material = new ShaderMaterial({
@@ -32,12 +38,15 @@ export function createMist() {
     vertexShader: /* glsl */ `
       attribute vec4 seed;
       uniform vec3 nozzle, target, right, up;
-      uniform float time, strength, pixels;
+      uniform float time, strength, pixels, age, squirt;
       varying float shade;
       void main() {
         // A fine droplet flies fast, a puff of haze hangs a little.
         float haze = step(0.72, seed.w);
-        float way = fract(seed.z + time * mix(4.6, 2.6, haze));
+        float speed = mix(4.6, 2.6, haze);
+        float way = fract(seed.z + time * speed);
+        // Only drops that left the nozzle during the squirt.
+        float born = age - way / speed;
         vec2 off = vec2(cos(seed.x), sin(seed.x)) * seed.y * mix(0.96, 0.7, haze);
         vec3 end = target + right * off.x + up * off.y;
         // The cone opens at the nozzle and the drops slow down on the way.
@@ -46,7 +55,7 @@ export function createMist() {
         float size = mix(0.0022 + 0.0022 * fract(seed.w * 7.0), 0.012 + 0.05 * way, haze);
         gl_PointSize = max(1.5, size * pixels / -mv.z);
         gl_Position = projectionMatrix * mv;
-        shade = strength * mix(0.6, 0.12, haze) * smoothstep(0.0, 0.08, way) * (1.0 - 0.75 * way * way);
+        shade = step(0.0, born) * step(born, squirt) * strength * mix(0.6, 0.12, haze) * smoothstep(0.0, 0.08, way) * (1.0 - 0.75 * way * way);
       }
     `,
     fragmentShader: /* glsl */ `

@@ -82,6 +82,13 @@ describe('hud', () => {
 
   it('lets a finger start its stroke on the cloth, and on the chosen bottle where it hides the glass', () => {
     const s = setup();
+    const tap = (to: typeof s.cloth) => {
+      s.fire(to, 'pointerdown');
+      const { squirts } = s.controls.take();
+      s.fire(to, 'pointerup');
+      s.fire(to, 'lostpointercapture');
+      return squirts;
+    };
     const drag = (to: typeof s.cloth) => {
       s.fire(to, 'pointerdown');
       s.fire(to, 'pointermove', { clientX: 200 });
@@ -94,8 +101,11 @@ describe('hud', () => {
     expect(drag(s.bottle)[0]).toBeNull();
     s.controls.select('spray');
     s.onGlass.mockReturnValue(true);
-    expect(drag(s.bottle)).toEqual(['spray', 200]);
+    // A tap there pumps at once, at the touched point; a drag adds nothing.
+    expect(tap(s.bottle)).toEqual([{ x: 320, y: 20 }]);
+    expect(tap(s.bottle)).toHaveLength(1);
     expect(s.controls.bottleHeld).toBe(false);
+    expect(drag(s.bottle)[0]).toBeNull();
   });
 
   it('selects without touching the glass when a finger only taps a hand', () => {
@@ -104,7 +114,7 @@ describe('hud', () => {
     for (const hand of [s.bottle, s.cloth, s.cloth]) {
       s.fire(hand, 'pointerdown');
       s.fire(hand, 'pointerup');
-      s.controls.take();
+      expect(s.controls.take()).toMatchObject({ moves: [], squirts: [] });
     }
     s.fire(s.cloth, 'pointerdown');
     expect(s.controls.take()).toMatchObject({ action: null });

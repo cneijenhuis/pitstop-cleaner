@@ -4,6 +4,8 @@ import type { GlassPoint } from './glass-hit.ts';
 export const REACH_TIME = 0.1;
 /** Seconds a hand waits on the glass after a stroke, so that quick strokes in a row do not make it bounce. */
 export const DWELL = 0.18;
+/** The bottle waits longer, so that it stays up between one tap and the next. */
+export const SPRAY_DWELL = 0.5;
 /** Seconds for the way back to the corner after that. */
 export const RETURN_TIME = 0.2;
 /** Seconds for the hand to open flat, from the moment it sets off. It closes on the way back to the corner. */
@@ -61,7 +63,7 @@ const nearest = (turn: number, to: number): number => turn - Math.round((turn - 
  * One step. `aim` is the aimed point, null beside the glass; `direction` that of the stroke and `path` its
  * length in this step (mm). `away`: the player left the hood, so do not wait.
  */
-export function stepReach(r: Reach, dt: number, using: boolean, aim: GlassPoint | null, direction: GlassPoint, path: number, away = false): void {
+export function stepReach(r: Reach, dt: number, using: boolean, aim: GlassPoint | null, direction: GlassPoint, path: number, away = false, dwell = DWELL): void {
   r.prevK = r.k;
   r.prevX = r.x;
   r.prevY = r.y;
@@ -96,7 +98,7 @@ export function stepReach(r: Reach, dt: number, using: boolean, aim: GlassPoint 
   }
   r.touching = false;
   if (r.k <= 0) return;
-  if (using || (!away && r.idle <= DWELL)) {
+  if (using || (!away && r.idle <= dwell)) {
     // Also after a short dab: a hand that stops half way and half open would shiver with the next one.
     r.k = Math.min(1, r.k + dt / REACH_TIME);
     r.open = Math.min(1, r.open + dt / OPEN_TIME);

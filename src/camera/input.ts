@@ -10,7 +10,7 @@ export interface InputTarget {
 
 /**
  * Pointer and keyboard input on the canvas and the keys. Standing: drag turns the view, a tap or click
- * without dragging, or Space, jumps on. On the hood pointers and Space use the tools and E hops off.
+ * without dragging, or Space, jumps on. On the hood pointers use the tools, each press of Space sprays once and E hops off.
  * The tool state ignores what happens outside the hood pose (the scene releases it). Returns a function
  * that removes the listeners.
  */

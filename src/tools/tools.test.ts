@@ -3,7 +3,7 @@ import { generate } from '../dirt/generate.ts';
 import { CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GRID_W, cellAt, cellCentre } from '../dirt/grid.ts';
 import { coverage, markStart } from '../dirt/measure.ts';
 import type { GlassPoint } from './glass-hit.ts';
-import { CARELESS_STOP, GOOD_STOP, play, rows } from './scripted-stop.ts';
+import { CARELESS_STOP, GOOD_STOP, PUMP_PERIOD, play, rows } from './scripted-stop.ts';
 import { Tools } from './tools.ts';
 import { underCloth, wipe } from './wipe.ts';
 
@@ -37,9 +37,9 @@ const drench = (grid: DirtGrid) => {
   for (const c of GLASS_CELLS) grid.set('fluid', c, 1);
 };
 const wait = (tools: Tools, seconds: number) => {
-  for (let i = 0; i < steps(seconds); i++) tools.step(DT, null, null);
+  for (let i = 0; i < steps(seconds); i++) tools.step(DT, false);
 };
-const wipeOnce = (tools: Tools, from: GlassPoint = FROM, to: GlassPoint = TO) => tools.step(DT, 'wipe', to, [[from, to]]);
+const wipeOnce = (tools: Tools, from: GlassPoint = FROM, to: GlassPoint = TO) => tools.step(DT, true, to, [[from, to]]);
 /** Cells a straight stroke from FROM to TO covers over a full cloth length, away from the corners. */
 const lane = Array.from(GLASS_CELLS).filter((c) => {
   const [x, y] = cellCentre(c);
@@ -48,32 +48,128 @@ const lane = Array.from(GLASS_CELLS).filter((c) => {
 const sum = (grid: DirtGrid, field: (typeof DIRT)[number] | 'smear' | 'fluid', cells: number[] = lane) =>
   cells.reduce((s, c) => s + grid[field][c]!, 0);
 
+/** Steps until no squirt is left; the number of steps that sprayed. */
+function pump(tools: Tools, dt = DT): number {
+  let sprayed = 0;
+  for (let i = 0; i < 1000; i++) {
+    tools.step(dt, false);
+    if (tools.state.action === 'spray') sprayed++;
+    else if (i > 2 / dt / 10) break;
+  }
+  return sprayed;
+}
+/** One squirt at `at`, sprayed to the end. */
+const squirt = (tools: Tools, at: GlassPoint, dt = DT) => {
+  tools.squirt(at);
+  return pump(tools, dt);
+};
+/** What each step reports: 's' spraying, 'w' wiping, '-' neither. */
+const trace = (tools: Tools, steps: number, wiping = false) =>
+  Array.from({ length: steps }, () => {
+    tools.step(DT, wiping);
+    return tools.state.action?.[0] ?? '-';
+  }).join('');
+
 describe('spray', () => {
   const at = cellAt(MID.x, MID.y);
 
-  it('wets a round patch of 14 to 20 cm, strongest in the middle, and removes nothing', () => {
+  it('wets a round patch of 20 to 30 cm, full in the middle, with one squirt, and removes nothing', () => {
     const grid = generate(3, 0.6);
-    const tools = new Tools(grid);
-    for (let i = 0; i < steps(0.1); i++) tools.step(DT, 'spray', MID);
-    const short = grid.fluid[at]!;
+    squirt(new Tools(grid), MID);
     const wet = Array.from(GLASS_CELLS).filter((c) => grid.fluid[c]! > 0);
-    const width = Math.max(...wet.map((c) => cellCentre(c)[0])) - Math.min(...wet.map((c) => cellCentre(c)[0]));
-    expect(width).toBeGreaterThan(140);
-    expect(width).toBeLessThanOrEqual(200);
-    expect(grid.fluid[cellAt(MID.x + 70, MID.y)]!).toBeLessThan(short);
-    for (let i = 0; i < steps(0.4); i++) tools.step(DT, 'spray', MID);
-    expect(short).toBeGreaterThan(0);
-    expect(grid.fluid[at]!).toBeGreaterThan(short);
+    const xs = wet.map((c) => cellCentre(c)[0]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(200);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(300);
+    expect(grid.fluid[at]!).toBe(1);
+    expect(grid.fluid[cellAt(MID.x + 100, MID.y)]!).toBeLessThan(0.6);
     expect(coverage(grid)).toBe(0);
   });
 
-  it('makes the middle fully wet after 0.3 to 0.5 seconds', () => {
+  it('lasts 0.1 to 0.2 seconds and reports its point meanwhile', () => {
+    const tools = new Tools(evenly());
+    tools.squirt(MID);
+    tools.step(DT, false);
+    expect(tools.state).toMatchObject({ action: 'spray', aim: MID, speed: 0 });
+    const seconds = (1 + pump(tools)) * DT;
+    expect(seconds).toBeGreaterThanOrEqual(0.1);
+    expect(seconds).toBeLessThanOrEqual(0.2);
+    expect(tools.state).toMatchObject({ action: null, aim: null });
+  });
+
+  it('gives the same however long the steps are', () => {
+    const [fine, ...rest] = [1 / 240, 1 / 60, 1 / 30, 0.07, 1].map((dt) => {
+      const grid = evenly();
+      squirt(new Tools(grid), MID, dt);
+      return grid;
+    }) as [DirtGrid, ...DirtGrid[]];
+    for (const other of rest) for (const c of GLASS_CELLS) expect(other.fluid[c]!).toBeCloseTo(fine.fluid[c]!, 5);
+  });
+
+  it('keeps one press that comes too soon, the latest, and sprays it after a gap', () => {
     const grid = evenly();
     const tools = new Tools(grid);
-    for (let i = 0; i < steps(0.3) - 1; i++) tools.step(DT, 'spray', MID);
-    expect(grid.fluid[at]!).toBeLessThan(1);
-    for (let i = 0; i < steps(0.2) + 1; i++) tools.step(DT, 'spray', MID);
-    expect(grid.fluid[at]!).toBe(1);
+    const [a, b, c] = [150, 440, 730].map((x) => ({ x, y: 260 })) as [GlassPoint, GlassPoint, GlassPoint];
+    tools.squirt(a);
+    tools.squirt(b);
+    tools.squirt(c);
+    expect(trace(tools, 30)).toBe('s'.repeat(9) + '---' + 's'.repeat(9) + '-'.repeat(9));
+    expect([a, b, c].map((p) => grid.fluid[cellAt(p.x, p.y)]!)).toEqual([1, 0, 1]);
+  });
+
+  it('keeps the pause also for a press right after a squirt', () => {
+    const tools = new Tools(evenly());
+    tools.squirt(MID);
+    trace(tools, 9);
+    tools.squirt(MID);
+    expect(trace(tools, 6)).toBe('---sss');
+  });
+
+  it('sprays four points tapped within a second, each at its own', () => {
+    const grid = evenly();
+    const tools = new Tools(grid);
+    const points = [130, 330, 550, 750].map((x) => ({ x, y: 260 }));
+    for (const p of points) {
+      tools.squirt(p);
+      trace(tools, steps(0.2));
+    }
+    for (const p of points) expect(grid.fluid[cellAt(p.x, p.y)]!).toBe(1);
+  });
+
+  it('forgets what is under way and waiting when cleared', () => {
+    const tools = new Tools(evenly());
+    tools.squirt(MID);
+    trace(tools, 2);
+    tools.squirt(FROM);
+    tools.clear();
+    expect(trace(tools, 20)).toBe('-'.repeat(20));
+    expect(squirt(tools, MID)).toBe(9);
+  });
+
+  it('interrupts a wipe only for the squirt, and wipes the way of that time afterwards, once', () => {
+    const [broken, whole] = [evenly(), evenly()];
+    const tools = new Tools(broken);
+    const at = (i: number) => ({ x: 200 + i * 10, y: 100 });
+    const actions: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      // A squirt far from the cloth's way, so that both grids differ only there.
+      if (i === 10) tools.squirt({ x: 440, y: 420 });
+      tools.step(DT, true, at(i + 1), [[at(i), at(i + 1)]]);
+      actions.push(tools.state.action![0]!);
+    }
+    expect(actions.join('')).toBe('w'.repeat(10) + 's'.repeat(9) + 'w'.repeat(21));
+    const other = new Tools(whole);
+    for (let i = 0; i < 40; i++) other.step(DT, true, at(i + 1), [[at(i), at(i + 1)]]);
+    for (const field of DIRT) for (const c of GLASS_CELLS) expect(broken[field][c]!).toBeCloseTo(whole[field][c]!, 5);
+  });
+
+  it('still wipes the deferred way when the cloth is lifted during the squirt', () => {
+    const grid = evenly();
+    const tools = new Tools(grid);
+    tools.squirt({ x: 440, y: 420 });
+    tools.step(DT, true, TO, [[FROM, TO]]);
+    expect(sum(grid, 'dust')).toBeCloseTo(0.5 * lane.length, 3);
+    trace(tools, 12);
+    expect(sum(grid, 'dust')).toBeLessThan(0.45 * lane.length);
   });
 });
 
@@ -210,7 +306,7 @@ describe('wiping', () => {
             strokes.push([point(done / rate), point((done + 1) / rate)]);
             done++;
           }
-          tools.step(DT, 'wipe', point(Math.min(0.5, step * DT)), strokes);
+          tools.step(DT, true, point(Math.min(0.5, step * DT)), strokes);
         }
         return grid;
       }) as [DirtGrid, DirtGrid];
@@ -231,7 +327,7 @@ describe('wiping', () => {
       { x: FROM.x + ((TO.x - FROM.x) * i) / 97, y: FROM.y },
       { x: FROM.x + ((TO.x - FROM.x) * (i + 1)) / 97, y: FROM.y },
     ]);
-    new Tools(many).step(DT, 'wipe', TO, pieces);
+    new Tools(many).step(DT, true, TO, pieces);
     for (const field of ['dust', 'bugs', 'rubber', 'smear'] as const) {
       for (const c of GLASS_CELLS) expect(many[field][c]!).toBeCloseTo(one[field][c]!, 4);
     }
@@ -241,8 +337,8 @@ describe('wiping', () => {
 describe('a dab', () => {
   it('cleans like 40 mm of path, along the last stroke', () => {
     const [dabbed, stroked] = [evenly(), evenly()];
-    new Tools(dabbed).step(DT, 'wipe', null, [[MID, { ...MID }]]);
-    new Tools(stroked).step(DT, 'wipe', null, [[{ x: MID.x - 20, y: MID.y }, { x: MID.x + 20, y: MID.y }]]);
+    new Tools(dabbed).step(DT, true, null, [[MID, { ...MID }]]);
+    new Tools(stroked).step(DT, true, null, [[{ x: MID.x - 20, y: MID.y }, { x: MID.x + 20, y: MID.y }]]);
     for (const field of DIRT) expect(dabbed[field]).toEqual(stroked[field]);
     expect(dabbed.dust[cellAt(MID.x, MID.y)]!).toBeLessThan(0.5);
   });
@@ -251,7 +347,7 @@ describe('a dab', () => {
 describe('what the tools report', () => {
   it('gives action, aim, direction, speed and how dry the dirt under the cloth is', () => {
     const dry = new Tools(evenly());
-    dry.step(DT, 'wipe', TO, [[FROM, TO]]);
+    dry.step(DT, true, TO, [[FROM, TO]]);
     expect(dry.state.action).toBe('wipe');
     expect(dry.state.aim).toEqual(TO);
     expect(dry.state.direction).toEqual({ x: 1, y: 0 });
@@ -263,7 +359,7 @@ describe('what the tools report', () => {
     wait(soaked, 2.5);
     wipeOnce(soaked);
     expect(soaked.state.dryness).toBeCloseTo(0, 6);
-    soaked.step(DT, null, null);
+    soaked.step(DT, false);
     expect(soaked.state).toMatchObject({ action: null, aim: null, speed: 0 });
   });
 
@@ -277,6 +373,17 @@ describe('what the tools report', () => {
 });
 
 describe('achievable in a stop', () => {
+  it('pumps at most three times a second, and about 15 squirts cover the glass', () => {
+    const [{ path }] = GOOD_STOP as [(typeof GOOD_STOP)[number]];
+    expect(PUMP_PERIOD).toBeGreaterThanOrEqual(1 / 3);
+    expect(path.length).toBeLessThanOrEqual(15);
+    const grid = evenly();
+    const tools = new Tools(grid);
+    for (const p of path) squirt(tools, p);
+    const wet = Array.from(GLASS_CELLS).filter((c) => grid.fluid[c]! > 0.5);
+    expect(wet.length / GLASS_CELLS.length).toBeGreaterThan(0.95);
+  });
+
   it('a good stop reaches coverage 0.9 and quality 0.95 in 25 seconds', () => {
     for (const seed of SEEDS) {
       const result = play(generate(seed, 0.6), GOOD_STOP);
@@ -322,7 +429,7 @@ describe('direction of a smear', () => {
     const on = (a: number) => ({ x: MID.x - 200 + 250 * Math.cos(a), y: MID.y - 200 + 250 * Math.sin(a) });
     const pieces: [GlassPoint, GlassPoint][] = [];
     for (let i = 0; i < 12; i++) pieces.push([on((i * Math.PI) / 24), on(((i + 1) * Math.PI) / 24)]);
-    tools.step(1 / 60, 'wipe', null, pieces);
+    tools.step(1 / 60, true, null, pieces);
     for (const a of [Math.PI / 8, Math.PI / 4, (3 * Math.PI) / 8]) {
       const c = cellAt(on(a).x, on(a).y);
       // Twice the angle of the tangent.
@@ -335,9 +442,9 @@ describe('direction of a smear', () => {
   it('keeps the latest direction for a press that does not move', () => {
     const grid = generate(7, 1);
     const tools = new Tools(grid);
-    tools.step(1 / 60, 'wipe', null, [[{ x: MID.x - 250, y: MID.y - 100 }, { x: MID.x - 250, y: MID.y + 100 }]]);
+    tools.step(1 / 60, true, null, [[{ x: MID.x - 250, y: MID.y - 100 }, { x: MID.x - 250, y: MID.y + 100 }]]);
     const c = cellAt(MID.x, MID.y);
-    tools.step(1 / 60, 'wipe', null, [[MID, { ...MID }]]);
+    tools.step(1 / 60, true, null, [[MID, { ...MID }]]);
     expect(grid.strokeX[c]!).toBeLessThan(0.1);
   });
 });
@@ -347,22 +454,22 @@ describe('what the sound hears of a wipe', () => {
 
   it('reports the fluid ahead of the cloth and the dirt it meets', () => {
     const tools = new Tools(evenly());
-    tools.step(DT, 'wipe', null, stroke);
+    tools.step(DT, true, null, stroke);
     expect(tools.state.wetness).toBe(0);
     expect(tools.state.grime).toBeGreaterThan(0.05);
     expect(tools.state.grime).toBeLessThan(2);
     const soaked = evenly();
     for (const c of GLASS_CELLS) soaked.set('fluid', c, 1);
     const wetTools = new Tools(soaked);
-    wetTools.step(DT, 'wipe', null, stroke);
+    wetTools.step(DT, true, null, stroke);
     expect(wetTools.state.wetness).toBeCloseTo(1, 1);
-    wetTools.step(DT, 'wipe', null, []);
+    wetTools.step(DT, true, null, []);
     expect([wetTools.state.wetness, wetTools.state.grime]).toEqual([0, 0]);
   });
 
   it('meets nothing on clean glass', () => {
     const tools = new Tools(new DirtGrid(new Float32Array(CELL_COUNT).fill(1)));
-    tools.step(DT, 'wipe', null, stroke);
+    tools.step(DT, true, null, stroke);
     expect(tools.state.grime).toBe(0);
   });
 });

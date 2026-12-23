@@ -1,7 +1,7 @@
 import type { DirtGrid } from '../dirt/grid.ts';
 import { GLASS_MASK, CELL_MM, GRID_H, GRID_W } from '../dirt/grid.ts';
 import type { GlassPoint } from './glass-hit.ts';
-import { SPRAY_FILL, SPRAY_RADIUS } from './values.ts';
+import { SPRAY_RADIUS, SQUIRT_FLUID } from './values.ts';
 
 /** Calls `visit` for every glass cell whose centre lies in the box, clipped to the grid. */
 export function cellsIn(x0: number, x1: number, y0: number, y1: number, visit: (cell: number, x: number, y: number) => void): void {
@@ -17,14 +17,14 @@ export function cellsIn(x0: number, x1: number, y0: number, y1: number, visit: (
   }
 }
 
-/** Adds `dt` seconds of spray around `at`; `wet` hears of every cell that got fluid. Removes no dirt. */
-export function spray(grid: DirtGrid, at: GlassPoint, dt: number, wet: (cell: number) => void): void {
+/** Adds a `share` of one squirt around `at` (1 is a whole one); `wet` hears of every cell that got fluid. Removes no dirt. */
+export function spray(grid: DirtGrid, at: GlassPoint, share: number, wet: (cell: number) => void): void {
   const R = SPRAY_RADIUS;
   cellsIn(at.x - R, at.x + R, at.y - R, at.y + R, (cell, x, y) => {
     const d = Math.hypot(x - at.x, y - at.y) / R;
     if (d >= 1) return;
     const f = Math.min(1, (1 - d) * 2);
-    grid.add('fluid', cell, (dt / SPRAY_FILL) * f * f * (3 - 2 * f));
+    grid.add('fluid', cell, share * SQUIRT_FLUID * f * f * (3 - 2 * f));
     wet(cell);
   });
 }

@@ -10,7 +10,7 @@ import { SoundState } from './levels.ts';
 /** Browsers differ in which of these they count as a gesture, so each one tries. */
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
 
-/** Vibration (ms) when a tool starts, after it has rested for at least this long (s). */
+/** Vibration (ms) for each squirt, and when the cloth starts after a rest of at least this long (s). */
 const PULSE = 15;
 const QUIET = 0.5;
 
@@ -86,7 +86,7 @@ export function createSound(host: SoundHost = browser()) {
   return {
     /** Call after each game step with what the tools are doing. */
     update(dt: number, tools: Readonly<ToolState>): void {
-      if (tools.action && !action && rested >= QUIET) {
+      if (tools.action && tools.action !== action && (tools.action === 'spray' || rested >= QUIET)) {
         try {
           host.vibrate?.(PULSE);
         } catch {

@@ -72,11 +72,17 @@ export function createScene(canvas: HTMLCanvasElement, dirt: DirtParams, overlay
   /** Hands the tools what the player did since the last step, on the glass. */
   function useTools(dt: number): void {
     if (camRig.controller.currentPhase !== 'hood') controls.release();
-    const { action, at, moves } = controls.take();
+    const { action, at, moves, squirts, reset } = controls.take();
     const view = screen();
+    if (reset) tools.clear();
+    for (const point of squirts) {
+      // A press beside the glass is no squirt, and keeps no other one waiting.
+      const hit = screenToGlass(view, point);
+      if (hit) tools.squirt(hit);
+    }
     // Both ends of a move are aimed with one pose, so head bob alone never moves the cloth.
     const strokes = moves.flatMap(([from, to]) => glassSegments(view, from, to));
-    tools.step(dt, action, at && screenToGlass(view, at), strokes);
+    tools.step(dt, action === 'wipe', at && screenToGlass(view, at), strokes);
   }
 
   let time = 0;

@@ -1,7 +1,7 @@
 import { CELL_MM, cellAt } from '../dirt/grid.ts';
 import type { DirtGrid } from '../dirt/grid.ts';
 import type { GlassPoint } from './glass-hit.ts';
-import { CLOTH_LENGTH, CLOTH_WIDTH, PRESS_LENGTH } from './values.ts';
+import { CLOTH_LENGTH, CLOTH_WIDTH, PRESS_LENGTH, SQUIRT_GAP, SQUIRT_TIME } from './values.ts';
 import { WetCells } from './soak.ts';
 import { spray } from './spray.ts';
 import { underCloth, wipe } from './wipe.ts';
@@ -33,25 +33,60 @@ export class Tools {
   private readonly wet: WetCells;
   /** Where the last wiped stroke ended: the cloth lies there, however rarely the pointer reports. */
   private cloth: GlassPoint | null = null;
+  /** The squirt under way or about to start, with the seconds of it still to come; and one waiting. */
+  private squirting: { at: GlassPoint; left: number } | null = null;
+  private waiting: GlassPoint | null = null;
+  /** Seconds until the pump can be pressed again. */
+  private recovering = 0;
+  /** The cloth's way during a squirt, wiped when it is over. */
+  private deferred: (readonly [GlassPoint, GlassPoint])[] = [];
 
   constructor(private readonly grid: DirtGrid) {
     this.wet = new WetCells(grid);
   }
 
   /**
-   * One step of `dt` seconds. `aim` is where the tool is now (null beside the glass or with no tool in
-   * use), `strokes` the pieces of glass the pointer travelled over since the last step.
+   * The pump was pressed with `at` aimed at. It sprays when the one under way is over; only one waits, the
+   * latest.
    */
-  step(dt: number, action: Action | null, aim: GlassPoint | null, strokes: readonly [GlassPoint, GlassPoint][] = []): void {
+  squirt(at: GlassPoint): void {
+    if (this.squirting) this.waiting = at;
+    else this.squirting = { at, left: SQUIRT_TIME };
+  }
+
+  /** Forget the squirts and what waits for them: the player let go of everything. */
+  clear(): void {
+    this.squirting = this.waiting = null;
+    this.recovering = 0;
+    this.deferred = [];
+  }
+
+  /**
+   * One step of `dt` seconds. `wiping`: the cloth is on the glass, at `aim` (null beside it), and `strokes`
+   * are the pieces of glass it travelled over since the last step. A squirt under way goes first: the state
+   * reports it, and the cloth's way is wiped afterwards.
+   */
+  step(dt: number, wiping: boolean, aim: GlassPoint | null = null, strokes: readonly (readonly [GlassPoint, GlassPoint])[] = []): void {
+    const squirt = this.recovering > 1e-9 ? null : this.squirting;
+    this.recovering = Math.max(0, this.recovering - dt);
+    const action: Action | null = squirt ? 'spray' : wiping ? 'wipe' : null;
+    if (squirt) {
+      if (wiping) this.deferred.push(...strokes);
+      strokes = [];
+    } else if (this.deferred.length) {
+      strokes = [...this.deferred, ...strokes];
+      this.deferred = [];
+    }
     const state = this.state;
     state.action = action;
-    state.aim = action ? aim : null;
+    state.aim = squirt ? squirt.at : action ? aim : null;
     let travelled = 0;
     const met: Met = { dry: 0, all: 0 };
     /** Path the cloth cleaned in this step, dabs included, and the fluid it ran into. */
     let cleaned = 0;
     let wetness = 0;
-    if (action === 'wipe') {
+    // Strokes deferred by a squirt are wiped even if the cloth has been lifted since.
+    if (!squirt) {
       for (const [from, to] of strokes) {
         const length = Math.hypot(to.x - from.x, to.y - from.y);
         if (length <= 0) {
@@ -70,9 +105,16 @@ export class Tools {
         wipe(this.grid, from, to, met);
         this.cloth = to;
       }
-    } else if (action === 'spray') {
-      for (const [from, to] of strokes) travelled += Math.hypot(to.x - from.x, to.y - from.y);
-      if (aim) spray(this.grid, aim, dt, this.wet.add);
+    } else {
+      // The whole squirt is the same however long the steps are.
+      const time = Math.min(dt, squirt.left);
+      spray(this.grid, squirt.at, time / SQUIRT_TIME, this.wet.add);
+      squirt.left -= time;
+      if (squirt.left < 1e-9) {
+        this.squirting = this.waiting && { at: this.waiting, left: SQUIRT_TIME };
+        this.waiting = null;
+        this.recovering = SQUIRT_GAP;
+      }
     }
     state.speed = dt > 0 ? travelled / dt : 0;
     // A resting cloth keeps what it lies on: nothing.

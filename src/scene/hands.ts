@@ -24,11 +24,11 @@ import { createHandMotion, motionX, motionY, stepHandMotion } from '../camera/ha
 import type { HandMotion } from '../camera/hand-motion.ts';
 import type { HandPlacement } from '../camera/hand-layout.ts';
 import { createSwing, stepSwing } from '../camera/swing.ts';
-import { createReach, eased, stepReach } from '../tools/reach.ts';
+import { SPRAY_DWELL, createReach, eased, stepReach } from '../tools/reach.ts';
 import type { Reach } from '../tools/reach.ts';
 import type { Tool } from '../tools/controls.ts';
 import type { ToolState } from '../tools/tools.ts';
-import { SPRAY_RADIUS } from '../tools/values.ts';
+import { SPRAY_RADIUS, SQUIRT_TIME } from '../tools/values.ts';
 import { glassFrame } from './glass-surface.ts';
 import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, triggerMesh, triggerTurn } from './hand-bottle.ts';
 import { FIST, clothMesh, hangFor } from './hand-cloth.ts';
@@ -36,7 +36,7 @@ import { mixHandPose, newHandPose, sprayingHand, wipingHand } from './hand-reach
 import type { HandPose as HandPlace } from './hand-reach.ts';
 import { ClothSheet } from './hand-sheet.ts';
 import type { Laid } from './hand-sheet.ts';
-import { createMist } from './mist.ts';
+import { MIST_FLIGHT, createMist } from './mist.ts';
 import { Glove, GloveTrack, openness } from './hand-glove.ts';
 import { at, smoothNormals } from './hand-mesh.ts';
 import type { Arm } from './hand-arm.ts';
@@ -49,10 +49,12 @@ import { clothTextures, gloveTextures } from './hand-textures.ts';
 /** The hand models are built in millimetres. */
 const MM = 0.001;
 
-/** Seconds: the bottle's lag behind the aim, the change of the chosen hand, and the pull of the trigger. */
+/** Seconds: the bottle's lag behind the aim, the change of the chosen hand, and the trigger's pull and spring. */
 const FOLLOW = 0.04;
 const CHOICE_TIME = 0.06;
-const SQUEEZE_TIME = 0.08;
+const SQUEEZE_TIME = 0.06;
+/** Fully out again within the shortest pause between two squirts. */
+const RELEASE_TIME = 0.05;
 
 /** How low a hand goes while the other one works, in steps of `restingPlace`. */
 const OUT_OF_THE_WAY = -2;
@@ -284,6 +286,8 @@ export function createHands(environment: Texture | null): Hands {
   let squeezed = 0;
   let prevSqueezed = 0;
   let drawnSqueeze = 0;
+  /** The latest squirt: where on the glass, the seconds since it began (and one step earlier), still on. */
+  const puff = { x: 0, y: 0, age: Infinity, prevAge: Infinity, on: false };
   /** The hood's view. Kept while the player hops off, so that the hands come back smoothly. */
   const hoodView = new Matrix4();
   const spot: HandPlacement = { x: 0, y: 0, z: 0, scale: 1 };
@@ -403,12 +407,14 @@ export function createHands(environment: Texture | null): Hands {
     put(left, shown);
     leftGlove.bend(shown);
 
-    const strength = k * between(prevSqueezed, squeezed, alpha);
-    mist.points.visible = strength > 0.01;
+    const age = between(puff.prevAge, puff.age, alpha);
+    mist.points.visible = k > 0.01 && age < SQUIRT_TIME + MIST_FLIGHT;
     if (mist.points.visible) {
       const u = mist.uniforms;
-      glassFrame(hoodView, x, y, wet);
-      u.strength.value = strength;
+      // Where the glass gets wet, not where the bottle is still swinging to.
+      glassFrame(hoodView, puff.x, puff.y, wet);
+      u.strength.value = k;
+      u.age.value = age;
       u.time.value = between(before, now, alpha) % 100;
       u.target.value.copy(wet.p);
       u.right.value.copy(wet.right).multiplyScalar(SPRAY_RADIUS * MM);
@@ -457,7 +463,16 @@ export function createHands(environment: Texture | null): Hands {
       const path = tools.speed * dt;
       stepReach(wiping, dt, tools.action === 'wipe', tools.aim, tools.direction, path, !onHood);
       const start = spraying.k <= 0;
-      stepReach(spraying, dt, tools.action === 'spray', tools.aim, tools.direction, path, !onHood);
+      stepReach(spraying, dt, tools.action === 'spray', tools.aim, tools.direction, path, !onHood, SPRAY_DWELL);
+      puff.prevAge = puff.age;
+      puff.age += dt;
+      const squirting = tools.action === 'spray' && tools.aim !== null;
+      if (squirting && !puff.on) {
+        puff.x = tools.aim!.x;
+        puff.y = tools.aim!.y;
+        puff.age = puff.prevAge = 0;
+      }
+      puff.on = squirting;
       near.prevX = near.x;
       near.prevY = near.y;
       const follow = 1 - Math.exp(-dt / FOLLOW);
@@ -478,7 +493,7 @@ export function createHands(environment: Texture | null): Hands {
         (motion ? motionX(motion, 1) : 0) * r.scale - eased(wiping.k) * 0.06,
         (motion ? motionY(motion, 1) : 0) * r.scale + eased(wiping.k) * 0.1 + choice * 0.03,
       );
-      squeezed = spraying.touching ? Math.min(1, squeezed + dt / SQUEEZE_TIME) : Math.max(0, squeezed - dt / SQUEEZE_TIME);
+      squeezed = spraying.touching ? Math.min(1, squeezed + dt / SQUEEZE_TIME) : Math.max(0, squeezed - dt / RELEASE_TIME);
     },
     apply(alpha, view) {
       if (onHood) hoodView.copy(view);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REACH_TIME, createReach, eased, stepReach } from './reach.ts';
+import { REACH_TIME, SPRAY_DWELL, createReach, eased, stepReach } from './reach.ts';
 import type { Reach } from './reach.ts';
 
 const DT = 1 / 60;
@@ -155,5 +155,19 @@ describe('reach', () => {
     }) as [Reach, Reach];
     expect(Math.abs(a.k - b.k)).toBeLessThan(0.17);
     expect(a.turn).toBeCloseTo(b.turn, 2);
+  });
+});
+
+describe('the raised bottle', () => {
+  it('waits on the glass half a second for the next squirt', () => {
+    const r = createReach();
+    const step = (using: boolean, seconds: number) => {
+      for (let i = 0; i < Math.round(seconds * 60); i++) stepReach(r, DT, using, using ? { x: 100, y: 100 } : null, right, 0, false, SPRAY_DWELL);
+    };
+    step(true, 0.15);
+    step(false, 0.45);
+    expect(r.k).toBe(1);
+    step(false, 0.4);
+    expect(r.k).toBe(0);
   });
 });

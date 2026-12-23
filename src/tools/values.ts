@@ -1,9 +1,12 @@
 /* The numbers that decide how the tools feel; tuned against the scripted stops (tools.test.ts). */
 
 /** Spray: a round patch this far around the aimed point (mm), full inside half of it. */
-export const SPRAY_RADIUS = 85;
-/** Seconds until the middle is fully wet. */
-export const SPRAY_FILL = 0.4;
+export const SPRAY_RADIUS = 125;
+/** One press of the pump: how long it sprays (s), and the shortest pause before the next can start. */
+export const SQUIRT_TIME = 0.15;
+export const SQUIRT_GAP = 0.05;
+/** Fluid one squirt adds in the middle of its patch: a little more than it takes to be fully wet. */
+export const SQUIRT_FLUID = 1.1;
 
 /** Seconds on fully wet glass that make `soak` 1. */
 export const SOAK_TIME = 2.5;

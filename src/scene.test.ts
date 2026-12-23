@@ -93,10 +93,28 @@ describe('scene wiring of the tools', () => {
     controller.toggle();
     steps(60);
     controls.mouse({ x: 195, y: 420 }, 2);
-    steps(30);
+    steps(1);
     expect(game.tools.action).toBe('spray');
+    // Held on: one squirt and no more.
+    steps(30);
+    expect(game.tools.action).toBeNull();
     expect(game.grid.fluid.some((v) => v === 1)).toBe(true);
     controls.mouse({ x: 195, y: 420 }, 0);
+    // A press beside the glass gives nothing and keeps no other waiting; blur ends what is under way.
+    controls.mouse({ x: 2, y: 2 }, 2);
+    controls.mouse({ x: 2, y: 2 }, 0);
+    controls.mouse({ x: 195, y: 420 }, 2);
+    controls.mouse({ x: 195, y: 420 }, 0);
+    steps(1);
+    expect(game.tools.action).toBe('spray');
+    controls.mouse({ x: 195, y: 420 }, 2);
+    controls.mouse({ x: 195, y: 420 }, 0);
+    steps(1);
+    controls.blur();
+    steps(1);
+    expect(game.tools.action).toBeNull();
+    steps(20);
+    expect(game.tools.action).toBeNull();
     const before = dirt();
     controls.press(1, { x: 140, y: 420 });
     controls.move(1, { x: 260, y: 420 });

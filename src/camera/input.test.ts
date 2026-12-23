@@ -59,7 +59,9 @@ describe('input', () => {
     s.pointer('pointerup', 100, 'mouse', 0);
     s.pointer('pointermove', 120, 'mouse', 0);
     s.key('keydown', 'Space');
-    expect(s.controls.take().action).toBe('spray');
+    expect(s.controls.take().squirts).toHaveLength(1);
+    s.fire(s.window, 'keydown', { code: 'Space', repeat: true });
+    expect(s.controls.take().squirts).toEqual([]);
     s.key('keyup', 'Space');
     expect(s.controls.take().action).toBeNull();
     expect(s.target.toggle).not.toHaveBeenCalled();
@@ -76,7 +78,7 @@ describe('input', () => {
       const up = s.fire(s.window, 'keyup', { code: 'Space', target: button });
       expect([down.defaultPrevented, up.defaultPrevented]).toEqual([false, false]);
       expect(s.target.toggle).not.toHaveBeenCalled();
-      expect(s.controls.take().action).toBeNull();
+      expect(s.controls.take().squirts).toEqual([]);
     }
   });
 
@@ -91,7 +93,7 @@ describe('input', () => {
         s.fire(s.document, 'visibilitychange');
       } else s.pointer('pointercancel', 100);
       s.pointer('pointermove', 200);
-      expect(s.controls.take(), end).toEqual({ action: null, at: null, moves: [] });
+      expect(s.controls.take(), end).toMatchObject({ action: null, at: null, moves: [], squirts: [] });
     }
   });
 

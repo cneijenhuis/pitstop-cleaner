@@ -6,13 +6,15 @@ import { Tools } from './tools.ts';
 import type { Action } from './tools.ts';
 
 /*
- * A player as a script, for tuning and tests: the pointer moves over the glass at a steady speed in
- * rows, back and forth, stepped at 60 Hz like the game.
+ * A player as a script, for tuning and tests: squirts spread over the glass, then the cloth moving at a
+ * steady speed in rows, back and forth, stepped at 60 Hz like the game.
  */
 
 export const STOP_SECONDS = 25;
 const SPEED = 500;
 const DT = 1 / 60;
+/** Seconds from one squirt to the next: three per second. */
+export const PUMP_PERIOD = 1 / 3;
 
 const POINTS = Array.from(GLASS_CELLS, cellCentre);
 const TOP = Math.max(...POINTS.map((p) => p[1]));
@@ -30,6 +32,20 @@ export function rows(spacing: number): GlassPoint[] {
   }).flat();
 }
 
+/** Where to pump so that the whole glass gets wet: rows of spots `spacing` mm apart, `down` between rows. */
+export function spots(spacing: number, down: number): GlassPoint[] {
+  const count = Math.ceil(TOP / down);
+  return Array.from({ length: count }, (_, n) => {
+    const y = ((n + 0.5) * TOP) / count;
+    const xs = POINTS.filter((p) => Math.abs(p[1] - y) < down / 2).map((p) => p[0]);
+    const [left, right] = [Math.min(...xs), Math.max(...xs)];
+    const across = Math.max(1, Math.ceil((right - left) / spacing));
+    const row = Array.from({ length: across }, (_, i) => ({ x: left + ((i + 0.5) * (right - left)) / across, y }));
+    return n % 2 ? row.reverse() : row;
+  }).flat();
+}
+
+/** For 'wipe' the path is the cloth's way; for 'spray' the points are pumped at one after the other. */
 export interface Pass {
   action: Action;
   path: GlassPoint[];
@@ -39,30 +55,40 @@ export interface Pass {
 export function play(grid: DirtGrid, passes: Pass[], seconds = STOP_SECONDS): { coverage: number; quality: number } {
   const tools = new Tools(grid);
   let time = 0;
-  let at = passes[0]!.path[0]!;
+  const step = (wiping: boolean, at: GlassPoint | null = null, strokes: [GlassPoint, GlassPoint][] = []) => {
+    tools.step(DT, wiping, at, strokes);
+    time += DT;
+  };
   for (let n = 0; time < seconds; n++) {
     // Back the other way every second time round, so that there is no jump to the start.
     const { action, path } = passes[n % passes.length]!;
     const way = Math.floor(n / passes.length) % 2 ? [...path].reverse() : path;
-    at = way[0]!;
+    if (action === 'spray') {
+      for (const spot of way) {
+        if (time >= seconds) break;
+        tools.squirt(spot);
+        for (let k = 0; k < Math.round(PUMP_PERIOD / DT); k++) step(false);
+      }
+      continue;
+    }
+    let at = way[0]!;
     for (const corner of way) {
       while (time < seconds) {
         const d = Math.hypot(corner.x - at.x, corner.y - at.y);
         if (d < 1e-6) break;
         const k = Math.min(1, (SPEED * DT) / d);
         const next = { x: at.x + (corner.x - at.x) * k, y: at.y + (corner.y - at.y) * k };
-        tools.step(DT, action, next, [[at, next]]);
+        step(true, next, [[at, next]]);
         at = next;
-        time += DT;
       }
     }
   }
   return { coverage: coverage(grid), quality: quality(grid) };
 }
 
-/** Spray the whole glass, then wipe it, and again for the bugs. */
+/** Pump over the whole glass, then wipe it, and again for the bugs. */
 export const GOOD_STOP: Pass[] = [
-  { action: 'spray', path: rows(130) },
+  { action: 'spray', path: spots(190, 180) },
   { action: 'wipe', path: rows(170) },
 ];
 
