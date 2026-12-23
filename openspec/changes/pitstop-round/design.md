@@ -27,7 +27,7 @@ Everything stands still today: the car is in the box, the crew is one merged mes
 - Plain DOM over the canvas, updated at most ten times a second.
 
 ### Sound
-- Engine as filtered oscillators whose pitch follows the car's speed, air guns as short bursts, the fuel flow as a low hum, all through the same audio layer and quieter than the tools.
+- Engine, air guns, fuel flow and the beeps of the last five seconds are part of `pit-sounds`, which goes live together with this change.
 
 ### Bugs and soaking
 - First played as it is (2.5 s). If waiting feels like dead time under the clock, candidates are 1.5 s, or bugs that need a second pass instead of waiting. Decided by the user after a test.
