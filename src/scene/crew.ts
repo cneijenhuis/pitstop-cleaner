@@ -5,32 +5,34 @@ import { patHeight, through } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { BODY_BONES, BODY_ORIGINS, CHANNELS, HAND, HIP, LEAN, LOOK, STEP, TWIST, bodyGeometry, mirrorPose, onBone, poseBody } from './crew-body.ts';
-import { FUEL_PAT, FUEL_WAIT, NEW_END, OLD_END, PAT_POINT, POSES, REACH, besideWheel, fuelKeys, mechanicKeys } from './crew-plan.ts';
-import type { Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
-import { box, colored, limb, merge } from './geo.ts';
+import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
+import { createCrewSheet } from './crew-kit.ts';
+import { FUEL_PAT, FUEL_WAIT, NEW_END, OLD_END, PAT_POINT, PEOPLE, POSES, REACH, WATCHERS, besideWheel, controlKeys, fuelKeys, mechanicKeys } from './crew-plan.ts';
+import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
+import { Shape, addBody } from './crew-shape.ts';
+import { box, colored, limb } from './geo.ts';
 import { CORNERS, facing } from './wheels.ts';
 import { GARAGE } from '../sides.ts';
 import type { WheelPlace, Wheels } from './wheels.ts';
 
 /*
- * The crew as one mesh: four wheel mechanics, the fuel man, an engineer and a helper before the garage, with their air guns, the fuel nozzle and its hose. `show` draws any moment of a stop directly.
+ * The crew as one mesh: four wheel mechanics, the one who refuels, the car controller, one with an extinguisher and
+ * two of the team at the garage, with their tools and the hose. `show` draws any moment of a stop directly.
  */
 
 const MECHANICS = 4;
 const FUEL_MAN = 4;
-/** Those who only watch: place, heading and pose. */
-export const WATCHERS = [
-  { x: GARAGE * 4.1, z: -1.1, yaw: GARAGE * -1.15, pose: POSES.watch },
-  { x: GARAGE * 3.1, z: 4.5, yaw: GARAGE * -1.9, pose: POSES.wait },
-];
-const FIGURES = MECHANICS + 1 + WATCHERS.length;
-const GUN = FIGURES * BODY_BONES;
-const NOZZLE = GUN + MECHANICS;
-const HOSE = NOZZLE + 1;
-const HOSE_BONES = 14;
-/** The chest of the first watcher, who holds a clipboard. */
-const ENGINEER_CHEST = (FUEL_MAN + 1) * BODY_BONES + 1;
+const CONTROLLER = 5;
+/** The first of those who keep their place. */
+const WATCHER = 6;
+export const FIGURES = PEOPLE.length;
+/** Bones of the tools follow those of the figures: guns, nozzle, board, extinguisher, hose. */
+export const GUN = FIGURES * BODY_BONES;
+export const NOZZLE = GUN + MECHANICS;
+export const BOARD = NOZZLE + 1;
+const EXTINGUISHER = BOARD + 1;
+export const HOSE = EXTINGUISHER + 1;
+export const HOSE_BONES = 14;
 
 /**
  * The fuel man, his nozzle and the hose are worked out as if the garages were on the left of the car (-x), and
@@ -45,6 +47,7 @@ const DARK = 0x20262b;
 const STEEL = 0x858e93;
 const YELLOW = 0xf0b020;
 const PAPER = 0xd8d8d0;
+const GREY = 0x4a5257;
 
 /** An air gun around the tip of its socket, pointing along +z, with a grip below. */
 const gunGeometry = (): BufferGeometry[] => [
@@ -56,36 +59,75 @@ const gunGeometry = (): BufferGeometry[] => [
   colored(box(0.05, 0.02, 0.09, 0, -0.18, -0.28), STEEL),
 ];
 
-/** The nozzle around its tip, pointing along +z. */
+/** The nozzle around its tip, pointing along +z: a drum that locks on the port, and a bar for both hands across it. */
 const nozzleGeometry = (): BufferGeometry[] => [
-  colored(limb([0, 0, -0.16], [0, 0, 0], 0.042, 12), STEEL),
-  colored(limb([0, 0, -0.24], [0, 0, -0.16], 0.062, 12), YELLOW),
-  colored(limb([0, 0, -0.62], [0, 0, -0.24], 0.034, 10), DARK),
-  colored(limb([-0.09, 0, -0.33], [0.09, 0, -0.33], 0.014, 6), STEEL),
+  colored(limb([0, 0, -0.12], [0, 0, 0], 0.045, 14), STEEL),
+  colored(limb([0, 0, -0.27], [0, 0, -0.12], 0.078, 16), GREY),
+  colored(limb([0, 0, -0.3], [0, 0, -0.27], 0.086, 16), YELLOW),
+  colored(limb([0, 0, -0.62], [0, 0, -0.3], 0.036, 10), DARK),
+  colored(limb([-0.17, 0, -0.43], [0.17, 0, -0.43], 0.017, 8), DARK),
 ];
 
-/** A straight tube whose rings each follow a bone of their own. */
-function hoseGeometry(): BufferGeometry {
-  const length = HOSE_BONES - 1;
-  const g = onBone(colored(new CylinderGeometry(0.034, 0.034, length, 8, length, true).translate(0, length / 2, 0), DARK), 0);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) g.getAttribute('skinIndex').setX(i, HOSE + Math.round(p.getY(i)));
-  return g;
+/** The board on its pole, around the place where it is held: the pole along +z, a bright arrow on either side. */
+function boardGeometry(): BufferGeometry[] {
+  const parts = [
+    colored(limb([0, 0, -0.35], [0, 0, 0.95], 0.013, 8), PAPER),
+    colored(limb([0, 0, -0.36], [0, 0, -0.1], 0.018, 8), DARK),
+    colored(box(0.34, 0.012, 0.42, 0, 0, 1.12), 0xf0b020),
+    colored(box(0.31, 0.016, 0.39, 0, 0, 1.12), 0x101416),
+    colored(box(0.055, 0.02, 0.16, 0, 0, 1.18), PAPER),
+  ];
+  // The head of the arrow, towards the pole.
+  for (const s of [-1, 1]) parts.push(colored(box(0.045, 0.02, 0.16, 0, 0, 0).rotateY(s * 0.72).translate(s * 0.045, 0, 1.075), PAPER));
+  return parts;
 }
 
+/** A yellow extinguisher, standing, around the grip on its top, with a short hose and horn. */
+const extinguisherGeometry = (): BufferGeometry[] => [
+  colored(limb([0, -0.55, 0], [0, -0.13, 0], 0.075, 14), YELLOW),
+  colored(limb([0, -0.13, 0], [0, -0.09, 0], 0.052, 12), YELLOW),
+  colored(limb([0, -0.4, 0], [0, -0.28, 0], 0.0765, 14), PAPER),
+  colored(limb([0, -0.57, 0], [0, -0.55, 0], 0.07, 12), DARK),
+  colored(limb([0, -0.09, 0], [0, -0.03, 0], 0.02, 8), STEEL),
+  colored(box(0.03, 0.018, 0.16, 0, 0, 0.02), DARK),
+  colored(box(0.026, 0.014, 0.13, 0, -0.045, 0.03), DARK),
+  colored(limb([0, -0.06, 0.02], [-0.1, -0.16, 0.1], 0.012, 6), DARK),
+  colored(limb([-0.1, -0.16, 0.1], [-0.2, -0.13, 0.12], 0.012, 6), DARK),
+  colored(limb([-0.2, -0.13, 0.12], [-0.22, -0.12, 0.3], 0.018, 8), DARK),
+  colored(limb([-0.22, -0.12, 0.3], [-0.225, -0.118, 0.4], 0.034, 10), DARK),
+];
+
+/** The mesh, and the faces of its geometry that are drawn; the others only throw the shadow. */
 function buildCrew(): BoneMesh {
-  const parts: BufferGeometry[] = [];
+  const shape = new Shape();
   const origins: (readonly [number, number, number])[] = [];
-  for (let i = 0; i < FIGURES; i++) {
-    parts.push(...bodyGeometry(i * BODY_BONES));
+  PEOPLE.forEach((person, i) => {
+    addBody(shape, i * BODY_BONES, person);
     origins.push(...BODY_ORIGINS);
-  }
-  for (let i = 0; i < MECHANICS; i++) for (const g of gunGeometry()) parts.push(onBone(g, GUN + i));
-  for (const g of nozzleGeometry()) parts.push(onBone(g, NOZZLE));
-  parts.push(hoseGeometry(), onBone(colored(box(0.24, 0.02, 0.32, -0.01, 1.19, 0.4), PAPER), ENGINEER_CHEST));
-  for (let i = 0; i <= MECHANICS; i++) origins.push([0, 0, 0]);
+  });
+  for (let i = 0; i < MECHANICS; i++) for (const g of gunGeometry()) shape.part(g, GUN + i);
+  for (const g of nozzleGeometry()) shape.part(g, NOZZLE);
+  for (const g of boardGeometry()) shape.part(g, BOARD);
+  for (const g of extinguisherGeometry()) shape.part(g, EXTINGUISHER);
+  // The hose is a straight tube whose rings each follow a bone of their own.
+  const length = HOSE_BONES - 1;
+  shape.strand(colored(new CylinderGeometry(0.034, 0.034, length, 8, length, true).translate(0, length / 2, 0), DARK), (y) => HOSE + Math.round(y));
+  // The clipboard lies on the left hand of the first at the garage.
+  const [x, , z] = JOINT.shoulder;
+  shape.part(colored(box(0.012, 0.31, 0.22, x - 0.045, JOINT.palm - 0.02, z - 0.01), DARK), (WATCHER + 1) * BODY_BONES + PALM);
+  shape.part(colored(box(0.004, 0.28, 0.2, x - 0.053, JOINT.palm - 0.03, z - 0.01), PAPER), (WATCHER + 1) * BODY_BONES + PALM, false);
+  for (let i = GUN; i < HOSE; i++) origins.push([0, 0, 0]);
   for (let i = 0; i < HOSE_BONES; i++) origins.push([0, i, 0]);
-  return boneMesh('crew', merge(parts), new MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.05 }), origins);
+
+  const { geometry, seen } = shape.build();
+  const made = boneMesh('crew', geometry, new MeshStandardMaterial({ vertexColors: true, metalness: 0.02, envMapIntensity: 0.8, ...createCrewSheet() }), origins);
+  // The shadow is thrown by a coarser body, whose faces follow those of the picture.
+  geometry.setDrawRange(0, seen);
+  const all = geometry.index!.count;
+  geometry.userData.shadowTriangles = (all - seen) / 3;
+  made.mesh.onBeforeShadow = () => geometry.setDrawRange(seen, all - seen);
+  made.mesh.onAfterShadow = () => geometry.setDrawRange(0, seen);
+  return made;
 }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -113,6 +155,9 @@ export interface CarNow {
 }
 
 const SIDES = [0, 1] as const;
+/** The middle of a palm on the air gun: behind its tip, below its axis, to its left. */
+const GUN_RIGHT = [0.3, 0.1, -0.036] as const;
+const GUN_LEFT = [0.13, 0.08, 0.02] as const;
 /** Where the figures stand to put wheels down and to pick them up, per corner. */
 const SPOTS = CORNERS.map((_, i) => ({ old: besideWheel(i, OLD_END), new: besideWheel(i, NEW_END) }));
 
@@ -125,8 +170,12 @@ export function createCrew(wheels: Wheels) {
   const channels = new Float64Array(CHANNELS);
   const root = { x: 0, z: 0, yaw: 0 };
   const [oldWheel, newWheel, wheelA] = [wheelPlace(), wheelPlace(), wheelPlace()];
-  const [gun, nozzle, toolA] = [tool(), tool(), tool()];
-  const hand = { x: 0, y: 0, z: 0 };
+  const [gun, nozzle, board, toolA] = [tool(), tool(), tool(), tool()];
+  /** What a hand needs to hold something: where, where its fingers point, where its palm looks, and how far it is closed. */
+  const hand = new Float64Array(10);
+  const handA = new Float64Array(10);
+  /** Where the figure is going. */
+  const goal = { x: 0, z: 0, yaw: 0 };
   let corner = 0;
   let car: CarNow;
 
@@ -139,14 +188,31 @@ export function createCrew(wheels: Wheels) {
     o.z = root.z - x * s + z * c;
   }
 
+  function towards(k: Key): void {
+    goal.x = k.x;
+    goal.z = k.z;
+    goal.yaw = k.yaw;
+  }
+  /** While he walks, a tool that he will use at his goal comes along with him, as if he was there already. */
+  function bring(o: Tool): void {
+    const gs = Math.sin(goal.yaw);
+    const gc = Math.cos(goal.yaw);
+    const dx = o.x - goal.x;
+    const dz = o.z - goal.z;
+    local(o, dx * gc - dz * gs, o.y, dx * gs + dz * gc);
+    o.yaw += root.yaw - goal.yaw;
+  }
+
   function gunAt(where: GunAt, o: Tool): void {
     const { axle, side } = CORNERS[corner]!;
     o.yaw = facing(side);
     o.pitch = 0;
     if (where === 'carry') {
-      local(o, -0.06, 0.12 + channels[HIP + 1]!, 0.44 + 0.3 * channels[LEAN]!);
-      o.yaw = root.yaw + 0.25;
-      o.pitch = 0.5;
+      // Before the belly in both hands, or hanging in the right one.
+      if (corner % 2) local(o, -0.24, channels[HIP + 1]! - 0.2, 0.4);
+      else local(o, -0.06 + 0.03 * corner, 0.1 + 0.04 * corner + channels[HIP + 1]!, 0.44 + 0.3 * channels[LEAN]!);
+      o.yaw = root.yaw + (corner % 2 ? 0.05 : 0.25 + 0.15 * corner);
+      o.pitch = corner % 2 ? 0.85 : 0.5 - 0.12 * corner;
     } else if (where === 'ground') {
       // Standing on its grip beside the front foot.
       o.x = side * 1.46;
@@ -157,14 +223,15 @@ export function createCrew(wheels: Wheels) {
       o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : 0));
       o.y = car.wheelY[corner]!;
       o.z = axle.z;
+      bring(o);
     }
   }
 
   function nozzleAt(where: NozzleAt, o: Tool): void {
     if (where === 'carry') {
       // At his right side, where the hose passes his arm.
-      local(o, -0.02, 0.88, 0.62);
-      o.yaw = root.yaw + 0.58;
+      local(o, 0.04, 0.86, 0.68);
+      o.yaw = root.yaw + 0.6;
       o.pitch = 0.4;
       return;
     }
@@ -174,6 +241,7 @@ export function createCrew(wheels: Wheels) {
     o.x = -OVER * car.port.x - Math.sin(o.yaw) * Math.cos(o.pitch) * back;
     o.y = car.port.y + Math.sin(o.pitch) * back;
     o.z = car.port.z - Math.cos(o.yaw) * Math.cos(o.pitch) * back;
+    if (where === 'near') bring(o);
   }
 
   function wheelAt(where: WheelAt, which: 'old' | 'new', o: WheelPlace): void {
@@ -213,35 +281,96 @@ export function createCrew(wheels: Wheels) {
     o.tilt = a.tilt + (o.tilt - a.tilt) * k;
   }
 
-  /** Where a hand (0 left, 1 right) has to be to hold something, in the figure's own frame. */
+  function boardAt(where: BoardAt, o: Tool): void {
+    if (where === 'up') {
+      local(o, -0.02, 1.16, 0.33);
+      o.yaw = root.yaw + 0.3;
+      o.pitch = -1.32;
+    } else {
+      local(o, -0.02, 1.02, 0.34);
+      o.yaw = root.yaw - 0.12;
+      o.pitch = 0.42;
+    }
+  }
+
+  /** Turns a direction of a tool (to its left, up, ahead) into the figure's own frame, at `n` of `hand`. */
+  function aim(n: number, o: Tool, left: number, up: number, ahead: number): void {
+    const yaw = o.yaw - root.yaw;
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    const sp = Math.sin(o.pitch);
+    const cp = Math.cos(o.pitch);
+    const flat = up * sp + ahead * cp;
+    hand[n] = left * c + flat * s;
+    hand[n + 1] = up * cp - ahead * sp;
+    hand[n + 2] = -left * s + flat * c;
+  }
+
+  /** What a hand (0 left, 1 right) has to do to hold something, in the figure's own frame. */
   function grip(what: Grip, side: 0 | 1): void {
     if (what === 'pose') {
-      const h = HAND + side * 3;
-      hand.x = channels[h]!;
-      hand.y = channels[h + 1]!;
-      hand.z = channels[h + 2]!;
+      for (let k = 0; k < 3; k++) hand[k] = channels[HAND + side * 3 + k]!;
+      for (let k = 0; k < 6; k++) hand[3 + k] = channels[GRASP + side * 6 + k]!;
+      hand[9] = channels[CLOSED + side]!;
       return;
     }
+    const sign = side ? -1 : 1;
     let x = 0;
     let y = 0;
     let z = 0;
     if (what === 'old' || what === 'new') {
       const w = what === 'old' ? oldWheel : newWheel;
-      // At ten and two while it stands, at nine and three while it lies.
+      // At ten and two while it stands, at nine and three while it lies; palms on the tread.
       const up = Math.cos(w.tilt);
-      const out = (side ? -1 : 1) * (CORNERS[corner]!.axle.r + 0.02) * (1 - 0.13 * up);
+      const out = sign * (CORNERS[corner]!.axle.r + 0.035) * (1 - 0.11 * up);
       const face = 0.05 * up;
       const s = Math.sin(w.yaw);
       const c = Math.cos(w.yaw);
       x = w.x + c * out - s * face;
-      y = w.y + 0.17 * up + 0.04;
+      y = w.y + 0.17 * up + 0.05 * (1 - up);
       z = w.z - s * out - c * face;
+      const turn = w.yaw - root.yaw;
+      const st = Math.sin(turn);
+      const ct = Math.cos(turn);
+      const ahead = 0.5 + 0.45 * up;
+      hand[3] = st * ahead;
+      hand[4] = -0.85 * (1 - up) + 0.12 * up;
+      hand[5] = ct * ahead;
+      hand[6] = -sign * ct * 0.88;
+      hand[7] = -0.45 * up;
+      hand[8] = sign * st * 0.88;
+      hand[9] = 0.18;
     } else {
-      const isGun = what === 'gun';
-      const o = isGun ? gun : nozzle;
-      const back = isGun ? (side ? 0.28 : 0.15) : side ? 0.52 : 0.4;
-      const down = isGun ? (side ? 0.09 : 0.05) : 0.01;
-      const aside = isGun ? (side ? -0.02 : 0.06) : side ? -0.03 : 0.05;
+      const o = what === 'gun' ? gun : what === 'nozzle' ? nozzle : board;
+      let back = 0;
+      let down = 0;
+      let aside = 0;
+      if (what === 'gun') {
+        // The right hand around the grip, the left one under the barrel.
+        const at = side ? GUN_RIGHT : GUN_LEFT;
+        back = at[0];
+        down = at[1];
+        aside = at[2];
+        if (side) (aim(3, o, 0, -0.15, 1), aim(6, o, 1, 0, 0));
+        else (aim(3, o, -0.75, 0.1, 0.62), aim(6, o, -0.15, 1, 0));
+        hand[9] = side ? 0.8 : 0.5;
+      } else if (what === 'nozzle') {
+        // Over the bar, on either side.
+        back = 0.44;
+        down = -0.036;
+        aside = sign * 0.115;
+        aim(3, o, 0, 0.05, 1);
+        aim(6, o, 0, -1, 0);
+        hand[9] = 0.85;
+      } else {
+        // Around the pole, one hand behind the other.
+        back = side ? 0.24 : -0.12;
+        down = side ? 0 : 0.03;
+        aside = side ? -0.036 : 0.02;
+        if (side) (aim(3, o, 0.1, -1, 0.1), aim(6, o, 1, 0, 0));
+        else (aim(3, o, -1, 0.1, 0.2), aim(6, o, 0, 1, 0));
+        hand[9] = 0.9;
+      }
       const s = Math.sin(o.yaw);
       const c = Math.cos(o.yaw);
       const sp = Math.sin(o.pitch);
@@ -252,9 +381,9 @@ export function createCrew(wheels: Wheels) {
     }
     const s = Math.sin(root.yaw);
     const c = Math.cos(root.yaw);
-    hand.x = (x - root.x) * c - (z - root.z) * s;
-    hand.y = y;
-    hand.z = (x - root.x) * s + (z - root.z) * c;
+    hand[0] = (x - root.x) * c - (z - root.z) * s;
+    hand[1] = y;
+    hand[2] = (x - root.x) * s + (z - root.z) * c;
   }
 
   function placeTool(bone: number, o: Tool, roll: number): void {
@@ -268,40 +397,54 @@ export function createCrew(wheels: Wheels) {
     setBone(bones[bone]!, turn * o.x, o.y, o.z, c * cr + s * sp * sr, cp * sr, -s * cr + c * sp * sr, s * sp * cr - c * sr, cp * cr, c * sp * cr + s * sr, s * cp, -sp, c * cp);
   }
 
-  /** Steps: each foot stays where it is for half of the time, and swings ahead in the other half. */
-  function walk(dx: number, dz: number, turn: number, u: number): void {
-    const way = Math.hypot(dx, dz);
-    const effort = way + Math.abs(turn) * 0.22;
-    if (effort < 0.05) return;
-    const cycles = Math.max(1, Math.round(effort / 0.95));
-    const stride = way / cycles;
-    const swell = Math.min(1, 6 * u * (1 - u));
-    // Soft knees: a leg that is stretched fully would snap.
-    channels[HIP + 1] = channels[HIP + 1]! - 0.05 * swell;
+  /**
+   * Feet never slide: from one stance to the next, `u` of the way in time, each of them swings while the other one
+   * stands. `pa` and `pb` are the stances at either end, whose places are given; `large` is the size of the figure.
+   */
+  function walk(pa: Float64Array, ax: number, az: number, ayaw: number, pb: Float64Array, bx: number, bz: number, byaw: number, u: number, large: number): void {
+    const way = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.round(way / 0.6));
+    const as = Math.sin(ayaw);
+    const ac = Math.cos(ayaw);
+    const bs = Math.sin(byaw);
+    const bc = Math.cos(byaw);
     const s = Math.sin(root.yaw);
     const c = Math.cos(root.yaw);
-    const lx = way > 0 ? (dx * c - dz * s) / way : 0;
-    const lz = way > 0 ? (dx * s + dz * c) / way : 0;
+    // The foot on the side one goes to starts.
+    const first = (bx - ax) * ac - (bz - az) * as >= 0 ? 0 : 1;
     for (const foot of SIDES) {
-      const p = (eased(u) * cycles + (foot ? 0.5 : 0) + 0.25) % 1;
-      const swing = p < 0.5 ? 0 : (p - 0.5) * 2;
-      const along = stride * 0.5 * swell * (p < 0.5 ? 0.5 - 2 * p : swing - 0.5);
-      const lifted = swell * Math.sin(Math.PI * swing);
-      const f = STEP + foot * 4;
-      channels[f] = channels[f]! + lx * along;
-      channels[f + 1] = channels[f + 1]! + 0.15 * lifted;
-      channels[f + 2] = channels[f + 2]! + lz * along;
-      channels[f + 3] = channels[f + 3]! + 0.25 * lifted;
+      const f = STEP + foot * STEP_SIZE;
+      const sign = foot ? -1 : 1;
+      const fromX = ax + large * (pa[f]! * ac + pa[f + 2]! * as);
+      const fromZ = az + large * (-pa[f]! * as + pa[f + 2]! * ac);
+      const toX = bx + large * (pb[f]! * bc + pb[f + 2]! * bs);
+      const toZ = bz + large * (-pb[f]! * bs + pb[f + 2]! * bc);
+      const fromTurn = ayaw + sign * pa[f + 4]!;
+      const toTurn = byaw + sign * pb[f + 4]!;
+      const far = Math.hypot(toX - fromX, toZ - fromZ) + 0.12 * Math.abs(toTurn - fromTurn);
+      // Its turn to swing, `steps` times; both overlap a little.
+      const at = u * steps - (foot === first ? 0 : 0.46);
+      const n = clamp(Math.floor(at), 0, steps - 1);
+      const swing = clamp((at - n) / 0.54, 0, 1);
+      const k = (n + eased(swing)) / steps;
+      const x = fromX + (toX - fromX) * k - root.x;
+      const z = fromZ + (toZ - fromZ) * k - root.z;
+      const up = Math.sin(Math.PI * swing) * Math.min(1, far / steps / 0.3);
+      channels[f] = (x * c - z * s) / large;
+      channels[f + 1] = 0.11 * up;
+      channels[f + 2] = (x * s + z * c) / large;
+      channels[f + 3] = pa[f + 3]! + (pb[f + 3]! - pa[f + 3]!) * k + 0.35 * up * (1 - swing);
+      channels[f + 4] = sign * (fromTurn + (toTurn - fromTurn) * k - root.yaw);
     }
   }
 
-  /** Nobody stands perfectly still. */
-  function breathe(i: number, idle: number): void {
+  /** Nobody stands perfectly still: breath, and the weight goes from one leg to the other. `upright`: only little of it on the knee. */
+  function breathe(i: number, idle: number, upright: number): void {
     const f = idle * (0.9 + 0.07 * i) + i * 2.1;
-    channels[HIP] = channels[HIP]! + 0.008 * Math.sin(f * 0.5);
-    channels[HIP + 1] = channels[HIP + 1]! + 0.003 * Math.sin(f * 1.6) - 0.003;
-    channels[LEAN] = channels[LEAN]! + 0.012 * Math.sin(f * 1.6 + 0.6);
-    channels[TWIST] = channels[TWIST]! + 0.03 * Math.sin(f * 0.41 + 1);
+    channels[HIP] = channels[HIP]! + upright * 0.022 * Math.sin(f * 0.5 + 0.7 * Math.sin(f * 0.17));
+    channels[HIP + 1] = channels[HIP + 1]! - 0.004 * upright * (1 + Math.sin(f * 1.6));
+    channels[LEAN] = channels[LEAN]! + 0.012 * Math.sin(f * 1.6 + 0.6) + 0.02 * upright * Math.sin(f * 0.29);
+    channels[TWIST] = channels[TWIST]! + (0.02 + 0.035 * upright) * Math.sin(f * 0.41 + 1);
     channels[LOOK] = channels[LOOK]! + 0.12 * Math.sin(f * 0.37) * Math.sin(f * 0.23 + 2);
   }
 
@@ -330,29 +473,43 @@ export function createCrew(wheels: Wheels) {
     root.x = a.x + (b.x - a.x) * e;
     root.z = a.z + (b.z - a.z) * e;
     root.yaw = a.yaw + (b.yaw - a.yaw) * e;
-    const pa = POSES[a.pose];
-    const pb = POSES[b.pose];
+    const pa = POSES[i]![a.pose];
+    const pb = POSES[i]![b.pose];
+    const { stand, pat: patting, signal } = POSES[i]!;
+    const { large } = PEOPLE[i]!;
     for (let n = 0; n < CHANNELS; n++) {
       const v = pa[n]! + (pb[n]! - pa[n]!) * e;
-      channels[n] = v + (POSES.stand[n]! - v) * calm;
+      channels[n] = v + (stand[n]! - v) * calm;
     }
-    walk(b.x - a.x, b.z - a.z, b.yaw - a.yaw, u);
+    // The arm goes up before him, not through his own shoulder.
+    const swing = i === FUEL_MAN ? 0 : Math.sin(Math.PI * (a.pose === 'signal' || calm > 0 ? calm : b.pose === 'signal' ? e : 0));
+    channels[HAND + 2] = channels[HAND + 2]! + 0.24 * swing;
+    walk(pa, a.x, a.z, a.yaw, pb, b.x, b.z, b.yaw, u, large);
     const near = eased(pat);
     if (pat > 0) {
       root.x += (FUEL_PAT.x - root.x) * near;
       root.z += (FUEL_PAT.z - root.z) * near;
-      for (let n = 0; n < CHANNELS; n++) channels[n] = channels[n]! + (POSES.pat[n]! - channels[n]!) * near;
-      walk(FUEL_PAT.x - FUEL_WAIT.x, FUEL_PAT.z - FUEL_WAIT.z, 0, pat);
+      for (let n = 0; n < CHANNELS; n++) channels[n] = channels[n]! + (patting[n]! - channels[n]!) * near;
+      walk(stand, FUEL_WAIT.x, FUEL_WAIT.z, FUEL_WAIT.yaw, patting, FUEL_PAT.x, FUEL_PAT.z, FUEL_PAT.yaw, pat, large);
     }
-    breathe(i, idle);
+    // For hands that hold something the size does not matter.
+    for (let k = 0; k < 6; k++) channels[HAND + k] = channels[HAND + k]! * large;
+    breathe(i, idle, clamp((channels[HIP + 1]! - 0.6) * 4, 0, 1));
 
-    if (i === FUEL_MAN) {
+    if (i === CONTROLLER) {
+      boardAt(a.board, toolA);
+      boardAt(b.board, board);
+      mixTool(board, toolA, e);
+      placeTool(BOARD, board, 0);
+    } else if (i === FUEL_MAN) {
+      towards(a);
       nozzleAt(a.nozzle, toolA);
+      towards(b);
       nozzleAt(b.nozzle, nozzle);
       mixTool(nozzle, toolA, e);
       if (pat > 0) {
         // Held beside him, out of the car's way.
-        local(toolA, -0.32, 0.72, 0.2);
+        local(toolA, -0.42, 0.62, 0.3);
         toolA.yaw = root.yaw - 0.5;
         toolA.pitch = 1.05;
         mixTool(toolA, nozzle, near);
@@ -360,7 +517,9 @@ export function createCrew(wheels: Wheels) {
       }
       placeTool(NOZZLE, nozzle, 0);
     } else {
+      towards(a);
       gunAt(a.gun, toolA);
+      towards(b);
       gunAt(b.gun, gun);
       mixTool(gun, toolA, e);
       wheelAt(a.old, 'old', wheelA);
@@ -379,15 +538,13 @@ export function createCrew(wheels: Wheels) {
     }
 
     for (const side of SIDES) {
-      const h = HAND + side * 3;
       grip(side ? a.right : a.left, side);
-      const x = hand.x;
-      const y = hand.y;
-      const z = hand.z;
+      handA.set(hand);
       grip(side ? b.right : b.left, side);
-      channels[h] = x + (hand.x - x) * e;
-      channels[h + 1] = y + (hand.y - y) * e;
-      channels[h + 2] = z + (hand.z - z) * e;
+      for (let k = 0; k < 10; k++) hand[k] = handA[k]! + (hand[k]! - handA[k]!) * e;
+      for (let k = 0; k < 3; k++) channels[HAND + side * 3 + k] = hand[k]!;
+      for (let k = 0; k < 6; k++) channels[GRASP + side * 6 + k] = hand[3 + k]!;
+      channels[CLOSED + side] = hand[9]!;
     }
     // A free hand that wipes, in small circles.
     const rub = a.rub + (b.rub - a.rub) * e;
@@ -401,19 +558,23 @@ export function createCrew(wheels: Wheels) {
       const s = Math.sin(root.yaw);
       const c = Math.cos(root.yaw);
       const y = PAT_POINT.y + 0.1 * patHeight(t - plan.done);
+      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (patting[GRASP + k]! - channels[GRASP + k]!) * near;
+      channels[CLOSED] = channels[CLOSED]! + (patting[CLOSED]! - channels[CLOSED]!) * near;
       channels[HAND] = channels[HAND]! + ((PAT_POINT.x - root.x) * c - (PAT_POINT.z - root.z) * s - channels[HAND]!) * near;
       channels[HAND + 1] = channels[HAND + 1]! + (y - channels[HAND + 1]!) * near;
       channels[HAND + 2] = channels[HAND + 2]! + ((PAT_POINT.x - root.x) * s + (PAT_POINT.z - root.z) * c - channels[HAND + 2]!) * near;
     }
     if (raise > 0) {
-      for (let k = 0; k < 3; k++) channels[HAND + k] = channels[HAND + k]! + (POSES.signal[HAND + k]! - channels[HAND + k]!) * raise;
+      for (let k = 0; k < 3; k++) channels[HAND + k] = channels[HAND + k]! + (signal[HAND + k]! * large - channels[HAND + k]!) * raise;
+      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (signal[GRASP + k]! - channels[GRASP + k]!) * raise;
+      channels[CLOSED] = channels[CLOSED]! + (signal[CLOSED]! - channels[CLOSED]!) * raise;
       // In a bow before him, so that the elbow swings instead of snapping over.
       channels[HAND + 2] = channels[HAND + 2]! + 1.2 * raise * (1 - raise);
     }
     if (watch > 0) lookAt(car.z - 0.6, watch);
     const over = i === FUEL_MAN && OVER > 0;
     if (over) mirrorPose(channels);
-    poseBody(bones, i * BODY_BONES, channels, over ? -root.x : root.x, root.z, over ? -root.yaw : root.yaw);
+    poseBody(bones, i * BODY_BONES, channels, over ? -root.x : root.x, root.z, over ? -root.yaw : root.yaw, large);
   }
 
   /** The hose hangs from the rig's arm and ends at the back of the nozzle. */
@@ -429,7 +590,7 @@ export function createCrew(wheels: Wheels) {
     const by = ay - 0.95;
     const dx = ex - s * 0.5;
     const dy = ey + sp * 0.5 - 0.28;
-    const dz = ez - c * 0.5;
+    const dz = ez - c * 0.5 + 0.2;
     for (let k = 0; k < HOSE_BONES; k++) {
       const t = k / (HOSE_BONES - 1);
       const q = 1 - t;
@@ -460,7 +621,7 @@ export function createCrew(wheels: Wheels) {
     mesh,
     setPlan(next: StopPlan): void {
       plan = next;
-      keys = [...CORNERS.map((_, i) => mechanicKeys(i, plan)), fuelKeys(plan)];
+      keys = [...CORNERS.map((_, i) => mechanicKeys(i, plan)), fuelKeys(plan), controlKeys(plan)];
     },
     /**
      * Draws a moment: `t` seconds into its phase, `since` seconds after the car stood still (also while it leaves; 0
@@ -468,30 +629,43 @@ export function createCrew(wheels: Wheels) {
      */
     show(phase: RoundPhase, t: number, since: number, now: CarNow, idle: number, pat: number): void {
       car = now;
-      for (let i = 0; i <= FUEL_MAN; i++) {
+      for (let i = 0; i <= CONTROLLER; i++) {
         // After the car has gone the arms come down again, one after the other.
         const calm = phase === 'over' ? 1 : phase === 'leaving' ? smooth(1.1 + 0.13 * i, 1.8 + 0.13 * i, t) : 0;
         let watch = 0;
         if (phase === 'arriving') watch = smooth(0.2, 1 + 0.1 * i, t);
-        else if (phase === 'stopped') watch = Math.min(1, 1 - smooth(0, 0.5, t) + through(plan.down, t) * (i === FUEL_MAN ? 0.8 : 0) + smooth(plan.done, plan.done + 0.6, t) * 0.8);
+        else if (phase === 'stopped') watch = Math.min(1, 1 - smooth(0, 0.5, t) + through(plan.down, t) * (i >= FUEL_MAN ? 0.8 : 0) + smooth(plan.done, plan.done + 0.6, t) * 0.8);
         else if (phase === 'leaving') watch = 1 - smooth(2.2, 3, t);
         const fuelling = i === FUEL_MAN;
         figure(i, since, idle, calm, watch, fuelling ? pat : 0, fuelling && phase === 'leaving' ? smooth(0, 0.8, t) * (1 - calm) : 0);
-        if (i === FUEL_MAN) continue;
+        if (i >= FUEL_MAN) continue;
         // While it is on the car, the car moves it.
         if (since > plan.wheels[i]!.off.from) wheels.place(i, oldWheel);
         if (since < plan.wheels[i]!.tighten.to) wheels.place(i + 4, newWheel);
       }
       for (let w = 0; w < WATCHERS.length; w++) {
-        const { x, z, yaw, pose } = WATCHERS[w]!;
-        const i = FUEL_MAN + 1 + w;
-        channels.set(pose);
-        root.x = x;
-        root.z = z;
-        root.yaw = yaw;
-        breathe(i, idle);
+        const i = WATCHER + w;
+        const { large } = PEOPLE[i]!;
+        channels.set(POSES[i]!.stand);
+        root.x = WATCHERS[w]!.x;
+        root.z = WATCHERS[w]!.z;
+        root.yaw = WATCHERS[w]!.yaw;
+        if (w === 0) {
+          local(toolA, 0.06, 1.1, 0.3);
+          toolA.yaw = root.yaw;
+          toolA.pitch = 0;
+          placeTool(EXTINGUISHER, toolA, 0);
+          // The left hand carries it, the right one has the horn.
+          channels[HAND] = 0.06;
+          channels[HAND + 1] = 1.1 + 0.036;
+          channels[HAND + 2] = 0.32;
+          channels[HAND + 3] = 0.06 - 0.222;
+          channels[HAND + 4] = 1.1 - 0.165;
+          channels[HAND + 5] = 0.3 + 0.24;
+        } else for (let k = 0; k < 6; k++) channels[HAND + k] = channels[HAND + k]! * large;
+        breathe(i, idle, 1);
         lookAt(phase === 'arriving' || phase === 'leaving' ? car.z : 0, 0.7);
-        poseBody(bones, i * BODY_BONES, channels, x, z, yaw);
+        poseBody(bones, i * BODY_BONES, channels, root.x, root.z, root.yaw, large);
       }
       hose();
     },

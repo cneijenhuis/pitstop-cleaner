@@ -1,218 +1,91 @@
-import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { setBone } from './bones.ts';
 
 /*
- * A crew member: helmet with visor, balaclava, race suit in the team's colours, gloves and boots. The body is
- * built standing upright with hanging arms, facing +z, left side at +x, and follows 11 bones. `poseBody` bends
- * it: the hands and feet are told where to be, elbows and knees follow.
+ * How a crew member moves. The body is built standing upright with hanging arms (`crew-shape.ts`), facing +z, left
+ * side at +x. `poseBody` bends it: hands and feet are told where to be, elbows and knees follow. Between any two
+ * long bones lies one that turns by half as much, so that cloth goes round a bent joint instead of folding flat. Pure.
  */
 
-const SUIT = 0x12858d;
-const SUIT_DARK = 0x263036;
-const YELLOW = 0xf0b020;
-const WHITE = 0xe4e2da;
-const TEAL = 0x0fa3a8;
-const VISOR = 0x0c1418;
-const GLINT = 0x5f8794;
-const GLOVE = 0x3a4247;
-const BOOT = 0x15191b;
+/** Bones of a body. Those that come in pairs: left, right. */
+export const PELVIS = 0;
+export const BELLY = 1;
+export const CHEST = 2;
+export const HEAD = 3;
+export const SHOULDER_MID = 4;
+export const UPPER_ARM = 6;
+export const ELBOW_MID = 8;
+export const FOREARM = 10;
+export const PALM = 12;
+export const FINGERS = 14;
+export const TIPS = 16;
+export const HIP_MID = 18;
+export const THIGH = 20;
+export const KNEE_MID = 22;
+export const SHIN = 24;
+export const FOOT = 26;
+export const TOES = 28;
+export const BODY_BONES = 30;
 
-/** Bones of a body. The arms and legs come in pairs: left, right. */
-const PELVIS = 0;
-const CHEST = 1;
-const HEAD = 2;
-const UPPER_ARM = 3;
-const FOREARM = 5;
-const THIGH = 7;
-const SHIN = 9;
-const FOOT = 11;
-export const BODY_BONES = 13;
-
-type V3 = [number, number, number];
-const HIP_Y = 0.95;
-const WAIST_Y = 1.1;
+type V3 = readonly [number, number, number];
+const HIP_Y = 0.96;
+const BELLY_Y = 1.07;
+const CHEST_Y = 1.24;
 const NECK_Y = 1.5;
-const SHOULDER: V3 = [0.195, 1.42, -0.01];
-const ARM = [0.29, 0.33] as const; // the lower part to the middle of the palm
+const SHOULDER: V3 = [0.192, 1.425, -0.012];
+/** Upper arm; forearm to the wrist; from there to the middle of the palm. */
+const ARM = [0.295, 0.255, 0.085] as const;
 const HIP_X = 0.095;
-const LEG = [0.44, 0.42] as const;
+const LEG = [0.45, 0.42] as const;
+const ANKLE_Y = 0.09;
 const ELBOW_Y = SHOULDER[1] - ARM[0];
+const WRIST_Y = ELBOW_Y - ARM[1];
 const KNEE_Y = HIP_Y - LEG[0];
-const ANKLE_Y = KNEE_Y - LEG[1];
+/** The ball of the foot, over which it rolls onto the toes: height, and distance before the ankle. */
+const BALL_Y = 0.025;
+const BALL_Z = 0.125;
+/** Knuckles and the middle joints of the fingers, below the wrist. */
+const KNUCKLE = 0.092;
+const MIDDLE = 0.045;
 
+/** Joints of the body as built, for its shape. */
+export const JOINT = { hip: HIP_Y, belly: BELLY_Y, chest: CHEST_Y, neck: NECK_Y, shoulder: SHOULDER, elbow: ELBOW_Y, wrist: WRIST_Y, hipX: HIP_X, knee: KNEE_Y, ankle: ANKLE_Y, ballY: BALL_Y, ballZ: BALL_Z, knuckle: WRIST_Y - KNUCKLE, middle: WRIST_Y - KNUCKLE - MIDDLE, palm: WRIST_Y - ARM[2] } as const;
+
+const pair = (x: number, y: number, z: number): V3[] => [[x, y, z], [-x, y, z]];
 /** Where the bones lie in the body as built. */
 export const BODY_ORIGINS: readonly V3[] = [
-  [0, HIP_Y, 0], [0, WAIST_Y, 0], [0, NECK_Y, 0],
-  SHOULDER, [-SHOULDER[0], SHOULDER[1], SHOULDER[2]],
-  [SHOULDER[0], ELBOW_Y, SHOULDER[2]], [-SHOULDER[0], ELBOW_Y, SHOULDER[2]],
-  [HIP_X, HIP_Y, 0], [-HIP_X, HIP_Y, 0], [HIP_X, KNEE_Y, 0], [-HIP_X, KNEE_Y, 0], [HIP_X, ANKLE_Y, 0], [-HIP_X, ANKLE_Y, 0],
+  [0, HIP_Y, 0], [0, BELLY_Y, 0], [0, CHEST_Y, 0], [0, NECK_Y, 0],
+  ...pair(...SHOULDER), ...pair(...SHOULDER),
+  ...pair(SHOULDER[0], ELBOW_Y, SHOULDER[2]), ...pair(SHOULDER[0], ELBOW_Y, SHOULDER[2]),
+  ...pair(SHOULDER[0], WRIST_Y, SHOULDER[2]), ...pair(SHOULDER[0], WRIST_Y - KNUCKLE, SHOULDER[2]), ...pair(SHOULDER[0], WRIST_Y - KNUCKLE - MIDDLE, SHOULDER[2]),
+  ...pair(HIP_X, HIP_Y, 0), ...pair(HIP_X, HIP_Y, 0),
+  ...pair(HIP_X, KNEE_Y, 0), ...pair(HIP_X, KNEE_Y, 0),
+  ...pair(HIP_X, ANKLE_Y, 0), ...pair(HIP_X, BALL_Y, BALL_Z),
 ];
-
-/** A horizontal ring: height, half width and depth, middle, and how far it already follows the second bone. */
-interface Ring {
-  y: number;
-  rx: number;
-  rz: number;
-  x?: number;
-  z?: number;
-  w?: number;
-}
-
-/** Body parts are stacks of rings from top to bottom, closed at both ends. */
-function stack(rings: Ring[], bones: [number, number], seg: number, paint: (ring: number, angle: number) => number, n = 2.3): BufferGeometry {
-  const closed = [{ ...rings[0]!, rx: 0, rz: 0 }, ...rings, { ...rings.at(-1)!, rx: 0, rz: 0 }];
-  const pos: number[] = [];
-  for (const { y, rx, rz, x = 0, z = 0 } of closed) {
-    for (let k = 0; k < seg; k++) {
-      const a = (k / seg) * Math.PI * 2; // 0 in front, a quarter turn to the left side
-      const [s, c] = [Math.sin(a), Math.cos(a)];
-      const r = (Math.abs(s) ** n + Math.abs(c) ** n) ** (-1 / n);
-      pos.push(x + rx * s * r, y, z + rz * c * r);
-    }
-  }
-  const faces: { ids: [number, number, number]; hex: number }[] = [];
-  for (let i = 0; i < closed.length - 1; i++) {
-    for (let k = 0; k < seg; k++) {
-      const [a, b] = [i * seg + k, i * seg + ((k + 1) % seg)];
-      const hex = paint(Math.min(rings.length - 2, Math.max(0, i - 1)), ((k + 0.5) / seg) * Math.PI * 2);
-      if (i > 0) faces.push({ ids: [a, a + seg, b], hex });
-      if (i < closed.length - 2) faces.push({ ids: [b, a + seg, b + seg], hex });
-    }
-  }
-  const smooth = new BufferGeometry();
-  smooth.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  smooth.setIndex(faces.flatMap((f) => f.ids));
-  smooth.computeVertexNormals();
-  const normal = smooth.getAttribute('normal');
-  // Corners are shared within a colour only, so that colours meet at a sharp line.
-  const out = { p: [] as number[], n: [] as number[], c: [] as number[], si: [] as number[], sw: [] as number[], idx: [] as number[] };
-  const seen = new Map<string, number>();
-  const col = new Color();
-  for (const { ids, hex } of faces) {
-    for (const id of ids) {
-      const key = `${id}/${hex}`;
-      let at = seen.get(key);
-      if (at === undefined) {
-        at = out.p.length / 3;
-        seen.set(key, at);
-        out.p.push(...pos.slice(id * 3, id * 3 + 3));
-        out.n.push(normal.getX(id), normal.getY(id), normal.getZ(id));
-        col.set(hex);
-        out.c.push(col.r, col.g, col.b);
-        const w = closed[Math.floor(id / seg)]!.w ?? 0;
-        out.si.push(bones[0], bones[1], 0, 0);
-        out.sw.push(1 - w, w, 0, 0);
-      }
-      out.idx.push(at);
-    }
-  }
-  return rigged(out.p, out.n, out.c, out.si, out.sw, out.idx);
-}
-
-function rigged(p: number[], n: number[], c: number[], si: number[], sw: number[], idx: number[]): BufferGeometry {
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(p, 3));
-  g.setAttribute('normal', new Float32BufferAttribute(n, 3));
-  g.setAttribute('color', new Float32BufferAttribute(c, 3));
-  g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(si), 4));
-  g.setAttribute('skinWeight', new Float32BufferAttribute(sw, 4));
-  g.setIndex(idx);
-  return g;
-}
-
-/** Lets a finished part follow one bone. */
-export function onBone(g: BufferGeometry, bone: number): BufferGeometry {
-  const count = g.getAttribute('position').count;
-  if (g.getAttribute('uv')) g.deleteAttribute('uv');
-  const si = new Uint16Array(count * 4);
-  const sw = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    si[i * 4] = bone;
-    sw[i * 4] = 1;
-  }
-  g.setAttribute('skinIndex', new BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new BufferAttribute(sw, 4));
-  if (!g.index) g.setIndex(Array.from({ length: count }, (_, i) => i));
-  return g;
-}
-
-/** Angle from the front, 0 to half a turn. */
-const off = (a: number) => Math.min(a, Math.PI * 2 - a);
-
-/** The body, its bones counted from `base`. */
-export function bodyGeometry(base: number): BufferGeometry[] {
-  const b = (i: number, j = i): [number, number] => [base + i, base + j];
-  const parts: BufferGeometry[] = [
-    // Torso with a belt, dark flanks and a yellow line across the chest.
-    stack([
-      { y: 1.53, rx: 0.062, rz: 0.066, w: 1 }, { y: 1.49, rx: 0.08, rz: 0.076, w: 1 }, { y: 1.465, rx: 0.15, rz: 0.092, z: -0.01, w: 1 },
-      { y: 1.41, rx: 0.196, rz: 0.115, z: -0.008, w: 1 }, { y: 1.34, rx: 0.198, rz: 0.13, w: 1 }, { y: 1.31, rx: 0.194, rz: 0.132, w: 1 }, { y: 1.2, rx: 0.172, rz: 0.122, w: 1 },
-      { y: 1.1, rx: 0.158, rz: 0.114, w: 0.55 }, { y: 1.045, rx: 0.16, rz: 0.116, w: 0.2 }, { y: 1.0, rx: 0.164, rz: 0.12 }, { y: 0.92, rx: 0.172, rz: 0.128 }, { y: 0.85, rx: 0.135, rz: 0.11 },
-    ], b(PELVIS, CHEST), 14, (i, a) => {
-      if (i === 4) return YELLOW;
-      if (i === 8) return SUIT_DARK;
-      return i > 0 && i < 8 && Math.abs(off(a) - Math.PI / 2) < 0.45 ? SUIT_DARK : SUIT;
-    }),
-    // Helmet over a dark balaclava.
-    stack([{ y: 1.6, rx: 0.068, rz: 0.075 }, { y: 1.52, rx: 0.06, rz: 0.068 }, { y: 1.44, rx: 0.058, rz: 0.064 }], b(HEAD), 10, () => SUIT_DARK),
-    stack([
-      { y: 1.797, rx: 0.041, rz: 0.05, z: -0.011 }, { y: 1.782, rx: 0.077, rz: 0.09, z: -0.009 }, { y: 1.748, rx: 0.104, rz: 0.121, z: -0.004 }, { y: 1.707, rx: 0.114, rz: 0.135, z: 0.002 },
-      { y: 1.692, rx: 0.116, rz: 0.138, z: 0.003 }, { y: 1.635, rx: 0.115, rz: 0.14, z: 0.005 }, { y: 1.617, rx: 0.112, rz: 0.139, z: 0.009 }, { y: 1.572, rx: 0.101, rz: 0.133, z: 0.013 }, { y: 1.545, rx: 0.083, rz: 0.108, z: 0.011 },
-    ], b(HEAD), 20, (i, a) => {
-      const front = off(a) < 1.27;
-      if (front && i === 3) return GLINT;
-      if (front && (i === 4 || i === 5)) return VISOR;
-      if (i >= 6) return TEAL;
-      return i < 4 && off(a) > 1.27 && (a < Math.PI ? a : a - Math.PI) > 1.88 && off(a) < 2.6 ? WHITE : i < 3 && Math.min(off(a), Math.PI - off(a)) < 0.33 ? TEAL : WHITE;
-    }),
-  ];
-  for (const [side, s] of [[0, 1], [1, -1]] as const) {
-    const [ax, az] = [s * SHOULDER[0], SHOULDER[2]];
-    const arm = (y: number, rx: number, rz: number, w = 0): Ring => ({ y, rx, rz, x: ax, z: az, w });
-    const [E, W] = [ELBOW_Y, ELBOW_Y - 0.245];
-    parts.push(
-      stack([
-        arm(1.475, 0.036, 0.04), arm(1.45, 0.062, 0.066), arm(1.39, 0.07, 0.072), arm(1.31, 0.064, 0.066), arm(1.28, 0.062, 0.064), arm(1.2, 0.057, 0.06),
-        arm(E + 0.03, 0.054, 0.058, 0.2), arm(E, 0.053, 0.058, 0.5), arm(E - 0.03, 0.053, 0.056, 0.8), arm(E - 0.09, 0.052, 0.054, 1), arm(W + 0.03, 0.042, 0.043, 1), arm(W, 0.041, 0.042, 1),
-      ], b(UPPER_ARM + side, FOREARM + side), 9, (i, a) => (i === 3 ? YELLOW : i >= 5 && i < 9 && off(a) > 1.9 ? SUIT_DARK : SUIT)),
-      // Glove: cuff and a loosely closed hand with its thumb.
-      stack([
-        arm(W + 0.022, 0.047, 0.048), arm(W - 0.018, 0.04, 0.043), arm(W - 0.035, 0.03, 0.042), arm(W - 0.075, 0.034, 0.053), arm(W - 0.11, 0.036, 0.054), arm(W - 0.145, 0.03, 0.044), arm(W - 0.16, 0.018, 0.03),
-      ], b(FOREARM + side), 9, (i) => (i < 1 ? YELLOW : GLOVE)),
-      stack([{ y: W - 0.05, rx: 0.014, rz: 0.018, x: ax - s * 0.016, z: az + 0.045 }, { y: W - 0.09, rx: 0.017, rz: 0.017, x: ax - s * 0.03, z: az + 0.056 }, { y: W - 0.12, rx: 0.012, rz: 0.012, x: ax - s * 0.036, z: az + 0.048 }], b(FOREARM + side), 6, () => GLOVE),
-    );
-    const lx = s * HIP_X;
-    const leg = (y: number, rx: number, rz: number, w = 0, z = 0): Ring => ({ y, rx, rz, x: lx, z, w });
-    parts.push(
-      stack([
-        leg(0.985, 0.06, 0.08), leg(0.93, 0.086, 0.106), leg(0.83, 0.088, 0.1), leg(0.68, 0.078, 0.086), leg(KNEE_Y + 0.05, 0.067, 0.075, 0.15), leg(KNEE_Y, 0.064, 0.074, 0.5, 0.004),
-        leg(KNEE_Y - 0.05, 0.062, 0.068, 0.85), leg(0.38, 0.063, 0.068, 1, -0.006), leg(0.25, 0.055, 0.06, 1, -0.004), leg(0.13, 0.05, 0.054, 1),
-      ], b(THIGH + side, SHIN + side), 10, (i, a) => {
-        if ((i === 4 || i === 5) && off(a) < 1.3) return SUIT_DARK; // knee pads
-        return (s > 0 ? Math.abs(a - Math.PI / 2) : Math.abs(a - 1.5 * Math.PI)) < 0.35 ? YELLOW : SUIT;
-      }),
-      stack([
-        leg(0.17, 0.05, 0.055, 0), leg(0.11, 0.05, 0.062, 0, 0.004), leg(0.075, 0.05, 0.098, 0, 0.04), leg(0.045, 0.052, 0.128, 0, 0.062), leg(0.02, 0.054, 0.135, 0, 0.064), leg(0, 0.052, 0.13, 0, 0.064),
-      ], b(FOOT + side), 10, (i) => (i === 4 ? WHITE : BOOT), 2.6),
-    );
-  }
-  return parts;
-}
 
 // ---------------------------------------------------------------------------------------------------
 
-/** Channels of a pose, in the figure's own frame: on the ground below it, facing +z, left at +x (metres, rad). */
+/**
+ * Channels of a pose, in the figure's own frame: on the ground below it, facing +z, left at +x (rad, and metres for
+ * someone 1.80 m tall). What comes in pairs starts with the left.
+ */
 export const HIP = 0; // x, y, z
 export const LEAN = 3; // of the chest, forward
-export const TWIST = 4; // of the chest, to the left
-export const LOOK = 5; // heading of the head to the left, against the figure's own; then downwards
-export const HAND = 7; // x, y, z of the left and of the right palm
-export const STEP = 13; // x, y, z of the left ankle and its tilt onto the toes, then of the right one
-export const SIDE = 21; // which way the lean goes: 0 forward, positive to the left
-export const CHANNELS = 22;
+export const CURL = 4; // how much of that the back is rounded, instead of the hips being tilted
+export const TWIST = 5; // of the chest, to the left
+export const SIDE = 6; // which way the lean goes: 0 forward, positive to the left
+export const LOOK = 7; // heading of the head to the left, against the figure's own; then downwards
+export const HAND = 9; // x, y, z of either palm
+export const FLARE = 15; // how far either elbow is lifted outwards, 0 to 1
+export const SPREAD = 17; // how far either knee points outwards
+export const STEP = 19; // of either foot: x, lift, z, tilt onto the toes, heading outwards
+export const STEP_SIZE = 5;
+export const GRASP = 29; // of either hand: where the fingers point, then where the palm looks; 0: as the arm goes
+export const CLOSED = 41; // how far the fingers are closed, 0 to 1
+export const CHANNELS = 43;
 
-/** Rotation columns that `basis` and `limb` leave behind. */
+/** Rotation columns that `basis` leaves behind. */
 const R = new Float64Array(9);
+const ankles = new Float64Array(6);
 
 /** Frame turned by `yaw`, then `pitch` forward, then `turn` about its own upright axis. */
 function basis(yaw: number, pitch: number, turn: number): void {
@@ -223,24 +96,30 @@ function basis(yaw: number, pitch: number, turn: number): void {
   const st = Math.sin(turn);
   const ct = Math.cos(turn);
   R[3] = sy * sp; R[4] = cp; R[5] = cy * sp;
-  const ax = cy;
-  const az = -sy;
   const bx = sy * cp;
   const by = -sp;
   const bz = cy * cp;
-  R[0] = ax * ct - bx * st; R[1] = -by * st; R[2] = az * ct - bz * st;
-  R[6] = ax * st + bx * ct; R[7] = by * ct; R[8] = az * st + bz * ct;
+  R[0] = cy * ct - bx * st; R[1] = -by * st; R[2] = -sy * ct - bz * st;
+  R[6] = cy * st + bx * ct; R[7] = by * ct; R[8] = -sy * st + bz * ct;
 }
 
-const put = (m: number[], x: number, y: number, z: number) => setBone(m, x, y, z, R[0]!, R[1]!, R[2]!, R[3]!, R[4]!, R[5]!, R[6]!, R[7]!, R[8]!);
+/** All axes of a bone are as long as the figure is large. */
+let size = 1;
+function put(m: number[], x: number, y: number, z: number): void {
+  const s = size;
+  setBone(m, x, y, z, R[0]! * s, R[1]! * s, R[2]! * s, R[3]! * s, R[4]! * s, R[5]! * s, R[6]! * s, R[7]! * s, R[8]! * s);
+}
+
+/** Bone at (x, y, z) from its hinge and its upright axis, both of length one and across each other. */
+function frame(m: number[], x: number, y: number, z: number, hx: number, hy: number, hz: number, ux: number, uy: number, uz: number): void {
+  const s = size;
+  setBone(m, x, y, z, hx * s, hy * s, hz * s, ux * s, uy * s, uz * s, (hy * uz - hz * uy) * s, (hz * ux - hx * uz) * s, (hx * uy - hy * ux) * s);
+}
 
 /** Bone from its joint towards (x, y, z), with its hinge along `h`. */
 function along(m: number[], jx: number, jy: number, jz: number, x: number, y: number, z: number, hx: number, hy: number, hz: number): void {
   const l = Math.hypot(jx - x, jy - y, jz - z) || 1;
-  const ux = (jx - x) / l;
-  const uy = (jy - y) / l;
-  const uz = (jz - z) / l;
-  setBone(m, jx, jy, jz, hx, hy, hz, ux, uy, uz, hy * uz - hz * uy, hz * ux - hx * uz, hx * uy - hy * ux);
+  frame(m, jx, jy, jz, hx, hy, hz, (jx - x) / l, (jy - y) / l, (jz - z) / l);
 }
 
 /** Upper and lower bone from joint `a` to `b`; the middle joint gives way towards (px, py, pz). `flip`: a knee. */
@@ -250,7 +129,7 @@ function bend(upper: number[], lower: number[], ax: number, ay: number, az: numb
   let dz = bz - az;
   const real = Math.hypot(dx, dy, dz) || 1e-6;
   dx /= real; dy /= real; dz /= real;
-  const d = Math.min(real, (l1 + l2) * 0.998);
+  const d = Math.max(Math.min(real, (l1 + l2) * 0.998), Math.abs(l1 - l2) * 1.02);
   const k = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
   const h = Math.sqrt(Math.max(0, l1 * l1 - k * k));
   const dot = px * dx + py * dy + pz * dz;
@@ -267,71 +146,219 @@ function bend(upper: number[], lower: number[], ax: number, ay: number, az: numb
   along(lower, mx, my, mz, ax + dx * d, ay + dy * d, az + dz * d, hx, hy, hz);
 }
 
+/**
+ * The bone halfway between two others, at the joint of the second one. It is a little deeper than they are where the
+ * joint is bent, as cloth bunches there. (bx, by, bz) settles which way round it goes if they point apart.
+ */
+function between(m: number[], a: number[], b: number[], bx: number, by: number, bz: number): void {
+  const q = 1 / size;
+  let ux = (a[4]! + b[4]!) * q + bx;
+  let uy = (a[5]! + b[5]!) * q + by;
+  let uz = (a[6]! + b[6]!) * q + bz;
+  const l = Math.hypot(ux, uy, uz) || 1;
+  ux /= l; uy /= l; uz /= l;
+  let hx = a[0]! + b[0]!;
+  let hy = a[1]! + b[1]!;
+  let hz = a[2]! + b[2]!;
+  const dot = hx * ux + hy * uy + hz * uz;
+  hx -= dot * ux; hy -= dot * uy; hz -= dot * uz;
+  const w = Math.hypot(hx, hy, hz) || 1;
+  hx /= w; hy /= w; hz /= w;
+  const s = size;
+  const deep = s * (1.05 - 0.05 * (a[4]! * b[4]! + a[5]! * b[5]! + a[6]! * b[6]!) * q * q);
+  setBone(m, b[12]!, b[13]!, b[14]!, hx * s, hy * s, hz * s, ux * s, uy * s, uz * s, (hy * uz - hz * uy) * deep, (hz * ux - hx * uz) * deep, (hx * uy - hy * ux) * deep);
+}
+
 /** Turns a pose over: left becomes right. */
 export function mirrorPose(p: Float64Array): void {
-  for (const c of [HIP, TWIST, LOOK, SIDE]) p[c] = -p[c]!;
-  for (const [left, right, n] of [[HAND, HAND + 3, 3], [STEP, STEP + 4, 4]] as const) {
-    for (let k = 0; k < n; k++) {
-      const v = p[left + k]!;
-      p[left + k] = k ? p[right + k]! : -p[right + k]!;
-      p[right + k] = k ? v : -v;
-    }
+  p[HIP] = -p[HIP]!;
+  p[TWIST] = -p[TWIST]!;
+  p[SIDE] = -p[SIDE]!;
+  p[LOOK] = -p[LOOK]!;
+  swap(p, HAND, 3, true);
+  swap(p, FLARE, 1, false);
+  swap(p, SPREAD, 1, false);
+  swap(p, STEP, STEP_SIZE, true);
+  swap(p, GRASP, 6, true);
+  p[GRASP + 3] = -p[GRASP + 3]!;
+  p[GRASP + 9] = -p[GRASP + 9]!;
+  swap(p, CLOSED, 1, false);
+}
+function swap(p: Float64Array, at: number, n: number, sideways: boolean): void {
+  for (let k = 0; k < n; k++) {
+    const sign = sideways && k === 0 ? -1 : 1;
+    const v = p[at + k]!;
+    p[at + k] = sign * p[at + n + k]!;
+    p[at + n + k] = sign * v;
   }
 }
 
-/** Bends the body with bones from `base` into a pose at (x, z) with heading `yaw`. */
-export function poseBody(bones: ArrayLike<number[]>, base: number, p: Float64Array, x: number, z: number, yaw: number): void {
+/**
+ * Bends the body with bones from `base` into a pose at (x, z) with heading `yaw`. `large`: its size, 1 for 1.80 m; the
+ * pose is meant for that size, only the hands are where they are.
+ */
+export function poseBody(bones: ArrayLike<number[]>, base: number, p: Float64Array, x: number, z: number, yaw: number, large = 1): void {
+  size = large;
+  const S = large;
   const sy = Math.sin(yaw);
   const cy = Math.cos(yaw);
-  const wx = (lx: number, lz: number) => x + lx * cy + lz * sy;
-  const wz = (lx: number, lz: number) => z - lx * sy + lz * cy;
-  const hx = wx(p[HIP]!, p[HIP + 2]!);
-  const hy = p[HIP + 1]!;
-  const hz = wz(p[HIP]!, p[HIP + 2]!);
+  const hx = x + S * (p[HIP]! * cy + p[HIP + 2]! * sy);
+  const hz = z + S * (-p[HIP]! * sy + p[HIP + 2]! * cy);
   const lean = p[LEAN]!;
-
+  const curl = p[CURL]!;
   const side = p[SIDE]!;
-  basis(yaw + side, lean * 0.6, p[TWIST]! * 0.3 - side);
-  put(bones[base + PELVIS]!, hx, hy, hz);
-  const up = WAIST_Y - HIP_Y;
-  const cx = hx + R[3]! * up;
-  const cyy = hy + R[4]! * up;
-  const cz = hz + R[5]! * up;
+  const twist = p[TWIST]!;
+
+  basis(yaw + side, lean - curl, twist * 0.25 - side);
+  // Ankles first: the foot rolls over its ball, which stays on the ground. The hip sinks as far as the legs need.
+  let hy = S * p[HIP + 1]!;
   for (let s = 0; s < 2; s++) {
-    const o = s ? -HIP_X : HIP_X;
-    const f = STEP + s * 4;
-    const fx = wx(p[f]!, p[f + 2]!);
-    const fy = p[f + 1]!;
-    const fz = wz(p[f]!, p[f + 2]!);
-    // Knees point forward and a little outwards.
-    const out = s ? -0.22 : 0.22;
-    bend(bones[base + THIGH + s]!, bones[base + SHIN + s]!, hx + R[0]! * o, hy + R[1]! * o, hz + R[2]! * o, fx, fy, fz, LEG[0], LEG[1], out * cy + sy, -0.25, -out * sy + cy, -1);
+    const f = STEP + s * STEP_SIZE;
+    const tilt = p[f + 3]!;
+    const ct = Math.cos(tilt);
+    const st = Math.sin(tilt);
+    const heading = yaw + (s ? -p[f + 4]! : p[f + 4]!);
+    const slide = S * (BALL_Z - BALL_Z * ct + (ANKLE_Y - BALL_Y) * st);
+    const ax = (ankles[s * 3] = x + S * (p[f]! * cy + p[f + 2]! * sy) + Math.sin(heading) * slide);
+    const ay = (ankles[s * 3 + 1] = S * (p[f + 1]! + BALL_Y + (ANKLE_Y - BALL_Y) * ct + BALL_Z * st));
+    const az = (ankles[s * 3 + 2] = z + S * (-p[f]! * sy + p[f + 2]! * cy) + Math.cos(heading) * slide);
+    const o = S * (s ? -HIP_X : HIP_X);
+    const reach = S * (LEG[0] + LEG[1]) * 0.995;
+    const far = (hx + R[0]! * o - ax) ** 2 + (hz + R[2]! * o - az) ** 2;
+    hy = Math.min(hy, ay - R[1]! * o + Math.sqrt(Math.max(0, reach * reach - far)));
   }
+  put(bones[base + PELVIS]!, hx, hy, hz);
+  const rx = R[0]!;
+  const ry = R[1]!;
+  const rz = R[2]!;
+  const fx = R[6]!;
+  const fy = R[7]!;
+  const fz = R[8]!;
+  let up = S * (BELLY_Y - HIP_Y);
+  let ox = hx + R[3]! * up;
+  let oy = hy + R[4]! * up;
+  let oz = hz + R[5]! * up;
   for (let s = 0; s < 2; s++) {
-    const f = STEP + s * 4;
-    basis(yaw + (s ? -0.18 : 0.18), p[f + 3]!, 0);
-    put(bones[base + FOOT + s]!, wx(p[f]!, p[f + 2]!), p[f + 1]!, wz(p[f]!, p[f + 2]!));
+    const o = S * (s ? -HIP_X : HIP_X);
+    const f = STEP + s * STEP_SIZE;
+    const tilt = p[f + 3]!;
+    const heading = yaw + (s ? -p[f + 4]! : p[f + 4]!);
+    const ax = ankles[s * 3]!;
+    const ay = ankles[s * 3 + 1]!;
+    const az = ankles[s * 3 + 2]!;
+    const out = (s ? -1 : 1) * p[SPREAD + s]!;
+    const thigh = bones[base + THIGH + s]!;
+    const shin = bones[base + SHIN + s]!;
+    bend(thigh, shin, hx + rx * o, hy + ry * o, hz + rz * o, ax, ay, az, S * LEG[0], S * LEG[1], out * cy + sy, 0.05, -out * sy + cy, -1);
+    between(bones[base + HIP_MID + s]!, bones[base + PELVIS]!, thigh, 0.1 * fx, 0.1 * fy, 0.1 * fz);
+    between(bones[base + KNEE_MID + s]!, thigh, shin, 0, 0, 0);
+    basis(heading, tilt, 0);
+    put(bones[base + FOOT + s]!, ax, ay, az);
+    const drop = S * (BALL_Y - ANKLE_Y);
+    const ahead = S * BALL_Z;
+    const tx = ax + R[3]! * drop + R[6]! * ahead;
+    const ty = ay + R[4]! * drop + R[7]! * ahead;
+    const tz = az + R[5]! * drop + R[8]! * ahead;
+    // Toes stay flat as long as the foot is on the ground, and follow it in the air.
+    basis(heading, tilt * Math.min(1, p[f + 1]! * 12), 0);
+    put(bones[base + TOES + s]!, tx, ty, tz);
   }
 
-  basis(yaw + side, lean, p[TWIST]! - side);
-  put(bones[base + CHEST]!, cx, cyy, cz);
-  const rise = SHOULDER[1] - WAIST_Y;
-  const fwd = SHOULDER[2];
+  basis(yaw + side, lean - curl * 0.45, twist * 0.6 - side);
+  put(bones[base + BELLY]!, ox, oy, oz);
+  up = S * (CHEST_Y - BELLY_Y);
+  ox += R[3]! * up;
+  oy += R[4]! * up;
+  oz += R[5]! * up;
+  basis(yaw + side, lean + curl * 0.12, twist - side);
+  const chest = bones[base + CHEST]!;
+  put(chest, ox, oy, oz);
+  const neck = S * (NECK_Y - CHEST_Y);
+  const nx = ox + R[3]! * neck;
+  const ny = oy + R[4]! * neck;
+  const nz = oz + R[5]! * neck;
+  const rise = S * (SHOULDER[1] - CHEST_Y);
+  const fwd = S * SHOULDER[2];
+  const ux = R[0]!;
+  const uy = R[1]!;
+  const uz = R[2]!;
+  const jx = ox + R[3]! * rise + R[6]! * fwd;
+  const jy = oy + R[4]! * rise + R[7]! * fwd;
+  const jz = oz + R[5]! * rise + R[8]! * fwd;
   for (let s = 0; s < 2; s++) {
-    const o = s ? -SHOULDER[0] : SHOULDER[0];
+    const o = S * (s ? -SHOULDER[0] : SHOULDER[0]);
     const h = HAND + s * 3;
-    const out = s ? -0.55 : 0.55;
-    bend(
-      bones[base + UPPER_ARM + s]!, bones[base + FOREARM + s]!,
-      cx + R[0]! * o + R[3]! * rise + R[6]! * fwd, cyy + R[1]! * o + R[4]! * rise + R[7]! * fwd, cz + R[2]! * o + R[5]! * rise + R[8]! * fwd,
-      wx(p[h]!, p[h + 2]!), p[h + 1]!, wz(p[h]!, p[h + 2]!),
-      ARM[0], ARM[1], out * cy - 0.45 * sy, -0.7, -out * sy - 0.45 * cy, 1,
-    );
+    const px = x + p[h]! * cy + p[h + 2]! * sy;
+    const py = p[h + 1]!;
+    const pz = z - p[h]! * sy + p[h + 2]! * cy;
+    let ax = jx + ux * o;
+    let ay = jy + uy * o;
+    let az = jz + uz * o;
+    // The shoulder goes along with a hand that reaches far.
+    const far = Math.hypot(px - ax, py - ay, pz - az);
+    const give = (S * 0.055 * Math.min(1, Math.max(0, far / (S * 0.62) - 0.35) / 0.65)) / (far || 1);
+    ax += (px - ax) * give;
+    ay += (py - ay) * give;
+    az += (pz - az) * give;
+    const sign = s ? -1 : 1;
+    const flare = p[FLARE + s]!;
+    const out = sign * (0.55 + 1.2 * flare);
+    const down = -0.7 + 0.75 * flare;
+    const back = -0.45 + 0.3 * flare;
+    const ex = out * cy + back * sy;
+    const ez = -out * sy + back * cy;
+    const upper = bones[base + UPPER_ARM + s]!;
+    const fore = bones[base + FOREARM + s]!;
+    // First as if the hand went straight on from the forearm, then to the wrist it really needs.
+    bend(upper, fore, ax, ay, az, px, py, pz, S * ARM[0], S * (ARM[1] + ARM[2]), ex, down, ez, 1);
+    const g = GRASP + s * 6;
+    const gx = p[g]! * cy + p[g + 2]! * sy;
+    const gz = -p[g]! * sy + p[g + 2]! * cy;
+    const free = Math.max(0, 1 - Math.hypot(p[g]!, p[g + 1]!, p[g + 2]!)) / S;
+    let dx = gx - fore[4]! * free;
+    let dy = p[g + 1]! - fore[5]! * free;
+    let dz = gz - fore[6]! * free;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    dx /= dl; dy /= dl; dz /= dl;
+    const loose = Math.max(0, 1 - Math.hypot(p[g + 3]!, p[g + 4]!, p[g + 5]!)) / S;
+    let mx = -sign * (p[g + 3]! * cy + p[g + 5]! * sy) + fore[0]! * loose;
+    let my = -sign * p[g + 4]! + fore[1]! * loose;
+    let mz = -sign * (-p[g + 3]! * sy + p[g + 5]! * cy) + fore[2]! * loose;
+    const dot = mx * dx + my * dy + mz * dz;
+    mx -= dot * dx; my -= dot * dy; mz -= dot * dz;
+    const ml = Math.hypot(mx, my, mz) || 1;
+    mx /= ml; my /= ml; mz /= ml;
+    const reach = S * ARM[2];
+    const wx = px - dx * reach;
+    const wy = py - dy * reach;
+    const wz = pz - dz * reach;
+    bend(upper, fore, ax, ay, az, wx, wy, wz, S * ARM[0], S * ARM[1], ex, down, ez, 1);
+    between(bones[base + SHOULDER_MID + s]!, chest, upper, 0.12 * sign * ux, 0.12 * sign * uy, 0.12 * sign * uz);
+    between(bones[base + ELBOW_MID + s]!, upper, fore, 0, 0, 0);
+    // From where the forearm really ends, in case it does not get that far.
+    const qx = fore[12]! - fore[4]! * ARM[1];
+    const qy = fore[13]! - fore[5]! * ARM[1];
+    const qz = fore[14]! - fore[6]! * ARM[1];
+    frame(bones[base + PALM + s]!, qx, qy, qz, mx, my, mz, -dx, -dy, -dz);
+    // The fingers close towards the palm, joint by joint.
+    const closed = p[CLOSED + s]!;
+    let kx = qx + dx * S * KNUCKLE;
+    let ky = qy + dy * S * KNUCKLE;
+    let kz = qz + dz * S * KNUCKLE;
+    finger(bones[base + FINGERS + s]!, kx, ky, kz, mx, my, mz, dx, dy, dz, sign, 0.15 + 1.15 * closed);
+    const mid = bones[base + FINGERS + s]!;
+    kx -= mid[4]! * MIDDLE;
+    ky -= mid[5]! * MIDDLE;
+    kz -= mid[6]! * MIDDLE;
+    finger(bones[base + TIPS + s]!, kx, ky, kz, mx, my, mz, dx, dy, dz, sign, 0.3 + 2.25 * closed);
   }
-  const neck = NECK_Y - WAIST_Y;
-  const nx = cx + R[3]! * neck;
-  const ny = cyy + R[4]! * neck;
-  const nz = cz + R[5]! * neck;
   basis(yaw + p[LOOK]!, p[LOOK + 1]!, 0);
   put(bones[base + HEAD]!, nx, ny, nz);
+}
+
+/** Part of the fingers, turned by `a` from the direction `d` of the hand towards its palm, which looks against `m` for a left hand. */
+function finger(bone: number[], x: number, y: number, z: number, mx: number, my: number, mz: number, dx: number, dy: number, dz: number, sign: number, a: number): void {
+  const c = Math.cos(a);
+  const s = Math.sin(a) * sign;
+  frame(bone, x, y, z, mx * c + dx * s, my * c + dy * s, mz * c + dz * s, -dx * c + mx * s, -dy * c + my * s, -dz * c + mz * s);
 }

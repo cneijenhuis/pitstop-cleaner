@@ -10,7 +10,7 @@ import { applySubdivision, subdivide } from './hand-subdivide.ts';
 import type { Subdivision } from './hand-subdivide.ts';
 
 export const TEAL = 0x158f93;
-export const SUIT = 0x12808a;
+export const SUIT = 0x1b4d55;
 export const YELLOW = 0xf4b81c;
 const TRIM = 0x363d41;
 
