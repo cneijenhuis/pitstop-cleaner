@@ -54,6 +54,10 @@ export const SIGNS = {
   racks: [0, 1808, 336, 232],
   bench: [344, 1808, 336, 232],
   exit: [640, 1680, 120, 120],
+  /** The tall sign at the end of the pit wall: its column, to be read upwards, and its screen; a building with stripes. */
+  totem: [688, 1808, 680, 112],
+  totemHead: [688, 1928, 504, 112],
+  centre: [1376, 1808, 664, 232],
   /** Plain white, for all that has a single colour. */
   plain: [512, 1680, 120, 120],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
@@ -393,6 +397,35 @@ export function createSignTexture(): CanvasTexture {
     ctx.lineTo(w * 0.5, h * 0.24);
     ctx.lineTo(w * 0.7, h * 0.48);
     ctx.fill();
+  });
+
+  into('totem', (w, h) => {
+    fill('#1f56a8');
+    rect('#f0c21a', -8, -8, 30, h + 16);
+    write(ctx, 'ADERVA', w * 0.52, h * 0.5, h * 0.62, w * 0.78, '#f4f4ee', '900');
+  });
+  into('totemHead', (w, h) => {
+    fill('#1f56a8');
+    rect('#0c0e12', w * 0.05, h * 0.12, w * 0.9, h * 0.76);
+    rect('#f0c21a', w * 0.05, h * 0.12, w * 0.05, h * 0.76);
+    rect('#f0c21a', w * 0.9, h * 0.12, w * 0.05, h * 0.76);
+    write(ctx, '24 H', w * 0.32, h * 0.5, h * 0.42, w * 0.34, '#f2f2ec', '900');
+    clock(ctx, w * 0.68, h * 0.5, h * 0.3, '#f0c21a');
+  });
+  into('centre', (w, h) => {
+    fill('#dededa');
+    rect('#23282e', w * 0.03, h * 0.3, w * 0.62, h * 0.26);
+    rect('#23282e', w * 0.03, h * 0.72, w * 0.5, h * 0.24);
+    for (let k = 0; k < 16; k++) rect('#8d9296', w * (0.03 + 0.04 * k), h * 0.3, 3, h * 0.26);
+    write(ctx, 'CIRCUIT CENTRE', w * 0.24, h * 0.15, h * 0.1, w * 0.4, '#2b3a55');
+    // Bands that sweep up along one side.
+    ['#e8b70a', '#dd7a1e', '#2f7d4a', '#2f9ad0', '#23408a'].forEach((colour, k) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = h * 0.075;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.72, h * 1.05, w * (0.24 - 0.026 * k), h * (0.95 - 0.09 * k), 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    });
   });
 
   into('screens', (w, h) => {

@@ -213,7 +213,7 @@ function place(paint: Paint, z: number, random: () => number): void {
 
 export function buildWorkplaces(paint: Paint, lamps: Paint): void {
   const random = mulberry32(91);
-  for (let z = -30; z <= 90; z += PLACE) place(paint, z, random);
+  for (let z = -30; z < LANE_TO - PLACE / 2; z += PLACE) place(paint, z, random);
   for (let z = TRUSS_FROM; z < LANE_TO; z += CROSS) {
     const detail = z > -9 && z < 20 ? 2 : z > 0 && z < 52 ? 1 : 0;
     for (const x of RUNS) truss(paint, [x, TRUSS_Y, z], [x, TRUSS_Y, Math.min(LANE_TO, z + CROSS)], detail);

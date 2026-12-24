@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial } from 'three';
 import { GARAGE } from '../sides.ts';
 import { buildGarages } from './pit/garages.ts';
+import { buildEnds } from './pit/ends.ts';
 import { buildGround } from './pit/ground.ts';
 import { Paint } from './pit/paint.ts';
 import type { Spot } from './pit/paint.ts';
@@ -72,7 +73,7 @@ function glow(): Mesh {
     }
   };
   for (let z = 6; z < 50; z += 5) for (const x of [3.45, -0.8]) disc(x, 3.18, z, 0.5, 0.36, 0.08 + 0.001 * z);
-  for (const [z, strength] of [[80, 0.03], [140, 0.05]] as const) disc(1.4, 1.6, z, 7, 4, strength);
+  for (const [z, strength] of [[60, 0.03], [84, 0.03]] as const) disc(1.4, 1.6, z, 7, 4, strength);
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(position, 3));
   g.setAttribute('color', new Float32BufferAttribute(color, 3));
@@ -107,6 +108,7 @@ export function buildPit(): PitScene {
   buildGarages(around, lamps);
   buildTrackSide(around, lamps);
   buildWorkplaces(around, lamps);
+  buildEnds(around);
 
   const surroundings = new Mesh(around.geometry(), new MeshBasicMaterial({ map: createSignTexture(), vertexColors: true, toneMapped: false }));
   surroundings.name = 'surroundings';

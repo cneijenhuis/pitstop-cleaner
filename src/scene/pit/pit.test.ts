@@ -1,4 +1,4 @@
-import { Box3, Mesh, Texture, Vector3 } from 'three';
+import { Box3, Mesh, Ray, Texture, Vector3 } from 'three';
 import type { Group } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fovFor, hoodPoseFor } from '../../camera/controller.ts';
@@ -13,7 +13,9 @@ import { CONTROL_OUT, WATCHERS, controlKeys, fuelKeys, carrierKeys, gunnerKeys }
 import { carPlace, newPlace } from '../drive.ts';
 import { buildPit } from '../pit.ts';
 import { glassCenter, glassOutline } from '../windscreen.ts';
-import { EDGE, LANE_FROM, LANE_TO } from './layout.ts';
+import { EDGE, EXIT_TO, LANE_FROM, LANE_TO } from './layout.ts';
+import { CORNER, EXIT, around as aroundBend } from '../../round/bends.ts';
+import { CAMERAS } from '../../replay/angles.ts';
 import { EYES } from './paint.ts';
 import { stumbled } from '../../camera/stumble.ts';
 import { LIFT } from '../../round/stop-plan.ts';
@@ -88,7 +90,7 @@ describe('the sides of the pit lane', () => {
   it('has the garages and the roof on the right of the car, and the wall and the far stands on its left', () => {
     expect(GARAGE).toBe(1); // the car drives towards -z
     expect(TRACK).toBe(-1);
-    const high = around.filter((v) => v.y > 12 && Math.abs(v.x) < 20);
+    const high = around.filter((v) => v.y > 12 && Math.abs(v.x) < 20 && v.z > LANE_FROM);
     expect(high.length).toBeGreaterThan(100);
     for (const v of high) expect(v.x * GARAGE).toBeGreaterThan(-2);
     const far = around.filter((v) => Math.abs(v.x) > 34 && Math.abs(v.x) < 53 && v.y > 5 && v.z > 0 && v.z < 100);
@@ -176,6 +178,41 @@ describe('room to move', () => {
     for (const z of [-2.1, 2.5]) {
       const low = Math.min(...solid(new Vector3(GARAGE * 3.4 - 0.1, 0, z - 0.1), new Vector3(GARAGE * 3.4 + 0.1, 3, z + 0.1)).map((v) => v.y));
       expect(low).toBeLessThan(0.05);
+    }
+  });
+});
+
+/** Whether a level or slightly inclined look from `eye` ends at something, and does not pass below the horizon into nothing. */
+function closed(eye: Vector3, up: number, triangles: Vector3[][]): number[] {
+  const open: number[] = [];
+  const ray = new Ray(eye);
+  const hit = new Vector3();
+  for (let k = 0; k < 90; k++) {
+    const a = (k / 90) * Math.PI * 2 + 0.01;
+    ray.direction.set(Math.cos(a), up, Math.sin(a)).normalize();
+    if (!triangles.some(([a, b, c]) => ray.intersectTriangle(a!, b!, c!, true, hit))) open.push(Math.round((a * 180) / Math.PI));
+  }
+  return open;
+}
+
+describe('the ends of the lane', () => {
+  it('close the view all around for the player, and for the cameras of the replay', () => {
+    // Large faces only: what closes the view is large.
+    const large = (all: Vector3[][]) => all.filter(([a, b, c]) => Math.max(a!.distanceTo(b!), b!.distanceTo(c!), c!.distanceTo(a!)) > 6);
+    const backs = (pit.getObjectByName('surroundings-backs') as Mesh).geometry.index!;
+    const other = Array.from({ length: backs.count / 3 }, (_, i) => [0, 1, 2].map((k) => around[backs.getX(i * 3 + k)]!));
+    const [seen, all] = [large(faces), large([...faces, ...other])];
+    for (const up of [-0.02, -0.004, 0.012]) {
+      for (const [x, z] of [[-0.4, -4.5], [1.9, -0.9]] as const) expect(closed(new Vector3(x, 1.7, z), up, seen), `player, ${up}`).toEqual([]);
+      for (const { id, from } of CAMERAS.filter(({ subject }) => subject === 'car')) expect(closed(new Vector3(...from), up, all), `${id}, ${up}`).toEqual([]);
+    }
+  });
+
+  it('are where nobody sees the lane break off: its last piece is beyond the wood', () => {
+    const wood = 340 - 8;
+    for (const [bend, z] of [[EXIT, -EXIT_TO], [CORNER, CORNER.from + 290]] as const) {
+      const [x, at] = aroundBend(bend, -12, z);
+      expect(Math.hypot(x, at - 20)).toBeGreaterThan(wood);
     }
   });
 });
