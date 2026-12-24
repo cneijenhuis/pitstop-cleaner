@@ -32,7 +32,7 @@ const BOB_FADE_IN = 0.4;
 const WATCH = 0.6;
 const WATCH_TIME = 0.8;
 /** The turn after the leaving car: on wide and on narrow screens, and how long it takes (s). */
-const AFTER = { wide: 100 * DEG, narrow: 130 * DEG, time: 2.4 };
+const AFTER = { wide: 118 * DEG, narrow: 138 * DEG, time: 2.4 };
 /** What is left of the player's own look after each step of that turn. */
 const FADE_LOOK = 0.95;
 
