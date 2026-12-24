@@ -6,7 +6,7 @@ One pit stop from the tap that starts it to the end card: arrival, jumping on an
 ## Requirements
 
 ### Requirement: Round flow
-A round SHALL run through ready, arriving, stopped, leaving and over. It SHALL start with a tap, click or key, and after it a button SHALL start the next one. The flow SHALL be a pure state machine driven by fixed time steps, so that the same settings and inputs give the same round. The round SHALL stand still while the page is hidden.
+A round SHALL run through ready, arriving, stopped, leaving and over. It SHALL start from the menu; after it, buttons SHALL lead to the next one, the same again or the menu. The flow SHALL be a pure state machine driven by fixed time steps, so that the same settings and inputs give the same round. The round SHALL stand still while it is paused or the page is hidden.
 
 #### Scenario: A full stop
 - **WHEN** the player starts a round, jumps on after the car has stopped, cleans and hops off in time
@@ -66,10 +66,3 @@ A round SHALL be described by stop length, dirtiness and seed, and SHALL end wit
 #### Scenario: Same stop again
 - **WHEN** two rounds have the same settings and the same inputs at the same times
 - **THEN** their records are identical
-
-### Requirement: Provisional end card
-Until the results screen exists, a small card SHALL show after the car has left how much was cleaned, how much is smeared, the overrun and the button for the next stop.
-
-#### Scenario: After the stop
-- **WHEN** the car has left the box
-- **THEN** the card appears within one second with those values

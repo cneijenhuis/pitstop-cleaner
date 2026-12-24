@@ -50,20 +50,24 @@ A pure function SHALL create the windscreen from a seed and a dirtiness from 0 t
 - **WHEN** the dirtiness rises from 0 to 1 in steps of 0.25 with the same seed
 - **THEN** the weighted total dirt is 0 at the start and rises with every step
 
-### Requirement: Driver's sight zone
-The model SHALL define a sight zone: a rounded area in front of the driver's eyes covering 20% to 35% of the visible glass, lying fully on it and derived from the shared eye position. It SHALL include the point where the driver looks straight ahead through the glass and the part where the player sees the driver's visor from the hood. Cells in it SHALL count three times as much as other cells in all measurements, fading to normal weight at its edge. The zone SHALL NOT be shown while cleaning.
+### Requirement: Driver's sight zones
+The model SHALL define two nested sight zones from the shared eye position, both fully on the visible glass. The direct zone, 20% to 30% of the glass, is where the driver looks straight ahead and where the player sees the visor; it SHALL count three times. The wider zone, 50% to 65% including the direct one, is looked through in corners and over crests and dips; it SHALL count twice. The rest SHALL count once. Weights SHALL fade at the edges. No zone SHALL be shown while cleaning.
 
 #### Scenario: Dirt in front of the driver
-- **WHEN** the same amount of dirt is removed once inside the zone and once near the opposite edge of the glass
-- **THEN** coverage rises three times as much for the dirt inside the zone
+- **WHEN** the same amount of dirt is removed in the direct zone, in the wider zone and near the passenger's edge of the glass
+- **THEN** coverage rises three times and twice as much in the zones as at the edge
+
+#### Scenario: Passenger side
+- **WHEN** the zones are compared with the glass
+- **THEN** the outer part on the passenger's side and the outermost strips at the roof and the base are in neither zone
 
 #### Scenario: Follows the driver
 - **WHEN** the eye position moves 5 cm sideways
-- **THEN** the centre of the zone moves the same way
+- **THEN** the centre of both zones moves the same way
 
 #### Scenario: Hidden during play
 - **WHEN** the player looks at the windscreen from either pose
-- **THEN** nothing marks the sight zone
+- **THEN** nothing marks the sight zones
 
 ### Requirement: Coverage and quality measurements
 Coverage SHALL be the weighted share of the starting dirt that is gone, from 0 for an untouched windscreen to 1 when no dirt is left. Dust, rubber and bugs SHALL count by how much they block the view. Quality SHALL be 1 minus the weighted average smearing on the glass. Fluid SHALL NOT affect either.

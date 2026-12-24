@@ -7,4 +7,4 @@
 - [x] 1.5 Cost. Verify: draw calls, triangles, time per frame.
 - [x] 1.6 Review rounds. Verify: score of the reviewer.
 - [x] 1.7 README. Verify: read.
-- [ ] 1.8 Seen by the user on the phone, with frame rate.
+- [x] 1.8 Seen by the user on the phone, with frame rate.

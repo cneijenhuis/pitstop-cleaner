@@ -11,4 +11,4 @@
 - [x] 2.3 README. Verify: read.
 
 ## 3. Test
-- [ ] 3.1 Played by the user on the phone.
+- [x] 3.1 Played by the user on the phone.

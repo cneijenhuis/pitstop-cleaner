@@ -8,4 +8,4 @@
 - [x] 1.6 Light, depth, sky. Verify: visibility of dirt from the hood compared with before.
 - [x] 1.7 Review rounds. Verify: score of the reviewer.
 - [x] 1.8 README. Verify: read.
-- [ ] 1.9 Seen by the user on the phone, with frame rate.
+- [x] 1.9 Seen by the user on the phone, with frame rate.

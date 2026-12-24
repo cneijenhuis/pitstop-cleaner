@@ -8,4 +8,4 @@
 - [x] 1.6 Manifest, placeholder icon, service worker, new versions. Verify: browser offline and update check under the sub-path.
 - [x] 1.7 README and CLAUDE.md facts. Verify: read.
 - [ ] 1.8 Icon of the user.
-- [ ] 1.9 Played by the user on the phone, installed and offline.
+- [x] 1.9 Played by the user on the phone, installed and offline.

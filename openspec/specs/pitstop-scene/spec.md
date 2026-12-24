@@ -32,11 +32,15 @@ The windscreen SHALL be its own mesh with its own material. Its UVs SHALL lie wi
 - **THEN** it answers yes for the centre and no for the corner
 
 ### Requirement: Pit box surroundings
-The scene SHALL show a pit lane with painted box markings, a pit wall on one side, a garage front with floodlights on the other, and at least four crew members with a fuel rig and wheel guns.
+The scene SHALL show a pit lane modelled on that of Le Mans, all built in code. In the driving direction of the car the garages SHALL be on its right, the lane, the pit wall and the main straight on its left. The box SHALL have painted marks, a fuel rig and at least four crew members with wheel guns. Advertising SHALL be invented: no real names, logos or sponsors.
 
 #### Scenario: Looking around while standing
 - **WHEN** the player looks around from the standing pose
 - **THEN** pit lane markings, pit wall, garage front with lights and crew figures are visible
+
+#### Scenario: Which side
+- **WHEN** the player stands in front of the car and faces it
+- **THEN** the garages are on the left and the pit wall with the main straight is on the right
 
 ### Requirement: Time-of-day lighting
 Lighting SHALL be derived from a time-of-day value by a pure function returning sun direction and colour, sky colours, ambient strength and floodlight strength. This change ships one setting, dusk, where the garage floodlights are the strongest light and the windscreen shows a visible reflection highlight from the hood pose.
@@ -88,3 +92,61 @@ The crew SHALL wait clear of the car's path, step up when it stands, work with m
 #### Scenario: Making room
 - **WHEN** the player hops off after the crew is done
 - **THEN** the patting ends, and the crew member is clear of the car before it moves
+
+### Requirement: Layers of the pit lane
+From the garage outwards the player SHALL recognise: garages with panels and number boards under a glazed gallery and a grandstand with a large sloping roof lit from below; steel trusses with lamps and hose booms over light concrete; a wide yellow and blue band; dark asphalt with double dashed white lines; the pit wall with stands and fence; the main straight and open grandstands with people. Neighbouring boxes SHALL continue into the distance.
+
+#### Scenario: Beside a photograph
+- **WHEN** a picture from the standing pose is laid beside photographs of the pit lane of Le Mans at dusk
+- **THEN** a person who knows the race recognises the place without being told
+
+#### Scenario: In a narrow picture
+- **WHEN** the player stands in front of the car on an upright phone without turning the view
+- **THEN** the garage side with trusses and grandstand roof, the band and the lane can be seen beside the car
+
+### Requirement: The car stays the main thing
+The surroundings SHALL NOT compete with the car, the crew and the windscreen: the box SHALL be the brightest place, distant parts SHALL lose contrast, and what is reflected or seen past the windscreen SHALL NOT make dirt harder to see from the hood. Red SHALL NOT be used as a fill.
+
+#### Scenario: Cleaning
+- **WHEN** the player looks for leftover dirt from the hood pose
+- **THEN** it is as easy to see as before the change
+
+### Requirement: Cost of the surroundings
+The whole scene SHALL render with at most 36 draw calls and 200,000 triangles in any frame, with one shadow-casting light, and the surroundings SHALL cost no work on the main thread per frame while nothing in them moves.
+
+#### Scenario: Counting
+- **WHEN** a whole stop is played in both formats, looking around while standing
+- **THEN** no frame has more than 36 draw calls or 200,000 triangles
+
+### Requirement: Look of the crew
+Crew members SHALL look like people in loose fire suits: tapered limbs without visible balls at the joints, folds where cloth bunches, belt, cuffs, knee pads, long shoes, and gloved fingers around what they hold. Suits SHALL be clearly darker than the car, with few bright accents, helmets with a wide visor and no visible skin on those at the car. At least two kinds of helmet and visibly different heights SHALL occur. Badges and names SHALL be invented, and red SHALL NOT be a fill.
+
+#### Scenario: Beside a photograph
+- **WHEN** a picture of a mechanic at the wheel is laid beside a photograph of the same work
+- **THEN** outline, weight and clothing agree, and nothing makes one think of a doll
+
+#### Scenario: Figures and car
+- **WHEN** the player looks at the car with the crew around it
+- **THEN** each figure can be told apart from the car at a glance
+
+### Requirement: Roles and poses
+The crew SHALL include a car controller in front of the car, one person refuelling, one with a fire extinguisher, and people changing wheels. Working poses SHALL be unbalanced and different from each other, with a rounded back, staggered feet and the head towards the work. Feet, knees and hands SHALL stay on what they touch: no sliding, no floating, no hand beside its tool. Limbs SHALL NOT pass through the body, the car or another person.
+
+#### Scenario: Changing a wheel
+- **WHEN** a wheel is changed
+- **THEN** it is seen being taken off, put down and replaced by a person whose hands are on it
+
+#### Scenario: Waiting
+- **WHEN** the crew waits for the car
+- **THEN** no two people stand in the same way, and each moves a little
+
+#### Scenario: Clear way
+- **WHEN** the car comes in or leaves
+- **THEN** the car controller and all others are out of its way and out of the player's way
+
+### Requirement: Cost of the crew
+With the crew at work the whole scene SHALL stay within its limits of draw calls and triangles, and moving the crew SHALL take at most 2 ms per frame on the main thread without allocating.
+
+#### Scenario: Busiest moment
+- **WHEN** all wheels are being changed while the player looks at the whole car
+- **THEN** draw calls, triangles and time are within the limits
