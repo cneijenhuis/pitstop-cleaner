@@ -1,39 +1,44 @@
 import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
+import { LEAVE_TIME } from '../round/phase.ts';
 import { patHeight, through } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
-import { createCrewSheet } from './crew-kit.ts';
-import { CONTROL_OUT, FUEL_PAT, FUEL_WAIT, NEW_END, OLD_END, PAT_POINT, PEOPLE, POSES, REACH, WATCHERS, besideWheel, controlKeys, fuelKeys, mechanicKeys } from './crew-plan.ts';
+import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
+import { AREA, createCrewSheet } from './crew-kit.ts';
+import { AIR_TOP, CONTROL_OUT, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { Shape, addBody } from './crew-shape.ts';
-import { WHEEL_DOWN } from '../round/stop-plan.ts';
-import { box, colored, limb } from './geo.ts';
+import { WHEEL_SEATED } from '../round/stop-plan.ts';
+import { near, walkBody, walkRoot } from './crew-walk.ts';
+import { box, colored, limb, prism } from './geo.ts';
 import { CORNERS, facing } from './wheels.ts';
 import { GARAGE } from '../sides.ts';
 import type { WheelPlace, Wheels } from './wheels.ts';
 
 /*
- * The crew as one mesh: four wheel mechanics, the one who refuels, the car controller, one with an extinguisher and
- * two of the team at the garage, with their tools and the hose. `show` draws any moment of a stop directly.
+ * The crew as one mesh: a gun mechanic and a tyre carrier at the front, the same at the rear, the one who refuels, the car controller, one with an extinguisher and
+ * two of the team at the garage, with their tools and hoses. `show` draws any moment of a stop directly.
  */
 
-const MECHANICS = 4;
 const FUEL_MAN = 4;
 const CONTROLLER = 5;
 /** The first of those who keep their place. */
 const WATCHER = 6;
 export const FIGURES = PEOPLE.length;
-/** Bones of the tools follow those of the figures: guns, nozzle, board, extinguisher, hose. */
+/** Bones of the tools follow those of the figures: guns, nozzle, board, extinguisher, fuel hose, air hoses. */
 export const GUN = FIGURES * BODY_BONES;
-export const NOZZLE = GUN + MECHANICS;
+export const NOZZLE = GUN + GUNNERS.length;
 export const BOARD = NOZZLE + 1;
 export const EXTINGUISHER = BOARD + 1;
 export const HOSE = EXTINGUISHER + 1;
 export const HOSE_BONES = 14;
+export const AIR = HOSE + HOSE_BONES;
+/** Bones of an air hose: from the boom to the ground, along it, and up to the gun. */
+const [AIR_DOWN, AIR_ALONG, AIR_UP] = [10, 14, 8] as const;
+export const AIR_BONES = AIR_DOWN + AIR_ALONG + AIR_UP;
 
 /**
  * The fuel man, his nozzle and the hose are worked out as if the garages were on the left of the car (-x), and
@@ -43,6 +48,9 @@ const OVER = GARAGE as number;
 /** The hose hangs from the arm of the fuel rig. */
 const HOSE_FROM = [-2.0, 2.4, 0.3] as const;
 export const HOSE_TOP: readonly [number, number, number] = [-OVER * HOSE_FROM[0], HOSE_FROM[1], HOSE_FROM[2]];
+
+/** Where the air hoses hang from their booms, at the front or at the rear. */
+export const airTop = (rear: boolean): readonly [number, number, number] => [AIR_TOP.x, AIR_TOP.y, (rear ? -1 : 1) * (axleZ(rear ? 2 : 0) + AIR_TOP.z)];
 
 const DARK = 0x20262b;
 const STEEL = 0x858e93;
@@ -69,20 +77,59 @@ const nozzleGeometry = (): BufferGeometry[] => [
   colored(limb([-0.17, 0, -0.43], [0.17, 0, -0.43], 0.017, 8), DARK),
 ];
 
-/** How far the middle of the sign is from the place where the board is held. */
-export const SIGN = 1.7;
-/** The board on its pole, around the place where it is held: the pole along +z, a bright arrow on either side. */
-function boardGeometry(): BufferGeometry[] {
-  const parts = [
-    colored(limb([0, 0, -0.35], [0, 0, SIGN - 0.17], 0.013, 8), PAPER),
-    colored(limb([0, 0, -0.36], [0, 0, -0.1], 0.018, 8), DARK),
-    colored(box(0.34, 0.012, 0.42, 0, 0, SIGN), 0xf0b020),
-    colored(box(0.31, 0.016, 0.39, 0, 0, SIGN), 0x101416),
-    colored(box(0.055, 0.02, 0.16, 0, 0, SIGN + 0.06), PAPER),
-  ];
-  // The head of the arrow, towards the pole.
-  for (const s of [-1, 1]) parts.push(colored(box(0.045, 0.02, 0.16, 0, 0, 0).rotateY(s * 0.72).translate(s * 0.045, 0, SIGN - 0.045), PAPER));
-  return parts;
+/** The board of the car controller: from where it is held to the middle of the sign, half of its width, its edges, and the tip of the arrow. */
+export const SIGN = 1.5;
+const SIGN_HALF = 0.24;
+const [SIGN_TOP, SIGN_LOW] = [0.13, -0.255] as const;
+export const TIP = -0.71;
+const RED = 0xae1d10;
+
+/** An outline with its corners rounded. */
+function rounded(points: readonly (readonly [number, number, number])[]): [number, number][] {
+  const n = points.length;
+  return points.flatMap(([x, y, r], i) => {
+    const [ax, ay] = points[(i + n - 1) % n]!;
+    const [bx, by] = points[(i + 1) % n]!;
+    const [la, lb] = [Math.hypot(ax - x, ay - y), Math.hypot(bx - x, by - y)];
+    const from = [x + ((ax - x) / la) * r, y + ((ay - y) / la) * r] as const;
+    const to = [x + ((bx - x) / lb) * r, y + ((by - y) / lb) * r] as const;
+    return [0, 1 / 3, 2 / 3, 1].map((k): [number, number] => {
+      const q = 1 - k;
+      return [q * q * from[0] + 2 * q * k * x + k * k * to[0], q * q * from[1] + 2 * q * k * y + k * k * to[1]];
+    });
+  });
+}
+
+/**
+ * The board, around the place where its pole is held, which runs along +z to its side: black with name and number, and
+ * below them a long red arrow with a black edge, which points at the ground.
+ */
+function addBoard(shape: Shape): void {
+  const plain = (g: BufferGeometry, hex: number) => shape.part(colored(g, hex), BOARD);
+  plain(limb([0, 0, -0.42], [0, 0, SIGN - SIGN_HALF - 0.1], 0.016, 10), 0x3a4148);
+  plain(limb([0, 0, -0.43], [0, 0, -0.3], 0.021, 10), DARK);
+  // The metal sleeve reaches onto the board, with two screws in it.
+  plain(limb([0, 0, SIGN - SIGN_HALF - 0.17], [0, 0, SIGN - SIGN_HALF - 0.08], 0.024, 12), 0x5b636a);
+  plain(limb([0, 0, SIGN - SIGN_HALF - 0.1], [0, 0, SIGN - SIGN_HALF + 0.055], 0.021, 12), 0xc3c9cc);
+  for (const z of [0.005, 0.035]) plain(limb([-0.0225, 0, SIGN - SIGN_HALF + z], [0.0225, 0, SIGN - SIGN_HALF + z], 0.006, 6), 0x14181a);
+
+  const [a, b, r] = [SIGN - SIGN_HALF, SIGN + SIGN_HALF, 0.055];
+  const plate = rounded([[a, SIGN_LOW, r], [b, SIGN_LOW, r], [b, SIGN_TOP, r], [a, SIGN_TOP, r]]);
+  shape.part(colored(prism(plate, 'x', -0.007, 0.007), 0xffffff), BOARD, true, {
+    area: AREA.board,
+    // Seen from either side, the pole is on the right of it or on the left, and the words are the right way round.
+    at: (x, y, z) => [x > 0 ? (b - z) / (b - a) : (z - a) / (b - a), (SIGN_TOP - y) / (SIGN_TOP - SIGN_LOW)],
+  });
+  // Shaft and head, the red ones a little proud of the black ones. Nearly as high as it is long, like the head.
+  const neck = -0.525;
+  const stem = (w: number, y0: number, y1: number): [number, number][] => [[SIGN - w, y0], [SIGN + w, y0], [SIGN + w, y1], [SIGN - w, y1]];
+  const head = (w: number, y0: number, y1: number, r: number) => rounded([[SIGN - w, y0, r], [SIGN + w, y0, r], [SIGN, y1, r]]);
+  plain(prism(stem(0.093, neck - 0.01, SIGN_LOW + 0.01), 'x', -0.006, 0.006), 0x0d0f10);
+  plain(prism(head(0.225, neck + 0.028, TIP - 0.01, 0.04), 'x', -0.006, 0.006), 0x0d0f10);
+  for (const [x0, x1] of [[-0.0082, -0.006], [0.006, 0.0082]] as const) {
+    shape.part(colored(prism(stem(0.069, neck - 0.005, SIGN_LOW - 0.004), 'x', x0, x1), RED), BOARD, false);
+    shape.part(colored(prism(head(0.165, neck, TIP + 0.03, 0.014), 'x', x0, x1), RED), BOARD, false);
+  }
 }
 
 /** A yellow extinguisher, standing, around the grip on its top, with a short hose and horn. */
@@ -108,19 +155,22 @@ function buildCrew(): BoneMesh {
     addBody(shape, i * BODY_BONES, person);
     origins.push(...BODY_ORIGINS);
   });
-  for (let i = 0; i < MECHANICS; i++) for (const g of gunGeometry()) shape.part(g, GUN + i);
+  for (let i = 0; i < GUNNERS.length; i++) for (const g of gunGeometry()) shape.part(g, GUN + i);
   for (const g of nozzleGeometry()) shape.part(g, NOZZLE);
-  for (const g of boardGeometry()) shape.part(g, BOARD);
+  addBoard(shape);
   for (const g of extinguisherGeometry()) shape.part(g, EXTINGUISHER);
-  // The hose is a straight tube whose rings each follow a bone of their own.
-  const length = HOSE_BONES - 1;
-  shape.strand(colored(new CylinderGeometry(0.034, 0.034, length, 8, length, true).translate(0, length / 2, 0), DARK), (y) => HOSE + Math.round(y));
+  // A hose is a straight tube whose rings each follow a bone of their own.
+  const strand = (radius: number, count: number, seg: number, hex: number, bone: number) =>
+    shape.strand(colored(new CylinderGeometry(radius, radius, count - 1, seg, count - 1, true).translate(0, (count - 1) / 2, 0), hex), (y) => bone + Math.round(y));
+  strand(0.034, HOSE_BONES, 8, DARK, HOSE);
+  for (let i = 0; i < GUNNERS.length; i++) strand(0.0105, AIR_BONES, 5, 0x1c2530, AIR + i * AIR_BONES);
   // The clipboard lies on the left hand of the first at the garage.
   const [x, , z] = JOINT.shoulder;
   shape.part(colored(box(0.012, 0.31, 0.22, x - 0.045, JOINT.palm - 0.02, z - 0.01), DARK), (WATCHER + 1) * BODY_BONES + PALM);
   shape.part(colored(box(0.004, 0.28, 0.2, x - 0.053, JOINT.palm - 0.03, z - 0.01), PAPER), (WATCHER + 1) * BODY_BONES + PALM, false);
   for (let i = GUN; i < HOSE; i++) origins.push([0, 0, 0]);
   for (let i = 0; i < HOSE_BONES; i++) origins.push([0, i, 0]);
+  for (let k = 0; k < GUNNERS.length; k++) for (let i = 0; i < AIR_BONES; i++) origins.push([0, i, 0]);
 
   const { geometry, seen } = shape.build();
   const made = boneMesh('crew', geometry, new MeshStandardMaterial({ vertexColors: true, metalness: 0.02, envMapIntensity: 0.8, ...createCrewSheet() }), origins);
@@ -134,6 +184,12 @@ function buildCrew(): BoneMesh {
 }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+/** The ways of an air hose on the ground, each with its length up to every one of its points. */
+const AIR_WAYS = GUNNERS.map((figure) => airWays(axleZ(figure)).map((points) => {
+  const at = [0];
+  for (let i = 1; i < points.length; i++) at.push(at[i - 1]! + Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]));
+  return { points, at };
+}));
 const eased = (k: number) => k * k * (3 - 2 * k);
 const smooth = (a: number, b: number, v: number) => eased(clamp((v - a) / (b - a), 0, 1));
 
@@ -159,35 +215,31 @@ export interface CarNow {
 }
 
 const SIDES = [0, 1] as const;
-/** Where the gun of either corner stands during the change: from the middle of the car, along it from the axle, and its turn. */
-const GUN_DOWN = [[2.2, 0.15, 2.2], [2.25, -0.36, Math.PI], [2.2, 0.2, 2.2], [2.25, -0.36, Math.PI]] as const;
-/** How far a gun is lifted on its way past the legs. */
-const OVER_KNEE = 0.14;
-/** Seconds in which an old wheel is turned from upright to lying. */
-const TURN_OVER = 0.48;
 /** The middle of a palm on the air gun: behind its tip, below its axis, to its left. */
 const GUN_RIGHT = [0.3, 0.1, -0.036] as const;
 const GUN_LEFT = [0.13, 0.08, 0.02] as const;
-/** Where the figures stand to put wheels down and to pick them up, per corner. */
-const SPOTS = CORNERS.map((_, i) => ({ old: besideWheel(i, OLD_END), new: besideWheel(i, NEW_END) }));
 
 export function createCrew(wheels: Wheels) {
   const { mesh, bones } = buildCrew();
   let plan: StopPlan;
+  /** When the car went, or would go now (s): the pairs finish what they are doing, however long that takes. */
+  let ended = 0;
   let keys: Key[][] = [];
 
   // Scratch, so that nothing is allocated per frame.
   const channels = new Float64Array(CHANNELS);
   const root = { x: 0, z: 0, yaw: 0 };
-  const [oldWheel, newWheel, wheelA] = [wheelPlace(), wheelPlace(), wheelPlace()];
+  const [wheel, wheelA] = [wheelPlace(), wheelPlace()];
   const [gun, nozzle, board, toolA] = [tool(), tool(), tool(), tool()];
+  const guns = GUNNERS.map(() => tool());
   /** What a hand needs to hold something: where, where its fingers point, where its palm looks, and how far it is closed. */
   const hand = new Float64Array(10);
   const handA = new Float64Array(10);
   /** Where the figure is going. */
   const goal = { x: 0, z: 0, yaw: 0 };
-  let corner = 0;
   let car: CarNow;
+  /** Where each wheel lies or stands that nobody holds. */
+  const PLACES = Array.from({ length: 8 }, (_, tyre) => places(tyre));
 
   /** Puts a point of the figure's own frame into `o`. */
   function local(o: { x: number; y: number; z: number }, x: number, y: number, z: number): void {
@@ -197,6 +249,12 @@ export function createCrew(wheels: Wheels) {
     o.y = y;
     o.z = root.z - x * s + z * c;
   }
+
+  /*
+   * The pair at the rear is worked out as if it was at the front, and turned over when it is drawn: -1 for those who
+   * are. So everything about mechanics, their guns and their wheels below has its nose, or its tail, at -z.
+   */
+  let turned: 1 | -1 = 1;
 
   function towards(k: Key): void {
     goal.x = k.x;
@@ -213,27 +271,25 @@ export function createCrew(wheels: Wheels) {
     o.yaw += root.yaw - goal.yaw;
   }
 
-  function gunAt(where: GunAt, o: Tool): void {
+  /** The gun of pair `which`: hanging in the right hand, held aside, or at the wheel on the side where he is going. */
+  function gunAt(which: 0 | 1, where: GunAt, o: Tool): void {
+    const { first, second } = plan.pairs[which];
+    const corner = goal.x * CORNERS[first]!.side > 0 ? first : second;
     const { axle, side } = CORNERS[corner]!;
-    o.yaw = facing(side);
-    o.pitch = 0;
     if (where === 'carry') {
-      // Before the belly in both hands, or hanging in the right one.
-      if (corner % 2) local(o, -0.24, channels[HIP + 1]! - 0.2, 0.4);
-      else local(o, -0.06 + 0.03 * corner, 0.1 + 0.04 * corner + channels[HIP + 1]!, 0.44 + 0.3 * channels[LEAN]!);
-      o.yaw = root.yaw + (corner % 2 ? 0.05 : 0.25 + 0.15 * corner);
-      o.pitch = corner % 2 ? 0.85 : 0.5 - 0.12 * corner;
-    } else if (where === 'ground') {
-      // Standing on its grip, clear of his legs and of both wheels on their ways.
-      const [wide, along, turn] = GUN_DOWN[corner]!;
-      o.x = side * wide;
-      o.y = 0.19;
-      o.z = axle.z + along;
-      o.yaw += turn;
+      local(o, -0.27, channels[HIP + 1]! - 0.24, 0.3);
+      o.yaw = root.yaw + 0.05;
+      o.pitch = 0.95;
+    } else if (where === 'side') {
+      local(o, -0.44, channels[HIP + 1]! - 0.11, 0.32 + 0.12 * channels[LEAN]!);
+      o.yaw = root.yaw - 0.15;
+      o.pitch = 0.75;
     } else {
+      o.yaw = facing(side);
+      o.pitch = 0;
       o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : 0));
       o.y = car.wheelY[corner]!;
-      o.z = axle.z;
+      o.z = axleZ(corner);
       bring(o);
     }
   }
@@ -241,7 +297,7 @@ export function createCrew(wheels: Wheels) {
   function nozzleAt(where: NozzleAt, o: Tool): void {
     if (where === 'carry') {
       // At his right side, where the hose passes his arm.
-      local(o, 0.04, 0.86, 0.68);
+      local(o, 0.04, 0.86, 0.64);
       o.yaw = root.yaw + 0.6;
       o.pitch = 0.4;
       return;
@@ -255,25 +311,47 @@ export function createCrew(wheels: Wheels) {
     if (where === 'near') bring(o);
   }
 
-  function wheelAt(where: WheelAt, which: 'old' | 'new', o: WheelPlace): void {
+  function wheelAt(tyre: number, where: WheelAt, o: WheelPlace): void {
+    const corner = tyre % 4;
     const { axle, side } = CORNERS[corner]!;
     o.tilt = 0;
-    if (where === 'car') {
-      o.x = side * axle.x;
-      o.y = car.wheelY[corner]!;
-      o.z = axle.z;
-      o.yaw = facing(side);
-    } else if (where === 'held') {
-      local(o, 0, axle.y + 0.08, REACH);
+    if (where === 'belly') {
+      local(o, 0, channels[HIP + 1]! + 0.08, 0.17 + axle.w / 2);
       o.yaw = root.yaw;
-      o.tilt = 0.12;
-    } else {
-      const spot = SPOTS[corner]![which];
-      o.x = spot.x + Math.sin(spot.yaw) * REACH;
-      o.y = axle.w / 2 + 0.004;
-      o.z = spot.z + Math.cos(spot.yaw) * REACH;
+      o.tilt = -0.14;
+    } else if (where === 'stood' || where === 'flat') {
+      const spot = PLACES[tyre]![where];
+      o.x = spot.x;
+      o.z = spot.z;
       o.yaw = spot.yaw;
-      o.tilt = Math.PI / 2;
+      o.y = where === 'flat' ? axle.w / 2 + 0.004 : axle.r + 0.004;
+      if (where === 'flat') o.tilt = Math.PI / 2;
+    } else {
+      o.x = side * (where === 'car' ? axle.x : where === 'hub' ? axle.x + 0.17 : 1.4);
+      o.y = where === 'out' ? axle.r + 0.004 : car.wheelY[corner]!;
+      o.z = axleZ(corner);
+      o.yaw = facing(side);
+    }
+  }
+  /** Places a wheel in the world. */
+  function putWheel(tyre: number, o: WheelPlace): void {
+    if (tyre % 4 >= 2) {
+      o.z = -o.z;
+      o.yaw = Math.PI - o.yaw;
+    }
+    wheels.place(tyre, o);
+    if (tyre % 4 >= 2) {
+      o.z = -o.z;
+      o.yaw = Math.PI - o.yaw;
+    }
+  }
+  /** All wheels, as if nobody held one of them. */
+  function rest(t: number): void {
+    for (let i = 0; i < 8; i++) {
+      const w = plan.wheels[i % 4]!;
+      const seated = w.on.from + WHEEL_SEATED;
+      wheelAt(i, i < 4 ? (t < w.off.to ? 'car' : t < w.laid ? 'stood' : 'flat') : t >= seated ? 'car' : CORNERS[i - 4]!.side === GARAGE ? 'stood' : 'flat', wheel);
+      putWheel(i, wheel);
     }
   }
 
@@ -281,36 +359,32 @@ export function createCrew(wheels: Wheels) {
     o.x = a.x + (o.x - a.x) * k;
     o.y = a.y + (o.y - a.y) * k;
     o.z = a.z + (o.z - a.z) * k;
-    o.yaw = a.yaw + (o.yaw - a.yaw) * k;
+    o.yaw = near(a.yaw, o.yaw) + (o.yaw - near(a.yaw, o.yaw)) * k;
     o.pitch = a.pitch + (o.pitch - a.pitch) * k;
   }
   function mixWheel(o: WheelPlace, a: WheelPlace, k: number): void {
     o.x = a.x + (o.x - a.x) * k;
     o.y = a.y + (o.y - a.y) * k;
     o.z = a.z + (o.z - a.z) * k;
-    o.yaw = a.yaw + (o.yaw - a.yaw) * k;
+    o.yaw = near(a.yaw, o.yaw) + (o.yaw - near(a.yaw, o.yaw)) * k;
     o.tilt = a.tilt + (o.tilt - a.tilt) * k;
   }
 
-  /** The old wheel is turned over slowly, from when he has stepped aside with it until it lies; on its edge, never in the ground. */
-  function layDown(off: number, t: number): void {
-    if (t <= off + WHEEL_DOWN - TURN_OVER || t >= off + WHEEL_DOWN) return;
-    wheelAt('held', 'old', wheelA);
-    wheelAt('flat', 'old', oldWheel);
-    mixWheel(oldWheel, wheelA, smooth(off + WHEEL_DOWN - TURN_OVER, off + WHEEL_DOWN, t));
-    const { r, w } = CORNERS[corner]!.axle;
-    oldWheel.y = Math.max(oldWheel.y, r * Math.cos(oldWheel.tilt) + (w / 2) * Math.sin(oldWheel.tilt) + 0.004);
-  }
-
   function boardAt(where: BoardAt, o: Tool): void {
-    if (where === 'up') {
-      local(o, -0.02, 1.16, 0.33);
+    if (where === 'high') {
+      // Straight up from where it was, the arrow still down.
+      local(o, 0.04, 1.34, 0.36);
       o.yaw = root.yaw + 0.3;
-      o.pitch = -1.45;
+      o.pitch = -0.2;
+    } else if (where === 'up') {
+      // Over to the side of the lane.
+      local(o, -0.16, 1.4, 0.3);
+      o.yaw = root.yaw - 1.35;
+      o.pitch = -0.5;
     } else {
-      local(o, -0.02, 1.02, 0.34);
+      local(o, 0.02, 1.14, 0.34);
       o.yaw = root.yaw + 0.27;
-      o.pitch = 0.05;
+      o.pitch = 0.25;
     }
   }
 
@@ -328,7 +402,7 @@ export function createCrew(wheels: Wheels) {
   }
 
   /** What a hand (0 left, 1 right) has to do to hold something, in the figure's own frame. */
-  function grip(what: Grip, side: 0 | 1): void {
+  function grip(what: Grip, side: 0 | 1, low: boolean, tyre: number): void {
     if (what === 'pose') {
       for (let k = 0; k < 3; k++) hand[k] = channels[HAND + side * 3 + k]!;
       for (let k = 0; k < 6; k++) hand[3 + k] = channels[GRASP + side * 6 + k]!;
@@ -339,28 +413,57 @@ export function createCrew(wheels: Wheels) {
     let x = 0;
     let y = 0;
     let z = 0;
-    if (what === 'old' || what === 'new') {
-      const w = what === 'old' ? oldWheel : newWheel;
-      // At ten and two while it stands, at nine and three while it lies; palms on the tread.
-      const up = Math.cos(w.tilt);
-      const out = sign * (CORNERS[corner]!.axle.r + 0.035) * (1 - 0.11 * up);
-      const face = 0.05 * up;
+    if (what === 'top' || what === 'rim' || what === 'tyre') {
+      const w = wheel;
+      const { r, w: wide } = CORNERS[tyre % 4]!.axle;
       const s = Math.sin(w.yaw);
       const c = Math.cos(w.yaw);
-      x = w.x + c * out - s * face;
-      y = w.y + 0.17 * up + 0.05 * (1 - up);
-      z = w.z - s * out - c * face;
       const turn = w.yaw - root.yaw;
       const st = Math.sin(turn);
       const ct = Math.cos(turn);
-      const ahead = 0.5 + 0.45 * up;
-      hand[3] = st * ahead;
-      hand[4] = -0.85 * (1 - up) + 0.12 * up;
-      hand[5] = ct * ahead;
-      hand[6] = -sign * ct * 0.88;
-      hand[7] = -0.45 * up;
-      hand[8] = sign * st * 0.88;
-      hand[9] = 0.18;
+      let out = 0;
+      let face = 0;
+      if (what === 'tyre') {
+        // At ten and two while it stands, at nine and three while it lies, from below when it is carried; palms on the tread.
+        const up = Math.cos(w.tilt);
+        const under = low ? -1 : 1;
+        out = sign * (r + 0.035) * (1 - 0.11 * up);
+        face = 0.05 * up;
+        y = w.y + 0.17 * up * under + 0.05 * (1 - up);
+        const ahead = 0.5 + 0.45 * up;
+        hand[3] = st * ahead - (low ? sign * 0.25 : 0);
+        hand[4] = -0.85 * (1 - up) + 0.12 * up * under;
+        hand[5] = ct * ahead;
+        hand[6] = -sign * ct * 0.88;
+        hand[7] = -0.45 * up * under;
+        hand[8] = sign * st * 0.88;
+        hand[9] = 0.18;
+      } else if (what === 'top') {
+        out = sign * 0.11;
+        face = 0.02;
+        y = w.y + r + 0.015;
+        hand[3] = st;
+        hand[4] = -0.12;
+        hand[5] = ct;
+        hand[6] = -sign * 0.25;
+        hand[7] = -0.95;
+        hand[8] = 0;
+        hand[9] = 0.22;
+      } else {
+        // Behind a spoke.
+        out = sign * 0.1;
+        face = wide / 2 + 0.045;
+        y = w.y + 0.12;
+        hand[3] = st;
+        hand[4] = 0.15;
+        hand[5] = ct;
+        hand[6] = -sign * 0.7;
+        hand[7] = -0.6;
+        hand[8] = 0;
+        hand[9] = 0.7;
+      }
+      x = w.x + c * out - s * face;
+      z = w.z - s * out - c * face;
     } else {
       const o = what === 'gun' ? gun : what === 'nozzle' ? nozzle : board;
       let back = 0;
@@ -408,14 +511,22 @@ export function createCrew(wheels: Wheels) {
   }
 
   function placeTool(bone: number, o: Tool, roll: number): void {
+    // The fuel man's side is turned over from left to right, a pair at the rear from front to back.
     const turn = bone === NOZZLE ? -OVER : 1;
+    const back = bone < NOZZLE ? turned : 1;
+    const flip = back;
     const s = turn * Math.sin(o.yaw);
     const c = Math.cos(o.yaw);
     const sp = Math.sin(o.pitch);
     const cp = Math.cos(o.pitch);
     const sr = Math.sin(roll);
     const cr = Math.cos(roll);
-    setBone(bones[bone]!, turn * o.x, o.y, o.z, c * cr + s * sp * sr, cp * sr, -s * cr + c * sp * sr, s * sp * cr - c * sr, cp * cr, c * sp * cr + s * sr, s * cp, -sp, c * cp);
+    setBone(
+      bones[bone]!, turn * o.x, o.y, back * o.z,
+      flip * (c * cr + s * sp * sr), flip * cp * sr, flip * back * (-s * cr + c * sp * sr),
+      s * sp * cr - c * sr, cp * cr, back * (c * sp * cr + s * sr),
+      s * cp, -sp, back * c * cp,
+    );
   }
 
   /**
@@ -471,6 +582,7 @@ export function createCrew(wheels: Wheels) {
 
   /** Turns the head towards a point as high as the car, as far as a neck goes. */
   function lookAt(x: number, z: number, amount: number): void {
+    z *= turned;
     let a = Math.atan2(x - root.x, z - root.z) - root.yaw;
     a = Math.atan2(Math.sin(a), Math.cos(a));
     const down = Math.atan2(0.8, Math.hypot(x - root.x, z - root.z));
@@ -491,27 +603,41 @@ export function createCrew(wheels: Wheels) {
     const b = list[k + 1]!;
     const u = clamp((t - a.t) / (b.t - a.t), 0, 1);
     const e = eased(u);
-    corner = i;
-    root.x = a.x + (b.x - a.x) * e;
-    root.z = a.z + (b.z - a.z) * e;
-    root.yaw = a.yaw + (b.yaw - a.yaw) * e;
+    turned = isRear(i) ? -1 : 1;
     const pa = POSES[i]![a.pose];
     const pb = POSES[i]![b.pose];
     const { stand, pat: patting } = POSES[i]!;
     const { large } = PEOPLE[i]!;
-    for (let n = 0; n < CHANNELS; n++) {
-      const v = pa[n]! + (pb[n]! - pa[n]!) * e;
-      channels[n] = v + (stand[n]! - v) * calm;
+    /** What hands and tools do on a long way, they do at its end. */
+    let arm = e;
+    if (b.walk) {
+      const { time } = b.walk;
+      const pw = POSES[i]![b.gait];
+      const at = t - a.t;
+      if (time > 1) arm = smooth(time - 0.6, time - 0.05, at);
+      const [go, stop] = [smooth(0, Math.min(0.5, time * 0.45), at), smooth(time - Math.min(0.6, time * 0.5), time, at)];
+      walkRoot(b.walk, at, root);
+      for (let n = 0; n < CHANNELS; n++) {
+        const v = pa[n]! + (pw[n]! - pa[n]!) * go;
+        channels[n] = v + (pb[n]! - v) * stop;
+      }
+      walkBody(b.walk, at, root, large, channels, b.gait === 'stroll' ? 1 : 0);
+    } else {
+      root.x = a.x + (b.x - a.x) * e;
+      root.z = a.z + (b.z - a.z) * e;
+      root.yaw = a.yaw + (b.yaw - a.yaw) * e;
+      for (let n = 0; n < CHANNELS; n++) channels[n] = pa[n]! + (pb[n]! - pa[n]!) * e;
     }
+    if (calm > 0) for (let n = 0; n < CHANNELS; n++) channels[n] = channels[n]! + (stand[n]! - channels[n]!) * calm;
     // The arm goes up before him, not through his own shoulder.
-    const swing = i === FUEL_MAN ? 0 : Math.sin(Math.PI * (a.pose === 'signal' ? calm : b.pose === 'signal' ? e : 0));
+    const swing = i === FUEL_MAN ? 0 : Math.sin(Math.PI * (a.pose === 'signal' && b.pose === 'signal' ? calm : b.pose === 'signal' ? e : 0));
     channels[HAND + 2] = channels[HAND + 2]! + 0.24 * swing;
-    walk(pa, a.x, a.z, a.yaw, pb, b.x, b.z, b.yaw, u, large);
-    const near = eased(pat);
+    if (!b.walk) walk(pa, a.x, a.z, a.yaw, pb, b.x, b.z, b.yaw, u, large);
+    const close = eased(pat);
     if (pat > 0) {
-      root.x += (FUEL_PAT.x - root.x) * near;
-      root.z += (FUEL_PAT.z - root.z) * near;
-      for (let n = 0; n < CHANNELS; n++) channels[n] = channels[n]! + (patting[n]! - channels[n]!) * near;
+      root.x += (FUEL_PAT.x - root.x) * close;
+      root.z += (FUEL_PAT.z - root.z) * close;
+      for (let n = 0; n < CHANNELS; n++) channels[n] = channels[n]! + (patting[n]! - channels[n]!) * close;
       walk(stand, FUEL_WAIT.x, FUEL_WAIT.z, FUEL_WAIT.yaw, patting, FUEL_PAT.x, FUEL_PAT.z, FUEL_PAT.yaw, pat, large);
     }
     if (i === CONTROLLER && gone > 0) {
@@ -523,19 +649,22 @@ export function createCrew(wheels: Wheels) {
     }
     // For hands that hold something the size does not matter.
     for (let k = 0; k < 6; k++) channels[HAND + k] = channels[HAND + k]! * large;
-    breathe(i, idle, clamp((channels[HIP + 1]! - 0.6) * 4, 0, 1));
+    breathe(i, idle, clamp((channels[HIP + 1]! - 0.6) * 4, 0, 1) * (b.walk ? Math.abs(2 * e - 1) : 1));
 
     if (i === CONTROLLER) {
       boardAt(a.board, toolA);
       boardAt(b.board, board);
       mixTool(board, toolA, e);
       if (free > 0) {
+        // Up for all to see, then aside, in one move.
+        boardAt('high', toolA);
+        mixTool(toolA, board, smooth(0, 0.62, free));
+        mixTool(board, toolA, 0);
         boardAt('up', toolA);
-        mixTool(toolA, board, eased(free));
+        mixTool(toolA, board, smooth(0.5, 1, free));
         mixTool(board, toolA, 0);
       }
-      // Before the car the sign faces it.
-      placeTool(BOARD, board, Math.PI / 2);
+      placeTool(BOARD, board, 0);
     } else if (i === FUEL_MAN) {
       towards(a);
       nozzleAt(a.nozzle, toolA);
@@ -547,41 +676,58 @@ export function createCrew(wheels: Wheels) {
         local(toolA, -0.42, 0.62, 0.3);
         toolA.yaw = root.yaw - 0.5;
         toolA.pitch = 1.05;
-        mixTool(toolA, nozzle, near);
+        mixTool(toolA, nozzle, close);
         mixTool(nozzle, toolA, 0);
       }
       placeTool(NOZZLE, nozzle, 0);
     } else {
-      towards(a);
-      gunAt(a.gun, toolA);
-      towards(b);
-      gunAt(b.gun, gun);
-      mixTool(gun, toolA, e);
-      // Over the knee on its way to the ground and back.
-      if (a.gun !== b.gun && (a.gun === 'ground' || b.gun === 'ground' || a.gun === 'carry')) gun.y += OVER_KNEE * Math.sin(Math.PI * e);
-      wheelAt(a.old, 'old', wheelA);
-      wheelAt(b.old, 'old', oldWheel);
-      mixWheel(oldWheel, wheelA, e);
-      layDown(plan.wheels[i]!.off.to, t);
-      wheelAt(a.new, 'new', wheelA);
-      wheelAt(b.new, 'new', newWheel);
-      mixWheel(newWheel, wheelA, e);
-      // The gun shakes exactly while it turns the nut.
-      const w = plan.wheels[i]!;
-      const shake = (t > w.loosen.from && t < w.loosen.to) || (t > w.tighten.from && t < w.tighten.to) ? 1 : 0;
-      gun.y += shake * 0.004 * Math.sin(t * 131);
-      gun.z += shake * 0.003 * Math.sin(t * 97 + 1);
-      channels[LEAN] = channels[LEAN]! + shake * 0.012 * Math.sin(t * 83);
-      placeTool(GUN + i, gun, shake * 0.09 * Math.sin(t * 109));
+      const which = i < 2 ? 0 : 1;
+      if (b.tyre >= 0) {
+        // From where he found it, or had it before.
+        const from = a.tyre === b.tyre ? a.at : b.at;
+        const carried = from === 'belly' || b.at === 'belly';
+        wheelAt(b.tyre, from, wheelA);
+        wheelAt(b.tyre, b.at, wheel);
+        mixWheel(wheel, wheelA, carried ? arm : e);
+        if (carried && from !== b.at) {
+          // Clear of his knees on its way up and down.
+          const out = (b.at === 'flat' || from === 'stood' ? 0.13 : 0.1) * Math.sin(Math.PI * arm);
+          wheel.x += out * Math.sin(root.yaw);
+          wheel.z += out * Math.cos(root.yaw);
+        }
+        const { r, w } = CORNERS[b.tyre % 4]!.axle;
+        // Turned over on its edge, never in the ground.
+        wheel.y = Math.max(wheel.y, r * Math.abs(Math.cos(wheel.tilt)) + (w / 2) * Math.abs(Math.sin(wheel.tilt)) + 0.004);
+        putWheel(b.tyre, wheel);
+      } else if (a.tyre >= 0) wheelAt(a.tyre, a.at, wheel);
+      if (i === GUNNERS[which]) {
+        towards(a);
+        gunAt(which, a.gun, toolA);
+        towards(b);
+        gunAt(which, b.gun, gun);
+        mixTool(gun, toolA, arm);
+        // The gun shakes exactly while it turns the nut.
+        let shake = 0;
+        for (const { loosen, tighten } of plan.wheels) if (a.gun === 'nut' && b.gun === 'nut' && ((t > loosen.from && t < loosen.to) || (t > tighten.from && t < tighten.to))) shake = 1;
+        gun.y += shake * 0.004 * Math.sin(t * 131);
+        gun.z += shake * 0.003 * Math.sin(t * 97 + 1);
+        channels[LEAN] = channels[LEAN]! + shake * 0.012 * Math.sin(t * 83);
+        // With the gun at his side the elbow is well out, so that it does not turn over.
+        const held = (a.gun === 'side' ? 1 - arm : 0) + (b.gun === 'side' ? arm : 0);
+        channels[FLARE + 1] = channels[FLARE + 1]! + 0.45 * held;
+        placeTool(GUN + which, gun, shake * 0.09 * Math.sin(t * 109));
+        mixTool(guns[which]!, gun, 0);
+      }
     }
 
     for (const side of SIDES) {
-      grip(side ? a.right : a.left, side);
-      handA.set(hand);
-      grip(side ? b.right : b.left, side);
-      for (let k = 0; k < 10; k++) hand[k] = handA[k]! + (hand[k]! - handA[k]!) * e;
       const [from, to] = side ? [a.right, b.right] : [a.left, b.left];
-      if (i < 4 && from !== to && from !== 'gun' && to !== 'gun') hand[1] = hand[1]! + 0.1 * Math.sin(Math.PI * e);
+      const k1 = b.walk && b.tyre >= 0 && b.at === 'belly' && a.at === 'belly' ? 1 : arm;
+      grip(from, side, a.at === 'belly', a.tyre >= 0 ? a.tyre : 0);
+      handA.set(hand);
+      grip(to, side, b.at === 'belly', b.tyre >= 0 ? b.tyre : 0);
+      for (let k = 0; k < 10; k++) hand[k] = handA[k]! + (hand[k]! - handA[k]!) * k1;
+      if (i < 4 && from !== to && from !== 'gun' && to !== 'gun') hand[1] = hand[1]! + 0.08 * Math.sin(Math.PI * k1);
       for (let k = 0; k < 3; k++) channels[HAND + side * 3 + k] = hand[k]!;
       for (let k = 0; k < 6; k++) channels[GRASP + side * 6 + k] = hand[3 + k]!;
       channels[CLOSED + side] = hand[9]!;
@@ -598,18 +744,126 @@ export function createCrew(wheels: Wheels) {
       const s = Math.sin(root.yaw);
       const c = Math.cos(root.yaw);
       const y = PAT_POINT.y + 0.1 * patHeight(late);
-      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (patting[GRASP + k]! - channels[GRASP + k]!) * near;
-      channels[CLOSED] = channels[CLOSED]! + (patting[CLOSED]! - channels[CLOSED]!) * near;
-      channels[HAND] = channels[HAND]! + ((PAT_POINT.x - root.x) * c - (PAT_POINT.z - root.z) * s - channels[HAND]!) * near;
-      channels[HAND + 1] = channels[HAND + 1]! + (y - channels[HAND + 1]!) * near;
-      channels[HAND + 2] = channels[HAND + 2]! + ((PAT_POINT.x - root.x) * s + (PAT_POINT.z - root.z) * c - channels[HAND + 2]!) * near;
+      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (patting[GRASP + k]! - channels[GRASP + k]!) * close;
+      channels[CLOSED] = channels[CLOSED]! + (patting[CLOSED]! - channels[CLOSED]!) * close;
+      channels[HAND] = channels[HAND]! + ((PAT_POINT.x - root.x) * c - (PAT_POINT.z - root.z) * s - channels[HAND]!) * close;
+      channels[HAND + 1] = channels[HAND + 1]! + (y - channels[HAND + 1]!) * close;
+      channels[HAND + 2] = channels[HAND + 2]! + ((PAT_POINT.x - root.x) * s + (PAT_POINT.z - root.z) * c - channels[HAND + 2]!) * close;
     }
     if (watch > 0) lookAt(car.x, car.z - 0.6, watch);
-    // From one mechanic at the front to the other, and back.
-    if (mind > 0) lookAt(2 * Math.sin(idle * 2.2), -0.9, mind);
+    // From one gun mechanic to the other, and back.
+    if (mind > 0) lookAt(-2.3 + 0.3 * Math.sin(idle * 1.7), 0.4 + 1.6 * Math.sin(idle * 1.7), mind);
     const over = i === FUEL_MAN && OVER > 0;
     if (over) mirrorPose(channels);
-    poseBody(bones, i * BODY_BONES, channels, over ? -root.x : root.x, root.z, over ? -root.yaw : root.yaw, large);
+    if (turned < 0) {
+      mirrorPose(channels);
+      poseBody(bones, i * BODY_BONES, channels, root.x, -root.z, Math.PI - root.yaw, large);
+      turned = 1;
+    } else poseBody(bones, i * BODY_BONES, channels, over ? -root.x : root.x, root.z, over ? -root.yaw : root.yaw, large);
+  }
+
+  /** A cubic curve through the air into `points`, from ring `from` on, `count` of them; the last one is its end. */
+  const points = new Float64Array(AIR_BONES * 3);
+  const direct = new Float64Array(AIR_BONES * 3);
+  function arc(o: Float64Array, from: number, count: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number): void {
+    for (let k = 0; k < count; k++) {
+      const t = count > 1 ? k / (count - 1) : 1;
+      const q = 1 - t;
+      const [w0, w1, w2, w3] = [q * q * q, 3 * q * q * t, 3 * q * t * t, t * t * t];
+      const n = (from + k) * 3;
+      o[n] = w0 * ax + w1 * bx + w2 * cx + w3 * dx;
+      o[n + 1] = Math.max(0.014, w0 * ay + w1 * by + w2 * cy + w3 * dy);
+      o[n + 2] = w0 * az + w1 * bz + w2 * cz + w3 * dz;
+    }
+  }
+  const ground = { x: 0, z: 0 };
+  /** Where the hose is on the ground, `far` metres along its way. */
+  function lay({ points: line, at }: (typeof AIR_WAYS)[number][number], far: number): void {
+    let i = 1;
+    while (i < line.length - 1 && at[i]! < far) i++;
+    const [a, b] = [line[i - 1]!, line[i]!];
+    const k = clamp((far - at[i - 1]!) / (at[i]! - at[i - 1]!), 0, 1);
+    ground.x = a[0] + (b[0] - a[0]) * k;
+    ground.z = a[1] + (b[1] - a[1]) * k;
+  }
+
+  /**
+   * The air hose of a pair hangs from its boom to the gun. When the gun mechanic goes round the car it lies down behind
+   * him on the ground; when he is done he lets go of it, and it is drawn back.
+   */
+  function airHose(which: 0 | 1, t: number): void {
+    const { round, reel, first, second } = plan.pairs[which];
+    const o = guns[which]!;
+    const [tx, ty, tz] = [AIR_TOP.x, AIR_TOP.y, axleZ(second) + AIR_TOP.z];
+    const back = smooth(reel.from, reel.to, t);
+    const on = smooth(round.from + 0.1, round.from + 0.88 * (round.to - round.from), t);
+    // Past the hub, so that it is not in the way of the carrier, while he has the old wheel in hand.
+    const beside = ({ off: o, aside, on, tighten }: StopPlan['wheels'][number]) => smooth(o.from + 0.3, aside, t) * (1 - smooth(on.from + 0.75, tighten.from, t));
+    const near1 = beside(plan.wheels[first]!);
+    const way = AIR_WAYS[which]![on > 0 ? 1 : 0]!;
+    const whole = way.at.at(-1)!;
+    const reached = on > 0 ? on * (way.at[4]! + (whole - way.at[4]!) * beside(plan.wheels[second]!)) : near1 * whole;
+    const s = reached * (1 - back);
+    const lies = on > 0 ? Math.min(smooth(0, 0.12, on), 1 - smooth(0.7, 1, back)) : smooth(0, 0.35, near1);
+    // The end of it: below the grip of the gun, or on the ground, and at last hanging down.
+    const [cp, sp] = [Math.cos(o.pitch), Math.sin(o.pitch)];
+    const [gs, gc] = [Math.sin(o.yaw), Math.cos(o.yaw)];
+    let ex = o.x - gs * (cp * 0.28 + sp * 0.19);
+    let ey = o.y + sp * 0.28 - cp * 0.19;
+    let ez = o.z - gc * (cp * 0.28 + sp * 0.19);
+    lay(way, s);
+    const off = smooth(reel.from, reel.from + 0.5, t);
+    ex += (ground.x + (tx - ground.x) * (1 - lies) - ex) * off;
+    ey += (0.02 + 1.4 * (1 - lies) - ey) * off;
+    ez += (ground.z + (tz - ground.z) * (1 - lies) - ez) * off;
+    /** Which way it comes from, to loop below the gun. */
+    let dx = tx - ex;
+    let dz = tz - ez;
+    let l = Math.max(0.5, Math.hypot(dx, dz));
+    arc(direct, 0, AIR_BONES, tx, ty, tz, tx, ty - 1.2 + 0.6 * off * (1 - lies), tz, ex + (dx / l) * 0.3 * (1 - off), Math.max(0.02, ey - 0.5 * (1 - off)), ez + (dz / l) * 0.3 * (1 - off), ex, ey, ez);
+    if (lies > 0) {
+      const [sx, sz] = way.points[0]!;
+      arc(points, 0, AIR_DOWN, tx, ty, tz, tx, 0.9, tz, sx + 0.12, 0.014, sz, sx, 0.014, sz);
+      for (let k = 0; k < AIR_ALONG; k++) {
+        lay(way, (s * (k + 1)) / AIR_ALONG);
+        const n = (AIR_DOWN + k) * 3;
+        points[n] = ground.x;
+        points[n + 1] = 0.014;
+        points[n + 2] = ground.z;
+      }
+      const [px, pz] = [ground.x, ground.z];
+      dx = ex - px;
+      dz = ez - pz;
+      l = Math.hypot(dx, dz) || 1;
+      // On the way it comes from behind him.
+      const trail = -0.4 * Math.min(smooth(0, 0.12, on), 1 - smooth(0.9, 1, on));
+      const [hx, hz] = [Math.sin(o.yaw), Math.cos(o.yaw)];
+      // Not from its first point, which is the last one on the ground.
+      arc(points, AIR_DOWN + AIR_ALONG - 1, AIR_UP + 1, px, 0.014, pz, px + dx * 0.5, 0.014, pz + dz * 0.5, ex + trail * hx, Math.max(0.014, ey - 0.45 * (1 - off)), ez + trail * hz, ex, ey, ez);
+      for (let n = 0; n < points.length; n++) points[n] = direct[n]! + (points[n]! - direct[n]!) * lies;
+    } else points.set(direct);
+    // Rings across it, each turned as little as possible against the one before.
+    const mirror = which ? -1 : 1;
+    let [rx, ry, rz] = [0, 0, 1];
+    for (let k = 0; k < AIR_BONES; k++) {
+      const [p, q] = [Math.max(0, k - 1) * 3, Math.min(AIR_BONES - 1, k + 1) * 3];
+      let ux = points[q]! - points[p]!;
+      let uy = points[q + 1]! - points[p + 1]!;
+      let uz = mirror * (points[q + 2]! - points[p + 2]!);
+      const m = Math.hypot(ux, uy, uz) || 1;
+      ux /= m;
+      uy /= m;
+      uz /= m;
+      const dot = rx * ux + ry * uy + rz * uz;
+      rx -= dot * ux;
+      ry -= dot * uy;
+      rz -= dot * uz;
+      const rl = Math.hypot(rx, ry, rz) || 1;
+      rx /= rl;
+      ry /= rl;
+      rz /= rl;
+      setBone(bones[AIR + which * AIR_BONES + k]!, points[k * 3]!, points[k * 3 + 1]!, mirror * points[k * 3 + 2]!, uy * rz - uz * ry, uz * rx - ux * rz, ux * ry - uy * rx, ux, uy, uz, rx, ry, rz);
+    }
   }
 
   /** The hose hangs from the rig's arm and ends at the back of the nozzle. */
@@ -656,7 +910,7 @@ export function createCrew(wheels: Wheels) {
     mesh,
     setPlan(next: StopPlan): void {
       plan = next;
-      keys = [...CORNERS.map((_, i) => mechanicKeys(i, plan)), fuelKeys(plan), controlKeys(plan)];
+      keys = [gunnerKeys(0, plan), carrierKeys(0, plan), gunnerKeys(1, plan), carrierKeys(1, plan), fuelKeys(plan), controlKeys(plan)];
     },
     /**
      * Draws a moment: `t` seconds into its phase, `since` seconds after the car stood still (also while it leaves; 0
@@ -665,7 +919,11 @@ export function createCrew(wheels: Wheels) {
      */
     show(phase: RoundPhase, t: number, since: number, now: CarNow, idle: number, pat: number, late: number, free: number): void {
       car = now;
+      if (phase === 'stopped') ended = plan.done + Math.max(0, late);
+      else if (phase !== 'leaving' || ended < plan.done) ended = plan.done;
+      const own = phase === 'stopped' ? plan.done + late : phase === 'leaving' ? ended + t : phase === 'over' ? ended + LEAVE_TIME + t : 0;
       const gone = phase === 'over' ? 1 : phase === 'leaving' ? clamp(t / 0.8, 0, 1) : 0;
+      rest(own);
       for (let i = 0; i <= CONTROLLER; i++) {
         // The board is up, the car goes: the arms come down again, one after the other.
         const calm = phase === 'over' ? 1 : phase === 'leaving' ? smooth(0.08 + 0.09 * i, 0.68 + 0.09 * i, t) : 0;
@@ -674,12 +932,9 @@ export function createCrew(wheels: Wheels) {
         else if (phase === 'stopped') watch = Math.min(1, 1 - smooth(0, 0.5, t) + through(plan.down, t) * (i >= FUEL_MAN ? 0.8 : 0) + smooth(plan.done, plan.done + 0.6, t) * 0.8);
         else if (phase === 'leaving') watch = 1 - smooth(2.2, 3, t);
         // The car controller waits for the hands of the mechanics.
-        const mind = i === CONTROLLER && phase === 'stopped' ? smooth(plan.done - 4, plan.done - 3.4, t) * (1 - free) : 0;
-        figure(i, since, idle, calm, watch, i === FUEL_MAN ? pat : 0, late, free, gone, mind);
-        if (i >= FUEL_MAN) continue;
-        // While it is on the car, the car moves it.
-        if (since > plan.wheels[i]!.off.from) wheels.place(i, oldWheel);
-        if (since < plan.wheels[i]!.tighten.to) wheels.place(i + 4, newWheel);
+        const asks = Math.min(plan.pairs[0].hand.from, plan.pairs[1].hand.from);
+        const mind = i === CONTROLLER && phase === 'stopped' ? smooth(asks - 0.8, asks, t) * (1 - free) : 0;
+        figure(i, i < FUEL_MAN ? own : since, idle, calm, watch, i === FUEL_MAN ? pat : 0, late, free, gone, mind);
       }
       for (let w = 0; w < WATCHERS.length; w++) {
         const i = WATCHER + w;
@@ -706,6 +961,8 @@ export function createCrew(wheels: Wheels) {
         poseBody(bones, i * BODY_BONES, channels, root.x, root.z, root.yaw, large);
       }
       hose();
+      airHose(0, own);
+      airHose(1, own);
     },
   };
 }

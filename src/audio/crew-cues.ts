@@ -2,7 +2,7 @@
  * What car and crew are heard doing in a stop, from the same timetable as the picture: single sounds at a
  * time and sounds that last over a stretch. Times in seconds from the moment the car stands still. Pure.
  */
-import { touchdown, WHEEL_DOWN, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
+import { touchdown, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { GARAGE } from '../sides.ts';
 
@@ -63,11 +63,12 @@ export function crewCues(plan: StopPlan): { shots: ShotCue[]; lasting: LastingCu
     const place = WHEEL_PLACES[i]!;
     const rate = GUN_RATES[i]!;
     last(wheel.loosen, 'gun', place, rate);
-    // Pulled off the hub, set down, and the new one on.
+    // Pulled off the hub, set down beside it, the new one on, and the old one laid down at the garage.
     shot(wheel.off.from + WHEEL_FREE, 'knock', 0.6, place, rate * 1.15);
-    shot(wheel.off.to + WHEEL_DOWN, 'knock', 1, place, rate * 0.8);
+    shot(wheel.off.to, 'knock', 0.8, place, rate * 0.8);
     shot(wheel.on.from + WHEEL_SEATED, 'knock', 0.9, place, rate);
     last(wheel.tighten, 'gun', place, rate);
+    shot(wheel.laid, 'knock', 0.7, { x: GARAGE * 2.7, z: place.z }, rate * 0.75);
   });
   last(plan.fuel, 'fuel', FUEL_AT);
   shot(plan.ignition, 'starter', 1, MIDDLE);

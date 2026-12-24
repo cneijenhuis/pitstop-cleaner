@@ -4,7 +4,7 @@ import { clamp, lerp, smoothstep } from './math.ts';
 /** Jump duration in seconds; the spec allows 0.5 to 0.8. */
 export const JUMP_DURATION = 0.65;
 /** How far the apex of the arc rises above the higher of the two poses. */
-export const JUMP_CLEARANCE = 0.45;
+export const JUMP_CLEARANCE = 0.8;
 
 /** Pose along the jump for progress 0..1: parabolic arc in height, eased position and view direction. */
 export function jumpPose(from: Pose, to: Pose, progress: number): Pose {

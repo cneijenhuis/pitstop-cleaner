@@ -14,9 +14,10 @@ import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, tr
 import { LATE, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
 import { GARAGE, TRACK } from '../sides.ts';
+import { GUNNERS, carrierKeys, gunnerKeys } from '../scene/crew-plan.ts';
+import { CORNERS } from '../scene/wheels.ts';
 import { goneAfter } from '../round/way.ts';
 import { carPlace, newPlace } from '../scene/drive.ts';
-import { mechanicKeys } from '../scene/crew-plan.ts';
 import { standingPose } from '../camera/pose.ts';
 
 const take = <T>(next: () => T, n: number) => Array.from({ length: n }, next);
@@ -135,7 +136,7 @@ describe('a passing car', () => {
   });
 });
 
-const STOPS = [10, 30, 120];
+const STOPS = [20, 30, 120];
 const moment = (phase: RoundPhase, t: number, stop = 30): RoundMoment => ({ phase, t, stop });
 
 describe('own car', () => {
@@ -170,6 +171,7 @@ describe('cues of the crew', () => {
   it.each(STOPS)('follow the timetable of a %i s stop', (stop) => {
     const plan = stopPlan(stop);
     const { shots, lasting } = crewCues(plan);
+    expect(lasting.filter((c) => c.sound === 'gun')).toHaveLength(8);
     expect(lasting.filter((c) => c.sound === 'gun').map((c) => c.from).sort()).toEqual(
       plan.wheels.flatMap((w) => [w.loosen.from, w.tighten.from]).sort(),
     );
@@ -179,13 +181,14 @@ describe('cues of the crew', () => {
     const lift = (t: number) => carLift({ phase: 'stopped', t, stop });
     expect(lift(touchdown(plan))).toBeCloseTo(DROOP, 6);
     // The wheels are heard when the picture moves them.
-    plan.wheels.forEach((_, i) => {
-      const keys = mechanicKeys(i, plan);
-      const seated = keys.find((k) => k.new === 'car')!.t;
-      const down = keys.find((k) => k.old === 'flat')!.t;
-      const knocks = shots.filter((s) => s.sound === 'knock').map((s) => s.at);
-      expect(knocks).toContain(seated);
-      expect(knocks).toContain(down);
+    const knocks = shots.filter((s) => s.sound === 'knock').map((s) => s.at);
+    GUNNERS.forEach((_, which) => {
+      const [gunner, carrier] = [gunnerKeys(which as 0 | 1, plan), carrierKeys(which as 0 | 1, plan)];
+      for (const i of [plan.pairs[which]!.first, plan.pairs[which]!.second]) {
+        expect(knocks).toContain(gunner.find((k) => k.tyre === i && k.at === 'out')!.t);
+        expect(knocks).toContain(carrier.find((k) => k.tyre === i + 4 && k.at === 'car')!.t);
+        expect(knocks).toContain(carrier.find((k) => k.tyre === i && k.at === 'flat')!.t);
+      }
     });
     for (const c of lasting) expect(c.to).toBeLessThanOrEqual(stop);
   });
@@ -306,7 +309,7 @@ describe('sounds of the stop', () => {
 
   it('cuts each gun off with the end of its stretch, even if no step follows', () => {
     const s = setup();
-    const loosen = stopPlan(30).wheels[0]!.loosen;
+    const loosen = stopPlan(30).wheels[1]!.loosen;
     s.run('stopped', 0, loosen.from + 0.1);
     const from = s.ctx.currentTime;
     for (const source of s.playing()) expect(source.to - from).toBeLessThan(1.5);
@@ -376,17 +379,41 @@ describe('where the stop is heard from', () => {
 
   it('is the nose of the car while the player is on it, also for what already runs', () => {
     const s = setup();
-    const from = stopPlan(30).fuel.from + 0.5;
+    // While fuel flows and no other sound begins, so that its panner is the last one made.
+    const { shots, lasting } = crewCues(stopPlan(30));
+    let from = stopPlan(30).fuel.from + 0.5;
+    while (shots.some(({ at }) => Math.abs(at - from) < 0.3) || lasting.some((c) => c.sound !== 'fuel' && c.from < from + 0.3 && c.to > from - 0.3)) from += 0.1;
     s.run('stopped', from, from + 0.1);
     const fuel = s.panners.at(-1)!;
     const beside = fuel.value;
     s.step({ ...moment('stopped', from + 0.12), aboard: true });
     expect(Math.abs(fuel.value - beside)).toBeGreaterThan(0.1);
+    // The ear on the hood: half a metre before the middle of the car.
+    const hose = lasting.find((c) => c.sound === 'fuel')!.place;
+    expect(fuel.value).toBeCloseTo(panAt(hose.x, hose.z + 0.5, 0), 3);
     s.step(moment('stopped', from + 0.14));
     expect(fuel.value).toBeCloseTo(beside, 6);
     const t = setup();
     for (let i = 0; i < 6; i++) t.step({ ...moment('stopped', ignited + i / 60), aboard: true });
     expect(last(t)).toBeCloseTo(0, 6);
+  });
+
+  it('hears the leaving car from where the player stands, on its way out of the box', () => {
+    const t = setup();
+    for (let i = 0; i <= 125; i++) t.step(moment('leaving', i / 60));
+    const car = carPlace(moment('leaving', 125 / 60), stopPlan(30), newPlace());
+    expect(Math.abs(last(t) - panAt(car.x - 1.65, car.z + 3.75, 0, 1.5))).toBeLessThan(0.05);
+    expect(Math.abs(car.x)).toBeGreaterThan(0.5);
+  });
+
+  it('hears each gun and wheel on the side where the wheel is', () => {
+    const { shots, lasting } = crewCues(stopPlan(30));
+    stopPlan(30).wheels.forEach((w, i) => {
+      const { axle, side } = CORNERS[i]!;
+      const cues = [...lasting.filter((c) => c.sound === 'gun' && (c.from === w.loosen.from || c.from === w.tighten.from)), ...shots.filter((c) => c.at === w.off.to)];
+      expect(cues).toHaveLength(3);
+      for (const { place } of cues) expect(Math.hypot(place.x - side * axle.x, place.z - axle.z)).toBeLessThan(0.3);
+    });
   });
 
   it('runs the same way for eye and ear', () => {
