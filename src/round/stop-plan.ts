@@ -75,8 +75,8 @@ export const WHEEL_SEATED = 0.4;
 
 /** When the pairs start, and how what is left of a longer stop is shared out: at the first wheel, on the way, at the second. */
 const PAIRS = [
-  { first: 1, second: 0, start: 0.85, spare: [0.4, 0.15, 0.45] },
-  { first: 3, second: 2, start: 1, spare: [0.5, 0.1, 0.4] },
+  { first: 1, second: 0, start: 0.85, spare: [0.15, 0.55, 0.3] },
+  { first: 3, second: 2, start: 1, spare: [0.2, 0.55, 0.25] },
 ] as const;
 
 const span = (from: number, length: number): Span => ({ from, to: from + length });
