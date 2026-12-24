@@ -5,7 +5,7 @@ import { STOPS, playStop } from './stops.ts';
 import { summarize } from './summary.ts';
 import type { Summary } from './summary.ts';
 
-const summaries = Object.fromEntries(Object.entries(STOPS).map(([name, script]) => [name, summarize(playStop({ ...script, hands: 'busy' }).recording)]));
+const summaries = Object.fromEntries(Object.entries(STOPS).map(([name, script]) => [name, summarize(playStop({ ...script, hands: 'none' }).recording)]));
 const SEEDS = Array.from({ length: 100 }, (_, i) => i * 7919 + 1);
 
 const angle = (id: string, subject: Subject, kinds: ShotKind[], more: Partial<Angle> = {}): Angle => ({ id, subject, kinds, usable: () => true, ...more });
@@ -96,7 +96,7 @@ describe('the cut', () => {
   });
 
   it('shows the whole of a stop that is too short for 20 seconds', () => {
-    const s = summarize(playStop({ stop: 10, jumps: [4.5], hops: [9], hands: 'busy' }).recording);
+    const s = summarize(playStop({ stop: 10, jumps: [4.5], hops: [9], hands: 'none' }).recording);
     for (const seed of SEEDS) expect(total(cutShots(s, seed))).toBeGreaterThan(s.duration - 4);
   });
 });

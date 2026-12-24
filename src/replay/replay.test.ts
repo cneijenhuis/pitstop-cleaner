@@ -11,6 +11,9 @@ import type { DirtGrid } from '../dirt/grid.ts';
 // Whole stops are cleaned cell by cell, more than once each.
 vi.setConfig({ testTimeout: 60_000 });
 
+let shared: ReturnType<typeof playStop> | undefined;
+const usual = () => (shared ??= playStop({ ...STOPS.usual!, hands: 'busy' }));
+
 const all = [...FIELDS, 'strokeX', 'strokeY'] as const;
 /** Byte for byte. */
 function same(a: DirtGrid, b: DirtGrid): void {
@@ -45,7 +48,7 @@ describe('recording and playing back', () => {
   });
 
   it('cleans something, so that there is something to tell apart', () => {
-    const live = playStop({ ...STOPS.usual!, hands: 'busy' });
+    const live = usual();
     expect(live.record.coverage).toBeGreaterThan(0.1);
     expect(live.record.hoodTime).toBeGreaterThan(20);
   });
@@ -82,7 +85,7 @@ describe('recording and playing back', () => {
   });
 
   it('tells where bottle and cloth are', () => {
-    const live = playStop({ ...STOPS.usual!, hands: 'busy' });
+    const live = usual();
     const player = createPlayer(live.recording);
     let [wiping, squirting] = [0, 0];
     while (player.step()) {
@@ -97,7 +100,7 @@ describe('recording and playing back', () => {
   });
 
   it('looks ahead to where cloth and bottle will be', () => {
-    const live = playStop({ ...STOPS.usual!, hands: 'busy' });
+    const live = usual();
     const ahead = createAhead(live.recording);
     const player = createPlayer(live.recording);
     /** Bottle and cloth after each number of steps. */
@@ -125,9 +128,11 @@ describe('recording and playing back', () => {
   });
 
   it('fits the longest stop there can be into 2 MB, and drops no step of it', () => {
-    const live = playStop({ stop: 120, jumps: [3], hands: 'wild' });
-    expect(live.record.overrun).toBe(15);
-    expect(live.recording.steps).toBeLessThan(CAPACITY);
+    // Length and size need no cleaning; the cap on a step's strokes needs no long stop.
+    const longest = playStop({ stop: 120, jumps: [3], hands: 'none' });
+    expect(longest.record.overrun).toBe(15);
+    expect(longest.recording.steps).toBeLessThan(CAPACITY);
+    const live = playStop({ jumps: [3], hands: 'wild' });
     expect(live.recording.bytes).toBeLessThanOrEqual(2 * 1024 * 1024);
     // With pieces beyond what is kept, playing and replay were cut alike.
     let most = 0;
@@ -171,4 +176,43 @@ describe('recording and playing back', () => {
     expect(late.release - late.done).toBeGreaterThan(14.9);
     expect(summarize(playStop(STOPS.never!).recording)).toMatchObject({ jumps: [], hops: [], hood: [], release: 34 - STEP });
   });
+});
+
+describe('what a step is cut to', () => {
+  const empty = () => ({ reset: false, squirts: [], wiping: false, aim: null, strokes: [] });
+  /** A recorder and tools that only note what they are given. */
+  function fed() {
+    const got = { squirts: [] as number[], strokes: [] as number[][] };
+    const tools = {
+      state: { action: null, aim: null },
+      clear() {},
+      squirt: (at: { x: number }) => got.squirts.push(at.x),
+      step: (...args: unknown[]) => {
+        for (const [from, to] of args[3] as { x: number }[][]) got.strokes.push([from!.x, to!.x]);
+      },
+    } as unknown as Parameters<ReturnType<typeof createRecorder>['step']>[0];
+    return { got, tools };
+  }
+
+  it('keeps the first and the last squirt, and a way that still ends where the finger is', () => {
+    const { got, tools } = fed();
+    const squirts = [1, 2, 3].map((x) => ({ x, y: 0 }));
+    const strokes = Array.from({ length: 40 }, (_, i): [{ x: number; y: number }, { x: number; y: number }] => [{ x: i, y: 0 }, { x: i + 1, y: 0 }]);
+    createRecorder().step(tools, { ...empty(), squirts, wiping: true, strokes }, null, 'stopped', STEP);
+    expect(got.squirts).toEqual([1, 3]);
+    expect(got.strokes.length).toBeLessThan(STROKE_POINTS);
+    expect(got.strokes[0]).toEqual([0, 1]);
+    expect(got.strokes.at(-1)![1]).toBe(40);
+  });
+
+  it('writes nothing more of a stop that was broken off', () => {
+    const live = playStop({ ...STOPS.never!, hands: 'none' });
+    const { tools } = fed();
+    const recorder = createRecorder();
+    recorder.start(live.recording.settings, live.before);
+    recorder.drop();
+    recorder.step(tools, empty(), null, 'over', STEP);
+    expect(recorder.recording).toBeNull();
+  });
+
 });
