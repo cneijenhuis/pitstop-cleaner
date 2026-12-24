@@ -7,4 +7,4 @@
 - [x] 1.5 Hands up by the gun mechanics; board as in the photograph. Verify: Vitest, pictures beside the photograph.
 - [x] 1.6 Budget, README. Verify: draw calls, triangles, time per frame.
 - [x] 1.7 Review. Verify: score.
-- [ ] 1.8 Seen by the user on the phone.
+- [x] 1.8 Seen by the user on the phone.
