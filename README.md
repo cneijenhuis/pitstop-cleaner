@@ -130,7 +130,8 @@ for the departure. All of it steps back a little while a tool is used.
 - `src/scene/pit.ts` and `src/scene/pit/`: the pit lane at dusk, modelled on photographs of a famous one, with invented names only.
   `layout.ts` (lines and edges), `ground.ts` and `ground-picture.ts` (concrete, painted band and lane: one picture per 15 m, and
   the light of the lamps as a light map), `garages.ts` (garages, gallery, grandstand roof), `workplace.ts` (trusses, booms,
-  boards, neighbouring crews), `track.ts` (wall, stands, straight), `signs.ts` (one picture with all signs, windows and
+  boards, neighbouring crews), `track.ts` (wall, stands, straight), `ends.ts` (both ends, after photographs and satellite
+  pictures: exit turn with gravel, terraces, leaning sign and arches; pit entry and corner; around it all a wood before low hills), `signs.ts` (one picture with all signs, windows and
   spectators) and `paint.ts`, which leaves out faces the player can never see (`EYES`) and works out the light on everything beforehand: apart from the ground, nothing around the
   box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds both, with the coarser body that throws the crew's shadow.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: where the car is on its way, dive and lift), `headlights.ts`, `wheels.ts`
@@ -159,7 +160,8 @@ for the departure. All of it steps back a little while a tool is used.
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
   (what car, crew and sounds are told), `stop-plan.ts` (the timetable of a stop with its
   mishaps, from length and seed: the one source for picture, sound and the player's way), `passing.ts` (how long a jump takes so
-  that the front pair can pass) and `way.ts` (the car's way in and out:
+  that the front pair can pass), `bends.ts` (the turns at both ends of the lane: ground, walls and the car are planned along a straight lane and laid around them; the exit
+  turn has 300 m instead of the real 850 m, so that it is seen from the box) and `way.ts` (the car's way in and out:
   the rear axle runs along a line, heading and steering follow, so that nothing slides). `src/score/`: points (`score.ts`) and the
   radio line (`radio.ts`). `src/ui/`: the hint and the results (`round-ui.ts`) with the picture of the glass
   (`glass-picture.ts`); the time left is not shown, only heard and seen in the box.

@@ -1,7 +1,6 @@
-import { BufferGeometry, Float32BufferAttribute } from 'three';
-import { mulberry32 } from '../../dirt/random.ts';
 import { box, prism } from '../geo.ts';
 import { EDGE, LANE_FROM, LANE_TO } from './layout.ts';
+import { STRAIGHT } from './ends.ts';
 import { bar, person } from './paint.ts';
 import type { Clothes, Paint, V3 } from './paint.ts';
 
@@ -11,10 +10,7 @@ import type { Clothes, Paint, V3 } from './paint.ts';
  */
 
 /** The fence before the main straight, the straight, and the wall behind it. */
-const FENCE = -17.5;
-const TRACK_NEAR = -18.5;
-const TRACK_FAR = -29.5;
-const FAR_WALL = -33;
+const { strip: FENCE, near: TRACK_NEAR, far: TRACK_FAR, back: FAR_WALL } = STRAIGHT;
 /** Grandstand blocks along the straight, with the sky between them. */
 const STANDS = [[-58, -14, 'edgeWhite', 'Blue'], [-4, 40, 'edgeWhite', 'Blue'], [50, 92, 'edgeBlue', 'Green'], [112, 150, 'edgeWhite', 'Blue']] as const;
 const SEATS = { Blue: 0x24407a, Green: 0x3f6a34 } as const;
@@ -89,7 +85,7 @@ function fence(paint: Paint, x: number, height: number, base: number, until: num
 }
 
 function straight(paint: Paint): void {
-  const [from, to] = [LANE_FROM - 30, LANE_TO + 60];
+  const [from, to] = [LANE_FROM, LANE_TO];
   const middle = (from + to) / 2;
   const flat = (x0: number, x1: number, y: number, hex: number) => paint.solid(box(x1 - x0, 0.1, to - from, (x0 + x1) / 2, y - 0.05, middle), hex);
   flat(FENCE - 0.3, -17.2, 0.6, 0x5b564d);
@@ -103,7 +99,7 @@ function straight(paint: Paint): void {
     paint.solid(box(2.1, 0.02, 0.12, x, 0.005, z), 0xe2e2dc);
     for (const s of [-1, 1]) paint.solid(box(0.12, 0.02, 0.7, x + s, 0.005, z + 0.35), 0xe2e2dc);
   }
-  for (let z = LANE_FROM; z < LANE_TO; z += 10) {
+  for (let z = LANE_FROM; z < 150; z += 10) {
     const white = (z >= 0 && z < 60) || z >= 110;
     boards(paint, z, FAR_WALL, 1.2, white, 0.5);
   }
@@ -158,29 +154,9 @@ function tower(paint: Paint): void {
   paint.solid(bar([-45, 18, z0 + 3], [-45, 24, z0 + 3], 0.1, 4), 0x33363a, 0.6);
 }
 
-/** The far edge of a wood across the end of the straight: 4 to 7 m high. */
-function trees(): BufferGeometry {
-  const position: number[] = [];
-  const normal: number[] = [];
-  const index: number[] = [];
-  const random = mulberry32(12);
-  let tall = 5;
-  for (let x = -86, k = 0; x <= 66; x += 1.6, k++) {
-    tall = Math.min(6.6, Math.max(4.2, tall + (random() - 0.5) * 1.6));
-    position.push(x, 0, LANE_TO + 58, x, tall + 0.4 * (random() - 0.5), LANE_TO + 58);
-    normal.push(0, 0, -1, 0, 0, -1);
-    if (k) index.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k, 2 * k - 1, 2 * k + 1);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(position, 3));
-  g.setAttribute('normal', new Float32BufferAttribute(normal, 3));
-  g.setIndex(index);
-  return g;
-}
-
 export function buildTrackSide(paint: Paint, lamps: Paint): void {
   wall(paint);
-  paint.spots.push([EDGE.wall, 45, 0.5, 105]);
+  paint.spots.push([EDGE.wall, (LANE_FROM + LANE_TO) / 2, 0.5, (LANE_TO - LANE_FROM) / 2]);
   [3, 11.2, 19, 27.5, 35.5, 43.5, 51.5, 60].forEach((z, k) => stand(paint, z, (k * 3 + 2) % 8, [0x1a7079, 0x1c2f55, 0x2c2f34, 0x2b4a7a][k % 4]!, [0xd9d8d2, 0xd9d8d2, 0x8e9498, 0xd9d8d2, 0xb9bcbc][k % 5]!));
   for (const z of [7.2, 32, 48]) mast(paint, z);
   // A cabin and a scaffold with a camera, as they stand between the teams.
@@ -196,8 +172,7 @@ export function buildTrackSide(paint: Paint, lamps: Paint): void {
   for (const [from, to, edge, seats] of STANDS) grandstand(paint, lamps, from, to, edge, seats);
   tower(paint);
 
-  // A bridge for signs over the straight, and what closes the view: trees.
+  // A bridge for signs over the straight.
   for (const x of [-32, -13.4]) paint.solid(box(0.8, 8.4, 0.8, x, 4.2, 134), 0x35523c, 0.7);
   paint.sign('wallGreen', [[-12.8, 6.6, 133.5], [-32.6, 6.6, 133.5], [-32.6, 8.6, 133.5], [-12.8, 8.6, 133.5]], 1);
-  paint.solid(trees(), 0x3a3d38, 0.6);
 }

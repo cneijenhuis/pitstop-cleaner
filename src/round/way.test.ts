@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TRACK } from '../sides.ts';
 import { carPlace, newPlace } from '../scene/drive.ts';
-import { ARRIVE_TIME, LEAVE_TIME } from './phase.ts';
+import { ENTRY, EXIT, around } from './bends.ts';
+import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './phase.ts';
 import { stopPlan } from './stop-plan.ts';
 import { DRIVING_LANE, wayAt, wayPoint } from './way.ts';
 
@@ -28,7 +29,7 @@ describe('the way of the car', () => {
 
   it('never slides: every wheel moves where it points, and turns as far as it rolls', () => {
     const h = 0.004;
-    for (let s = -38; s < 44; s += 0.13) {
+    for (let s = -150; s < 170; s += s > -38 && s < 44 ? 0.13 : 0.37) {
       const [a, p, b] = [at(s + h), at(s), at(s - h)];
       p.wheels.forEach((_, w) => {
         const [dx, dz] = [b.wheels[w]!.x - a.wheels[w]!.x, b.wheels[w]!.z - a.wheels[w]!.z];
@@ -37,9 +38,28 @@ describe('the way of the car', () => {
         // Forward is -z, turned by heading and steering.
         const aside = (dx * Math.cos(turn) - dz * Math.sin(turn)) / far;
         expect(Math.abs(aside), `wheel ${w} at ${s.toFixed(2)}`).toBeLessThan(0.004);
-        expect((a.roll[w]! - b.roll[w]!) / far, `roll of ${w} at ${s.toFixed(2)}`).toBeCloseTo(1, 2);
+        // Much further than it ever drives nobody has worked out how far the wheels have turned.
+        if (Math.abs(s) < 74) expect((a.roll[w]! - b.roll[w]!) / far, `roll of ${w} at ${s.toFixed(2)}`).toBeCloseTo(1, 2);
       });
     }
+  });
+
+  it('stays in the middle of its lane around both turns, and is in the turn before it is gone', () => {
+    for (const [bend, s] of [[EXIT, -140], [EXIT, -70], [ENTRY, 130], [ENTRY, 165]] as const) {
+      // The middle of the lane passes close to the car's rear axle.
+      const p = at(s);
+      const [x, z] = [(p.wheels[2]!.x + p.wheels[3]!.x) / 2, (p.wheels[2]!.z + p.wheels[3]!.z) / 2];
+      let near = Infinity;
+      for (let d = Math.abs(s) - 12; d < Math.abs(s) + 12; d += 0.02) {
+        const [lx, lz] = around(bend, TRACK * DRIVING_LANE, bend.way * d);
+        near = Math.min(near, Math.hypot(lx - x, lz - z));
+      }
+      expect(near, `at ${s}`).toBeLessThan(0.05);
+    }
+    const last = carPlace({ phase: 'over', t: RUN_ON - 0.01, stop: 30 }, stopPlan(30), newPlace());
+    // To the right, with the wheels turned that way.
+    expect(last.yaw).toBeLessThan(-0.03);
+    expect(last.steer[0]).toBeLessThan(-0.005);
   });
 
   it('steers no further and no faster than a driver does, and stays below 2.5 g', () => {

@@ -1,4 +1,6 @@
 import { BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, SphereGeometry, TubeGeometry, Vector3 } from 'three';
+import { around } from '../../round/bends.ts';
+import type { Bend } from '../../round/bends.ts';
 import { GARAGE } from '../../sides.ts';
 import { limb, merge, sphere } from '../geo.ts';
 import { SIGNS, SIGN_SIZE } from './signs.ts';
@@ -30,14 +32,14 @@ export function lampLight(x: number): number {
 }
 
 /** Light on a face at (x, y) with the normal (nx, ny): from the sky, from the lamps, and thrown back by the bright ground. */
-function shine(x: number, y: number, nx: number, ny: number, nz: number, out: [number, number, number]): void {
+function shine(x: number, y: number, nx: number, ny: number, nz: number, lit: boolean, out: [number, number, number]): void {
   const dx = LAMP_X - x;
   const dy = LAMP_Y - y;
   const d = Math.hypot(dx, dy, 0.6);
   // Lamps stand in a long row, so there is always one in front of a face that looks along the lane.
   const direct = dy > 0 ? Math.max(0, (nx * dx + ny * dy) / d + 0.35 * Math.abs(nz)) / (1 + (d / 4.2) ** 2) : 0;
   const bounce = (0.3 * (1 - 0.6 * ny)) / (1 + (Math.max(0, y - 0.5) / 4) ** 2);
-  const lamps = (direct + bounce) * (x > -2 ? 1 : lampLight(x));
+  const lamps = lit ? (direct + bounce) * (x > -2 ? 1 : lampLight(x)) : 0;
   const sky = 0.55 + 0.45 * ny;
   for (let c = 0; c < 3; c++) out[c] = SKY[c]! * sky + LAMP[c]! * lamps;
 }
@@ -50,6 +52,10 @@ export class Paint {
   private readonly parts: BufferGeometry[] = [];
   /** Where something stands on the ground. */
   readonly spots: Spot[] = [];
+  /** While set, all that is added is laid around this bend. */
+  bend: Bend | null = null;
+  /** The lamps of the working lane reach what is added; the sky alone does if not. */
+  lamps = true;
 
   /** A plain body of one colour. `glow`: it shines by itself with that strength, instead of being lit. */
   solid(g: BufferGeometry, hex: number, glow?: number): this {
@@ -115,11 +121,17 @@ export class Paint {
     const colour = new Float32Array(p.count * 3);
     const light: [number, number, number] = [0, 0, 0];
     for (let i = 0; i < p.count; i++) {
-      if (glow === undefined) shine(p.getX(i), p.getY(i), n.getX(i), n.getY(i), n.getZ(i), light);
+      if (glow === undefined) shine(p.getX(i), p.getY(i), n.getX(i), n.getY(i), n.getZ(i), this.lamps, light);
       else light.fill(glow);
       for (let c = 0; c < 3; c++) colour[i * 3 + c] = base[c]! * light[c]!;
     }
     g.setAttribute('color', new Float32BufferAttribute(colour, 3));
+    if (this.bend) {
+      for (let i = 0; i < p.count; i++) {
+        const [x, z] = around(this.bend, p.getX(i), p.getZ(i));
+        p.setXYZ(i, x, p.getY(i), z);
+      }
+    }
     g.deleteAttribute('normal');
     if (!g.index) g.setIndex(Array.from({ length: p.count }, (_, i) => i));
     this.parts.push(g);
