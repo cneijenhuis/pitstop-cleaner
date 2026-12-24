@@ -45,8 +45,9 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 5. Two pairs change the wheels, one at the front, one at the rear: the gun mechanic takes the old wheel off, the
    carrier puts the new one on, then they jog round to the other side. In every stop one to four small things go
    wrong, as its seed will have it: a gun does not catch, an old wheel sticks, a new one does not go on at once.
-   They are done a few seconds before the fuel is in. Each gun mechanic raises a hand after the
-   second wheel. Then the car is let down, and the car controller, who watches them, lifts the board before the
+   They work straight through and are done after about 16 to 20 seconds. Each gun mechanic then raises a hand for
+   about 3 seconds, until the car controller has nodded to him, and waits. When the fuel hose is off both raise a hand
+   again: the end is near. Then the car is let down, and the car controller, who watches them, lifts the board before the
    nose; while you are still on the car it stays down. The car turns out into the lane again and drives off, and
    the view turns after it, letting go of where you had looked. Drag during that and the view stays yours; with
    "reduce motion" set on the device it does not turn at all.

@@ -46,12 +46,13 @@ let car: Car;
 let pit: PitScene;
 let play: Play;
 let crew: SkinnedMesh;
-beforeAll(() => {
+function setUp(): void {
   car = buildCar();
   pit = buildPit();
   play = createPlay(car, pit);
   crew = pit.group.getObjectByName('crew') as SkinnedMesh;
-});
+}
+beforeAll(setUp);
 
 /** Shows a moment directly. */
 function show(phase: RoundPhase, t: number, stop = 30, off?: number, seed = 0): void {
@@ -341,15 +342,55 @@ describe('the crew', () => {
     }
   });
 
-  it('has the gun mechanics busy all the time from the first wheel to the last (stop 120)', () => {
-    for (const i of GUNNERS) {
-      for (let from = 5; from < 106; from += 4) {
+  it('has the crew wait like people once all wheels are done: clear of the car, on the other leg now and then, never stock-still (stop 120)', () => {
+    const { wheels, pairs } = stopPlan(120);
+    for (let i = 0; i < 4; i++) {
+      const pair = pairs[i < 2 ? 0 : 1];
+      const from = i % 2 ? wheels[pair.second]!.laid + 1 : pair.rest!.lower.to;
+      const weight: number[] = [];
+      for (let start = from; start < 116; start += 6) {
         const box = [new Vector3(9, 9, 9), new Vector3(-9, -9, -9)] as const;
-        for (let t = from; t < from + 4; t += 0.2) {
+        for (let t = start; t < Math.min(117, start + 6); t += 0.2) {
           show('stopped', t, 120);
+          const pelvis = boneOf(i, PELVIS);
+          const feet = [0, 1].map((k) => boneOf(i, FOOT + k));
+          // How far the hips are towards the one foot or the other.
+          const across = [feet[0]![12]! - feet[1]![12]!, feet[0]![14]! - feet[1]![14]!] as const;
+          weight.push(((pelvis[12]! - feet[1]![12]!) * across[0] + (pelvis[14]! - feet[1]![14]!) * across[1]) / Math.hypot(...across) ** 2);
+          expect(Math.abs(pelvis[12]!), `mechanic ${i} at ${t.toFixed(1)}`).toBeGreaterThan(1.7);
+          expect(raised(i), `mechanic ${i} at ${t.toFixed(1)}`).toBeLessThan(0);
           for (const h of [0, 1]) (box[0].min(palm(i, h)), box[1].max(palm(i, h)));
         }
-        expect(box[0].distanceTo(box[1]), `mechanic ${i} from ${from}`).toBeGreaterThan(0.09);
+        expect(box[0].distanceTo(box[1]), `mechanic ${i} from ${start.toFixed(1)}`).toBeGreaterThan(0.03);
+      }
+      expect(Math.min(...weight), `mechanic ${i}`).toBeLessThan(0.42);
+      expect(Math.max(...weight), `mechanic ${i}`).toBeGreaterThan(0.58);
+    }
+  });
+
+  it('keeps those who wait out of the picture of windscreen and board, for the player who stands and watches', () => {
+    for (const aspect of [390 / 844, 844 / 390]) {
+      const view = { ...standingPose(aspect), fovY: fovFor(aspect), aspect };
+      for (const seed of [0, 1, 2, 3, 4]) {
+        const { wheels } = stopPlan(30, seed);
+        for (let t = Math.max(...wheels.map((w) => w.laid)) + 1; t < 30; t += 0.25) {
+          show('stopped', t, 30, undefined, seed);
+          const sign = crew.skeleton.bones[BOARD]!.matrixWorld;
+          const board = t < 28.6 ? [[TIP, -0.24], [TIP, 0.24], [0.13, -0.24], [0.13, 0.24]].map(([y, z]) => new Vector3(0, y, SIGN + z!).applyMatrix4(sign)) : [];
+          for (const [what, points] of [['windscreen', glassOutline().map((v) => new Vector3(v.x, v.y, v.z))], ['board', board]] as const) {
+            if (!points.length) continue;
+            const seenAt = points.map((v) => project(view, v)).filter((q) => q !== null);
+            const [xs, ys] = [seenAt.map((q) => q.x), seenAt.map((q) => q.y)];
+            const near = Math.max(...points.map((v) => v.distanceTo(new Vector3().copy(view.position))));
+            for (let i = 0; i < 4; i++) for (let bone = 0; bone < BODY; bone++) {
+              const at = new Vector3().setFromMatrixPosition(crew.skeleton.bones[i * BODY + bone]!.matrixWorld);
+              const q = project(view, at);
+              if (!q || at.distanceTo(new Vector3().copy(view.position)) > near) continue;
+              const inside = q.x > Math.min(...xs) && q.x < Math.max(...xs) && q.y > Math.min(...ys) && q.y < Math.max(...ys);
+              expect(inside, `bone ${bone} of ${i} before the ${what} at ${t.toFixed(2)}, seed ${seed}`).toBe(false);
+            }
+          }
+        }
       }
     }
   });
@@ -455,13 +496,18 @@ describe('the crew', () => {
   it.each(STOPS)('has the hands of both gun mechanics up, then lets the car down, then lifts the board, and then the car goes (stop %i)', (stop) => {
     const plan = stopPlan(stop);
     const first = { hands: [9e9, 9e9], down: 9e9, board: 9e9 };
-    for (let t = stop - 8; t <= stop; t += DT) {
+    for (let t = 13; t <= stop; t += DT) {
+      if (stop > 60 && t > 25 && t < stop - 8) continue;
       show('stopped', t, stop);
       for (const i of [1, 3]) expect(raised(i), `hand of ${i} at ${t.toFixed(2)}`).toBeLessThan(0);
       for (const [which, i] of GUNNERS.entries()) {
-        if (t < plan.wheels[plan.pairs[which]!.second]!.tighten.to) expect(raised(i), `hand of ${i} at ${t.toFixed(2)}`).toBeLessThan(0);
-        if (raised(i) > 0.1) first.hands[which] = Math.min(first.hands[which]!, t);
-        else expect(first.hands[which], `hand of ${i} stays up at ${t.toFixed(2)}`).toBe(9e9);
+        const { hand, rest, second } = plan.pairs[which]!;
+        const what = `hand of ${i} at ${t.toFixed(2)}`;
+        // Not before the last nut is tight, down between the nod and the hose, and up again for good.
+        if (t < plan.wheels[second]!.tighten.to || (rest && t > rest.lower.to && t < rest.raise.from)) expect(raised(i), what).toBeLessThan(0);
+        else if (t > hand.to && !(rest && t > rest.lower.from && t < rest.raise.to)) expect(raised(i), what).toBeGreaterThan(0.1);
+        const last = rest?.raise.from ?? hand.from;
+        if (t > last && raised(i) > 0.1) first.hands[which] = Math.min(first.hands[which]!, t);
       }
       if (t > plan.up.to && car.group.position.y < LIFT - 0.001) first.down = Math.min(first.down, t);
       if (t > 2 && signY() > 1.6) first.board = Math.min(first.board, t);
@@ -530,6 +576,8 @@ describe('the crew', () => {
   }, 15000);
 
   it('starts afresh from any moment of a stop: every person, tool and wheel as in the first stop', () => {
+    // With the breath at its start, whatever ran before.
+    setUp();
     const all = (): number[] => [...crew.skeleton.bones, ...car.wheels.mesh.skeleton.bones].flatMap((b) => Array.from(b.matrixWorld.elements));
     for (const [phase, t] of [['ready', 0], ['arriving', 0.5], ['stopped', 3]] as const) {
       show(phase, t, 20);
@@ -847,6 +895,8 @@ describe('the crew', () => {
         // Name and number, then the arrow along its middle.
         expect(part(board(grid(0.21, -0.24, 0.12))), `sign, ${name}`).toBeGreaterThan(0.95);
         expect(part(board(grid(0.06, TIP + 0.06, -0.27))), `arrow, ${name}`).toBeGreaterThan(arrow);
+        const [, tip] = pixel(board([new Vector3(0, TIP, SIGN)])[0]!);
+        expect(tip, `tip, ${name}`).toBeLessThan(h);
         const edge = Math.min(...board(grid(0.24, TIP, 0.13)).map((v) => pixel(v)[0]));
         const top = Math.min(...board(grid(0.24, TIP, 0.13)).map((v) => pixel(v)[1]));
         for (const v of glassOutline()) expect(pixel(new Vector3(v.x, v.y, v.z))[1], `windscreen, ${name}`).toBeLessThan(top);
@@ -870,18 +920,35 @@ describe('the crew', () => {
     }
   });
 
-  it('has the car controller look at the mechanics while their hands go up', () => {
-    const turns: number[] = [];
-    const { pairs } = stopPlan(30);
-    for (let t = pairs[0].hand.from; t < 29; t += DT) {
-      show('stopped', t);
-      const m = boneOf(5, HEAD);
-      turns.push(Math.atan2(m[8]!, m[10]!));
+  it('has the car controller look at each mechanic who reports, nod to him, and look at both before the release', () => {
+    const head = () => {
+      const [m, body] = [boneOf(5, HEAD), boneOf(5, PELVIS)];
+      const to = (i: number) => Math.atan2(boneOf(i, PELVIS)[12]! - body[12]!, boneOf(i, PELVIS)[14]! - body[14]!);
+      return { yaw: Math.atan2(m[8]!, m[10]!), down: Math.atan2(-m[9]!, Math.hypot(m[8]!, m[10]!)), to };
+    };
+    for (const seed of [0, 1, 2, 3, 4]) {
+      const { pairs } = stopPlan(30, seed);
+      pairs.forEach(({ rest }, which) => {
+        const down: number[] = [];
+        for (let t = rest!.nod - 0.1; t < rest!.nod + 0.6; t += DT) {
+          show('stopped', t, 30, undefined, seed);
+          const h = head();
+          down.push(h.down);
+          expect(Math.abs(h.yaw - h.to(GUNNERS[which]!)), `at ${t.toFixed(2)}, seed ${seed}`).toBeLessThan(0.45);
+        }
+        expect(Math.max(...down) - Math.min(...down)).toBeGreaterThan(0.25);
+      });
+      const [turns, front, rear]: [number[], number[], number[]] = [[], [], []];
+      for (let t = pairs[0].rest!.raise.from; t < 29; t += DT) {
+        show('stopped', t, 30, undefined, seed);
+        const h = head();
+        turns.push(h.yaw);
+        front.push(h.to(0));
+        rear.push(h.to(2));
+      }
+      expect(Math.min(...turns)).toBeLessThan(Math.min(...front, ...rear) + 0.4);
+      expect(Math.max(...turns)).toBeGreaterThan(Math.max(...front, ...rear) - 0.4);
     }
-    const body = boneOf(5, PELVIS);
-    const to = (i: number) => Math.atan2(boneOf(i, PELVIS)[12]! - body[12]!, boneOf(i, PELVIS)[14]! - body[14]!);
-    expect(Math.min(...turns)).toBeLessThan(Math.min(to(0), to(2)) + 0.4);
-    expect(Math.max(...turns)).toBeGreaterThan(Math.max(to(0), to(2)) - 0.4);
   });
 
   it('asks for no pose that a body cannot take, and keeps arms out of legs in it', () => {

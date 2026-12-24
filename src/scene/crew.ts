@@ -8,7 +8,7 @@ import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
 import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SIDE, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
-import { AIR_TOP, CONTROL_OUT, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
+import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { Shape, addBody } from './crew-shape.ts';
 import { near, walkBody, walkRoot } from './crew-walk.ts';
@@ -622,6 +622,49 @@ export function createCrew(wheels: Wheels) {
     channels[LOOK] = channels[LOOK]! + 0.12 * Math.sin(f * 0.37) * Math.sin(f * 0.23 + 2);
   }
 
+  /** What a figure looks at besides, and how much. */
+  const eyes = { x: 0, z: 0, amount: 0 };
+  const attend = (x: number, z: number, amount: number): void => {
+    eyes.x = x;
+    eyes.z = z;
+    eyes.amount = amount;
+  };
+  /** Where the gun mechanics were seen last. */
+  const seen = GUNNERS.map(() => ({ x: 0, z: 0 }));
+  /**
+   * What the crew looks at while the stop comes to its end. A gun mechanic with a hand up looks at the car controller,
+   * and he at him, first at the one, then at the other. Those who wait have a look at the fuel hose now and then.
+   */
+  function gaze(i: number, t: number, free: number): void {
+    attend(0, 0, 0);
+    if (i === CONTROLLER) {
+      const [a, b] = plan.pairs;
+      const [ha, hb] = [a.hand.from, b.hand.from];
+      const last = Math.max(a.rest?.lower.from ?? 0, b.rest?.lower.from ?? 0);
+      const again = Math.min(a.rest?.raise.from ?? Infinity, b.rest?.raise.from ?? Infinity);
+      const both = a.rest && b.rest ? smooth(again - 0.2, again + 0.5, t) : smooth(Math.max(ha, hb) - 0.2, Math.max(ha, hb) + 0.5, t);
+      // Who comes first keeps his look until he has nodded to him.
+      const late = ha <= hb ? 1 : 0;
+      const turn = a.rest && b.rest ? smooth(0.62, 1.05, t - plan.pairs[1 - late]!.rest!.nod) * smooth(-0.3, 0.2, t - plan.pairs[late]!.hand.from) : 0;
+      let k = late ? turn : 1 - turn;
+      k += (0.5 + 0.5 * Math.sin(1.7 * t) - k) * both;
+      const report = smooth(Math.min(ha, hb) - 0.3, Math.min(ha, hb) + 0.3, t) * (1 - (last ? smooth(last, last + 0.6, t) : 0));
+      const [p, q] = [seen[0]!, seen[1]!];
+      attend(p.x + (q.x - p.x) * k, p.z + (q.z - p.z) * k, Math.max(report, both) * (1 - free));
+      return;
+    }
+    if (i > 3) return;
+    const { rest: pause, hand: up, second } = plan.pairs[i < 2 ? 0 : 1];
+    const from = i % 2 ? plan.wheels[second]!.laid + 0.9 : (pause?.lower.to ?? Infinity);
+    const until = i % 2 ? plan.done : (pause?.raise.from ?? 0);
+    const hose = smooth(from, from + 0.6, t) * (1 - smooth(until - 0.5, until, t)) * smooth(-0.1, 0.35, Math.sin(0.85 * t + 1.9 * i));
+    const signals = i % 2 ? 0 : smooth(up.to - 0.5, up.to, t) * (pause ? 1 - smooth(pause.lower.from, pause.lower.to, t) + smooth(pause.raise.from, pause.raise.to, t) : 1);
+    if (hose > 0) attend(car.port.x, car.port.z, 0.9 * hose);
+    else attend(CONTROL_STOP.x, CONTROL_STOP.z, 0.85 * signals);
+  }
+  /** Two nods, `s` seconds after the first began. */
+  const nod = (s: number): number => (s > 0 && s < 0.76 ? 0.4 * Math.sin((Math.PI * s) / 0.38) ** 2 : 0);
+
   /** Turns the head towards a point as high as the car, as far as a neck goes. */
   function lookAt(x: number, z: number, amount: number): void {
     z *= turned;
@@ -635,9 +678,9 @@ export function createCrew(wheels: Wheels) {
   /**
    * One figure at `t` seconds of the stop. `calm` lowers the raised arm again, `watch` turns the head to the car.
    * The fuel man is `pat` of the way to where he pats the car, `late` seconds after all is done. The car controller
-   * has lifted his board by `free`, is `gone` of his steps back, and sees to the mechanics by `mind`.
+   * has lifted his board by `free`, and is `gone` of his steps back. All look at `eyes` besides.
    */
-  function figure(i: number, t: number, idle: number, calm: number, watch: number, pat: number, late: number, free: number, gone: number, mind: number): void {
+  function figure(i: number, t: number, idle: number, calm: number, watch: number, pat: number, late: number, free: number, gone: number): void {
     const list = keys[i]!;
     let k = 0;
     while (k < list.length - 2 && list[k + 1]!.t <= t) k++;
@@ -777,14 +820,6 @@ export function createCrew(wheels: Wheels) {
       for (let k = 0; k < 6; k++) channels[GRASP + side * 6 + k] = hand[3 + k]!;
       channels[CLOSED + side] = hand[9]!;
     }
-    // A free hand that wipes, in small circles.
-    const rub = a.rub + (b.rub - a.rub) * e;
-    if (rub !== 0) {
-      const h = rub > 0 ? HAND + 3 : HAND;
-      const f = t * (4.6 + 0.3 * i);
-      channels[h] = channels[h]! + 0.05 * Math.abs(rub) * Math.sin(f);
-      channels[h + 1] = channels[h + 1]! + 0.05 * Math.abs(rub) * Math.cos(f);
-    }
     if (pat > 0) {
       const s = Math.sin(root.yaw);
       const c = Math.cos(root.yaw);
@@ -796,8 +831,12 @@ export function createCrew(wheels: Wheels) {
       channels[HAND + 2] = channels[HAND + 2]! + ((PAT_POINT.x - root.x) * s + (PAT_POINT.z - root.z) * c - channels[HAND + 2]!) * close;
     }
     if (watch > 0) lookAt(car.x, car.z - 0.6, watch);
-    // From one gun mechanic to the other, and back.
-    if (mind > 0) lookAt(-2.3 + 0.3 * Math.sin(idle * 1.7), 0.4 + 1.6 * Math.sin(idle * 1.7), mind);
+    if (eyes.amount > 0) lookAt(eyes.x, eyes.z, eyes.amount);
+    if (i === CONTROLLER) for (const { rest: pause } of plan.pairs) if (pause) channels[LOOK + 1] = channels[LOOK + 1]! + nod(t - pause.nod);
+    if (i < 4 && i % 2 === 0) {
+      seen[i / 2]!.x = root.x;
+      seen[i / 2]!.z = turned * root.z;
+    }
     const over = i === FUEL_MAN && OVER > 0;
     if (over) mirrorPose(channels);
     if (turned < 0) {
@@ -980,10 +1019,9 @@ export function createCrew(wheels: Wheels) {
         if (phase === 'arriving') watch = smooth(0.2, 1 + 0.1 * i, t);
         else if (phase === 'stopped') watch = Math.min(1, 1 - smooth(0, 0.5, t) + through(plan.down, t) * (i >= FUEL_MAN ? 0.8 : 0) + smooth(plan.done, plan.done + 0.6, t) * 0.8);
         else if (phase === 'leaving') watch = 1 - smooth(2.2, 3, t);
-        // The car controller waits for the hands of the mechanics.
-        const asks = Math.min(plan.pairs[0].hand.from, plan.pairs[1].hand.from);
-        const mind = i === CONTROLLER && phase === 'stopped' ? smooth(asks - 0.8, asks, t) * (1 - free) : 0;
-        figure(i, i < FUEL_MAN ? own : since, idle, calm, watch, i === FUEL_MAN ? pat : 0, late, free, gone, mind);
+        if (phase === 'stopped') gaze(i, t, free);
+        else attend(0, 0, 0);
+        figure(i, i < FUEL_MAN ? own : since, idle, calm, watch, i === FUEL_MAN ? pat : 0, late, free, gone);
       }
       for (let w = 0; w < WATCHERS.length; w++) {
         const i = WATCHER + w;

@@ -135,7 +135,6 @@ describe('small mishaps', () => {
   });
 
   it.each([20, 30, 120])('never spoil the stop: everything in its order, hands up before the car is let down, and the same again for the same seed (stop %i)', (stop) => {
-    const early: number[] = [];
     for (const seed of SEEDS) {
       const plan = stopPlan(stop, seed);
       expect(stopPlan(stop, seed)).toEqual(plan);
@@ -147,16 +146,55 @@ describe('small mishaps', () => {
           expect(times, `seed ${seed}`).toEqual([...times].sort((x, y) => x - y));
         }
         expect(round.from).toBeGreaterThan(a.tighten.to);
+        expect(round.from - a.tighten.to, `seed ${seed}`).toBeLessThanOrEqual(1.5);
         expect(round.to).toBeLessThan(b.slips.loosen?.from ?? b.loosen.from);
         expect(pick.from).toBeGreaterThan(a.laid);
         expect(bring.to).toBe(b.on.from);
         expect(back.from).toBe(b.lifted.to);
         expect(b.laid).toBeLessThan(stop - 0.3);
         expect(hand.to).toBeLessThan(plan.down.from);
-        early.push(stop - b.tighten.to);
       }
     }
-    expect(Math.min(...early)).toBeGreaterThanOrEqual(2);
-    expect(Math.max(...early)).toBeLessThanOrEqual(9);
+  });
+
+  it('leave the crew at the same pace in every longer stop: done after about 16 to 20 s, the rear pair out of step', () => {
+    let done = 0;
+    for (const seed of SEEDS) {
+      const { wheels, pairs, mishaps } = stopPlan(30, seed);
+      const long = stopPlan(120, seed);
+      expect([long.wheels, long.mishaps]).toEqual([wheels, mishaps]);
+      const [front, rear] = [wheels[1]!, wheels[3]!].map((w) => (w.slips.loosen ?? w.loosen).from) as [number, number];
+      expect(rear - front, `seed ${seed}`).toBeGreaterThan(0.25);
+      const last = pairs.map(({ second }) => wheels[second]!.tighten.to);
+      expect(Math.min(...last)).toBeGreaterThan(14);
+      expect(Math.max(...last)).toBeLessThan(21);
+      done += Math.max(...last) / SEEDS.length;
+    }
+    expect(done).toBeGreaterThan(16);
+    expect(done).toBeLessThan(20);
+  });
+});
+
+describe('hands at the end', () => {
+  it.each([20, 22, 24, 30, 120])('go up when the work is done, for about 3 s until the nod, and again once the hose is off (stop %i)', (stop) => {
+    for (let seed = 0; seed < 200; seed++) {
+      const { pairs, fuel, down } = stopPlan(stop, seed);
+      if (stop >= 30) expect(pairs.every(({ rest }) => rest)).toBe(true);
+      if (stop === 20) expect(pairs.some(({ rest }) => rest)).toBe(false);
+      const nods: number[] = [];
+      for (const { hand, rest } of pairs) if (rest) {
+        const { nod, lower, raise } = rest;
+        nods.push(nod);
+        expect(nod).toBeGreaterThan(hand.to + 1);
+        expect(lower.from).toBeGreaterThan(nod + 0.5);
+        expect(lower.from - hand.to, `seed ${seed}`).toBeGreaterThan(2.5);
+        expect(lower.from - hand.to, `seed ${seed}`).toBeLessThan(4);
+        expect(raise.from).toBeGreaterThan(lower.to + 1);
+        expect(raise.from).toBeGreaterThan(fuel.to);
+        expect(raise.to).toBeLessThan(down.from);
+      }
+      // One look at a time.
+      if (nods.length > 1) expect(Math.abs(nods[0]! - nods[1]!)).toBeGreaterThan(1.2);
+    }
   });
 });

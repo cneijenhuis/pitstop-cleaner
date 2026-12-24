@@ -44,8 +44,13 @@ export interface PairPlan {
   pick: Span;
   bring: Span;
   back: Span;
-  /** The gun mechanic raises a hand: from when it leaves the gun until it is up. */
+  /** The gun mechanic raises a hand to report the work done: from when it leaves the gun until it is up. */
   hand: Span;
+  /**
+   * The car controller nods to him, he lowers the hand, waits, and raises it again once the hose is off, for the
+   * release. Null if there is no time for that between: then it stays up.
+   */
+  rest: { nod: number; lower: Span; raise: Span } | null;
   /** The air hose, let go by the gun, is drawn back to the garage. */
   reel: Span;
 }
@@ -97,8 +102,9 @@ const BRING = 3.05;
 const BACK = 3.3;
 /** Nobody is at a wheel before the car is up. */
 const PAIRS = [{ first: 1, second: 0, start: 0.85 }, { first: 3, second: 2, start: 1 }] as const;
-/** Both pairs are done this long before the end of a stop that is long enough, less what goes wrong; and at the latest (s). */
-const SPARE = [7.5, 8.6] as const;
+/** How much later than they could each pair begins, at least and at most: the rear one is always a little behind (s). */
+const LATER = [[0, 0.4], [0.55, 1.1]] as const;
+/** The last nut is tight this long before the end, at the latest (s). */
 const LATEST = 2.45;
 /** The last old wheel is on the ground this long before the end (s). */
 const CLEAR = 0.35;
@@ -126,8 +132,19 @@ function change(from: number, cost: Costs, fetch: number, away: number): WheelPl
   };
 }
 
-/** A pair at its two wheels, one after the other; `wait`: what it stands by for at the finished first one. */
-function work(which: 0 | 1, start: number, wait: number, mishaps: readonly Mishap[]): { a: WheelPlan; b: WheelPlan; pair: PairPlan } {
+/** The hose is off this long before the end; the hands go up for the release after that, one just after the other (s). */
+const HOSE_OFF = 2.6;
+const RAISE = [0.1, 0.22] as const;
+/** From a hand up until the car controller nods, from one nod to the next, and from it until the hand goes down (s). */
+const NOD = 1.9;
+const NODS = 1.3;
+const NODDED = 0.7;
+/** A hand is lowered in this time, and only if it can stay down for a while (s). */
+const LOWER = 0.8;
+const DOWN = 1.2;
+
+/** A pair at its two wheels, one after the other, without a pause. */
+function work(which: 0 | 1, start: number, mishaps: readonly Mishap[]): { a: WheelPlan; b: WheelPlan; pair: PairPlan } {
   const { first, second } = PAIRS[which];
   const cost = (wheel: number): Costs => {
     const all: Costs = { loosen: 0, tighten: 0, off: 0, on: 0 };
@@ -137,7 +154,7 @@ function work(which: 0 | 1, start: number, wait: number, mishaps: readonly Misha
   const a = change(start, cost(first), 1.8, 1.05);
   const plain = change(0, { loosen: 0, tighten: 0, off: 0, on: 0 }, 0, 0).on.from;
   // Neither before he has done the first wheel, nor so early that the new one is not there in time.
-  const go = Math.max(a.tighten.to + 0.35, a.laid + 1.45 + BRING - plain - ROUND - 0.12) + wait;
+  const go = Math.max(a.tighten.to + 0.35, a.laid + 1.45 + BRING - plain - ROUND - 0.12);
   const b = change(go + ROUND + 0.12, cost(second), 1.75, BACK + 0.45);
   const bring = { from: b.on.from - BRING, to: b.on.from };
   return {
@@ -149,6 +166,7 @@ function work(which: 0 | 1, start: number, wait: number, mishaps: readonly Misha
       bring,
       back: { from: b.lifted.to, to: b.laid - 0.45 },
       hand: span(b.tighten.to + 0.05, 1),
+      rest: null,
       reel: span(b.tighten.to + 0.3, 2),
     },
   };
@@ -156,28 +174,23 @@ function work(which: 0 | 1, start: number, wait: number, mishaps: readonly Misha
 
 /**
  * The timetable for a stop of `stop` seconds (`SHORTEST` or more), in which one to four small things go wrong, as
- * `seed` will have it. Refuelling takes longest: the pairs are done before, and in longer stops they begin the second
- * side later. They never work slower.
+ * `seed` will have it. The pairs work straight through, in a long stop as in a short one, and then wait for the
+ * refuelling, which takes longest.
  */
 export function stopPlan(stop: number, seed = 0): StopPlan {
   const random = mulberry32((seed ^ 0x5bd1e995) >>> 0);
   const between = (a: number, b: number) => a + (b - a) * random();
-  const shares = PAIRS.map(({ start }, which) => {
-    const done = stop - between(...SPARE) + 0.3 * which;
-    const spare = Math.max(0, done - work(which as 0 | 1, start, 0, []).b.tighten.to);
-    // First the car has to stand on its jacks; a little of it is taken easy there.
-    const early = Math.min(between(1, 2.4), spare * 0.35);
-    return { start: start + early, wait: spare - early };
+  const starts = PAIRS.map(({ start }, which) => {
+    const [least, most] = LATER[which as 0 | 1];
+    const later = between(least, most);
+    // In the shortest stops there has to be time for something to go wrong.
+    const spare = stop - CLEAR - work(which as 0 | 1, start, []).b.laid;
+    return start + Math.min(later, 0.35 * Math.max(0, spare));
   });
   const mishaps: Mishap[] = [];
   const planned = (which: 0 | 1) => {
-    const own = mishaps.filter((m) => m.wheel === PAIRS[which].first || m.wheel === PAIRS[which].second);
-    const { start, wait } = shares[which]!;
-    let done = work(which, start, wait, own);
-    // What it has lost it makes up for by not standing by.
-    const late = Math.max(done.b.tighten.to - (stop - LATEST), done.b.laid - (stop - CLEAR), 0);
-    if (late > 0) done = work(which, start, Math.max(0, wait - late), own);
-    return { ...done, fits: done.b.tighten.to <= stop - LATEST + 1e-9 && done.b.laid <= stop - CLEAR + 1e-9 };
+    const done = work(which, starts[which]!, mishaps.filter((m) => m.wheel === PAIRS[which].first || m.wheel === PAIRS[which].second));
+    return { ...done, fits: done.b.tighten.to <= stop - LATEST && done.b.laid <= stop - CLEAR };
   };
   const draw = random();
   const count = draw < 0.25 ? 1 : draw < 0.62 ? 2 : draw < 0.88 ? 3 : 4;
@@ -191,13 +204,23 @@ export function stopPlan(stop: number, seed = 0): StopPlan {
     if (!planned(wheel === 1 || wheel === 0 ? 0 : 1).fits) mishaps.pop();
   }
   const [front, rear] = [planned(0), planned(1)];
+  // One nod after the other, in the order in which the hands went up.
+  let nodded = -Infinity;
+  const pairs = [front.pair, rear.pair] as const;
+  for (const pair of [...pairs].sort((a, b) => a.hand.to - b.hand.to)) {
+    const nod = Math.max(pair.hand.to + NOD, nodded + NODS);
+    const [lower, raise] = [span(nod + NODDED, LOWER), span(stop - HOSE_OFF + RAISE[pairs.indexOf(pair)]!, 0.95)];
+    if (raise.from - lower.to < DOWN) continue;
+    nodded = nod;
+    pair.rest = { nod, lower, raise };
+  }
   return {
     up: span(0.25, 0.6),
     down: span(stop - 1.3, 0.7),
     wheels: [front.b, front.a, rear.b, rear.a],
-    pairs: [front.pair, rear.pair],
+    pairs,
     mishaps,
-    fuel: { from: 1.5, to: stop - 2.6 },
+    fuel: { from: 1.5, to: stop - HOSE_OFF },
     ignition: stop - 0.3,
     done: stop,
   };
