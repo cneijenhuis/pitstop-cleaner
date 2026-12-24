@@ -25,6 +25,8 @@ export interface Results {
   watch?(): void;
   watching?(): boolean;
   back?(): void;
+  /** In a race: which stop was just done, and whether it was the last. Null otherwise. */
+  race?(): { title: string; last: boolean } | null;
   /** Takes the points of a finished stop; true if they are a new best. */
   best(points: number): boolean;
 }
@@ -94,6 +96,8 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
   const total = element('div', 'total', head);
   const fresh = element('div', 'fresh', head, 'New best');
   fresh.hidden = true;
+  const stop = element('div', 'stop', head);
+  stop.hidden = true;
   const radio = element('p', 'radio', panel);
   const figure = element('div', 'picture', panel);
   const canvas = element('canvas', 'glass', figure);
@@ -135,6 +139,12 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
   const after = button('view', views, 'After', choose('after'));
 
   function open(record: Readonly<RoundRecord>): void {
+    // A stop of a race cannot be done again, and after the last one comes the race's result.
+    const race = results.race?.() ?? null;
+    stop.hidden = !race;
+    stop.textContent = race?.title ?? '';
+    same.hidden = !!race;
+    next.textContent = race?.last ? 'Result of the race' : 'Next stop';
     const points = score(record);
     total.textContent = String(points.total);
     fresh.hidden = !results.best(points.total);

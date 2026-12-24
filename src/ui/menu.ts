@@ -1,17 +1,17 @@
-/* The start menu, over the idle pit lane. */
-import type { Level } from '../dirt/levels.ts';
+/* The start menu, over the idle pit lane: the two ways to play. */
+import { dueStop, stopName } from '../race/course.ts';
 import type { Saved } from '../storage.ts';
 import { button, element } from './press.ts';
 
 export interface MenuActions {
-  play(): void;
-  level(level: Level): void;
+  quick(): void;
+  /** Goes on with the race left unfinished, or starts one. */
+  race(): void;
+  newRace(): void;
   sound(): void;
   help(): void;
   update(): void;
 }
-
-const NAMES: Record<Level, string> = { normal: 'Normal', hard: 'Hard' };
 
 export function createMenu(overlay: HTMLElement, actions: MenuActions) {
   const screen = element('div', 'screen menu', overlay);
@@ -20,28 +20,31 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
   element('span', '', title, 'Pitstop');
   element('span', '', title, 'Cleaner');
   const panel = element('div', 'panel', screen);
-  const levels = element('div', 'levels', panel);
-  levels.setAttribute('role', 'group');
-  levels.setAttribute('aria-label', 'Difficulty');
-  const choices = (['normal', 'hard'] as const).map((level) => {
-    const b = button('level', levels, '', () => actions.level(level));
-    element('span', 'name', b, NAMES[level]);
-    return { level, b, best: element('span', 'best', b) };
-  });
-  const play = button('primary', panel, 'Play', () => actions.play());
+  const mode = (kind: string, name: string, press: () => void) => {
+    const b = button(`mode ${kind}`, panel, '', press);
+    const words = element('span', 'words', b);
+    return { b, name: element('span', 'name', words, name), about: element('span', 'about', words), best: element('span', 'best', b) };
+  };
+  const quick = mode('primary', 'Quick Stop', () => actions.quick());
+  quick.about.textContent = 'One pit stop';
+  const race = mode('outline', 'Race', () => actions.race());
+  const fresh = button('outline new-race', panel, 'New race', () => actions.newRace());
   const row = element('div', 'row', panel);
   const sound = button('quiet', row, '', () => actions.sound());
   button('quiet', row, 'How to play', () => actions.help());
   const update = button('quiet update', panel, 'New version: load it', () => actions.update());
   update.hidden = true;
+  let going = false;
 
   return {
     show(saved: Saved): void {
-      for (const { level, b, best } of choices) {
-        b.setAttribute('aria-pressed', String(saved.level === level));
-        const top = saved.best[level];
+      for (const [{ best }, top] of [[quick, saved.best.normal], [race, saved.best.race]] as const) {
         best.textContent = top ? `Best ${top.points}` : 'No best yet';
       }
+      going = !!saved.race;
+      race.name.textContent = going ? 'Continue race' : 'Race';
+      race.about.textContent = saved.race ? stopName(dueStop(saved.race)) : '24 hours, five stops';
+      fresh.hidden = !going;
       sound.textContent = saved.sound ? 'Sound on' : 'Sound off';
       screen.hidden = false;
     },
@@ -49,7 +52,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
       screen.hidden = true;
     },
     focus(): void {
-      play.focus({ preventScroll: true });
+      (going ? race : quick).b.focus({ preventScroll: true });
     },
     offerUpdate(): void {
       update.hidden = false;

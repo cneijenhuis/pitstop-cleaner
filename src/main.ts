@@ -26,6 +26,7 @@ const game = createScene(canvas, dirt(), overlay, {
   nextSeed: () => dirt().seed,
   best: app.best,
   menu: app.menu,
+  race: app.race,
 });
 app.attach(game);
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -66,7 +67,7 @@ const loop = new GameLoop({
     game.update(dt);
     const heard = game.heard;
     sound.update(dt, heard.tools, heard.moment, heard.yaw, heard.ear, heard.level);
-    app.follow();
+    app.follow(dt);
   },
   // A paused picture stands still.
   render: (alpha) => game.render(app.frozen ? 1 : alpha),

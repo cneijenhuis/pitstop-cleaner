@@ -13,30 +13,50 @@ function run(flow: Flow, ...events: FlowEvent[]) {
 
 describe('the screens', () => {
   it('shows the instructions before the first round only', () => {
-    expect(run(startFlow(false), 'play', 'close')).toEqual(['howto', 'playing begin']);
-    expect(run(startFlow(false), 'play', 'close', 'over', 'menu', 'play')).toEqual(['howto', 'playing begin', 'results', 'menu idle', 'playing begin']);
-    expect(run(startFlow(true), 'play')).toEqual(['playing begin']);
+    expect(run(startFlow(false), 'quick', 'close')).toEqual(['howto', 'playing begin']);
+    expect(run(startFlow(false), 'quick', 'close', 'over', 'menu', 'quick')).toEqual(['howto', 'playing begin', 'results', 'menu idle', 'playing begin']);
+    expect(run(startFlow(true), 'quick')).toEqual(['playing begin']);
   });
 
   it('brings the instructions back to where they were opened', () => {
-    expect(run(startFlow(false), 'help', 'close', 'play')).toEqual(['howto', 'menu', 'playing begin']);
-    expect(run(startFlow(true), 'play', 'pause', 'help', 'close', 'resume')).toEqual(['playing begin', 'paused', 'howto', 'paused', 'playing']);
+    expect(run(startFlow(false), 'help', 'close', 'quick')).toEqual(['howto', 'menu', 'playing begin']);
+    expect(run(startFlow(true), 'quick', 'pause', 'help', 'close', 'resume')).toEqual(['playing begin', 'paused', 'howto', 'paused', 'playing']);
   });
 
   it('pauses a round by button, key or a hidden page, and leads on from there', () => {
-    for (const event of ['pause', 'back', 'hidden'] as const) expect(run(startFlow(true), 'play', event)).toEqual(['playing begin', 'paused']);
-    expect(run(startFlow(true), 'play', 'back', 'back')).toEqual(['playing begin', 'paused', 'playing']);
-    expect(run(startFlow(true), 'play', 'pause', 'restart')).toEqual(['playing begin', 'paused', 'playing same']);
-    expect(run(startFlow(true), 'play', 'pause', 'menu')).toEqual(['playing begin', 'paused', 'menu idle']);
+    for (const event of ['pause', 'back', 'hidden'] as const) expect(run(startFlow(true), 'quick', event)).toEqual(['playing begin', 'paused']);
+    expect(run(startFlow(true), 'quick', 'back', 'back')).toEqual(['playing begin', 'paused', 'playing']);
+    expect(run(startFlow(true), 'quick', 'pause', 'restart')).toEqual(['playing begin', 'paused', 'playing same']);
+    expect(run(startFlow(true), 'quick', 'pause', 'menu')).toEqual(['playing begin', 'paused', 'menu idle']);
   });
 
   it('pauses nothing before or after a round', () => {
     expect(run(startFlow(true), 'hidden', 'pause', 'back')).toEqual(['menu', 'menu', 'menu']);
-    expect(run(startFlow(true), 'play', 'over', 'hidden', 'back', 'again')).toEqual(['playing begin', 'results', 'results', 'results', 'playing']);
+    expect(run(startFlow(true), 'quick', 'over', 'hidden', 'back', 'again')).toEqual(['playing begin', 'results', 'results', 'results', 'playing']);
   });
 
   it('stands time still in the pause and in its instructions', () => {
     const at = (...events: FlowEvent[]) => frozen(events.reduce((flow, e) => advance(flow, e).flow, startFlow(true)));
-    expect([at(), at('play'), at('play', 'pause'), at('play', 'pause', 'help'), at('help')]).toEqual([false, false, true, true, false]);
+    expect([at(), at('quick'), at('quick', 'pause'), at('quick', 'pause', 'help'), at('help')]).toEqual([false, false, true, true, false]);
+  });
+});
+
+describe('the screens of a race', () => {
+  it('shows a card before every stop and the result after the last', () => {
+    expect(run(startFlow(true), 'race', 'go', 'over', 'next', 'go', 'over', 'total', 'menu')).toEqual([
+      'card card', 'playing go', 'results', 'card card', 'playing go', 'results', 'total clear', 'menu idle',
+    ]);
+    expect(run(startFlow(false), 'race', 'close')).toEqual(['howto', 'card card']);
+    expect(run(startFlow(true), 'race', 'go', 'over', 'total', 'race')).toEqual(['card card', 'playing go', 'results', 'total clear', 'card card']);
+  });
+
+  it('has no starting again, and leads from card, pause and result to the menu', () => {
+    expect(run(startFlow(true), 'race', 'go', 'pause', 'restart', 'menu')).toEqual(['card card', 'playing go', 'paused', 'paused', 'menu idle']);
+    expect(run(startFlow(true), 'race', 'back')).toEqual(['card card', 'menu idle']);
+    expect(run(startFlow(true), 'race', 'go', 'over', 'total', 'back')).toEqual(['card card', 'playing go', 'results', 'total clear', 'menu idle']);
+  });
+
+  it('lets nothing of a race happen to a single stop', () => {
+    expect(run(startFlow(true), 'quick', 'over', 'next', 'total', 'again')).toEqual(['playing begin', 'results', 'results', 'results', 'playing']);
   });
 });

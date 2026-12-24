@@ -9,7 +9,7 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, round, score, stop timetable, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound, screens, storage, service worker)
+npm test           # Vitest (loop, sizing, fps meter, round, score, stop timetable, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound, screens, race, storage, service worker)
 npm run typecheck
 npm run build      # static site in dist/
 ```
@@ -18,21 +18,20 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 
 ## Menu, pause and offline
 
-- The menu lies over the empty pit box: difficulty (Normal or Hard) with the best points of each, "Play", the sound
-  switch and "How to play". Before the first round the instructions come by themselves, once.
-- Hard takes the same 30 seconds: 1.7 times the bugs, and dirt that holds on. One soaked pass leaves about a third of
-  a bug, so it takes another. Points are worked out the same way. Scripted players score 100 (Normal) and
-  about 82 (Hard) with the same good stop.
+- The menu lies over the empty pit box: "Quick Stop" (one pit stop) and "Race", each with its best points, the sound
+  switch and "How to play". Before the first stop the instructions come by themselves, once.
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
-  does the same. The pause offers going on, starting the stop again, the menu, the sound switch and the instructions.
-- Kept on the device: best points per difficulty, the difficulty used last, the sound switch and whether
-  the instructions were seen. Rounds with `seed`, `dirt`, `stop` or `debug` in the address set no best.
+  does the same. The pause offers going on, in Quick Stop starting the stop again, the menu, the sound switch and the
+  instructions.
+- Kept on the device: the best points of Quick Stop and of a race, an unfinished race, the sound switch and whether
+  the instructions were seen. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
+  `dirt`, `stop`, `debug` or `hard` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
   background and offered in the menu ("New version: load it"); else it takes over once the game has been closed.
 
 ## A pit stop
 
-1. "Play" in the menu: the car comes along the pit lane and turns into the box, which takes 4 seconds. You stand on
+1. "Quick Stop" in the menu: the car comes along the pit lane and turns into the box, which takes 4 seconds. You stand on
    the side of the garages, beside its front tyre.
 2. Once it stands, tap again: two steps up to the car and a low hop onto the nose. If a mechanic is just passing
    there, it takes up to 0.6 s longer, so that nobody is run into. Trying while it still drives in makes you stumble, and you
@@ -56,6 +55,16 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 
 The car is lifted on its air jacks after it has stopped and let down before the crew is done; the player on
 the nose goes up and down with it.
+
+## A race
+
+24 hours from 16:00 with five stops: 18:00 (afternoon), 21:45 (dusk), 1:30 (night), 6:20 (dawn) and 12:30 (noon).
+Before each, a card names the stop and the time for 1.8 seconds, or until a tap. Each is a stop as above with a
+windscreen of its own; it cannot be done a second time, and after it "Next stop" leads to the next card. The replay
+works as in Quick Stop. After the fifth, "Result of the race" shows the average of the five and each stop's points;
+that average is the race's best. A race that is left is continued from the menu with the first stop not finished (a
+stop broken off starts again with the same windscreen; its points count once the car has been let go), and "New race"
+starts over. The course is pure logic in `src/race/course.ts`.
 
 ## Results
 
@@ -110,7 +119,8 @@ for the departure. All of it steps back a little while a tool is used.
   menus. The overlay is padded by the safe-area insets; its children receive pointer input.
 - `src/main.ts`: wires canvas, resize handling, loop and the `?debug` readout. Pauses while the page is hidden.
 - `src/app/`: the screens around the round: `flow.ts` (pure: which screen follows which) and `app.ts` (tells scene
-  and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts` and `press.ts` are their DOM; `src/storage.ts` what is kept.
+  and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts`, `race-card.ts`,
+  `race-result.ts`, `signs.ts` and `press.ts` are their DOM; `src/storage.ts` what is kept.
 - `src/pwa/`: `sw-source.ts` (the service worker, as text), `register.ts` (registers it, offers new versions) and
   `standalone.ts` (full height in iOS home-screen mode). `build/sw-plugin.ts` writes `dist/sw.js` with the list of
   built files. `public/`: manifest and icons (placeholders: replace the four PNGs in `public/icons/`).
@@ -197,6 +207,7 @@ for the departure. All of it steps back a little while a tool is used.
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
+- `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).
 

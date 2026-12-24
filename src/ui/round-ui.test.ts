@@ -105,6 +105,20 @@ describe('the round on screen', () => {
     expect(actions.same).toHaveBeenCalledTimes(1);
   });
 
+  it('names the stop of a race, offers it no second time, and leads to its result after the last', () => {
+    for (const last of [false, true]) {
+      const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured);
+      const { ui, actions, total, same, next } = setup(round);
+      actions.race = () => ({ title: 'Stop 5 of 5 \u00b7 12:30', last });
+      round.start();
+      for (let i = 0; i < 18 * 60; i++) round.step(1 / 60);
+      ui.update();
+      expect([same.hidden, next.textContent]).toEqual([true, last ? 'Result of the race' : 'Next stop']);
+      expect(total.textContent).not.toBe('');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('draws the glass once when the results open, and once per switch', () => {
     vi.stubGlobal('ImageData', class {
       constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {}
