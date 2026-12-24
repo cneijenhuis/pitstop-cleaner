@@ -35,7 +35,8 @@ vi.mock('./ui/round-ui.ts', () => ({
 vi.mock('./scene/car.ts', () => ({
   buildCar: () => ({ group: new Group(), windscreen: new Mesh(new BufferGeometry(), new MeshStandardMaterial()), reflect: seen.reflect }),
 }));
-vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ group: new Object3D() }) }));
+// With a crew, whose clothes the replay's cleaner wears.
+vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ group: new Object3D().add(Object.assign(new Mesh(undefined, new MeshStandardMaterial()), { name: 'crew' })) }) }));
 vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, shadowsChanged: false }) }));
 vi.mock('./scene/lighting.ts', () => ({
   applyLighting: seen.lit,
