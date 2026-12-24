@@ -17,7 +17,7 @@ After loading, a menu SHALL show over the idle pit lane: the name of the game, t
 - **THEN** the menu shows, with a new best result if there was one
 
 ### Requirement: Difficulty
-Normal SHALL be the stop as before: same dirt, same effort, 30 seconds. Hard SHALL take the same time with at least 1.5 times as many bugs, and with dirt that one soaked pass of the cloth does not remove. All dirt SHALL still be removable. Points and grades SHALL be computed the same way for both.
+Normal SHALL be the stop as before: same dirt, same effort, 30 seconds. Hard SHALL take the same time with at least 1.5 times as many bugs, and with dirt that one soaked pass of the cloth does not remove. All dirt SHALL still be removable. Points SHALL be computed the same way for both.
 
 #### Scenario: Several passes
 - **WHEN** a soaked bug is wiped once on Hard
@@ -25,7 +25,7 @@ Normal SHALL be the stop as before: same dirt, same effort, 30 seconds. Hard SHA
 
 #### Scenario: Comparable effort
 - **WHEN** the scripted good stop of the tests is played on both
-- **THEN** it gives clearly fewer points on Hard, at least 50, and the best possible script still reaches an A
+- **THEN** it gives clearly fewer points on Hard, at least 50, and the best possible script still reaches 85
 
 ### Requirement: Sound switch
 A switch in the menu and in the pause SHALL turn all sound off and on at once. It SHALL be remembered.

@@ -6,6 +6,7 @@ import { Background } from './background.ts';
 import { DUCK, DUCK_HOLD, GROUPS, limiterCurve } from './balance.ts';
 import { motorParts } from './motor-voice.ts';
 import { gain, noiseBuffer } from './nodes.ts';
+import type { Kept } from './nodes.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { StopSounds } from './stop-sounds.ts';
 import { Traffic } from './traffic.ts';
@@ -19,17 +20,17 @@ export class PitSounds {
   private ducking = false;
 
   /** `master` is the master volume; it is led through the limiter from now on. */
-  constructor(private readonly ctx: BaseAudioContext, master: AudioNode, seed = 1) {
+  constructor(private readonly ctx: BaseAudioContext, master: AudioNode, seed = 1, kept?: Kept) {
     const limiter = ctx.createWaveShaper();
     limiter.curve = limiterCurve();
-    const noise = noiseBuffer(ctx);
+    const noise = noiseBuffer(ctx, kept);
     const start = ctx.currentTime;
     const background = gain(ctx, GROUPS.background, master);
     const cars = gain(ctx, GROUPS.cars, master);
     const parts = motorParts(noise);
-    this.background = new Background(ctx, noise, background, start, seed);
+    this.background = new Background(ctx, noise, background, start, seed, kept);
     this.traffic = new Traffic(ctx, parts, cars, start, seed);
-    this.stop = new StopSounds(ctx, parts, gain(ctx, GROUPS.own, master));
+    this.stop = new StopSounds(ctx, parts, gain(ctx, GROUPS.own, master), kept);
     this.ducked = [
       { group: background, full: GROUPS.background, low: GROUPS.background * DUCK.background },
       { group: cars, full: GROUPS.cars, low: GROUPS.cars * DUCK.cars },

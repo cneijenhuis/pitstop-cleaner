@@ -133,12 +133,12 @@ describe('the screens and the game', () => {
 
   it('keeps a best of a plain round, and none where the address has changed it', () => {
     const plain = setup();
-    expect(plain.app.best(60, 'C')).toBe(true);
+    expect(plain.app.best(60)).toBe(true);
     expect(plain.kept.get(STORAGE_KEY)).toContain('"points":60');
     for (const search of ['?seed=1', '?dirt=0', '?stop=120', '?debug']) {
       vi.unstubAllGlobals();
       const changed = setup({ search });
-      expect(changed.app.best(60, 'C')).toBe(false);
+      expect(changed.app.best(60)).toBe(false);
       expect(changed.kept.size).toBe(0);
     }
   });

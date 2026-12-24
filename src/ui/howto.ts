@@ -16,7 +16,7 @@ export const PICTURES = [
 export const STEPS = {
   touch: [
     'When the car has stopped, tap to jump on.',
-    'Tap the bottle, then tap the glass. Every tap is one pump.',
+    'Tap the glass to spray: the bottle is ready. Every tap is one pump.',
     'Let it soak a moment. Bugs take longest.',
     'Tap the cloth and wipe with your finger.',
     'Tap “Hop off” before the crew is done.',

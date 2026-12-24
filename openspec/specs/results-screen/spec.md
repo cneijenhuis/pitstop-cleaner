@@ -6,7 +6,7 @@ What is shown after a stop: points and where they come from, the windscreen befo
 ## Requirements
 
 ### Requirement: Result of the stop
-Within one second after the car has left, a results screen SHALL show over the scene the total, the grade, the driver's line and the three parts: share cleaned with its points, share smeared with the points lost, overrun in seconds with the points lost. The parts SHALL add up to the total, unless it was limited to 0. Red SHALL NOT be used. Nothing of it SHALL be shown before.
+Within one second after the car has left, a results screen SHALL show over the scene the total, the driver's line and the three parts: share cleaned with its points, share smeared with the points lost, overrun in seconds with the points lost. The parts SHALL add up to the total, unless it was limited to 0. Red SHALL NOT be used. Nothing of it SHALL be shown before. There SHALL be no grade.
 
 #### Scenario: Adding up
 - **WHEN** a stop ends with 96% cleaned, no smears and 1.2 seconds of overrun

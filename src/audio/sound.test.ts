@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ToolState } from '../tools/tools.ts';
 import { noise } from './engine.ts';
-import { createSound } from './sound.ts';
+import { STUCK, createSound } from './sound.ts';
 
 /** An audio parameter that remembers where it was last sent. */
 function param(value = 0) {
@@ -48,7 +48,7 @@ function fakeContext(resume: (ctx: { state: string }) => Promise<void>) {
     createOscillator: node,
     createGain: () => {
       // Gains start at 0 here, so that an untouched sound reads as silent.
-      const n = { ...node(), gain: param() };
+      const n = { ...node(), disconnect() {}, gain: param() };
       gains.push(n.gain);
       return n;
     },
@@ -155,23 +155,226 @@ describe('playing and stopping', () => {
   });
 });
 
-describe('page hidden', () => {
-  it('cuts the sound and suspends, and comes back with the page or else the next gesture', () => {
-    const s = setup();
-    s.gesture();
+/** A browser that hands out a new fake context each time, with a clock set by the test. */
+function phone(resume: (ctx: { state: string }) => Promise<void> = works) {
+  const events = new EventTarget();
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const made: (ReturnType<typeof fakeContext> & { buffers: unknown[] })[] = [];
+  /** How the next contexts answer `resume`. */
+  const next = { resume };
+  const claim = vi.fn();
+  let time = 1000;
+  const createContext = vi.fn(() => {
+    const context = fakeContext(next.resume);
+    // What the pit needs besides.
+    const part = () => ({ connect() {}, disconnect() {}, start() {}, stop() {}, gain: param(1), pan: param(), delayTime: param(), curve: null });
+    Object.assign(context.ctx, { createWaveShaper: part, createDelay: part, createStereoPanner: part });
+    const buffers: unknown[] = [];
+    const create = context.ctx.createBuffer;
+    context.ctx.createBuffer = (channels: number, length: number) => {
+      const b = create(channels, length);
+      buffers.push(b);
+      return b;
+    };
+    made.push({ ...context, buffers });
+    return context.ctx as unknown as AudioContext;
+  });
+  const sound = createSound({ createContext, events, page: page as unknown as Document, claimPlayback: claim, now: () => time });
+  const gesture = (type: string) => events.dispatchEvent(new Event(type));
+  /** A finger's tap, as the browser reports it. */
+  const tap = () => ['pointerdown', 'pointerup', 'touchend', 'click'].forEach(gesture);
+  const hide = (hidden: boolean) => {
+    page.hidden = hidden;
+    page.dispatchEvent(new Event('visibilitychange'));
+  };
+  /** Time passes; running clocks of `alive` contexts move on unless stalled. */
+  const wait = (ms: number, clocks = true) => {
+    time += ms;
+    if (clocks) for (const m of made) if (m.ctx.state === 'running') m.ctx.currentTime += ms / 1000;
+  };
+  const alive = () => made.filter((m) => m.ctx.state !== 'closed').length;
+  const last = () => made.at(-1)!;
+  return { sound, events, page, made, next, claim, createContext, gesture, tap, hide, wait, alive, last };
+}
+
+const never = () => new Promise<void>(() => {});
+
+describe('leaving the page and coming back', () => {
+  it('closes the context on leaving and makes the next one only inside a gesture', () => {
+    const s = phone();
+    s.tap();
     s.sound.update(1 / 60, spray);
     s.hide(true);
-    expect(s.levels()).toEqual([0, 0, 0, 0]);
-    expect(s.ctx.suspend).toHaveBeenCalledTimes(1);
-    const before = s.ctx.resume.mock.calls.length;
+    expect(s.last().ctx.state).toBe('closed');
     s.gesture('keydown');
-    expect(s.ctx.resume).toHaveBeenCalledTimes(before);
     s.hide(false);
-    expect(s.ctx.resume).toHaveBeenCalledTimes(before + 1);
+    s.wait(10_000);
+    expect(s.made).toHaveLength(1);
+    expect(s.sound.state).toBe('off');
+    s.tap();
+    expect([s.made.length, s.last().ctx.state]).toEqual([2, 'running']);
+    expect(s.claim).toHaveBeenCalledTimes(2);
+    s.sound.update(1 / 60, spray);
+    expect(s.last().gains[1]!.target).toBeGreaterThan(0);
+  });
+
+  it('takes pagehide as leaving, and hidden twice as once', () => {
+    const s = phone();
+    s.tap();
+    s.events.dispatchEvent(new Event('pagehide'));
+    s.hide(true);
+    s.hide(true);
+    expect(s.made[0]!.ctx.close).toHaveBeenCalledTimes(1);
+    s.hide(false);
+    s.events.dispatchEvent(new Event('pageshow'));
+    expect(s.made).toHaveLength(1);
+    s.tap();
+    expect(s.alive()).toBe(1);
+  });
+
+  it('uses the finished buffers again', () => {
+    const s = phone();
+    s.tap();
+    expect(s.made[0]!.buffers.length).toBeGreaterThan(5);
+    s.hide(true);
+    s.hide(false);
+    s.tap();
+    expect(s.last().buffers).toHaveLength(0);
+  });
+
+  it('works with the pause screen up: unlocked by its first tap, heard only after it', () => {
+    const s = phone();
+    s.tap();
+    s.hide(true);
+    s.sound.paused = true;
+    s.hide(false);
+    // The browser lets only the end of a touch start sound: the start of it changes nothing there.
+    s.next.resume = never;
+    s.gesture('pointerdown');
+    const made = s.last();
+    expect(s.made).toHaveLength(2);
+    made.ctx.resume.mockImplementation(() => works(made.ctx));
+    s.gesture('pointerup');
+    s.gesture('touchend');
+    expect(made.ctx.state).toBe('running');
+    expect(made.gains[0]!.value).toBe(0);
+    s.sound.update(1 / 60, spray);
+    expect(made.gains[1]!.target).toBe(0);
+    // "Go on".
+    s.sound.paused = false;
+    s.gesture('click');
+    expect(made.gains[0]!.target).toBe(1);
+    s.sound.update(1 / 60, spray);
+    expect(made.gains[1]!.target).toBeGreaterThan(0);
+    expect(s.made).toHaveLength(2);
+  });
+
+  it.each([
+    ['never settles its resume', 'suspended', never],
+    ['stays interrupted', 'interrupted', async () => {}],
+  ])('replaces a context that %s, at the next tap, once', (_, state, resume) => {
+    const s = phone();
+    s.next.resume = (ctx) => {
+      ctx.state = state;
+      return resume();
+    };
+    s.tap();
+    s.next.resume = works;
+    s.wait(STUCK - 1);
+    s.tap();
+    expect(s.made).toHaveLength(1);
+    s.wait(1);
+    s.tap();
+    expect([s.made.length, s.alive(), s.last().ctx.state]).toEqual([2, 1, 'running']);
+  });
+
+  it('replaces a context that says it runs while its clock stands still', () => {
+    const s = phone();
+    s.tap();
+    s.wait(5000);
+    s.tap();
+    s.wait(5000);
+    s.tap();
+    expect(s.made).toHaveLength(1);
+    s.wait(STUCK, false);
+    s.tap();
+    expect([s.made.length, s.alive()]).toEqual([2, 1]);
+  });
+
+  it('keeps a context that the pause has put to sleep', () => {
+    const s = phone();
+    s.tap();
+    s.sound.paused = true;
+    s.wait(5000);
+    s.tap();
+    expect(s.last().ctx.state).toBe('suspended');
+    s.sound.paused = false;
+    s.wait(5000);
+    s.tap();
+    expect(s.made).toHaveLength(1);
+  });
+
+  it('goes on when closing is refused, one way or the other', () => {
+    for (const close of [() => Promise.reject(new Error('no')), () => { throw new Error('no'); }]) {
+      const s = phone();
+      s.tap();
+      s.made[0]!.ctx.close.mockImplementation(close);
+      expect(() => s.hide(true)).not.toThrow();
+      s.hide(false);
+      s.tap();
+      expect([s.made.length, s.last().ctx.state]).toEqual([2, 'running']);
+    }
+  });
+
+  it('tries again at a later tap when no new context can be had', () => {
+    const s = phone();
+    s.tap();
+    s.hide(true);
+    s.hide(false);
+    s.createContext.mockImplementationOnce(() => {
+      throw new Error('too many');
+    });
+    s.gesture('touchend');
+    expect(s.sound.state).toBe('off');
+    s.tap();
+    expect(s.last().ctx.state).toBe('running');
+  });
+
+  it('makes none while the sound is switched off meanwhile, and one with the switch', () => {
+    const s = phone();
+    s.tap();
+    s.hide(true);
+    s.sound.paused = true;
+    s.sound.on = false;
+    s.hide(false);
+    s.tap();
+    expect([s.made.length, s.alive()]).toEqual([1, 0]);
+    s.sound.on = true;
+    s.tap();
+    s.sound.paused = false;
+    expect([s.made.length, s.last().ctx.state, s.last().gains[0]!.target]).toEqual([2, 'running', 1]);
+  });
+
+  it('never holds more than one, however often the page is left', () => {
+    const s = phone();
+    for (let i = 0; i < 50; i++) {
+      s.tap();
+      s.wait(1000);
+      s.tap();
+      expect(s.alive()).toBe(1);
+      s.hide(true);
+      s.sound.paused = true;
+      s.hide(false);
+      s.tap();
+      s.sound.paused = false;
+      s.tap();
+      expect(s.alive()).toBe(1);
+    }
+    expect(s.made.length).toBeLessThanOrEqual(101);
   });
 
   it('makes no context when the page comes back before any gesture', () => {
-    const s = setup();
+    const s = phone();
     s.hide(true);
     s.hide(false);
     expect(s.createContext).not.toHaveBeenCalled();
@@ -311,8 +514,6 @@ describe('the sound switch and the pause', () => {
     expect(s.ctx.state).toBe('suspended');
     expect(s.levels()).toEqual([0, 0, 0, 0]);
     s.gesture('click');
-    s.hide(true);
-    s.hide(false);
     expect(s.ctx.state).toBe('suspended');
     s.sound.paused = false;
     expect(s.ctx.state).toBe('running');

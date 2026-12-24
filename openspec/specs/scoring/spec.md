@@ -38,15 +38,8 @@ Every second of overrun that has begun SHALL cost 10 points. The total SHALL NOT
 - **WHEN** the crew pulls the player off after 15 seconds
 - **THEN** the total is 0 however clean the glass is
 
-### Requirement: Grade
-The total SHALL give a grade: S from 95, A from 85, B from 70, C from 50 and D below.
-
-#### Scenario: Limits
-- **WHEN** the totals are 95, 94, 70 and 49
-- **THEN** the grades are S, A, B and D
-
 ### Requirement: Driver on the radio
-Each result SHALL come with one short line from the driver that fits it. If something cost many points the line SHALL be about the costliest fault: being held, smears, dirt left in the direct sight zone, or dirt left elsewhere. Otherwise it SHALL fit the grade. The same record SHALL give the same line.
+Each result SHALL come with one short line from the driver that fits it. If something cost many points the line SHALL be about the costliest fault: being held, smears, dirt left in the direct sight zone, or dirt left elsewhere. Otherwise it SHALL fit the points. The same record SHALL give the same line.
 
 #### Scenario: Held too long
 - **WHEN** a clean stop has four seconds of overrun
@@ -57,5 +50,5 @@ Each result SHALL come with one short line from the driver that fits it. If some
 - **THEN** the driver says that it is right in front of them
 
 #### Scenario: Spotless
-- **WHEN** the grade is S
+- **WHEN** the total is 95 or more
 - **THEN** the driver is full of praise

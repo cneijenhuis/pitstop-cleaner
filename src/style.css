@@ -161,23 +161,12 @@ body {
 }
 
 .results .head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
+  position: relative;
+  text-align: center;
 }
 
 .results .total {
-  font: 800 56px/1 system-ui, -apple-system, sans-serif;
-}
-
-.results .grade {
-  min-width: 52px;
-  border: 3px solid #ffd23f;
-  border-radius: 12px;
-  color: #ffd23f;
-  font: 800 36px/48px system-ui, -apple-system, sans-serif;
-  text-align: center;
+  font: 800 60px/1 system-ui, -apple-system, sans-serif;
 }
 
 .results .radio {
@@ -259,6 +248,11 @@ body {
 }
 
 .results .fresh {
+  /* Beside the number, which stays in the middle. */
+  position: absolute;
+  top: 50%;
+  right: 0;
+  translate: 0 -50%;
   color: #ffd23f;
   font-size: 13px;
   letter-spacing: 0.08em;

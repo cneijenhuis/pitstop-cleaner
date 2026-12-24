@@ -10,7 +10,6 @@ import { createHowto } from '../ui/howto.ts';
 import type { Input } from '../ui/howto.ts';
 import { createMenu } from '../ui/menu.ts';
 import { createPause } from '../ui/pause.ts';
-import type { Grade } from '../score/score.ts';
 import { advance, frozen, startFlow } from './flow.ts';
 import type { FlowEvent } from './flow.ts';
 
@@ -146,8 +145,8 @@ export function createApp(options: AppOptions) {
 
   return {
     /** For the results: keeps a new best, and says so. */
-    best(points: number, grade: Grade): boolean {
-      if (!counts || !improve(saved, saved.level, points, grade)) return false;
+    best(points: number): boolean {
+      if (!counts || !improve(saved, saved.level, points)) return false;
       storage.save(saved);
       return true;
     },

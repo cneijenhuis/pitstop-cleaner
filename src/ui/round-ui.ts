@@ -6,7 +6,6 @@ import { CARD_GUARD } from '../round/round.ts';
 import type { Round, RoundRecord } from '../round/round.ts';
 import { radioLine } from '../score/radio.ts';
 import { score } from '../score/score.ts';
-import type { Grade } from '../score/score.ts';
 import type { Score } from '../score/score.ts';
 import { PICTURE_H, PICTURE_W, glassPixels } from './glass-picture.ts';
 import type { PictureCells } from './glass-picture.ts';
@@ -22,7 +21,7 @@ export interface Results {
   same(): void;
   menu(): void;
   /** Takes the points of a finished stop; true if they are a new best. */
-  best(points: number, grade: Grade): boolean;
+  best(points: number): boolean;
 }
 
 const lost = (points: number) => (points < 0 ? `−${-points}` : '0');
@@ -109,7 +108,6 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
 
   const head = element('div', 'head', panel);
   const total = element('div', 'total', head);
-  const grade = element('div', 'grade', head);
   const fresh = element('div', 'fresh', head, 'New best');
   fresh.hidden = true;
   const radio = element('p', 'radio', panel);
@@ -153,9 +151,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
   function open(record: Readonly<RoundRecord>): void {
     const points = score(record);
     total.textContent = String(points.total);
-    grade.textContent = points.grade;
-    grade.setAttribute('aria-label', `Grade ${points.grade}`);
-    fresh.hidden = !results.best(points.total, points.grade);
+    fresh.hidden = !results.best(points.total);
     radio.textContent = `“${radioLine(record, points, round.settings.seed)}”`;
     list.replaceChildren();
     for (const [label, what, value] of resultParts(record, points)) {

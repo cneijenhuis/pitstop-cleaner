@@ -4,6 +4,8 @@
  */
 import { SILENT } from './levels.ts';
 import type { Levels } from './levels.ts';
+import { keep } from './nodes.ts';
+import type { Kept } from './nodes.ts';
 
 /** Gain of each sound at level 1. */
 const GAIN = { hiss: 0.09, rub: 0.17, scratch: 0.14, swish: 0.12 };
@@ -44,9 +46,8 @@ export class SoundEngine {
   private last: Levels = SILENT;
   private puffed = 0;
 
-  constructor(ctx: BaseAudioContext, volume = 1) {
-    const buffer = ctx.createBuffer(1, NOISE_SECONDS * ctx.sampleRate, ctx.sampleRate);
-    buffer.copyToChannel(noise(buffer.length), 0);
+  constructor(ctx: BaseAudioContext, volume = 1, kept?: Kept) {
+    const buffer = keep(kept, ctx, 'tools', () => noise(NOISE_SECONDS * ctx.sampleRate));
     const source = (rate = 1, offset = 0) => {
       const s = ctx.createBufferSource();
       s.buffer = buffer;

@@ -21,7 +21,7 @@ In the hood pose the player SHALL have two tools, spray and cloth, with the clot
 - **THEN** the view turns and the dirt does not change
 
 ### Requirement: Choosing the tool by touch
-On touch the bottle hand and the cloth hand SHALL act as tool buttons with touch targets of at least 44 px. Tapping one SHALL make it active until the other is tapped. While the bottle is held with one finger, each tap of another on the glass SHALL spray once; releasing it then returns to the tool active before. The active tool SHALL be recognisable at a glance without red.
+On touch the bottle hand and the cloth hand SHALL act as tool buttons with touch targets of at least 44 px. Every stop SHALL start with the bottle active. Tapping one SHALL make it active until the other is tapped. While the bottle is held with one finger, each tap of another on the glass SHALL spray once; releasing it then returns to the tool active before. The active tool SHALL be recognisable at a glance without red.
 
 #### Scenario: One hand
 - **WHEN** the player taps the bottle and then taps the glass three times
@@ -30,6 +30,10 @@ On touch the bottle hand and the cloth hand SHALL act as tool buttons with touch
 #### Scenario: Two thumbs
 - **WHEN** the cloth is active and the player holds the bottle with one finger and taps the glass with another
 - **THEN** each tap sprays once, and the next drag after releasing the bottle wipes
+
+#### Scenario: First tap
+- **WHEN** the player has jumped on in a new stop and taps the glass without choosing a tool
+- **THEN** it sprays there
 
 ### Requirement: Mouse and keyboard
 With a mouse, the left button SHALL wipe and each click of the right button SHALL spray once at the cursor on the glass, independent of the active tool. Each press of Space on the hood SHALL do the same; key repeat SHALL NOT. Spraying while the left button is held SHALL interrupt the wipe only for the length of the squirt.

@@ -16,6 +16,7 @@ vi.mock('./engine.ts', () => ({
   SoundEngine: class {
     apply() {}
     silence() {}
+    setVolume() {}
   },
 }));
 
@@ -23,7 +24,7 @@ describe('the pit around the tools', () => {
   it('is made with the first gesture, follows each step and is hushed with the page', () => {
     const events = new EventTarget();
     const page = Object.assign(new EventTarget(), { hidden: false });
-    const ctx = { state: 'running', currentTime: 0, suspend: async () => {}, resume: async () => {} };
+    const ctx = { state: 'running', currentTime: 0, suspend: async () => {}, resume: async () => {}, close: vi.fn(async () => {}) };
     const sound = createSound({ createContext: () => ctx as unknown as AudioContext, events, page: page as unknown as Document });
     events.dispatchEvent(new Event('pointerdown'));
     expect(pit.made).toHaveBeenCalledTimes(1);
@@ -31,8 +32,15 @@ describe('the pit around the tools', () => {
     const moment = { phase: 'stopped', t: 2, stop: 30 } as const;
     sound.update(1 / 60, tools, moment, 0.5);
     expect(pit.update).toHaveBeenLastCalledWith(true, moment, 0.5);
+    sound.paused = true;
+    expect(pit.hush).toHaveBeenCalledTimes(1);
+    sound.paused = false;
+    // Leaving the page gives all up; the next gesture makes it anew.
     page.hidden = true;
     page.dispatchEvent(new Event('visibilitychange'));
-    expect(pit.hush).toHaveBeenCalledTimes(1);
+    expect(ctx.close).toHaveBeenCalledTimes(1);
+    page.hidden = false;
+    events.dispatchEvent(new Event('touchend'));
+    expect(pit.made).toHaveBeenCalledTimes(2);
   });
 });

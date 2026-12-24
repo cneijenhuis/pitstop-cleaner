@@ -1,6 +1,6 @@
 /*
  * What the driver says about a stop: one short line, about the costliest fault if one cost many points, else
- * fitting the grade. Pure: the same record and seed give the same line.
+ * fitting the points. Pure: the same record and seed give the same line.
  */
 import type { Score } from './score.ts';
 
@@ -31,6 +31,10 @@ export interface Stop {
   restCoverage: number;
 }
 
+/** From these points on the driver is full of praise, or content. */
+const SPOTLESS = 95;
+const GOOD = 85;
+
 export function subject(stop: Stop, score: Score): Subject {
   const inZone = 1 - stop.zoneCoverage;
   const elsewhere = 1 - stop.restCoverage;
@@ -43,7 +47,7 @@ export function subject(stop: Stop, score: Score): Subject {
   // The first of two that cost the same.
   const [worst, cost] = faults.reduce((a, b) => (b[1] > a[1] ? b : a));
   if (cost >= MANY_POINTS) return worst;
-  return score.grade === 'S' ? 'spotless' : score.grade === 'A' ? 'good' : 'fair';
+  return score.total >= SPOTLESS ? 'spotless' : score.total >= GOOD ? 'good' : 'fair';
 }
 
 export function radioLine(stop: Stop, score: Score, seed: number): string {

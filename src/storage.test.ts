@@ -11,13 +11,18 @@ describe('what is kept on the device', () => {
     const store = memory();
     const storage = createStorage(() => store);
     expect(storage.load()).toEqual(defaults());
-    const saved = { level: 'hard', sound: false, seen: true, best: { hard: { points: 71, grade: 'B' } } } as const;
+    const saved = { level: 'hard', sound: false, seen: true, best: { hard: { points: 71 } } } as const;
     storage.save({ ...saved, best: { ...saved.best } });
     expect(createStorage(() => store).load()).toEqual(saved);
   });
 
+  it('keeps the points of a best stored with a grade by an older version', () => {
+    const text = '{"level":"hard","sound":true,"seen":true,"best":{"normal":{"points":96,"grade":"S"},"hard":{"points":43,"grade":"D"}}}';
+    expect(createStorage(() => memory(text)).load().best).toEqual({ normal: { points: 96 }, hard: { points: 43 } });
+  });
+
   it('starts with the defaults on damaged text', () => {
-    for (const text of ['{', 'null', '3', '"x"', '[]', '{"level":"easy","sound":"no","best":{"normal":{"points":"9","grade":"S"},"hard":{"points":900,"grade":"Z"}}}']) {
+    for (const text of ['{', 'null', '3', '"x"', '[]', '{"level":"easy","sound":"no","best":{"normal":{"points":"9","grade":"S"},"hard":{"points":900}}}']) {
       expect(createStorage(() => memory(text)).load()).toEqual(defaults());
     }
   });
@@ -34,10 +39,10 @@ describe('what is kept on the device', () => {
 
   it('takes a new best per difficulty, only when there are more points', () => {
     const saved = defaults();
-    expect(improve(saved, 'normal', 0, 'D')).toBe(false);
-    expect(improve(saved, 'normal', 60, 'C')).toBe(true);
-    expect(improve(saved, 'normal', 60, 'C')).toBe(false);
-    expect(improve(saved, 'hard', 40, 'D')).toBe(true);
-    expect(saved.best).toEqual({ normal: { points: 60, grade: 'C' }, hard: { points: 40, grade: 'D' } });
+    expect(improve(saved, 'normal', 0)).toBe(false);
+    expect(improve(saved, 'normal', 60)).toBe(true);
+    expect(improve(saved, 'normal', 60)).toBe(false);
+    expect(improve(saved, 'hard', 40)).toBe(true);
+    expect(saved.best).toEqual({ normal: { points: 60 }, hard: { points: 40 } });
   });
 });

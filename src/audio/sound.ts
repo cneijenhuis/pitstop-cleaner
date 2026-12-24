@@ -1,11 +1,13 @@
 /*
  * Sound and vibration for the tools. The audio context is made, and woken, only inside a user gesture, as
- * iOS demands; it sleeps while the page is hidden. Whatever the browser lacks or refuses is left out
- * without a word.
+ * iOS demands; it sleeps while the game is paused or the sound off. Once the page has been left, iOS may
+ * leave a context that never resumes, or says it runs and stays silent: so it is closed then, and the first
+ * gesture after coming back makes a new one. Whatever the browser lacks or refuses is left out without a word.
  */
 import type { Action, ToolState } from '../tools/tools.ts';
 import { SoundEngine } from './engine.ts';
 import { SoundState } from './levels.ts';
+import type { Kept } from './nodes.ts';
 import { PitSounds } from './pit.ts';
 import type { RoundMoment } from '../round/phase.ts';
 
@@ -15,6 +17,8 @@ const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as
 /** Vibration (ms) for each squirt, and when the cloth starts after a rest of at least this long (s). */
 const PULSE = 15;
 const QUIET = 0.5;
+/** A context still not running, or with a clock that has not moved, this long after a gesture is replaced (ms). */
+export const STUCK = 500;
 
 export interface SoundHost {
   createContext: () => AudioContext;
@@ -24,6 +28,8 @@ export interface SoundHost {
   vibrate?: (ms: number) => unknown;
   /** Asks to be heard like a video: iOS mutes other web audio in silent mode. */
   claimPlayback?: () => void;
+  /** Milliseconds, as `performance.now`. */
+  now?: () => number;
 }
 
 function browser(): SoundHost {
@@ -50,37 +56,71 @@ export function createSound(host: SoundHost = browser()) {
   let failed = false;
   let on = true;
   let paused = false;
+  const kept: Kept = new Map();
+  const now = host.now ?? (() => performance.now());
+  /** When the context was last expected to run, and what its clock said. */
+  let asked: { at: number; time: number } | null = null;
+  /** There has been a context: a later failure is not for good. */
+  let made = false;
   let action: Action | null = null;
   /** Seconds since a tool was last in use. */
   let rested = QUIET;
 
   const ignore = () => {};
-  const wake = () => {
-    if (failed || host.page.hidden || paused || !on) return;
+  const make = () => {
     try {
-      if (!ctx) {
-        try {
-          host.claimPlayback?.();
-        } catch {
-          // Then silent mode mutes the game.
-        }
-        ctx = host.createContext();
-        engine = new SoundEngine(ctx, volume);
-        try {
-          pit = new PitSounds(ctx, engine.master, Math.floor(Math.random() * 2 ** 32));
-        } catch {
-          // Then the tools alone are heard.
-        }
-      }
-      // 'suspended', or 'interrupted' on iOS after a call or another app.
-      if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume()?.catch(ignore);
+      host.claimPlayback?.();
     } catch {
-      failed = true;
-      engine = null;
+      // Then silent mode mutes the game.
+    }
+    const fresh = host.createContext();
+    ctx = fresh;
+    made = true;
+    // Made while paused, it is unlocked but not heard.
+    engine = new SoundEngine(fresh, paused ? 0 : volume, kept);
+    try {
+      pit = new PitSounds(fresh, engine.master, Math.floor(Math.random() * 2 ** 32), kept);
+    } catch {
+      // Then the tools alone are heard.
     }
   };
-  /** Cut at once and put to sleep: the page is away, the game paused or the sound off. */
+  /** Gives the context up, whether it closes or not. */
+  const drop = () => {
+    const old = ctx;
+    ctx = null;
+    engine = null;
+    pit = null;
+    asked = null;
+    try {
+      if (old && old.state !== 'closed') void old.close()?.catch(ignore);
+    } catch {
+      // Left behind.
+    }
+  };
+  const wake = () => {
+    if (failed || host.page.hidden || !on) return;
+    // A pause leaves the context asleep. Without one, this gesture may be the only one to make it in: the
+    // pause screen's buttons are the first things touched after coming back.
+    if (paused && ctx && !asked) return;
+    try {
+      const at = now();
+      if (ctx && asked && at - asked.at >= STUCK) {
+        if (ctx.state !== 'running' || ctx.currentTime <= asked.time) drop();
+        else asked = null;
+      }
+      if (!ctx) make();
+      const current = ctx!;
+      asked ??= { at, time: current.currentTime };
+      // 'suspended', or 'interrupted' on iOS after a call or another app.
+      if (current.state !== 'running' && current.state !== 'closed') void current.resume()?.catch(ignore);
+    } catch {
+      drop();
+      failed = !made;
+    }
+  };
+  /** Cut at once and put to sleep: the game is paused or the sound off. */
   const sleep = () => {
+    asked = null;
     if (!ctx) return;
     try {
       engine?.silence(ctx.currentTime);
@@ -90,13 +130,12 @@ export function createSound(host: SoundHost = browser()) {
       // Silence either way.
     }
   };
-  // Back again: works without a gesture in some browsers; if not, the next one wakes it.
+  // Never made anew from here: only a gesture may.
   const visibility = () => {
-    if (!ctx) return;
-    if (host.page.hidden) sleep();
-    else wake();
+    if (host.page.hidden) drop();
   };
   for (const type of GESTURES) host.events.addEventListener(type, wake, true);
+  host.events.addEventListener('pagehide', drop);
   host.page.addEventListener('visibilitychange', visibility);
 
   return {
@@ -143,13 +182,19 @@ export function createSound(host: SoundHost = browser()) {
     set paused(value: boolean) {
       if (value === paused) return;
       paused = value;
-      if (paused) sleep();
-      else wake();
+      if (paused) {
+        sleep();
+        return;
+      }
+      // One made during the pause is still mute.
+      if (ctx) engine?.setVolume(volume, ctx.currentTime);
+      wake();
     },
     dispose(): void {
       for (const type of GESTURES) host.events.removeEventListener(type, wake, true);
+      host.events.removeEventListener('pagehide', drop);
       host.page.removeEventListener('visibilitychange', visibility);
-      if (ctx && ctx.state !== 'closed') void ctx.close()?.catch(ignore);
+      drop();
     },
   };
 }
