@@ -43,7 +43,7 @@ The scene SHALL show a pit lane modelled on that of Le Mans, all built in code. 
 - **THEN** the garages are on the left and the pit wall with the main straight is on the right
 
 ### Requirement: Time-of-day lighting
-Lighting SHALL be derived from a time-of-day value by a pure function returning sun direction and colour, sky colours, ambient strength and floodlight strength. This change ships one setting, dusk, where the garage floodlights are the strongest light and the windscreen shows a visible reflection highlight from the hood pose.
+Lighting SHALL be derived from a time-of-day value by a pure function returning sun direction and colour, sky colours, ambient strength and strength of the lamps. The sun SHALL stand where it stands over Le Mans in mid-June, with the pit lane running from south to north and the garages in the east. Quick Stop SHALL keep the present dusk. Lamps SHALL be the strongest light from dusk to dawn, and off or unnoticed in daylight.
 
 #### Scenario: Dusk preset
 - **WHEN** the scene is built with the dusk preset
@@ -52,6 +52,18 @@ Lighting SHALL be derived from a time-of-day value by a pure function returning 
 #### Scenario: Pure lighting parameters
 - **WHEN** the lighting function is called with the same time of day twice
 - **THEN** it returns identical parameters, without touching Three.js objects
+
+#### Scenario: Five times of day
+- **WHEN** the player, who looks south, sees the five stops of a race
+- **THEN** the light comes high from the west at 18:00, low from the north-west at 21:45, from lamps under a dark sky at 1:30, low from the north-east at 6:20 with the garages throwing a long shadow, and high from the south-east at 12:30
+
+#### Scenario: Looks of the hours
+- **WHEN** pictures of the five stops are laid side by side
+- **THEN** everybody can tell afternoon, dusk, night, dawn and noon apart, shadows agree with the sun, and headlights, lamps and lit windows are on when it is dark
+
+#### Scenario: Fair at any hour
+- **WHEN** the contrast of dirt against clean glass is measured from the hood at all five
+- **THEN** it is nowhere more than 20% weaker than at the present dusk
 
 ### Requirement: Performance budget
 The scene SHALL render with fewer than 100 draw calls from either pose, at most one shadow-casting light, and static scenery merged into few meshes.
@@ -237,3 +249,36 @@ In every stop one to four small things SHALL go wrong at the wheels, at least on
 #### Scenario: Bad luck
 - **WHEN** all mishaps meet one pair
 - **THEN** it still has its hand up before the car is let down
+
+### Requirement: Surroundings for the replay
+The surroundings SHALL be complete for all places of the replay's cameras. What the player can never see SHALL still cost nothing while playing: it SHALL be made before the first replay without a pause of more than 50 ms, and shown only in replays. During a replay the scene SHALL stay within 36 draw calls and 210,000 triangles.
+
+#### Scenario: From the other side
+- **WHEN** a replay shows garages, wall and neighbours from any of its angles
+- **THEN** there are no holes and no missing backs
+
+#### Scenario: While playing
+- **WHEN** a stop is played after a replay was watched
+- **THEN** draw calls and triangles are as before it
+
+### Requirement: Ends of the pit lane
+Pit lane and main straight SHALL go on believably as far as they can be seen. To the south, where cars come from, the pit entry SHALL come out of a right turn off the track. To the north the lane SHALL run on past the end of the pit wall and SHALL follow, with the track, a very wide right turn with gravel on its outside, fences, stands, trees and low hills. A tall leaning sign SHALL stand at the end of the pit wall and an arch over the lane, with invented names only.
+
+#### Scenario: Looking along the lane
+- **WHEN** the player looks south or north from any pose, during arrival and departure, in both formats
+- **THEN** no end of the ground, no gap and no thing hanging in the air is seen
+
+#### Scenario: Beside the photographs
+- **WHEN** pictures towards both ends are laid beside the user's photographs and satellite pictures
+- **THEN** turns, widths, order of the surfaces and the main landmarks agree
+
+#### Scenario: From the replay's cameras
+- **WHEN** any camera of the replay looks along the lane
+- **THEN** the same holds
+
+### Requirement: Way of the car beyond the box
+The arriving car SHALL come into sight in or out of the entry turn, and the leaving car SHALL drive into the exit turn, leaning on its steering, until it is hidden or too small to notice. Timing of arrival, stop and departure SHALL NOT change for the player.
+
+#### Scenario: Driving off
+- **WHEN** the car has left the box
+- **THEN** it follows the lane, does not vanish while it can be seen, and is not in the scene any more when the next stop begins

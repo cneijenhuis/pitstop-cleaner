@@ -8,4 +8,4 @@
 - [x] 1.6 Replay, sounds and offline in a race. Verify: browser run over five stops.
 - [x] 1.7 Budget, README. Verify: draw calls, time to change the hour.
 - [x] 1.8 Review in rounds. Verify: score.
-- [ ] 1.9 Seen by the user on the phone.
+- [x] 1.9 Seen by the user on the phone.

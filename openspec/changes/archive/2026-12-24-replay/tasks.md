@@ -8,4 +8,4 @@
 - [x] 1.6 Sound from the camera's place. Verify: Vitest for sides and cuts.
 - [x] 1.7 README. Verify: read.
 - [x] 1.8 Review in rounds. Verify: score.
-- [ ] 1.9 Seen by the user on the phone.
+- [x] 1.9 Seen by the user on the phone.
