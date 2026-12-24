@@ -15,6 +15,12 @@ const TRACK_X = [0.775, 0.765] as const;
 const STRAIGHT = { before: 2.8, after: 0.9 };
 const TURN = { before: 23, after: 24 };
 
+/** Leaving: up to the limit of the pit lane (m/s) in this time (s), and on with it. The picture and the sound share it. */
+export const PIT_SPEED = 16.7;
+export const PULLING = 2;
+/** Metres driven `t` seconds after the release. */
+export const goneAfter = (t: number) => (t < PULLING ? (PIT_SPEED / (2 * PULLING)) * t * t : PIT_SPEED * (t - PULLING / 2));
+
 export interface WayPoint {
   /** The middle of the car, and its heading: 0 along the lane, positive towards the track. */
   x: number;

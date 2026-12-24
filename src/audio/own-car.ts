@@ -2,10 +2,10 @@
  * The engine of the own car, from the moment of the round alone: it drives in on the pit limiter and brakes,
  * is off while the crew works, fires again for the departure, idles through an overrun and drives away. Pure.
  */
-import { ARRIVE_TIME, BRAKE_AT } from '../round/phase.ts';
+import { ARRIVE_TIME, BRAKE_AT, LEAVE_TIME, RUN_ON } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
-import { wayAt, wayPoint } from '../round/way.ts';
+import { PIT_SPEED, PULLING, goneAfter, wayAt, wayPoint } from '../round/way.ts';
 
 export interface OwnEngine {
   rpm: number;
@@ -20,11 +20,8 @@ export interface OwnEngine {
   z: number;
 }
 
-/** Speed limit in the pit lane (m/s). */
-const PIT_SPEED = 16.7;
-/** Seconds of braking at the end of the arrival, and of reaching the limit when leaving. */
+/** Seconds of braking at the end of the arrival. */
 const BRAKING = ARRIVE_TIME - BRAKE_AT;
-const PULLING = 1.4;
 /** Seconds the engine takes to die, and the starter to make it fire. */
 const DYING = 0.35;
 export const CRANKING = 0.22;
@@ -81,10 +78,10 @@ export function ownEngine(
   }
   if (phase === 'leaving' || phase === 'over') {
     // Past the end of the leaving phase it goes on fading down the lane.
-    const gone = phase === 'leaving' ? t : 3 + t;
+    const gone = phase === 'leaving' ? t : LEAVE_TIME + t;
     const pulling = ramp(gone / PULLING);
-    const way = -(gone < PULLING ? (PIT_SPEED / (2 * PULLING)) * gone * gone : PIT_SPEED * (gone - PULLING / 2));
-    const fade = phase === 'leaving' ? 1 : 1 - ramp(t / 1.5);
+    const way = -goneAfter(gone);
+    const fade = phase === 'leaving' ? 1 : 1 - ramp(t / RUN_ON);
     if (fade === 0) return off(out, way);
     const rpm = pulling < 1 ? IDLE + (6300 - IDLE) * Math.sqrt(pulling) : 5200;
     const cut = pulling < 1 ? 1 : limited(gone);

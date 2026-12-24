@@ -17,6 +17,7 @@ import { driverZone } from './dirt/sight-zone.ts';
 import { LEVELS } from './dirt/levels.ts';
 import type { Level } from './dirt/levels.ts';
 import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
+import { RUN_ON } from './round/phase.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
 import { createRoundUi } from './ui/round-ui.ts';
@@ -104,7 +105,7 @@ export function createScene(
   /** The same pit box, ready again: a windscreen in the same grid and textures, the player beside the car. */
   function prepare(seed: number, level: Level): void {
     // The crew and wheels first see the last stop over, which clears away what a broken-off one left.
-    play.step(0, { phase: 'over', t: 0, stop: round.settings.stop });
+    play.step(0, { phase: 'over', t: RUN_ON, stop: round.settings.stop });
     play.apply(1);
     round.reset({ seed, level });
     const { bugs, grip } = LEVELS[level];
@@ -205,6 +206,10 @@ export function createScene(
     /** What the finished stop came to, and null before that. */
     get record() {
       return round.record;
+    },
+    /** Whether the view stays where it is when the car leaves (reduced motion). */
+    set calm(value: boolean) {
+      camRig.controller.calm = value;
     },
     /** The player's inputs, as the screen and the keys give them. */
     player,

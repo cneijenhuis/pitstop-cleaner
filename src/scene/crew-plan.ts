@@ -222,7 +222,7 @@ const STEP_BACK = 0.7;
  * Where the two at the front stand with a hand up: clear of the car, but where even an upright phone shows them to the
  * player who does not turn. `wait`: seconds they stay at the wheel with it before. The others go back to where they waited.
  */
-const BACK: readonly ({ x: number; z: number; wait: number } | undefined)[] = [{ x: -2.3, z: 0.15, wait: 0.1 }, { x: 1.8, z: -0.95, wait: 0.1 }];
+const BACK: readonly ({ x: number; z: number; wait: number } | undefined)[] = [{ x: -2.1, z: 0.1, wait: 0.1 }, { x: 1.8, z: -0.95, wait: 0.1 }];
 
 export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   const { axle, side } = CORNERS[corner]!;

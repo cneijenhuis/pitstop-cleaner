@@ -1,8 +1,8 @@
-import { ARRIVE_TIME, BRAKE_AT, LEAVE_TIME } from '../round/phase.ts';
+import { ARRIVE_TIME, BRAKE_AT, LEAVE_TIME, RUN_ON } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { carLift } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
-import { wayAt, wayPoint } from '../round/way.ts';
+import { goneAfter, wayAt, wayPoint } from '../round/way.ts';
 import type { WayPoint } from '../round/way.ts';
 
 /* Where the car is at a moment of the round, how it is turned and how its wheels stand. Pure. */
@@ -13,9 +13,6 @@ const BRAKE_TIME = ARRIVE_TIME - BRAKE_AT;
 /** Shape of the braking: hard at first, soft at the end. */
 const FADE = 1.4;
 const BRAKE_WAY = (LANE_SPEED * BRAKE_TIME) / (FADE + 1);
-
-/** The car is gone this far of its way after its mark. */
-const LEAVE_WAY = 38.5;
 
 /** Turn of the body about its middle (rad): nose down under braking, up when it pulls away. */
 const DIVE = -0.009;
@@ -39,7 +36,7 @@ const smooth = (a: number, b: number, v: number) => {
 /** Writes into `out`, so that nothing is allocated per frame. */
 export function carPlace(moment: RoundMoment, plan: StopPlan, out: CarPlace): CarPlace {
   const { phase, t } = moment;
-  out.visible = phase !== 'ready' && phase !== 'over';
+  out.visible = phase !== 'ready' && (phase !== 'over' || t < RUN_ON);
   let way = 0;
   out.pitch = 0;
   out.lift = carLift(moment, plan);
@@ -48,9 +45,11 @@ export function carPlace(moment: RoundMoment, plan: StopPlan, out: CarPlace): Ca
     const left = Math.min(1, Math.max(0, (ARRIVE_TIME - t) / BRAKE_TIME));
     way = BRAKE_WAY * left ** (FADE + 1) + LANE_SPEED * Math.min(BRAKE_AT, Math.max(0, BRAKE_AT - t));
     out.pitch = DIVE * smooth(0, 0.15, 1 - left) * smooth(0, 0.35, left);
-  } else if (phase === 'leaving') {
-    way = 0 - LEAVE_WAY * Math.min(1, t / LEAVE_TIME) ** 2;
-    out.pitch = SQUAT * smooth(0, 0.3, t) * (1 - 0.6 * smooth(1, 3, t));
+  } else if (phase === 'leaving' || phase === 'over') {
+    // It does not vanish in the open: it drives on while the round is already over.
+    const gone = phase === 'leaving' ? t : LEAVE_TIME + t;
+    way = 0 - goneAfter(gone);
+    out.pitch = SQUAT * smooth(0, 0.3, gone) * (1 - 0.6 * smooth(1, 3, gone));
   }
   wayAt(way, out);
   return out;
