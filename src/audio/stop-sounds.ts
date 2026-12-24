@@ -27,6 +27,8 @@ const DRIFT = 0.1;
 /** Where the player listens from on the car. Beside it, it is from where he stands. */
 const ON_HOOD = { x: 0, z: -0.5 };
 type Ear = typeof ON_HOOD;
+/** How loud a gun is that does not catch; one at work: 1.05. */
+export const SLIP_LEVEL = 0.5;
 
 const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5 };
 /** Gain of the own engine at level 1, and of its tyres. */
@@ -194,7 +196,7 @@ export class StopSounds {
       source = loop(ctx, this.gunSample, level, cue.rate * 1.25, 0, now);
       source.playbackRate.setValueAtTime(cue.rate * 1.25, now);
       source.playbackRate.linearRampToValueAtTime(cue.rate * 1.6, end);
-      envelope(0.5, 0.01, 0.12);
+      envelope(SLIP_LEVEL, 0.01, 0.12);
     } else if (cue.sound === 'fuel') {
       source = loop(ctx, this.fuelSample, level, 1, 0, now);
       envelope(0.22, 0.15, 0.12);

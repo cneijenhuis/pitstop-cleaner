@@ -367,7 +367,7 @@ export function createCrew(wheels: Wheels) {
     if (s <= 0 || s >= d + 0.35) return;
     const hard = clamp((d - WHEEL_WIGGLE) / 0.5, 0, 1);
     const home = smooth(d - 0.13, d, s);
-    const amp = smooth(0.06, 0.2, s) * (1 - home) * (0.055 + 0.045 * hard);
+    const amp = smooth(0.06, 0.2, s) * (1 - home) * (0.09 + 0.06 * hard);
     const again = hard * Math.sin(Math.PI * clamp((s - 0.36 * d) / (0.3 * d), 0, 1));
     const { axle } = CORNERS[side === CORNERS[0]!.side ? 0 : 1]!;
     if (s < d) wheel.x = side * (axle.x + (0.17 - 0.115 * smooth(0, 0.2, s) + 0.06 * again + 0.008 * hard * Math.sin(23 * s)) * (1 - home));
