@@ -26,7 +26,7 @@ import type { HandPlacement } from '../camera/hand-layout.ts';
 import { createSwing, stepSwing } from '../camera/swing.ts';
 import { SPRAY_DWELL, createReach, eased, stepReach } from '../tools/reach.ts';
 import type { Reach } from '../tools/reach.ts';
-import { isSunny } from './daylight.ts';
+import { isSunny, lampTint } from './daylight.ts';
 import type { LightingParams } from './time-of-day.ts';
 import type { Tool } from '../tools/controls.ts';
 import type { ToolState } from '../tools/tools.ts';
@@ -472,7 +472,8 @@ export function createHands(environment: Texture | null): Hands {
       key.intensity = strong;
       around.intensity = soft;
       // From lamps the colour of the lamps, by day that of the sun.
-      key.color.set(isSunny(p) ? p.sunColor : 0xfff0d8);
+      if (isSunny(p)) key.color.set(p.sunColor);
+      else key.color.set(0xfff0d8).multiply(lampTint(p));
     },
     update(t, dt = 0, yaw = 0, pitch = 0, jumping = false) {
       motion ??= createHandMotion(yaw, pitch);

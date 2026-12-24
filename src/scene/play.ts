@@ -25,6 +25,8 @@ export interface Play {
   readonly shadowsChanged: boolean;
   /** How bright the headlights are at this hour: 1 at dusk. */
   headlights: number;
+  /** Glow of the rear lights as it leaves: 0 at dusk. */
+  tail: number;
 }
 
 /**
@@ -56,6 +58,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
   let frame = 0;
   let blend = 1;
   let glare = 1;
+  let glow = 0;
 
   /** Wheels on the car roll with it. */
   function mounted(since: number): void {
@@ -84,7 +87,8 @@ export function createPlay(car: Car, pit: PitScene): Play {
     car.group.position.set(place.x, place.lift, place.z);
     car.group.rotation.set(place.pitch, place.yaw, 0, 'YXZ');
     // Up close the glare would only hide the car.
-    headlights.shine(phase === 'arriving' ? glare * Math.min(1, Math.max(0, (ARRIVE_TIME - 0.7 - t) / 1.9)) : 0);
+    if (phase === 'arriving') headlights.shine(glare * Math.min(1, Math.max(0, (ARRIVE_TIME - 0.7 - t) / 1.9)));
+    else headlights.shine(phase === 'leaving' || phase === 'over' ? glow * Math.min(1, t / 0.4 + (phase === 'over' ? 1 : 0)) : 0, true);
     carNow.x = place.x;
     carNow.z = place.z;
     for (let i = 0; i < 4; i++) carNow.wheelY[i] = CORNERS[i]!.axle.y + Math.max(0, place.lift - DROOP);
@@ -145,6 +149,12 @@ export function createPlay(car: Car, pit: PitScene): Play {
     },
     set headlights(strength) {
       glare = strength;
+    },
+    get tail() {
+      return glow;
+    },
+    set tail(strength) {
+      glow = strength;
     },
     get shadowsChanged() {
       return changed;

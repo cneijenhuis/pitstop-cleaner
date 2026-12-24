@@ -71,6 +71,20 @@ describe('the hours of a race', () => {
     }
   });
 
+  it('leaves Quick Stop its light, and sets dusk, night and dawn apart from it and from each other', () => {
+    const p = duskLighting();
+    expect([p.pool, p.garage, p.track, p.reflections, p.tail, p.headlights, p.paint.fade]).toEqual([[0.62, 0.75], 1, 1, 1, 0, 1, 1]);
+    const blue = (hex: number) => (hex & 255) / (hex >> 16);
+    // Lamps: warm at dusk, cold at night, as good as off at dawn.
+    expect(blue(night!.floodColor)).toBeGreaterThan(1.1);
+    expect(blue(dusk!.floodColor)).toBeLessThan(blue(p.floodColor));
+    expect(dawn!.floodStrength).toBeLessThan(0.3 * night!.floodStrength);
+    // Beyond the lamps it is far darker at night, and the way out needs the rear lights.
+    expect(night!.paint.sky[1]).toBeLessThan(0.3 * dusk!.paint.sky[1]);
+    for (const dark of [dusk!, night!]) expect(dark.tail).toBeGreaterThan(0.4);
+    for (const day of [afternoon!, noon!]) expect(day.tail).toBe(0);
+  });
+
   it('changes smoothly all around the clock', () => {
     const numbers = (hours: number) => {
       const p = lightingFor(hours);

@@ -36,5 +36,8 @@ describe('the hour in the shaders', () => {
     expect([hourLamps, hourGlow, hourWindows, hourDust, hourTubes, hourCloth].map((u) => u.value)).toEqual([1, 1, 1, 1, 1, 1]);
     expect([hourNight, hourDay, hourSunny, hourClouds].map((u) => u.value)).toEqual([0, 0, 0, 0]);
     expect(hour.hourSunlight.value.toArray()).toEqual([0, 0, 0]);
+    // In the colour and with the falloff it was painted for.
+    expect(hour.hourLamp.value.toArray()).toEqual([1, 1, 1]);
+    expect(hour.hourFade.value).toBe(1);
   });
 });

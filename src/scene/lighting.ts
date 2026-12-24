@@ -105,7 +105,7 @@ function throwShadows(p: LightingParams, spot: SpotLight, sunny: boolean): void 
     spot.position.set(GARAGE * 3.2, 7.2, -2.4);
     spot.color.set(p.floodColor);
     spot.intensity = p.floodStrength * SPOT_K;
-    [spot.distance, spot.decay, spot.angle, spot.penumbra] = [40, 1.6, 0.62, 0.75];
+    [spot.distance, spot.decay, spot.angle, spot.penumbra] = [40, 1.6, ...p.pool];
     shadow.focus = 1;
     [camera.near, camera.far] = [3, 20];
   }
@@ -128,8 +128,8 @@ export function applyLighting(p: LightingParams, rig: LightRig, scene: Scene, re
     rig.sun.intensity = p.floodStrength * SPILL;
     rig.sun.position.set(GARAGE * 34, 34, -14);
   }
-  rig.warm.intensity = p.floodStrength * POINT_WARM_K;
-  rig.cool.intensity = p.floodStrength * POINT_COOL_K;
+  rig.warm.intensity = p.floodStrength * p.garage * POINT_WARM_K;
+  rig.cool.intensity = p.floodStrength * p.track * POINT_COOL_K;
   rig.hemi.color.set(p.skyMiddle).lerp(new Color(p.skyLow), 0.5);
   rig.hemi.groundColor.set(p.groundColor);
   rig.hemi.intensity = p.ambientIntensity;
@@ -137,6 +137,7 @@ export function applyLighting(p: LightingParams, rig: LightRig, scene: Scene, re
   rig.fill.intensity = p.ambientIntensity * 0.1;
   rig.lampMaterial.color.set(p.floodColor).multiplyScalar(1 + p.floodStrength * 0.9);
   scene.fog = new FogExp2(p.fogColor, p.fogDensity);
+  scene.environmentIntensity = p.reflections;
   renderer.toneMappingExposure = p.exposure;
 
   // Sky dome: from the horizon upwards, warmest where the lane leads to; below the horizon it fades to fog.
@@ -191,7 +192,7 @@ export function createEnvironment(renderer: WebGLRenderer, p: LightingParams): T
   // Overhead gantry lights (what the windscreen reflects from the hood) and garage glow.
   panel(8, 0.4, 2.5, 0, 15, -3, p.floodColor, 2.6 * flood);
   panel(3, 0.4, 8, GARAGE * 9, 11, 0, p.floodColor, 2 * flood);
-  panel(0.4, 5, 10, GARAGE * 30, 6, 0, 0xffc27a, 0.8 * flood);
+  panel(0.4, 5, 10, GARAGE * 30, 6, 0, 0xffc27a, 0.8 * flood * p.garage);
   panel(0.4, 3, 12, TRACK * 30, 4, 0, 0x9ec0ff, 0.4 * flood);
 
   const pmrem = generators.get(renderer) ?? new PMREMGenerator(renderer);

@@ -1,4 +1,4 @@
-import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, Vector3 } from 'three';
+import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChunk, Vector3 } from 'three';
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
 import { mulberry32 } from '../dirt/random.ts';
 import type { LightingParams } from './time-of-day.ts';
@@ -17,6 +17,9 @@ export const hour = {
   hourSky: value(new Color(0, 0, 0)),
   hourBounce: value(0),
   hourLamps: value(1),
+  /** Colour of the lamps beside theirs at dusk, for which their light was painted. */
+  hourLamp: value(new Color(1, 1, 1)),
+  hourFade: value(1),
   hourGlow: value(1),
   hourWindows: value(1),
   hourNight: value(0),
@@ -38,6 +41,15 @@ export const hour = {
 /** The sun is the light that throws the shadows if it is stronger than the lamps. */
 export const isSunny = (p: LightingParams) => p.sunIntensity > p.floodStrength;
 
+/** Lamps at dusk. */
+const WARM = new Color(0xfff0d6);
+const tint = new Color();
+/** What the lamps of the hour do to a colour worked out for those at dusk. */
+export function lampTint(p: LightingParams): Color {
+  tint.set(p.floodColor);
+  return tint.setRGB(tint.r / WARM.r, tint.g / WARM.g, tint.b / WARM.b);
+}
+
 export function setHour(p: LightingParams): void {
   const { paint } = p;
   hour.hourSun.value.set(...p.sunDirection);
@@ -45,6 +57,8 @@ export function setHour(p: LightingParams): void {
   hour.hourSky.value.setRGB(...paint.sky);
   hour.hourBounce.value = paint.bounce;
   hour.hourLamps.value = paint.lamps;
+  hour.hourLamp.value.copy(lampTint(p));
+  hour.hourFade.value = paint.fade;
   hour.hourGlow.value = paint.glow;
   hour.hourWindows.value = paint.windows;
   hour.hourNight.value = paint.night;
@@ -109,7 +123,7 @@ export function lightSurroundings(material: Material): void {
     patch(shader, 'vertexShader', '#include <common>', `#include <common>
 attribute vec4 lit;
 attribute vec3 face;
-uniform vec3 hourSun, hourSunlight, hourSky;
+uniform vec3 hourSun, hourSunlight, hourSky, hourLamp;
 uniform float hourBounce, hourLamps, hourGlow, hourWindows, hourNight, hourDay;
 varying vec3 vSunlight, vPlace;
 varying float vGrey;`);
@@ -119,7 +133,7 @@ varying float vGrey;`);
 	vec3 sky = day * ( hourSky * ( 0.55 + 0.45 * face.y ) + hourBounce * hourSunlight * 0.5 * ( 1.0 - face.y ) );
 	// By day everything shines a little, dark asphalt most of all for what it is.
 	float shine = 0.045 * hourDay;
-	vColor.rgb = color * ( sky + vec3( ${LAMP.join(', ')} ) * lit.x * hourLamps + lit.y * mix( hourGlow, hourWindows, window ) + vec3( 1.0, 0.84, 0.58 ) * lit.w * hourNight ) + shine * sky;
+	vColor.rgb = color * ( sky + vec3( ${LAMP.join(', ')} ) * hourLamp * lit.x * hourLamps + lit.y * mix( hourGlow, hourWindows, window ) + vec3( 1.0, 0.84, 0.58 ) * lit.w * hourNight ) + shine * sky;
 	vSunlight = ( color + shine ) * hourSunlight * day * max( 0.0, dot( face, hourSun ) );
 	vPlace = position;
 	vGrey = 0.8 * window * hourDay;`);
@@ -140,12 +154,18 @@ varying float vGrey;`);
 /** Sky at dusk, and the lamps, as they colour what they fall on (linear). */
 export const LAMP = [1.62, 1.42, 1.06] as const;
 
+/** The map of the lamps' light in the colour of the hour, and with its falloff. */
+const LAMP_MAP = ShaderChunk.lights_fragment_maps.replace('lightMapTexel.rgb * lightMapIntensity', () => {
+  return 'pow( lightMapTexel.rgb, vec3( hourFade ) ) * hourLamp * lightMapIntensity';
+});
+
 /** The lane: the light of its lamps is a map; the shadow of the large buildings lies on it. */
 export function lightGround(material: Material): void {
   withHour(material, (shader) => {
     patch(shader, 'vertexShader', '#include <common>', '#include <common>\nvarying vec3 vPlace;');
     patch(shader, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n\tvPlace = position;');
-    patch(shader, 'fragmentShader', '#include <common>', `#include <common>\n${SUNLIGHT}\nuniform float hourSunny;`);
+    patch(shader, 'fragmentShader', '#include <common>', `#include <common>\n${SUNLIGHT}\nuniform float hourSunny, hourFade;\nuniform vec3 hourLamp;`);
+    patch(shader, 'fragmentShader', '#include <lights_fragment_maps>', LAMP_MAP);
     patch(shader, 'fragmentShader', '#include <lights_fragment_end>', `#include <lights_fragment_end>
 	if ( hourSunny > 0.0 ) {
 		float reached = sunlight( vPlace );
@@ -158,8 +178,8 @@ export function lightGround(material: Material): void {
 /** The glow around the lamps, and sparks of light that are there at night only (`night` 1). */
 export function lightGlow(material: Material): void {
   withHour(material, (shader) => {
-    patch(shader, 'vertexShader', '#include <common>', '#include <common>\nattribute float night;\nuniform float hourLamps, hourNight;');
-    patch(shader, 'vertexShader', '#include <color_vertex>', '#include <color_vertex>\n\tvColor.rgb *= mix( hourLamps, hourNight, night );');
+    patch(shader, 'vertexShader', '#include <common>', '#include <common>\nattribute float night;\nuniform float hourLamps, hourNight;\nuniform vec3 hourLamp;');
+    patch(shader, 'vertexShader', '#include <color_vertex>', '#include <color_vertex>\n\tvColor.rgb *= mix( hourLamps * hourLamp, vec3( hourNight ), night );');
   });
 }
 

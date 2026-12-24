@@ -103,6 +103,7 @@ export function createScene(
     pit.ground.lightMapIntensity = LANE_LAMPS * params.paint.lamps;
     car.lampMaterial.color.setScalar(params.headlights);
     play.headlights = params.headlights;
+    play.tail = params.tail;
     hands.light(params, env);
     renderer.shadowMap.needsUpdate = true;
     hour = hours;

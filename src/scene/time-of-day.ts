@@ -29,12 +29,21 @@ export interface LightingParams {
   /** Strength of the garage floodlights in the same units as `sunIntensity`. */
   floodStrength: number;
   floodColor: number;
+  /** The pool of light over our box: half its angle (rad), and how soft its edge is. */
+  pool: [angle: number, soft: number];
+  /** Beside the lamps: the warm light that falls out of our garage, and the cool one from the side of the track. */
+  garage: number;
+  track: number;
+  /** How strongly everything mirrors its surroundings. */
+  reflections: number;
   /** Renderer exposure. */
   exposure: number;
   /** How bright the asphalt and concrete of the lane are beside their look at dusk. */
   ground: number;
   /** Headlights and rear lights: 1 as at dusk. */
   headlights: number;
+  /** Glow of the rear lights around the leaving car. */
+  tail: number;
   /** How brightly dirt on the windscreen shines in the light that falls on it: daylight scatters in it. */
   dust: number;
   /** Light that comes through the cleaner's cloth, seen from inside the car. */
@@ -47,6 +56,8 @@ export interface LightingParams {
     sky: Rgb;
     sun: Rgb;
     bounce: number;
+    /** How fast the lamps' light on the ground falls off towards the track: 1 as at dusk. */
+    fade: number;
     /** Lamps over the working lane; what is lit at dusk by lamps of its own; and windows, rooms and screens. */
     lamps: number;
     glow: number;
@@ -89,13 +100,18 @@ const DUSK_KEY: LightingParams = {
   ambientIntensity: 0.3,
   floodStrength: 1.6,
   floodColor: 0xfff0d6,
+  pool: [0.62, 0.75],
+  garage: 1,
+  track: 1,
+  reflections: 1,
   exposure: 1.0,
   ground: 1,
   headlights: 1,
+  tail: 0,
   dust: 1,
   cloth: 1,
   hands: [2.7, 1.5],
-  paint: { sky: [0.33, 0.37, 0.46], sun: [0, 0, 0], bounce: 0, lamps: 1, glow: 1, windows: 1, night: 0, day: 0, shade: 13.4 },
+  paint: { sky: [0.33, 0.37, 0.46], sun: [0, 0, 0], bounce: 0, fade: 1, lamps: 1, glow: 1, windows: 1, night: 0, day: 0, shade: 13.4 },
 };
 
 /** Hours whose light is given, in order; between two of them it is mixed. Sun: middle of June, 48 degrees north, summer time. */
@@ -108,24 +124,29 @@ const KEYS: readonly LightingParams[] = [
     sunIntensity: 0.1,
     skyTop: 0x03050c,
     skyMiddle: 0x070b18,
-    skyLow: 0x141b32,
-    skyHorizon: 0x2c3250,
+    skyLow: 0x0e1428,
+    skyHorizon: 0x1e2440,
     skyGlow: 0x000000,
     clouds: 0,
     cloudColor: 0x0b1020,
     groundColor: 0x0b0d12,
-    fogColor: 0x1c2136,
+    fogColor: 0x0a0e1c,
     fogDensity: 0.0036,
-    ambientIntensity: 9,
-    floodStrength: 1.75,
-    floodColor: 0xfff0d6,
-    exposure: 1.02,
+    ambientIntensity: 16,
+    floodStrength: 0.92,
+    floodColor: 0xd4e2ff,
+    pool: [0.46, 1],
+    garage: 1.5,
+    track: 4,
+    reflections: 0.7,
+    exposure: 0.95,
     ground: 1,
-    headlights: 1.35,
-    dust: 1,
+    headlights: 1.4,
+    tail: 0.55,
+    dust: 1.35,
     cloth: 0.3,
-    hands: [2.5, 1.05],
-    paint: { sky: [0.13, 0.155, 0.23], sun: [0, 0, 0], bounce: 0, lamps: 1.02, glow: 0.72, windows: 1.05, night: 1, day: 0, shade: 13.4 },
+    hands: [1.9, 0.75],
+    paint: { sky: [0.035, 0.045, 0.085], sun: [0, 0, 0], bounce: 0, fade: 2.2, lamps: 0.5, glow: 0.5, windows: 1.7, night: 1.4, day: 0, shade: 13.4 },
   },
   {
     // Dawn: cold and blue, orange behind the garages, which throw a long shadow.
@@ -134,25 +155,30 @@ const KEYS: readonly LightingParams[] = [
     sunColor: 0xffa060,
     sunIntensity: 0,
     skyTop: 0x2c5a9c,
-    skyMiddle: 0x6c92c8,
-    skyLow: 0xb6b8c8,
-    skyHorizon: 0xeab08c,
+    skyMiddle: 0x7098d0,
+    skyLow: 0xb4b4cc,
+    skyHorizon: 0xf4b088,
     skyGlow: 0xd8641c,
     clouds: 0.34,
     cloudColor: 0xe8b098,
-    groundColor: 0x2a3444,
-    fogColor: 0x98add0,
-    fogDensity: 0.0078,
-    ambientIntensity: 4,
-    floodStrength: 0.72,
+    groundColor: 0x344462,
+    fogColor: 0xaaaac6,
+    fogDensity: 0.0088,
+    ambientIntensity: 6.5,
+    floodStrength: 0.16,
     floodColor: 0xfff0d6,
-    exposure: 1.0,
-    ground: 1.7,
-    headlights: 0.9,
-    dust: 1.4,
+    pool: [0.62, 0.75],
+    garage: 1.5,
+    track: 1,
+    reflections: 1.6,
+    exposure: 0.92,
+    ground: 1.4,
+    headlights: 1.1,
+    tail: 0.35,
+    dust: 1.9,
     cloth: 0.6,
-    hands: [1.7, 2.4],
-    paint: { sky: [0.46, 0.56, 0.74], sun: [2.6, 1.15, 0.42], bounce: 0.08, lamps: 0.26, glow: 0.3, windows: 0.8, night: 0, day: 0.55, shade: 13.4 },
+    hands: [0.7, 2.7],
+    paint: { sky: [0.4, 0.55, 0.86], sun: [4.6, 1.9, 0.55], bounce: 0.08, fade: 1, lamps: 0.05, glow: 0.05, windows: 0.9, night: 0, day: 0.55, shade: 7 },
   },
   {
     // Noon: hard and bright. The sun stands high over the garages; their shadow is kept off the box.
@@ -173,13 +199,18 @@ const KEYS: readonly LightingParams[] = [
     ambientIntensity: 3.4,
     floodStrength: 0.1,
     floodColor: 0xfff0d6,
+    pool: [0.62, 0.75],
+    garage: 1,
+    track: 1,
+    reflections: 1,
     exposure: 0.92,
     ground: 0.78,
     headlights: 0.35,
+    tail: 0,
     dust: 1.5,
     cloth: 1.15,
     hands: [3.4, 1.9],
-    paint: { sky: [0.5, 0.6, 0.78], sun: [1.9, 1.84, 1.7], bounce: 0.35, lamps: 0.04, glow: 0, windows: 0.32, night: 0, day: 1, shade: 3 },
+    paint: { sky: [0.5, 0.6, 0.78], sun: [1.9, 1.84, 1.7], bounce: 0.35, fade: 1, lamps: 0.04, glow: 0, windows: 0.32, night: 0, day: 1, shade: 3 },
   },
   {
     // Late afternoon: warm and clear, from the side of the track.
@@ -200,41 +231,51 @@ const KEYS: readonly LightingParams[] = [
     ambientIntensity: 3,
     floodStrength: 0.15,
     floodColor: 0xfff0d6,
+    pool: [0.62, 0.75],
+    garage: 1,
+    track: 1,
+    reflections: 1,
     exposure: 1.0,
     ground: 1,
     headlights: 0.5,
+    tail: 0,
     dust: 1.7,
     cloth: 1.1,
     hands: [3.2, 1.7],
-    paint: { sky: [0.44, 0.5, 0.62], sun: [1.75, 1.42, 0.98], bounce: 0.3, lamps: 0.08, glow: 0, windows: 0.4, night: 0, day: 1, shade: 13.4 },
+    paint: { sky: [0.44, 0.5, 0.62], sun: [1.75, 1.42, 0.98], bounce: 0.3, fade: 1, lamps: 0.08, glow: 0, windows: 0.4, night: 0, day: 1, shade: 13.4 },
   },
   DUSK_KEY,
   {
     // The last light: the sky burns where the sun has just gone.
     time: 21.75,
     sunDirection: towardsSun(1, 304),
-    sunColor: 0xff7a48,
-    sunIntensity: 0.22,
-    skyTop: 0x10244c,
-    skyMiddle: 0x35507f,
-    skyLow: 0x8a6f86,
-    skyHorizon: 0xd9784a,
-    skyGlow: 0x9a3204,
-    clouds: 0.3,
-    cloudColor: 0x9a5a60,
+    sunColor: 0xff6a3a,
+    sunIntensity: 0.8,
+    skyTop: 0x16244c,
+    skyMiddle: 0x4a4a74,
+    skyLow: 0xa8646a,
+    skyHorizon: 0xf08a4c,
+    skyGlow: 0x8a3a08,
+    clouds: 0.42,
+    cloudColor: 0xe07a58,
     groundColor: 0x101218,
-    fogColor: 0x6a5358,
+    fogColor: 0x70504e,
     fogDensity: 0.005,
-    ambientIntensity: 0.6,
-    floodStrength: 1.7,
-    floodColor: 0xfff0d6,
-    exposure: 1.0,
+    ambientIntensity: 0.7,
+    floodStrength: 1.05,
+    floodColor: 0xffe6c0,
+    pool: [0.62, 0.75],
+    garage: 1.2,
+    track: 1.8,
+    reflections: 1.5,
+    exposure: 0.95,
     ground: 1,
-    headlights: 1.2,
-    dust: 1,
+    headlights: 1.3,
+    tail: 0.45,
+    dust: 1.35,
     cloth: 0.6,
-    hands: [2.6, 1.25],
-    paint: { sky: [0.19, 0.19, 0.27], sun: [0.9, 0.3, 0.1], bounce: 0, lamps: 1.02, glow: 0.8, windows: 1.05, night: 0.45, day: 0, shade: 13.4 },
+    hands: [2.1, 1.4],
+    paint: { sky: [0.22, 0.18, 0.25], sun: [1.3, 0.42, 0.12], bounce: 0, fade: 1.25, lamps: 0.75, glow: 0.8, windows: 1.15, night: 0.45, day: 0, shade: 13.4 },
   },
 ];
 
