@@ -7,7 +7,7 @@ Feedback of the user after playing with the new tyre change: the player jumps fa
 ## What Changes
 
 - **Getting on**: a step or two to the car, then a low hop onto the nose; the way back alike. If a mechanic is just passing, the player lets them pass for a moment instead of jumping over them.
-- **Jogging** crew, with and without wheels. They are done a little before the refuelling.
+- **Jogging** crew, with and without wheels. They are done before the refuelling, raise a hand, and raise it again when the hose is off.
 - **Mishaps**, one to four per stop, from the seed: gun does not catch (loosening or tightening), old wheel sticks, new wheel does not go on. Every new wheel is wiggled onto its hub.
 
 ## Out of scope
