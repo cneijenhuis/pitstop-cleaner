@@ -36,25 +36,37 @@ There SHALL be at least ten prepared angles, still or slowly moving, among them:
 - **THEN** the order of angles differs
 
 ### Requirement: Clear pictures
-In every shot its subject SHALL be in the picture and not hidden for most of the time, in portrait and in landscape. A camera SHALL NOT be inside or cut into the car, a person or a thing, and no missing back of the surroundings SHALL be seen.
+In every shot its subject SHALL be in the picture and not hidden for most of the time, in portrait and in landscape. This holds for the full view; behind the results the picture need not avoid the card. A camera SHALL NOT be inside or cut into the car, a person or a thing, and no missing back of the surroundings SHALL be seen.
 
 #### Scenario: All angles
 - **WHEN** each angle is tried at all moments it may be chosen for, on both formats
 - **THEN** its subject is visible, and nothing comes closer to the camera than 25 cm
 
-### Requirement: Watching and leaving
-The replay SHALL show no numbers and no gauge, only a small label "Replay" and a button to end it. A tap anywhere, the button or Escape SHALL lead back to the results at once, as its end does. The results SHALL be unchanged. If the page is hidden, the replay SHALL stand still until it is seen again.
+### Requirement: Behind the results and in full
+The replay SHALL start by itself behind the results once the car has left, and SHALL start again with newly chosen angles when it is over. "Watch replay" SHALL hide the results and start it from the beginning in full view, with only a small label "Replay" and a button "Results"; no numbers, no gauge. A tap anywhere, the button or Escape SHALL bring the results back at once, while the replay goes on behind them.
 
-#### Scenario: Skipping
-- **WHEN** the player taps in the middle of the replay
-- **THEN** the results are back at once with the same points and pictures, and "Next stop" works as before
+#### Scenario: Straight on
+- **WHEN** the player chooses "Next stop", "Same again" or "Menu" while the replay runs
+- **THEN** it starts as fast as without a replay, and nothing of the replay is left in the scene
+
+#### Scenario: In full and back
+- **WHEN** the player hides the results and taps after a few seconds
+- **THEN** the same results are back, unchanged, and that tap presses no button
+
+#### Scenario: Watched to the end
+- **WHEN** a replay in full view is over
+- **THEN** the results come back by themselves
+
+#### Scenario: Hidden page
+- **WHEN** the page is hidden during a replay
+- **THEN** it stands still and silent until the page is seen again
 
 #### Scenario: Reduced motion
 - **WHEN** the device asks for reduced motion
-- **THEN** all cameras stand still
+- **THEN** no replay starts by itself behind the results, and in full view all cameras stand still
 
 ### Requirement: Sound of the replay
-Guns, wheels, engine, squirts and strokes SHALL be heard in step with the picture and from the side where they are seen. At a cut the sound SHALL NOT click or stop.
+Guns, wheels, engine, squirts and strokes SHALL be heard in step with the picture and from the side where they are seen. Behind the results the replay SHALL be clearly quieter than a stop; in full view it SHALL be as loud as one. At a cut, and when the results are hidden or shown, the sound SHALL NOT click or stop. "Sound off" SHALL hold for the replay too.
 
 #### Scenario: Another place
 - **WHEN** a shot shows the car from the lane side
