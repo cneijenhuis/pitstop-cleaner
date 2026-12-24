@@ -6,4 +6,4 @@
 - [x] 1.4 Movements and sounds of the mishaps, wiggling wheels on. Verify: Vitest for picture and sound in step; pictures.
 - [x] 1.5 Budget, README. Verify: draw calls, time per frame.
 - [x] 1.6 Review. Verify: score.
-- [ ] 1.7 Seen by the user on the phone.
+- [x] 1.7 Seen by the user on the phone.
