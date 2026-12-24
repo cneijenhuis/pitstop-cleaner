@@ -21,8 +21,12 @@ export function writeServiceWorker(dir: string): void {
   const files = listFiles(dir);
   // Over the contents too: index.html, the manifest and the icons keep their names.
   const hash = createHash('sha256');
-  for (const f of files) hash.update(f).update(readFileSync(join(dir, f)));
-  writeFileSync(join(dir, SW_FILE), buildServiceWorker({ cacheName: CACHE_PREFIX + hash.digest('hex').slice(0, 12), files }));
+  const listed = files.map((path) => {
+    const bytes = readFileSync(join(dir, path));
+    hash.update(path).update(bytes);
+    return { path, integrity: `sha256-${createHash('sha256').update(bytes).digest('base64')}` };
+  });
+  writeFileSync(join(dir, SW_FILE), buildServiceWorker({ cacheName: CACHE_PREFIX + hash.digest('hex').slice(0, 12), files: listed }));
 }
 
 export function swPlugin(): Plugin {

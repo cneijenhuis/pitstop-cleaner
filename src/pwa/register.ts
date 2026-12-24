@@ -27,7 +27,10 @@ export interface RegisterEnv {
     | undefined;
   page: Pick<Document, 'addEventListener' | 'visibilityState'>;
   reload(): void;
+  later(fn: () => void, ms: number): void;
 }
+/** A new worker that has not taken over by now never says so: then the page is loaded again anyway. */
+export const RELOAD_AFTER = 3000;
 
 function browser(): RegisterEnv {
   let container: RegisterEnv['container'];
@@ -36,7 +39,7 @@ function browser(): RegisterEnv {
   } catch {
     // Refused.
   }
-  return { prod: import.meta.env.PROD, container, page: document, reload: () => location.reload() };
+  return { prod: import.meta.env.PROD, container, page: document, reload: () => location.reload(), later: (fn, ms) => void setTimeout(fn, ms) };
 }
 
 /**
@@ -53,15 +56,18 @@ export function registerServiceWorker(offer: (load: () => void) => void, env: Re
 
   let asked = false;
   // Only when asked: the first install takes control too.
-  container.addEventListener('controllerchange', () => {
+  const reload = () => {
     if (!asked) return;
     asked = false;
     env.reload();
-  });
+  };
+  container.addEventListener('controllerchange', reload);
   const load = () => {
     const waiting = registration?.waiting;
     if (!waiting) return env.reload();
+    if (asked) return;
     asked = true;
+    env.later(reload, RELOAD_AFTER);
     waiting.postMessage(TAKE_OVER);
   };
   const look = () => {

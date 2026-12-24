@@ -26,9 +26,14 @@ export function canvasHeight(env: CanvasEnv): number | null {
   return extra >= 0 && extra <= 120 ? target : null;
 }
 
-/** Keeps `--canvas-h` right: the viewport shrinks some time after launch, without saying so. */
+/**
+ * Keeps `--canvas-h` right: the viewport shrinks some time after launch, without saying so. What the screen
+ * has below the viewport may not receive taps: `ios-home` on the root and `--gap` keep the controls above it
+ * (see style.css). Once the root is stretched the gap may no longer show, so the largest seen is kept.
+ */
 export function watchStandalone(win: Window = window): void {
   const root = win.document.documentElement;
+  const gap = { portrait: 0, landscape: 0 };
   const sync = () => {
     const height = canvasHeight({
       innerWidth: win.innerWidth,
@@ -36,10 +41,18 @@ export function watchStandalone(win: Window = window): void {
       outerHeight: win.outerHeight,
       screenWidth: win.screen.width,
       screenHeight: win.screen.height,
-      standalone: (win.navigator as { standalone?: boolean }).standalone === true || win.matchMedia('(display-mode: standalone)').matches,
+      // iOS only: elsewhere an installed game's viewport is short because of system bars.
+      standalone: (win.navigator as { standalone?: boolean }).standalone === true,
     });
-    if (height === null) root.style.removeProperty('--canvas-h');
-    else root.style.setProperty('--canvas-h', `${height}px`);
+    root.classList.toggle('ios-home', height !== null);
+    if (height === null) {
+      root.style.removeProperty('--canvas-h');
+      return;
+    }
+    const side = win.innerWidth > win.innerHeight ? 'landscape' : 'portrait';
+    gap[side] = Math.max(gap[side], height - win.innerHeight);
+    root.style.setProperty('--canvas-h', `${height}px`);
+    root.style.setProperty('--gap', `${gap[side]}px`);
   };
   for (const ms of [0, 50, 150, 400, 1000, 2500]) win.setTimeout(sync, ms);
   for (const type of ['resize', 'orientationchange', 'pageshow', 'focus', 'load']) win.addEventListener(type, sync);

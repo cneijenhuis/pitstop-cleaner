@@ -186,7 +186,10 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
       if (!!record !== shown.results) {
         shown.results = !!record;
         screen.hidden = !record;
-        if (record) open(record);
+        if (record) {
+          open(record);
+          next.focus?.({ preventScroll: true });
+        }
       }
       // Greyed until they take a press.
       const ready = !!record && moment.t >= CARD_GUARD;

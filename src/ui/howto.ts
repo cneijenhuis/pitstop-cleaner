@@ -51,6 +51,9 @@ export function createHowto(overlay: HTMLElement, input: Input, close: () => voi
   onPress(screen, close);
 
   return {
+    focus(): void {
+      go.focus({ preventScroll: true });
+    },
     show(open: boolean): void {
       screen.hidden = !open;
     },

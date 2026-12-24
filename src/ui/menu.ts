@@ -28,7 +28,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
     element('span', 'name', b, NAMES[level]);
     return { level, b, best: element('span', 'best', b) };
   });
-  button('primary', panel, 'Play', () => actions.play());
+  const play = button('primary', panel, 'Play', () => actions.play());
   const row = element('div', 'row', panel);
   const sound = button('quiet', row, '', () => actions.sound());
   button('quiet', row, 'How to play', () => actions.help());
@@ -47,6 +47,9 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
     },
     hide(): void {
       screen.hidden = true;
+    },
+    focus(): void {
+      play.focus({ preventScroll: true });
     },
     offerUpdate(): void {
       update.hidden = false;

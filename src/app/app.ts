@@ -27,16 +27,21 @@ export interface AppOptions {
   sound: { on: boolean; paused: boolean };
   /** The windscreen of a new round. */
   seed: () => number;
-  /** False where the address changes the rounds: they set no best. */
-  counts: boolean;
+  /** The address's parameters. */
+  search: string;
   input: Input;
+  /** Replaced in tests. */
+  register?: typeof registerServiceWorker;
 }
 
 /** The parameters that make a round another one than everybody else's. */
-export const CHANGING = ['seed', 'dirt', 'stop', 'debug'];
+const CHANGING = ['seed', 'dirt', 'stop', 'debug'];
 
 export function createApp(options: AppOptions) {
   const { overlay, sound } = options;
+  const query = new URLSearchParams(options.search);
+  // A round the address has changed sets no best.
+  const counts = !CHANGING.some((name) => query.has(name));
   const storage = createStorage();
   const saved: Saved = storage.load();
   // Before the first gesture, so that a silent game makes no sound at all.
@@ -72,7 +77,7 @@ export function createApp(options: AppOptions) {
     help,
   });
   const howto = createHowto(overlay, options.input, () => send('close'));
-  const worker = registerServiceWorker((apply) => {
+  const worker = (options.register ?? registerServiceWorker)((apply) => {
     load = apply;
     menu.offerUpdate();
   });
@@ -85,6 +90,14 @@ export function createApp(options: AppOptions) {
     able = flow.screen === 'playing' && game.round.phase !== 'over';
     pause.show(flow.screen === 'paused', able, saved.sound);
     howto.show(flow.screen === 'howto');
+    overlay.classList.toggle('covered', flow.screen === 'menu' || flow.screen === 'howto' || flow.screen === 'paused');
+  }
+
+  /** The main button of the screen that has come up, for keys and screen readers. */
+  function focus(): void {
+    if (flow.screen === 'menu') menu.focus();
+    else if (flow.screen === 'paused') pause.focus();
+    else if (flow.screen === 'howto') howto.focus();
   }
 
   function send(event: FlowEvent): void {
@@ -106,7 +119,22 @@ export function createApp(options: AppOptions) {
     // A focused button of the screen that goes would take the next Space or Enter.
     (document.activeElement as HTMLElement | null)?.blur?.();
     show();
+    focus();
   }
+
+  // A finger's drag over a screen must not move the page (in iOS home-screen mode it is higher than the
+  // viewport), except where a panel has to scroll.
+  overlay.addEventListener(
+    'touchmove',
+    (e) => {
+      const panel = (e.target as Element).closest?.('.panel');
+      if (!panel || panel.scrollHeight <= panel.clientHeight) e.preventDefault();
+    },
+    { passive: false },
+  );
+  // Whether keys or a pointer were used last, for the focus ring.
+  window.addEventListener('keydown', () => overlay.classList.toggle('keys', true), true);
+  window.addEventListener('pointerdown', () => overlay.classList.toggle('keys', false), true);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && game.round.phase !== 'over') send('hidden');
@@ -119,7 +147,7 @@ export function createApp(options: AppOptions) {
   return {
     /** For the results: keeps a new best, and says so. */
     best(points: number, grade: Grade): boolean {
-      if (!options.counts || !improve(saved, saved.level, points, grade)) return false;
+      if (!counts || !improve(saved, saved.level, points, grade)) return false;
       storage.save(saved);
       return true;
     },
@@ -127,6 +155,7 @@ export function createApp(options: AppOptions) {
     attach(scene: Game): void {
       game = scene;
       show();
+      focus();
     },
     /** Whether the game's time runs. */
     get frozen(): boolean {

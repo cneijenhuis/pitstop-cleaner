@@ -34,7 +34,8 @@ This file only holds how we work and what is easy to get wrong.
   caches). It takes over on the menu's button or after the app is closed; say so when shipping. Test an update twice
   in a row before shipping a change to it. The icons in `public/icons/` are placeholders until the user's come.
 - iOS home-screen mode reports a viewport shorter than the screen: `src/pwa/standalone.ts` sets `--canvas-h`. Keep
-  its decision the same in both states, or it flickers.
+  its decision the same in both states, or it flickers. Taps may not arrive below that viewport: anything to
+  press keeps `--below` from the bottom (src/style.css).
 
 ## Preferences
 - Red is only for errors (never a fill elsewhere). Short answers. When a sensible default exists, state

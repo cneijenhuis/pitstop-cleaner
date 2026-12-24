@@ -6,7 +6,7 @@ import { parseDirtParams } from './dirt/params.ts';
 import { createSound } from './audio/sound.ts';
 import { createScene } from './scene.ts';
 import { parseStop } from './round/round.ts';
-import { CHANGING, createApp } from './app/app.ts';
+import { createApp } from './app/app.ts';
 import { watchStandalone } from './pwa/standalone.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -14,12 +14,11 @@ const overlay = document.getElementById('overlay') as HTMLElement;
 // A new windscreen for every stop, unless the address fixes it.
 const dirt = () => parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32));
 const sound = createSound();
-const query = new URLSearchParams(location.search);
 const app = createApp({
   overlay,
   sound,
   seed: () => dirt().seed,
-  counts: !CHANGING.some((name) => query.has(name)),
+  search: location.search,
   input: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse',
 });
 const game = createScene(canvas, dirt(), overlay, {

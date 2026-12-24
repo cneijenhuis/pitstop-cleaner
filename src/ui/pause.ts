@@ -23,7 +23,7 @@ export function createPause(overlay: HTMLElement, actions: PauseActions) {
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Paused');
   element('h2', '', panel, 'Paused');
-  button('primary', panel, 'Go on', () => actions.resume());
+  const go = button('primary', panel, 'Go on', () => actions.resume());
   button('outline', panel, 'Start again', () => actions.restart());
   button('outline', panel, 'Menu', () => actions.menu());
   const row = element('div', 'row', panel);
@@ -31,6 +31,9 @@ export function createPause(overlay: HTMLElement, actions: PauseActions) {
   button('quiet', row, 'How to play', () => actions.help());
 
   return {
+    focus(): void {
+      go.focus({ preventScroll: true });
+    },
     /** `open`: the pause screen; `able`: the corner button. */
     show(open: boolean, able: boolean, soundOn: boolean): void {
       screen.hidden = !open;

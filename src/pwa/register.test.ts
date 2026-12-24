@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { registerServiceWorker } from './register.ts';
+import { RELOAD_AFTER, registerServiceWorker } from './register.ts';
 import type { RegisterEnv } from './register.ts';
 import { TAKE_OVER } from './sw-source.ts';
 
@@ -21,6 +21,7 @@ function setup({ controller = {} as unknown, prod = true, register }: { controll
     },
     page: { visibilityState: 'visible' as const, addEventListener: (type: string, listener: () => void) => void (listeners[type] = listener) },
     reload: vi.fn(),
+    later: vi.fn<(fn: () => void, ms: number) => void>(),
   };
   const offer = vi.fn<(load: () => void) => void>();
   const worker = registerServiceWorker(offer, env as unknown as RegisterEnv);
@@ -52,6 +53,21 @@ describe('registering the worker', () => {
     s.offer.mock.calls[0]![0]();
     expect(s.waiting.postMessage).toHaveBeenCalledWith(TAKE_OVER);
     s.listeners.controllerchange!();
+    s.listeners.controllerchange!();
+    expect(s.env.reload).toHaveBeenCalledOnce();
+  });
+
+  it('reloads after a while if the new worker never says it took over, and only once', async () => {
+    const s = setup();
+    await settled();
+    s.arrive();
+    const load = s.offer.mock.calls[0]![0];
+    load();
+    load();
+    expect(s.env.later).toHaveBeenCalledOnce();
+    expect(s.env.later.mock.calls[0]![1]).toBe(RELOAD_AFTER);
+    expect(s.env.reload).not.toHaveBeenCalled();
+    s.env.later.mock.calls[0]![0]();
     s.listeners.controllerchange!();
     expect(s.env.reload).toHaveBeenCalledOnce();
   });

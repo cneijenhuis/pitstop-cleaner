@@ -10,13 +10,20 @@ function boot(cacheName = `${CACHE_PREFIX}new`, stores = new Map<string, Map<str
   const listeners: Record<string, (e: unknown) => void> = {};
   const network = new Map<string, string>();
   const asked: string[] = [];
+  /** How each file was asked for, and what the HTTP cache would hand out without being bypassed. */
+  const options: ({ cache?: string; integrity?: string } | undefined)[] = [];
   let online = true;
-  const fetch = async (request: string | { url: string }) => {
+  let broken = false;
+  const fetch = async (request: string | { url: string }, init?: { cache?: string; integrity?: string }) => {
     const url = at(typeof request === 'string' ? request : request.url);
     asked.push(url);
+    options.push(init);
     if (!online) throw new TypeError('offline');
     const body = network.get(url.split('?')[0]!);
-    return { ok: body !== undefined, status: body === undefined ? 404 : 200, body };
+    // As the browser: a body that does not match the hash is refused. The hash here is the body itself.
+    if (init?.integrity && init.integrity !== `sha256-${body}`) throw new TypeError('integrity');
+    const response = { ok: body !== undefined, status: body === undefined ? 404 : 200, body, clone: () => response };
+    return response;
   };
   const key = (request: string | { url: string }, ignoreSearch = false) => {
     const url = at(typeof request === 'string' ? request : request.url);
@@ -24,6 +31,7 @@ function boot(cacheName = `${CACHE_PREFIX}new`, stores = new Map<string, Map<str
   };
   const caches = {
     async open(name: string) {
+      if (broken) throw new Error('UnknownError');
       const store = stores.get(name) ?? new Map<string, string>();
       stores.set(name, store);
       return {
@@ -38,12 +46,13 @@ function boot(cacheName = `${CACHE_PREFIX}new`, stores = new Map<string, Map<str
     delete: async (name: string) => stores.delete(name),
   };
   const self = {
-    location: { origin: 'https://player.test' },
+    location: { origin: 'https://player.test', href: at('sw.js') },
     clients: { claim: vi.fn(async () => {}) },
     skipWaiting: vi.fn(),
     addEventListener: (type: string, listener: (e: unknown) => void) => void (listeners[type] = listener),
   };
-  new Function('self', 'caches', 'fetch', buildServiceWorker({ cacheName, files: FILES }))(self, caches, fetch);
+  const files = FILES.map((path) => ({ path, integrity: `sha256-new ${path}` }));
+  new Function('self', 'caches', 'fetch', buildServiceWorker({ cacheName, files }))(self, caches, fetch);
   const lifecycle = (type: string) => {
     let done: Promise<unknown> = Promise.resolve();
     listeners[type]!({ waitUntil: (p: Promise<unknown>) => (done = p) });
@@ -51,11 +60,29 @@ function boot(cacheName = `${CACHE_PREFIX}new`, stores = new Map<string, Map<str
   };
   const get = async (url: string, mode = 'no-cors', method = 'GET') => {
     let answer: Promise<{ body?: string }> | undefined;
-    listeners.fetch!({ request: { url: at(url), mode, method }, respondWith: (p: Promise<{ body?: string }>) => (answer = p) });
-    return answer && (await answer).body;
+    let rest: Promise<unknown> | undefined;
+    listeners.fetch!({
+      request: { url: at(url), mode, method },
+      respondWith: (p: Promise<{ body?: string }>) => (answer = p),
+      waitUntil: (p: Promise<unknown>) => (rest = p),
+    });
+    const body = answer && (await answer).body;
+    await rest;
+    return body;
   };
-  for (const f of ['', ...FILES]) network.set(at(f), `new ${f}`);
-  return { listeners, self, stores, network, asked, lifecycle, get, offline: () => (online = false) };
+  for (const f of ['', ...FILES]) network.set(at(f), `new ${f || 'index.html'}`);
+  return {
+    listeners,
+    self,
+    stores,
+    network,
+    asked,
+    options,
+    lifecycle,
+    get,
+    offline: (off = true) => (online = !off),
+    breakCache: () => (broken = true),
+  };
 }
 
 describe('the service worker', () => {
@@ -64,6 +91,7 @@ describe('the service worker', () => {
     await sw.lifecycle('install');
     expect([...sw.stores.get(`${CACHE_PREFIX}new`)!.keys()].sort()).toEqual(['', ...FILES].map(at).sort());
     expect(sw.asked.every((url) => url.endsWith(`?v=${CACHE_PREFIX}new`))).toBe(true);
+    expect(sw.options.every((o) => o?.cache === 'reload')).toBe(true);
     const broken = boot();
     broken.network.delete(at('assets/index-1a.js'));
     await expect(broken.lifecycle('install')).rejects.toThrow('404');
@@ -92,12 +120,38 @@ describe('the service worker', () => {
     const sw = boot();
     await sw.lifecycle('install');
     sw.offline();
-    expect(await sw.get('', 'navigate')).toBe('new ');
-    expect(await sw.get('?debug&seed=3', 'navigate')).toBe('new ');
+    expect(await sw.get('', 'navigate')).toBe('new index.html');
+    expect(await sw.get('?debug&seed=3', 'navigate')).toBe('new index.html');
     expect(await sw.get('sounds.html', 'navigate')).toBe('new sounds.html');
     expect(await sw.get('somewhere', 'navigate')).toBe('new index.html');
     expect(await sw.get('assets/index-1a.js')).toBe('new assets/index-1a.js');
     await expect(sw.get('assets/gone.js')).rejects.toThrow('offline');
+  });
+
+  it('goes to the network when the cache fails', async () => {
+    const sw = boot();
+    await sw.lifecycle('install');
+    sw.breakCache();
+    expect(await sw.get('', 'navigate')).toBe('new index.html');
+    expect(await sw.get('assets/index-1a.js')).toBe('new assets/index-1a.js');
+  });
+
+  it('refills a cache that was thrown away, with the files of this build only', async () => {
+    const sw = boot();
+    await sw.lifecycle('install');
+    sw.stores.clear();
+    expect(await sw.get('', 'navigate')).toBe('new index.html');
+    sw.offline();
+    for (const f of FILES) expect(await sw.get(f)).toBe(`new ${f}`);
+
+    // The site has moved on: the new page is shown, but not kept with the old build.
+    sw.offline(false);
+    sw.stores.clear();
+    sw.network.set(at(''), 'newer');
+    sw.network.set(at('index.html'), 'newer');
+    expect(await sw.get('', 'navigate')).toBe('newer');
+    const kept = sw.stores.get(`${CACHE_PREFIX}new`)!;
+    expect([...kept.keys()].sort()).toEqual(FILES.filter((f) => f !== 'index.html').map(at).sort());
   });
 
   it('leaves other requests to the browser', async () => {
