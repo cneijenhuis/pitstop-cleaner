@@ -2,6 +2,7 @@ import { BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, P
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InputTarget } from './camera/input.ts';
 import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './round/phase.ts';
+import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
@@ -190,6 +191,21 @@ describe('scene wiring of the round', () => {
     player.hopOff();
     steps(11 * 60);
   }
+
+  it('records the stop as it is played, so that a replay ends with the same windscreen and record', () => {
+    const scene = arrived(10);
+    expect(scene.game.recording).toBeNull();
+    play(scene);
+    const { game } = scene;
+    expect(game.record!.coverage).toBeGreaterThan(0);
+    const player = createPlayer(game.recording!);
+    player.seek(Infinity);
+    for (const field of ['dust', 'bugs', 'rubber', 'smear', 'fluid'] as const) expect(player.grid[field], field).toEqual(game.grid[field]);
+    expect(player.record).toEqual(game.record);
+    // The next stop takes the room.
+    game.idle();
+    expect(game.recording).toBeNull();
+  });
 
   it('shows the car and the crew the moment of every step', () => {
     seen.play.mockClear();

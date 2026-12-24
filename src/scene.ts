@@ -18,6 +18,7 @@ import { LEVELS } from './dirt/levels.ts';
 import type { Level } from './dirt/levels.ts';
 import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
 import { RUN_ON } from './round/phase.ts';
+import { createRecorder } from './replay/recording.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
 import { createRoundUi } from './ui/round-ui.ts';
@@ -87,6 +88,7 @@ export function createScene(
   const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   const controls = new Controls();
   const tools = new Tools(grid);
+  const recorder = createRecorder();
   const round = new Round({ stop: options.stop ?? DEFAULT_STOP, dirtiness: dirt.dirtiness, seed: dirt.seed }, () => ({
     coverage: coverage(grid),
     quality: quality(grid),
@@ -105,6 +107,7 @@ export function createScene(
   /** The same pit box, ready again: a windscreen in the same grid and textures, the player beside the car. */
   function prepare(seed: number, level: Level): void {
     // The crew and wheels first see the last stop over, which clears away what a broken-off one left.
+    recorder.drop();
     play.step(0, { phase: 'over', t: RUN_ON, stop: round.settings.stop });
     play.apply(1);
     round.reset({ seed, level });
@@ -123,6 +126,7 @@ export function createScene(
   function begin(seed: number, level: Level): void {
     prepare(seed, level);
     round.start();
+    recorder.start(round.settings, before);
     ui?.cover();
   }
   const current = (): Level => round.settings.level ?? 'normal';
@@ -137,10 +141,14 @@ export function createScene(
     },
     // Lifting a thumb that rested on the screen is no attempt to jump at a car still driving in.
     tap: (slow) => {
-      if (!paused && (!slow || round.phase !== 'arriving')) round.jump();
+      if (paused || (slow && round.phase === 'arriving')) return;
+      recorder.jump();
+      round.jump();
     },
     hopOff: () => {
-      if (!paused) round.hopOff();
+      if (paused) return;
+      recorder.hopOff();
+      round.hopOff();
     },
     confirm: () => {
       if (!paused) nextStop();
@@ -175,15 +183,17 @@ export function createScene(
     if (camRig.controller.currentPhase !== 'hood') controls.release();
     const { action, at, moves, squirts, reset } = controls.take();
     const view = screen();
-    if (reset) tools.clear();
-    for (const point of squirts) {
+    const input = {
+      reset,
       // A press beside the glass is no squirt, and keeps no other one waiting.
-      const hit = screenToGlass(view, point);
-      if (hit) tools.squirt(hit);
-    }
-    // Both ends of a move are aimed with one pose, so head bob alone never moves the cloth.
-    const strokes = moves.flatMap(([from, to]) => glassSegments(view, from, to));
-    tools.step(dt, action === 'wipe', at && screenToGlass(view, at), strokes);
+      squirts: squirts.flatMap((point) => screenToGlass(view, point) ?? []),
+      wiping: action === 'wipe',
+      aim: at && screenToGlass(view, at),
+      // Both ends of a move are aimed with one pose, so head bob alone never moves the cloth.
+      strokes: moves.flatMap(([from, to]) => glassSegments(view, from, to)),
+    };
+    const { currentPhase } = camRig.controller;
+    recorder.step(tools, input, currentPhase === 'hood' ? (controls.bottleHeld ? 'spray' : controls.active) : null, round.phase, dt);
   }
 
   let time = 0;
@@ -206,6 +216,10 @@ export function createScene(
     /** What the finished stop came to, and null before that. */
     get record() {
       return round.record;
+    },
+    /** The inputs of the last stop, once the car has left: for its replay. */
+    get recording() {
+      return recorder.recording;
     },
     /** Whether the view stays where it is when the car leaves (reduced motion). */
     set calm(value: boolean) {
