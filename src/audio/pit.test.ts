@@ -347,6 +347,27 @@ describe('sounds of the stop', () => {
     expect(s.playing().length).toBeLessThanOrEqual(1);
   });
 
+  it('lets a knock go over 20 ms when the box is hushed, not cut', () => {
+    const fake = fakeContext();
+    const ramps: [number, number][] = [];
+    const create = fake.ctx.createGain.bind(fake.ctx);
+    fake.ctx.createGain = () => {
+      const made = create();
+      made.gain.linearRampToValueAtTime = (value: number, at: number) => (ramps.push([value, at]), made.gain);
+      return made;
+    };
+    const stop = new StopSounds(fake.ctx, motorParts({ duration: 23 } as AudioBuffer), fake.ctx.createGain());
+    const knock = crewCues(stopPlan(30)).shots[0]!;
+    stop.update(1, moment('stopped', knock.at - 0.01), 0);
+    fake.advance(1.02);
+    stop.update(1.02, moment('stopped', knock.at + 0.01), 0);
+    const shot = fake.sources.find((s) => (s.buffer as { duration: number } | null) && s.to > 1.02 && !(s as unknown as { loop: boolean }).loop)!;
+    ramps.length = 0;
+    stop.hush(1.03);
+    expect(shot.to).toBeCloseTo(1.05);
+    expect(ramps).toContainEqual([0, expect.closeTo(1.05)]);
+  });
+
   it('plays nothing late after a page hidden for a minute', () => {
     const s = setup();
     s.run('stopped', 0, 1.3);
@@ -428,6 +449,28 @@ describe('where the stop is heard from', () => {
     const t = setup();
     for (let i = 0; i < 6; i++) t.step({ ...moment('stopped', ignited + i / 60), aboard: true });
     expect(last(t)).toBeCloseTo(0, 6);
+  });
+
+  it('hears from where a camera is, and moves what runs over at a cut', () => {
+    const s = setup();
+    const hose = crewCues(stopPlan(30)).lasting.find((c) => c.sound === 'fuel')!.place;
+    const from = stopPlan(30).fuel.from + 0.1;
+    let now = 1;
+    /** As `step`, heard from a place of its own. */
+    const hear = (t: number, ear: { x: number; z: number }, yaw: number) => {
+      s.advance((now += 1 / 60));
+      s.stop.update(now, moment('stopped', t), yaw, ear);
+    };
+    hear(from, { x: 0, z: -6 }, 0);
+    const fuel = s.panners.at(-1)!;
+    expect(fuel.value).toBeCloseTo(panAt(hose.x, hose.z + 6, 0), 3);
+    // The same camera object, now on the other side of the car and turned round.
+    const ear = { x: -3, z: 2 };
+    hear(from + 1 / 60, ear, 0);
+    expect(fuel.value).toBeCloseTo(panAt(hose.x + 3, hose.z - 2, 0), 3);
+    ear.z = -6;
+    hear(from + 2 / 60, ear, Math.PI);
+    expect(fuel.value).toBeCloseTo(panAt(hose.x + 3, hose.z + 6, Math.PI), 3);
   });
 
   it('hears the leaving car from where the player stands, on its way out of the box', () => {

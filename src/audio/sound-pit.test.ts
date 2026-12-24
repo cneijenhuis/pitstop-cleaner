@@ -31,7 +31,7 @@ describe('the pit around the tools', () => {
     const tools: ToolState = { action: 'wipe', aim: null, direction: { x: 1, y: 0 }, speed: 0, dryness: 0, wetness: 0, grime: 0 };
     const moment = { phase: 'stopped', t: 2, stop: 30 } as const;
     sound.update(1 / 60, tools, moment, 0.5);
-    expect(pit.update).toHaveBeenLastCalledWith(true, moment, 0.5);
+    expect(pit.update).toHaveBeenLastCalledWith(true, moment, 0.5, undefined);
     sound.paused = true;
     expect(pit.hush).toHaveBeenCalledTimes(1);
     sound.paused = false;

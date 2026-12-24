@@ -63,8 +63,12 @@ function setup(round: Round) {
   return { overlay, ui, actions, hint, screen, total, radio, list, canvas, before, after, same, next };
 }
 
-const release = (to: Fake, pointerType: string, clientX = 10) =>
+const release = (to: Fake, pointerType: string, clientX = 10) => {
+  to.dispatchEvent(new Event('pointerdown'));
   to.dispatchEvent(Object.assign(new Event('pointerup'), { pointerType, clientX, clientY: 10 }));
+};
+/** As a keyboard clicks: without a pointer. */
+const keyed = () => Object.assign(new Event('click'), { detail: 0 });
 
 describe('the round on screen', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -126,9 +130,43 @@ describe('the round on screen', () => {
     expect(putImageData).toHaveBeenCalledTimes(2);
     expect(drawn()).toEqual(glassPixels(actions.before));
     expect([before.attributes['aria-pressed'], canvas.attributes['aria-label']]).toEqual(['true', expect.stringContaining('before')]);
-    after.dispatchEvent(new Event('click'));
+    after.dispatchEvent(keyed());
     expect(putImageData).toHaveBeenCalledTimes(3);
     expect(drawn()).toEqual(glassPixels(actions.after));
+  });
+
+  it('hides the results while the replay is watched, and a tap or a key brings them back', () => {
+    const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured);
+    vi.stubGlobal('document', { createElement: () => new Fake() });
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    let full = false;
+    const actions = { ...results(), watch: vi.fn(() => void (full = true)), watching: () => full, back: vi.fn(() => void (full = false)) };
+    const overlay = new Fake();
+    const ui = createRoundUi(overlay as unknown as HTMLElement, round, actions);
+    const [, screen, watching] = overlay.children as [Fake, Fake, Fake];
+    const [panel] = screen.children as [Fake];
+    const buttons = panel.children[4]!;
+    const watch = buttons.children[3]!;
+    expect([watch.textContent, watch.hidden]).toEqual(['Watch replay', false]);
+    round.start();
+    for (let i = 0; i < 18 * 60; i++) round.step(1 / 60);
+    ui.update();
+    release(watch, 'touch');
+    ui.update();
+    expect([screen.hidden, watching.hidden]).toEqual([true, false]);
+    release(watching, 'touch');
+    ui.update();
+    expect([screen.hidden, watching.hidden, actions.back.mock.calls.length]).toEqual([false, true, 1]);
+    const escape = (repeat: boolean) => window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Escape', repeat }));
+    escape(false);
+    expect(actions.back).toHaveBeenCalledTimes(2);
+    // Held down it counts once, and after the screens are gone not at all.
+    escape(true);
+    ui.dispose();
+    escape(false);
+    expect(actions.back).toHaveBeenCalledTimes(2);
+    expect(actions.next).not.toHaveBeenCalled();
   });
 
   it('says so when the player jumps too early', () => {
