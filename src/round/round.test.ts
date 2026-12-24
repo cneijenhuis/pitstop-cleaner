@@ -228,6 +228,23 @@ describe('round', () => {
   });
 });
 
+describe('the player aboard', () => {
+  it('is told from the jump onto the car until the jump off it begins', () => {
+    const { round, run, until, arrive } = setup();
+    expect(round.moment.aboard).toBeFalsy();
+    arrive();
+    expect(round.moment.aboard).toBeFalsy();
+    round.jump();
+    run(DT);
+    expect(round.moment.aboard).toBe(true);
+    until(() => round.stance.at === 'hood');
+    expect(round.moment.aboard).toBe(true);
+    round.hopOff();
+    run(DT);
+    expect(round.moment.aboard).toBeFalsy();
+  });
+});
+
 describe('stop parameter', () => {
   it('takes 20 to 120 seconds and ignores the rest', () => {
     expect(parseStop('?stop=20')).toBe(20);

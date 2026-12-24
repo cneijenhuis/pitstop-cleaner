@@ -1,7 +1,7 @@
 import { BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InputTarget } from './camera/input.ts';
-import { ARRIVE_TIME, LEAVE_TIME } from './round/phase.ts';
+import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './round/phase.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
@@ -350,7 +350,10 @@ describe('scene wiring of the screens', () => {
     controls.press(1, { x: 140, y: 420 });
     controls.move(1, { x: 260, y: 420 });
     steps(1);
+    seen.play.mockClear();
     game.idle();
+    // The crew, the wheels and a car still driving on are cleared away first.
+    expect(seen.play.mock.calls[0]![1]).toMatchObject({ phase: 'over', t: RUN_ON });
     expect(game.round.phase).toBe('ready');
     expect([...game.grid.dust]).toEqual(fresh);
     game.begin(game.seed, 'normal');

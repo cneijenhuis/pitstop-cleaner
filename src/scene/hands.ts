@@ -58,6 +58,8 @@ const RELEASE_TIME = 0.2;
 
 /** How low a hand goes while the other one works, in steps of `restingPlace`. */
 const OUT_OF_THE_WAY = -2;
+/** Seconds in which the hands come together again on the hood, or part beside the car. */
+const BESIDE_TIME = 0.35;
 
 export interface Hands {
   scene: Scene;
@@ -271,7 +273,7 @@ export function createHands(environment: Texture | null): Hands {
   let motion: HandMotion | null = null;
   let before = 0;
   let now = 0;
-  let { left: l, right: r } = handLayout(1, 60);
+  let { left: l, right: r, aside } = handLayout(1, 60);
   let pulled = 0;
 
   // The two hands on their way between corner and glass.
@@ -283,6 +285,9 @@ export function createHands(environment: Texture | null): Hands {
   /** -1 with the bottle active, 1 with the cloth, 0 away from the hood; and one step earlier. */
   let choice = 0;
   let prevChoice = 0;
+  /** 1 beside the car, 0 on its hood; and one step earlier. */
+  let beside = 1;
+  let prevBeside = 1;
   let squeezed = 0;
   let prevSqueezed = 0;
   let drawnSqueeze = 0;
@@ -318,9 +323,12 @@ export function createHands(environment: Texture | null): Hands {
    * The resting place of a hand into `corner`: idle sway, dip and lag, and whether its tool is chosen. While the
    * other hand works, it goes lower still and leaves the view of the glass free.
    */
-  function rest(base: HandPlacement, turn: Quaternion, wrist: { side: number; back: number }, phase: number, chosen: number, alpha: number): void {
+  function rest(base: HandPlacement, side: -1 | 1, turn: Quaternion, wrist: { side: number; back: number }, phase: number, chosen: number, alpha: number): void {
     const t = between(before, now, alpha);
     restingPlace(base, chosen, spot);
+    const out = eased(between(prevBeside, beside, alpha));
+    spot.x += side * aside.x * out;
+    spot.y += aside.y * out;
     // The answer to the body scales with the hands, so that it looks the same on narrow screens.
     corner.position.set(
       spot.x + Math.sin(t * 0.9 + phase) * 0.002 + (motion ? motionX(motion, alpha) : 0) * base.scale,
@@ -344,7 +352,7 @@ export function createHands(environment: Texture | null): Hands {
   const amount = (reach: Reach, alpha: number) => eased(between(reach.prevK, reach.k, alpha));
 
   function placeRight(alpha: number): void {
-    rest(r, holdTurn, HOLD_WRIST, 1.7, between(between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(spraying, alpha)), alpha);
+    rest(r, 1, holdTurn, HOLD_WRIST, 1.7, between(between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(spraying, alpha)), alpha);
     corner.position.add(scratch.copy(fist).multiplyScalar(corner.scale).applyQuaternion(holdTurn));
     const k = amount(wiping, alpha);
     const open = eased(between(wiping.prevOpen, wiping.open, alpha));
@@ -395,7 +403,7 @@ export function createHands(environment: Texture | null): Hands {
   }
 
   function placeLeft(alpha: number): void {
-    rest(l, gripTurn, GRIP_WRIST, 0, between(-between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(wiping, alpha)), alpha);
+    rest(l, -1, gripTurn, GRIP_WRIST, 0, between(-between(prevChoice, choice, alpha), OUT_OF_THE_WAY, amount(wiping, alpha)), alpha);
     const k = amount(spraying, alpha);
     const x = between(spraying.prevX, spraying.x, alpha);
     const y = between(spraying.prevY, spraying.y, alpha);
@@ -440,6 +448,7 @@ export function createHands(environment: Texture | null): Hands {
     const layout = handLayout(aspect, fovY);
     l = layout.left;
     r = layout.right;
+    aside = layout.aside;
     placeLeft(1);
     placeRight(1);
   }
@@ -486,6 +495,8 @@ export function createHands(environment: Texture | null): Hands {
       const wanted = tool === null ? 0 : tool === 'cloth' ? 1 : -1;
       choice += (wanted - choice) * (1 - Math.exp(-dt / CHOICE_TIME));
       if (Math.abs(wanted - choice) < 0.002) choice = wanted;
+      prevBeside = beside;
+      beside = onHood ? Math.max(0, beside - dt / BESIDE_TIME) : Math.min(1, beside + dt / BESIDE_TIME);
       prevSqueezed = squeezed;
       stepSwing(
         swing,

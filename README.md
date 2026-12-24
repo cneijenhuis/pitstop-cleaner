@@ -44,8 +44,9 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 5. Two pairs change the wheels, one at the front, one at the rear: the gun mechanic takes the old wheel off, the
    carrier puts the new one on, then they go round to the other side. Each gun mechanic raises a hand after the
    second wheel. Then the car is let down, and the car controller, who watches them, lifts the board before the
-   nose; while you are still on the car it stays down. The car turns out into the lane again, and the view turns
-   after it.
+   nose; while you are still on the car it stays down. The car turns out into the lane again and drives off, and
+   the view turns after it, letting go of where you had looked. Drag during that and the view stays yours; with
+   "reduce motion" set on the device it does not turn at all.
 6. When the car has left, the results show (see below). "Next stop" (or Enter or Space) brings a new
    windscreen, "Same again" the same one; either starts at once. "Menu" goes back.
 
@@ -90,7 +91,7 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
 
 The pit lane is heard too: a quiet background of other garages and of the crowd across the main straight, with a
 distant air gun, a clank or a cheer now and then, and every 5 to 20 seconds one to five race cars passing on the
-straight. Once the round hands its moment to the sound, our own stop is heard with it: the car driving in, the air
+straight. Once the round hands its moment to the sound, our own stop is heard with it, from where you stand or, on the car, from its nose: the car driving in, the air
 jacks, the two wheel guns (eight bursts), the wheels, the fuel, and the engine firing
 for the departure. All of it steps back a little while a tool is used.
 

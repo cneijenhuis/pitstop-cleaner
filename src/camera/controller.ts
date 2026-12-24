@@ -31,8 +31,10 @@ const BOB_FADE_IN = 0.4;
 /** How much of the way to the arriving car the narrowest view turns, and how long it takes to turn there (s). */
 const WATCH = 0.6;
 const WATCH_TIME = 0.8;
-/** The turn after the leaving car: on wide and on narrow screens, when it begins, and how long it takes (s). */
-const AFTER = { wide: 100 * DEG, narrow: 130 * DEG, from: 0.15, time: 1.9 };
+/** The turn after the leaving car: on wide and on narrow screens, and how long it takes (s). */
+const AFTER = { wide: 100 * DEG, narrow: 130 * DEG, time: 2.4 };
+/** What is left of the player's own look after each step of that turn. */
+const FADE_LOOK = 0.95;
 
 export interface Glass {
   /** Points on the glass outline. */
@@ -78,6 +80,11 @@ export class CameraController {
   private look: Look = { yaw: 0, pitch: 0 };
   /** Turn towards the arriving or leaving car; the player's own look comes on top. */
   private lead = 0;
+  private leaving = false;
+  /** The player has turned the view himself while the car leaves: it is his from then on. */
+  private taken = false;
+  /** No turn after the leaving car (reduced motion). */
+  calm = false;
   private jumpFrom: Pose = standingPose();
   private jumpTo: Pose = standingPose();
   private standing: Pose = standingPose();
@@ -118,6 +125,7 @@ export class CameraController {
     this.look = { yaw: 0, pitch: 0 };
     this.stumble = null;
     this.lead = 0;
+    this.leaving = this.taken = false;
     this.clock = this.settled = this.board = this.prevBoard = 0;
     this.curr = this.prev = this.compute();
   }
@@ -161,7 +169,8 @@ export class CameraController {
   /**
    * Fixed step, before `follow`: the middle of the car is at `car`, `t` seconds into a phase of the round. A narrow
    * view would only see it arrive from close by, so it turns towards it, and is back at rest when the car stands.
-   * When the car leaves, every view turns after it, or the way out would be behind the player.
+   * When the car leaves, every view turns after it and lets go of the player's own look, or the way out would be
+   * behind him. Once a fixed step.
    */
   watch(phase: RoundPhase, t: number, car: { x: number; z: number }): void {
     const narrow = Math.min(1, Math.max(0, 1 - this.aspect) / 0.5);
@@ -170,13 +179,25 @@ export class CameraController {
       /** Direction of the point one looks at, on the car with its middle there. */
       const towards = (px: number, pz: number) => Math.atan2(x - STAND_TARGET.x - px, STAND_TARGET.z + pz - z);
       this.lead = (towards(car.x, car.z) - towards(0, 0)) * WATCH * narrow * smoothstep(Math.min(1, t / WATCH_TIME));
-    } else if (phase === 'leaving') this.lead = lerp(AFTER.wide, AFTER.narrow, narrow) * smoothstep(Math.min(1, Math.max(0, t - AFTER.from) / AFTER.time));
-    else if (phase !== 'over') this.lead = 0;
+    } else if (phase !== 'leaving' && phase !== 'over') this.lead = 0;
+    if (phase === 'leaving') this.turnAfter(t, narrow);
+    else if (phase !== 'over') this.taken = false;
+    this.leaving = phase === 'leaving';
+  }
+
+  private turnAfter(t: number, narrow: number): void {
+    if (this.calm || this.taken) return;
+    const k = Math.min(1, t / AFTER.time);
+    // Even speed, with a soft first and last quarter.
+    const way = k < 0.25 ? 2 * k * k : k > 0.75 ? 0.75 - 2 * (1 - k) * (1 - k) : k - 0.125;
+    this.lead = (lerp(AFTER.wide, AFTER.narrow, narrow) * way) / 0.75;
+    this.look = { yaw: this.look.yaw * FADE_LOOK, pitch: this.look.pitch * FADE_LOOK };
   }
 
   /** Drag deltas in pixels. Turns the view in the standing pose only. */
   drag(dx: number, dy: number, screenWidth: number): void {
     if (this.phase !== 'standing') return;
+    if (this.leaving) this.taken = true;
     this.look = applyDrag(this.look, dx, dy, screenWidth);
   }
 

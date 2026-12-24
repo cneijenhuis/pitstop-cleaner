@@ -1,6 +1,6 @@
 import { Matrix4, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
+import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { hoodPoseFor, fovFor } from '../camera/controller.ts';
 import { project } from '../camera/framing.ts';
@@ -121,13 +121,26 @@ describe('the car on its way', () => {
     expect(dive).toBeGreaterThan(-0.012); // the splitter stays off the ground
   });
 
-  it('is out of sight before and after, and gone behind the end of the lane when the round is over', () => {
-    for (const phase of ['ready', 'over'] as const) {
-      show(phase, 1);
+  it('is out of sight before, and drives on past the end of the round until it is far behind the end of the lane', () => {
+    show('ready', 1);
+    expect(car.group.visible).toBe(false);
+    show('leaving', LEAVE_TIME);
+    const end = car.group.position.z;
+    expect(end + 2.4).toBeLessThan(-28);
+    let last = end;
+    for (let t = DT; t < RUN_ON; t += DT) {
+      show('over', t);
+      expect(car.group.visible).toBe(true);
+      // On at the limit of the pit lane, without a jolt between the phases.
+      expect((last - car.group.position.z) / DT).toBeGreaterThan(t < 2 * DT ? 0 : 16);
+      expect((last - car.group.position.z) / DT).toBeLessThan(17.5);
+      last = car.group.position.z;
+    }
+    expect(last + 2.4).toBeLessThan(-60);
+    for (const t of [RUN_ON, RUN_ON + 1]) {
+      show('over', t);
       expect(car.group.visible).toBe(false);
     }
-    show('leaving', LEAVE_TIME);
-    expect(car.group.position.z + 2.4).toBeLessThan(-34.2);
   });
 
   it('has its headlights on from afar, and off before it stands', () => {
@@ -174,6 +187,32 @@ describe('the car on its way', () => {
       }
     }
     expect(most).toBeGreaterThan(0.12);
+  });
+
+  it('turns every wheel the way it goes, so that none slides', () => {
+    const axles = () => [0, 1, 2, 3].map((k) => {
+      const e = wheelBone(k);
+      return { hub: new Vector3(e[12], 0, e[14]), across: new Vector3(e[8], 0, e[10]).normalize() };
+    });
+    let checked = 0;
+    for (const [phase, end] of [['arriving', ARRIVE_TIME], ['leaving', LEAVE_TIME]] as const) for (let t = 0.1; t < end - 0.1; t += 0.1) {
+      // The old wheels are on the car as it comes, the new ones as it goes.
+      const at = (when: number) => {
+        show(phase, when);
+        return phase === 'arriving' ? axles() : [4, 5, 6, 7].map((k) => {
+          const e = wheelBone(k);
+          return { hub: new Vector3(e[12], 0, e[14]), across: new Vector3(e[8], 0, e[10]).normalize() };
+        });
+      };
+      const [before, now, after] = [at(t - 0.005), at(t), at(t + 0.005)];
+      for (let k = 0; k < 4; k++) {
+        const way = after[k]!.hub.sub(before[k]!.hub);
+        if (way.length() < 0.01) continue;
+        checked++;
+        expect(Math.abs(way.normalize().dot(now[k]!.across)), `wheel ${k} at ${phase} ${t.toFixed(1)}`).toBeLessThan(0.02);
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
   });
 
   it('rises on its jacks with drooping wheels, which are back on the ground at the end', () => {
@@ -666,6 +705,59 @@ describe('the crew', () => {
     }
   });
 
+  it('shows name, number and most of the arrow of the board beside the hands, without hiding tyre or windscreen', () => {
+    for (const [w, h, arrow] of [[390, 844, 0.99], [844, 390, 0.75]] as const) {
+      const aspect = w / h;
+      const view = { ...standingPose(aspect), fovY: fovFor(aspect), aspect };
+      const pixel = (v: Vector3): readonly [number, number] => {
+        const q = project(view, v)!;
+        return [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h];
+      };
+      // What the hands beside the car cover: their triangles in the picture.
+      const hands = createHands(null);
+      hands.resize(aspect, view.fovY);
+      hands.update(0, DT, view.yaw, view.pitch);
+      hands.apply(1, new Matrix4());
+      hands.scene.updateMatrixWorld(true);
+      hands.camera.updateMatrixWorld(true);
+      const covers: number[][] = [];
+      hands.scene.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const at = o.geometry.getAttribute('position');
+        const index = o.geometry.index;
+        const seen = Array.from({ length: at.count }, (_, i) => {
+          const v = new Vector3().fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(hands.camera);
+          return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+        });
+        const n = index ? index.count : at.count;
+        for (let i = 0; i < n; i += 3) covers.push([0, 1, 2].flatMap((k) => seen[index ? index.getX(i + k) : i + k]!));
+      });
+      const covered = (x: number, y: number) => covers.some(([ax, ay, bx, by, cx, cy]) => {
+        const side = (px: number, py: number, qx: number, qy: number) => (qx - px) * (y - py) - (qy - py) * (x - px);
+        const [d, e, f] = [side(ax!, ay!, bx!, by!), side(bx!, by!, cx!, cy!), side(cx!, cy!, ax!, ay!)];
+        return (d >= 0 && e >= 0 && f >= 0) || (d <= 0 && e <= 0 && f <= 0);
+      });
+      const part = (points: Vector3[]) => points.filter((v) => {
+        const [x, y] = pixel(v);
+        return x > 2 && x < w - 2 && y > 2 && y < h - 2 && !covered(x, y);
+      }).length / points.length;
+      const grid = (z: number, from: number, to: number) => Array.from({ length: 9 * 9 }, (_, i) => new Vector3(0, from + ((to - from) * (i % 9)) / 8, SIGN - z + (2 * z * Math.floor(i / 9)) / 8));
+      const board = (points: Vector3[]) => points.map((v) => v.applyMatrix4(crew.skeleton.bones[BOARD]!.matrixWorld));
+      for (const [phase, t] of [['stopped', 1], ['stopped', 5], ['stopped', 18.5]] as const) {
+        show(phase, t, 20);
+        const name = `${w}x${h} at ${t}`;
+        // Name and number, then the arrow along its middle.
+        expect(part(board(grid(0.21, -0.24, 0.12))), `sign, ${name}`).toBeGreaterThan(0.95);
+        expect(part(board(grid(0.06, TIP + 0.06, -0.27))), `arrow, ${name}`).toBeGreaterThan(arrow);
+        const edge = Math.min(...board(grid(0.24, TIP, 0.13)).map((v) => pixel(v)[0]));
+        const top = Math.min(...board(grid(0.24, TIP, 0.13)).map((v) => pixel(v)[1]));
+        for (const v of glassOutline()) expect(pixel(new Vector3(v.x, v.y, v.z))[1], `windscreen, ${name}`).toBeLessThan(top);
+        const { x, z, r } = CORNERS[1]!.axle;
+        for (let k = 0; k < 12; k++) expect(pixel(new Vector3(GARAGE * x, r + r * Math.sin(k), z + r * Math.cos(k)))[0], `tyre, ${name}`).toBeLessThan(edge);
+      }
+    }
+  });
+
   it('shows both raised hands and the board on its way up in an upright picture, without the player turning', () => {
     const aspect = 390 / 844;
     const x = (v: Vector3) => ((project({ ...standingPose(aspect), fovY: fovFor(aspect), aspect }, v)!.x + 1) / 2) * 390;
@@ -846,8 +938,26 @@ describe('what it costs', () => {
     show('stopped', 30);
     expect(size(8)).toBeGreaterThan(0.3);
     show('leaving', LEAVE_TIME);
+    // The new ones drive on with the car while it is seen, and are gone with it.
+    const far = (bone: number) => {
+      let z = Infinity;
+      vertices(car.wheels.mesh, (p, b) => {
+        if (b === bone) z = Math.min(z, p.z);
+      });
+      return z;
+    };
     show('over', 0.5);
+    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.25, size(i + 4) > 0.25 && far(i + 4) < -30]).toEqual([true, true]);
+    show('over', RUN_ON);
     for (const i of [0, 1, 2, 3]) expect([size(i) > 0.25, size(i + 4) > 0.25]).toEqual([true, false]);
+    // "Same again" pressed at once, with the car still in sight: the next stop finds all as ever.
+    show('leaving', LEAVE_TIME);
+    show('over', 0.4);
+    show('over', RUN_ON);
+    show('ready', 0);
+    expect(car.group.visible).toBe(false);
+    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.25, size(i + 4) > 0.25]).toEqual([false, true]);
+    for (const i of [4, 5, 6, 7]) expect(far(i)).toBeGreaterThan(-10);
   });
 
   it('asks for shadows every frame while the car drives by, at most every second one while it stands, and never while nobody moves', () => {

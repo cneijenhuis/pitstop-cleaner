@@ -276,10 +276,10 @@ const before = ({ x, z, yaw }: Spot, reach = REACH): Spot => ({ x: x - Math.sin(
 const RAISED = [{ x: TRACK * 2.1, z: 0.1 }, { x: TRACK * 2.7, z: -1.75 }] as const;
 
 /**
- * The air hoses hang from the booms before the nose and behind the tail, and lie on the ground close to the car where
- * the gun mechanic has gone round it.
+ * The air hoses hang from the booms, far enough beside the car that the front one is at the edge of what the player sees,
+ * and lie on the ground close to the car where the gun mechanic has gone round it.
  */
-export const AIR_TOP = { x: GARAGE * 1.12, y: 2.78, z: -1 };
+export const AIR_TOP = { x: GARAGE * 1.4, y: 2.78, z: -0.75 };
 /** On the side of the garages, along the car past the hub; and round to the other side, and past the hub there. */
 export const airWays = (z0: number): readonly [Via, Via] => [
   [[1.13, END + 0.03], [1.07, z0 - 0.35], [1.06, z0 + 0.1], [1.14, z0 + 0.5]],
@@ -319,7 +319,7 @@ export function gunnerKeys(which: 0 | 1, plan: StopPlan): Key[] {
       add(to, { rub: 0 });
       go(to + 0.95, { ...beside, pose: 'crouch', left: 'top', tyre: corner, at: 'stood', gait: 'crouch' }, [], true);
     }
-    add(w.on.from + 0.72);
+    add(w.on.from + 0.8);
     go(w.tighten.from - 0.08, { ...work, pose: 'kneel', left: 'gun', gun: 'near', tyre: -1, gait: 'crouch' }, [], true);
     add(w.tighten.from, { gun: 'nut' });
     add(w.tighten.to);
@@ -400,7 +400,7 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   add(lane.laid + 0.12, { ...none });
   // And turns round to the car.
   const last = keys.at(-1)!;
-  go(lane.laid + 1, { x: last.x, z: last.z + 0.1, yaw: facing(GARAGE) + 0.3, pose: 'stand' }, [], true);
+  go(lane.laid + 0.6, { x: last.x, z: last.z + 0.1, yaw: facing(GARAGE) + 0.3, pose: 'stand' }, [], true);
   add(plan.done + 1e4);
   return keys;
 }
@@ -435,11 +435,15 @@ export function fuelKeys(plan: StopPlan): Key[] {
  * before its nose from the moment the car comes. Whenever one of the front pair goes round the nose he steps back with
  * his board, to let them pass. When it goes up, only the round knows; then he steps away, clear of the way out.
  */
-const CONTROL_STOP = { x: TRACK * 0.84, z: -3.69, yaw: TRACK * -0.78 };
-const MAKES_ROOM = { x: TRACK * 1.2, z: -4.4, yaw: TRACK * -0.78 };
-export const CONTROL_OUT = { x: TRACK * 2.45, z: -3.9, yaw: TRACK * -0.45 };
+/** Where the car controller holds the board while the car comes in and the player looks after it, and closer to its nose once it stands. */
+const CONTROL_WAIT = { x: TRACK * 0.77, z: -3.68, yaw: TRACK * -0.78 };
+const CONTROL_STOP = { x: TRACK * 1.1, z: -3.48, yaw: TRACK * -0.78 };
+const MAKES_ROOM = { x: TRACK * 1.3, z: -4.4, yaw: TRACK * -0.78 };
+export const CONTROL_OUT = { x: TRACK * 2.55, z: -3.9, yaw: TRACK * -0.45 };
 export function controlKeys({ done, pairs: [{ round, bring, back }] }: StopPlan): Key[] {
-  const { keys, add } = track(5, { ...CONTROL_STOP, left: 'board', right: 'board' });
+  const { keys, add } = track(5, { ...CONTROL_WAIT, left: 'board', right: 'board' });
+  add(0.1);
+  add(0.9, CONTROL_STOP);
   const room = (from: number, to: number) => {
     const last = keys.at(-1)!;
     if (from - last.t > 0.6) {

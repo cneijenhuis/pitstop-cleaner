@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Changing the tyres in pairs
-Two pairs, one at the front and one at the rear, each a gun mechanic and a tyre carrier, SHALL wait on the garage side and change the wheel there first, then the one on the lane side. The gun mechanic SHALL loosen the nut and pull the old wheel off; the carrier SHALL put the new one on and carry the old one to the garage side; the gun mechanic SHALL tighten the nut and go round the car to the next wheel, where the carrier SHALL arrive with a new one.
+Two pairs SHALL change the wheels, one at the front and one at the rear, each a gun mechanic and a tyre carrier. Both SHALL start on the garage side and change the wheel there first, then the one on the lane side. The gun mechanic SHALL loosen the nut, pull the old wheel off, and tighten the new one. The carrier SHALL put the new wheel on, carry the old one to the garage side, and bring the next new one to the other side.
 
 #### Scenario: One wheel
 - **WHEN** a pair changes a wheel

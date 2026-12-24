@@ -13,3 +13,5 @@
 
 - The mechanic at the front tyre is close to the camera: his figure is seen from near by.
 - The picture of the pit lane changes with the standing place: garages, lit roof, band and lane should still be seen.
+- **Departure**: one law of speed (`way.ts`) for picture and sound; the car is drawn for two seconds into the results. The view turns evenly in 2.4 s and fades the player's look; a drag or reduced motion stops the turn.
+- **Ear**: at the standing place, on the car's nose only while aboard.

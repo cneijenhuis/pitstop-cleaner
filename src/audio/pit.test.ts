@@ -15,6 +15,8 @@ import { LATE, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
 import { GARAGE, TRACK } from '../sides.ts';
 import { GUNNERS, carrierKeys, gunnerKeys } from '../scene/crew-plan.ts';
+import { goneAfter } from '../round/way.ts';
+import { carPlace, newPlace } from '../scene/drive.ts';
 import { standingPose } from '../camera/pose.ts';
 
 const take = <T>(next: () => T, n: number) => Array.from({ length: n }, next);
@@ -195,6 +197,15 @@ describe('cues of the crew', () => {
 function fakeContext() {
   const sources: { from: number; to: number; buffer: unknown; alive: boolean; onended: null | ((e?: unknown) => void) }[] = [];
   const param = () => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setValueCurveAtTime() {}, cancelScheduledValues() {} });
+  /** Where each panner was last told to be. */
+  const panners: { value: number }[] = [];
+  const panner = () => {
+    const pan = { ...param(), setTargetAtTime(value: number) {
+      pan.value = value;
+    } };
+    panners.push(pan);
+    return { ...node(), pan };
+  };
   const node = () => ({ connect() {}, disconnect() {}, gain: param(), frequency: param(), Q: param(), pan: param(), detune: param(), playbackRate: param(), delayTime: param(), type: '', curve: null, setPeriodicWave() {} });
   const source = () => {
     const s = {
@@ -225,7 +236,7 @@ function fakeContext() {
     createOscillator: source,
     createGain: node,
     createBiquadFilter: node,
-    createStereoPanner: node,
+    createStereoPanner: panner,
     createWaveShaper: node,
     createDelay: node,
     createPeriodicWave: () => ({}),
@@ -241,7 +252,7 @@ function fakeContext() {
   };
   /** Sources that are or will be heard. */
   const playing = () => sources.filter((s) => s.to > ctx.currentTime);
-  return { ctx: ctx as unknown as AudioContext, sources, advance, playing };
+  return { ctx: ctx as unknown as AudioContext, sources, advance, playing, panners };
 }
 
 function setup() {
@@ -343,6 +354,54 @@ describe('sounds of the stop', () => {
   it('is silent without a round', () => {
     const s = setup();
     expect(s.step(undefined)).toEqual([]);
+  });
+});
+
+describe('where the stop is heard from', () => {
+  /** The pan of the panner made last (the engine's, once it has fired), facing along +z. */
+  const last = (s: ReturnType<typeof setup>) => s.panners.at(-1)!.value;
+  const ignited = stopPlan(30).ignition + 0.6;
+
+  it('is the standing place: the car at its mark is heard from the right of someone who faces +z beside it', () => {
+    const s = setup();
+    s.run('stopped', ignited, ignited + 0.1);
+    // From 1.65 m beside and 3.75 m ahead of the car's middle: 0.9 * 1.65 / hypot(1.65, 3.75, 1.5).
+    expect(last(s)).toBeCloseTo(0.34, 2);
+    // The same as the car pulls away: nothing jumps over.
+    let pan = last(s);
+    for (let i = 0; i <= 60; i++) {
+      s.step(moment(i ? 'leaving' : 'stopped', i ? i / 60 : ignited + 0.2, 30));
+      expect(Math.abs(last(s) - pan)).toBeLessThan(0.12);
+      pan = last(s);
+    }
+  });
+
+  it('is the nose of the car while the player is on it, also for what already runs', () => {
+    const s = setup();
+    // While fuel flows and no other sound begins, so that its panner is the last one made.
+    const { shots, lasting } = crewCues(stopPlan(30));
+    let from = stopPlan(30).fuel.from + 0.5;
+    while (shots.some(({ at }) => Math.abs(at - from) < 0.3) || lasting.some((c) => c.sound !== 'fuel' && c.from < from + 0.3 && c.to > from - 0.3)) from += 0.1;
+    s.run('stopped', from, from + 0.1);
+    const fuel = s.panners.at(-1)!;
+    const beside = fuel.value;
+    s.step({ ...moment('stopped', from + 0.12), aboard: true });
+    expect(Math.abs(fuel.value - beside)).toBeGreaterThan(0.1);
+    s.step(moment('stopped', from + 0.14));
+    expect(fuel.value).toBeCloseTo(beside, 6);
+    const t = setup();
+    for (let i = 0; i < 6; i++) t.step({ ...moment('stopped', ignited + i / 60), aboard: true });
+    expect(last(t)).toBeCloseTo(0, 6);
+  });
+
+  it('runs the same way for eye and ear', () => {
+    for (const [phase, t] of [['leaving', 0.5], ['leaving', 2], ['leaving', LEAVE_TIME], ['over', 1]] as const) {
+      const seen = carPlace(moment(phase, t), stopPlan(30), newPlace());
+      const heard = ownEngine(moment(phase, t), stopPlan(30));
+      expect([heard.x, heard.z]).toEqual([seen.x, seen.z]);
+    }
+    expect((goneAfter(2.5) - goneAfter(2)) / 0.5).toBeCloseTo(16.7, 6);
+    expect((goneAfter(1.001) - goneAfter(0.999)) / 0.002).toBeCloseTo(8.35, 6);
   });
 });
 

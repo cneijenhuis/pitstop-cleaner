@@ -10,6 +10,8 @@ export interface HandPlacement {
 export interface HandLayout {
   left: HandPlacement;
   right: HandPlacement;
+  /** How much further out and down both are held beside the car (metres), so that the board before its nose stays in sight. */
+  aside: { x: number; y: number };
 }
 
 /** Distance of the hands from the eye in metres. */
@@ -56,5 +58,6 @@ export function handLayout(aspect: number, fovY: number): HandLayout {
   return {
     left: { x: -x, y: ny * halfH, z: -HAND_DEPTH, scale },
     right: { x: portrait ? 0.56 * halfW : x, y: (ny - 0.02) * halfH, z: -HAND_DEPTH, scale },
+    aside: portrait ? { x: 0, y: -0.12 * halfH } : { x: 0.12 * halfH, y: -0.05 * halfH },
   };
 }

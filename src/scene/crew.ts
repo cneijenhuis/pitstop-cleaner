@@ -1,6 +1,7 @@
 import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
+import { LEAVE_TIME } from '../round/phase.ts';
 import { patHeight, through } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
@@ -78,9 +79,9 @@ const nozzleGeometry = (): BufferGeometry[] => [
 
 /** The board of the car controller: from where it is held to the middle of the sign, half of its width, its edges, and the tip of the arrow. */
 export const SIGN = 1.5;
-const SIGN_HALF = 0.255;
-const [SIGN_TOP, SIGN_LOW] = [0.14, -0.27] as const;
-export const TIP = -0.73;
+const SIGN_HALF = 0.24;
+const [SIGN_TOP, SIGN_LOW] = [0.13, -0.255] as const;
+export const TIP = -0.71;
 const RED = 0xae1d10;
 
 /** An outline with its corners rounded. */
@@ -120,7 +121,7 @@ function addBoard(shape: Shape): void {
     at: (x, y, z) => [x > 0 ? (b - z) / (b - a) : (z - a) / (b - a), (SIGN_TOP - y) / (SIGN_TOP - SIGN_LOW)],
   });
   // Shaft and head, the red ones a little proud of the black ones. Nearly as high as it is long, like the head.
-  const neck = -0.545;
+  const neck = -0.525;
   const stem = (w: number, y0: number, y1: number): [number, number][] => [[SIGN - w, y0], [SIGN + w, y0], [SIGN + w, y1], [SIGN - w, y1]];
   const head = (w: number, y0: number, y1: number, r: number) => rounded([[SIGN - w, y0, r], [SIGN + w, y0, r], [SIGN, y1, r]]);
   plain(prism(stem(0.093, neck - 0.01, SIGN_LOW + 0.01), 'x', -0.006, 0.006), 0x0d0f10);
@@ -381,7 +382,7 @@ export function createCrew(wheels: Wheels) {
       o.yaw = root.yaw - 1.35;
       o.pitch = -0.5;
     } else {
-      local(o, 0.02, 1.1, 0.34);
+      local(o, 0.02, 1.14, 0.34);
       o.yaw = root.yaw + 0.27;
       o.pitch = 0.25;
     }
@@ -690,7 +691,7 @@ export function createCrew(wheels: Wheels) {
         mixWheel(wheel, wheelA, carried ? arm : e);
         if (carried && from !== b.at) {
           // Clear of his knees on its way up and down.
-          const out = 0.1 * Math.sin(Math.PI * arm);
+          const out = (b.at === 'flat' || from === 'stood' ? 0.13 : 0.1) * Math.sin(Math.PI * arm);
           wheel.x += out * Math.sin(root.yaw);
           wheel.z += out * Math.cos(root.yaw);
         }
@@ -920,7 +921,7 @@ export function createCrew(wheels: Wheels) {
       car = now;
       if (phase === 'stopped') ended = plan.done + Math.max(0, late);
       else if (phase !== 'leaving' || ended < plan.done) ended = plan.done;
-      const own = phase === 'stopped' ? plan.done + late : phase === 'leaving' ? ended + t : phase === 'over' ? ended + 10 : 0;
+      const own = phase === 'stopped' ? plan.done + late : phase === 'leaving' ? ended + t : phase === 'over' ? ended + LEAVE_TIME + t : 0;
       const gone = phase === 'over' ? 1 : phase === 'leaving' ? clamp(t / 0.8, 0, 1) : 0;
       rest(own);
       for (let i = 0; i <= CONTROLLER; i++) {
