@@ -125,9 +125,32 @@ export class Paint {
     this.parts.push(g);
   }
 
+  /** One mesh of it all, without the faces that turn their backs on every place the player can look from. */
   geometry(): BufferGeometry {
-    return turned(merge(this.parts));
+    return facing(turned(merge(this.parts)));
   }
+}
+
+/** All places of the player's eyes, with room around them: before the car, on it, and on the way there and back. */
+export const EYES = { x: [-1.95, 0.5], y: [1.3, 3.1], z: [-7.7, -0.8] } as const;
+
+/** Leaves out the faces that are seen from behind, or not at all, from everywhere in `EYES`. */
+function facing(g: BufferGeometry): BufferGeometry {
+  const p = g.getAttribute('position').array;
+  const index = g.index!.array;
+  const seen: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
+    const [ax, ay, az] = [p[a]!, p[a + 1]!, p[a + 2]!];
+    const [ux, uy, uz] = [p[b]! - ax, p[b + 1]! - ay, p[b + 2]! - az];
+    const [vx, vy, vz] = [p[c]! - ax, p[c + 1]! - ay, p[c + 2]! - az];
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    // The place in the box that is furthest in front of the face decides.
+    const best = nx * (EYES.x[nx > 0 ? 1 : 0] - ax) + ny * (EYES.y[ny > 0 ? 1 : 0] - ay) + nz * (EYES.z[nz > 0 ? 1 : 0] - az);
+    if (best > 0) seen.push(index[i]!, index[i + 1]!, index[i + 2]!);
+  }
+  g.setIndex(seen);
+  return g;
 }
 
 /** Turns a geometry over if the garages are not at +x. */
@@ -176,11 +199,74 @@ export type Clothes = readonly [jacket: number, trousers: number, helmet: number
 
 export type Waiting = 'stand' | 'crouch' | 'arms' | 'lean';
 
+/** A level ring of a body: its middle, and half its width and depth. */
+type Ring = readonly [x: number, y: number, z: number, wide: number, deep: number];
+
+/** A body through level rings from top to bottom, whose corners `at` puts into the world. */
+function rings(list: readonly Ring[], seg: number, at: (x: number, y: number, z: number) => V3): BufferGeometry {
+  const position: number[] = [];
+  const index: number[] = [];
+  list.forEach(([x, y, z, wide, deep], i) => {
+    for (let k = 0; k <= seg; k++) {
+      const a = (k / seg) * Math.PI * 2;
+      position.push(...at(x + wide * Math.sin(a), y, z + deep * Math.cos(a)));
+      if (!i || k === seg) continue;
+      const n = (i - 1) * (seg + 1) + k;
+      index.push(n, n + seg + 1, n + 1, n + 1, n + seg + 1, n + seg + 2);
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Someone at the next box: in a loose dark suit with belt and boots, and a helmet with a visor. */
+export function mechanic(paint: Paint, x: number, z: number, yaw: number, [suit, legs, helmet]: Clothes, pose: Waiting, accent: number): void {
+  const s = Math.sin(yaw);
+  const c = Math.cos(yaw);
+  const at = (px: number, py: number, pz: number): V3 => [x + px * c + pz * s, py, z - px * s + pz * c];
+  const low = pose === 'crouch' ? 0.42 : 0;
+  // How far the shoulders are before the hips, and how high the hips and the neck are.
+  const ahead = pose === 'crouch' ? 0.26 : pose === 'lean' ? 0.4 : 0.05;
+  const hip = 0.93 - low;
+  const neck = 1.5 - low * 1.1 - (pose === 'lean' ? 0.17 : 0);
+  const up = neck - hip;
+  paint.spots.push([x, z, 0.42, 0.42]);
+  for (const k of [-1, 1]) {
+    const foot = 0.15 * k;
+    const step = low ? 0.16 * k : 0.07 * k;
+    const knee = low ? 0.34 : 0.05 + step * 0.5;
+    const kneeY = low ? 0.48 : 0.5;
+    const leg: Ring[] = [[0.09 * k, hip + 0.02, 0, 0.105, 0.125], [0.12 * k, (hip + kneeY) / 2, knee * 0.55, 0.1, 0.11], [0.15 * k, kneeY, knee, 0.082, 0.09], [0.15 * k, 0.3, (knee + step) / 2, 0.085, 0.095], [foot, 0.17, step, 0.078, 0.084], [foot, 0.13, step, 0.05, 0.056], [foot, 0.02, step, 0.05, 0.07]];
+    paint.solid(rings(leg, 6, at), legs);
+    paint.solid(limb([...at(foot, 0.05, step - 0.05)], [...at(foot * 1.15, 0.045, step + 0.19)], 0.048, 5), 0x101214);
+    const busy = pose !== 'stand';
+    const elbow: V3 = [0.3 * k, neck - 0.36, ahead + (busy ? 0.1 : -0.04)];
+    paint.solid(rings([[0.17 * k, neck - 0.045, ahead, 0.05, 0.06], [0.215 * k, neck - 0.1, ahead, 0.075, 0.08], [0.25 * k, neck - 0.22, ahead + 0.02, 0.066, 0.072], [elbow[0], elbow[1] - 0.03, elbow[2], 0.056, 0.062]], 5, at), suit);
+    paint.solid(rings([[0.228 * k, neck - 0.15, ahead + 0.008, 0.079, 0.083], [0.242 * k, neck - 0.2, ahead + 0.016, 0.075, 0.079]], 5, at), accent);
+    const hand = pose === 'arms' ? at(-0.08 * k, neck - 0.33, ahead + 0.27) : busy ? at(0.12 * k, neck - 0.4 - low * 0.3, ahead + 0.36) : at(0.25 * k, hip - 0.02, 0.12);
+    paint.solid(limb([...at(...elbow)], [...hand], 0.05, 5), suit);
+    paint.solid(sphere(0.052, ...hand, 5), 0x15181a);
+  }
+  const t = (k: number) => hip + up * k;
+  // Seat, belt, chest, shoulders and collar, on a round back.
+  const lean = (k: number) => ahead * k ** 0.8 - 0.04 * Math.sin(k * Math.PI) * (ahead > 0.1 ? 1 : 0);
+  paint.solid(rings([[0, t(0.2), lean(0.2), 0.165, 0.12], [0, t(0.05), 0, 0.185, 0.145], [0, t(-0.1), 0, 0.17, 0.135], [0, t(-0.2), 0, 0.08, 0.07]], 8, at), legs);
+  paint.solid(rings([[0, t(0.3), lean(0.3), 0.172, 0.13], [0, t(0.19), lean(0.19), 0.172, 0.13]], 8, at), 0x0d0f10);
+  paint.solid(rings([[0, t(1.06), lean(1), 0.06, 0.062], [0, t(1), lean(1), 0.085, 0.082], [0, t(0.93), lean(0.93), 0.18, 0.11], [0, t(0.8), lean(0.8), 0.208, 0.135], [0, t(0.5), lean(0.5), 0.195, 0.142], [0, t(0.32), lean(0.32), 0.19, 0.142], [0, t(0.28), lean(0.28), 0.165, 0.12]], 8, at), suit);
+  const [hx, hy, hz] = [ahead + 0.02, neck + 0.16, 0];
+  const head = (g: BufferGeometry) => g.scale(0.93, 1.03, 1.1).rotateY(yaw).translate(...at(hz, hy, hx));
+  paint.solid(head(new SphereGeometry(0.138, 9, 6)), helmet);
+  paint.solid(head(new SphereGeometry(0.143, 6, 2, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.36, Math.PI * 0.24)), 0x0a0e11);
+}
+
 /**
- * Someone who only stands, crouches or bends over something there: a few simple shapes, even fewer if he is seen
- * from `afar`. `yaw` 0 looks along +z.
+ * Someone who only stands, crouches or bends over something there: a few simple shapes, for those seen
+ * from afar. `yaw` 0 looks along +z.
  */
-export function person(paint: Paint, x: number, z: number, yaw: number, [jacket, trousers, helmet]: Clothes, pose: Waiting = 'stand', y = 0, afar = false): void {
+export function person(paint: Paint, x: number, z: number, yaw: number, [jacket, trousers, helmet]: Clothes, pose: Waiting = 'stand', y = 0): void {
   const s = Math.sin(yaw);
   const c = Math.cos(yaw);
   const at = (px: number, py: number, pz: number): V3 => [x + px * c + pz * s, y + py, z - px * s + pz * c];
@@ -188,14 +274,13 @@ export function person(paint: Paint, x: number, z: number, yaw: number, [jacket,
   const ahead = pose === 'crouch' ? 0.28 : pose === 'lean' ? 0.36 : 0;
   const hip = 0.92 - low;
   const neck = 1.46 - low * 1.1 - (pose === 'lean' ? 0.16 : 0);
-  const [slim, round] = afar ? [3, 5] : [5, 7];
+  const [slim, round] = [3, 5];
   if (y === 0) paint.spots.push([x, z, 0.42, 0.42]);
   for (const k of [-1, 1]) {
     if (low) {
       paint.solid(bar(at(0.1 * k, hip, 0), at(0.17 * k, 0.5, 0.34), 0.085, slim), trousers);
       paint.solid(bar(at(0.17 * k, 0.5, 0.34), at(0.13 * k, 0.05, 0.02 + 0.1 * k), 0.065, slim), trousers);
     } else paint.solid(bar(at(0.09 * k, hip, 0), at(0.13 * k, 0.05, 0.05 * k), 0.085, slim), trousers);
-    if (!afar) paint.solid(bar(at(0.13 * k, 0.05, 0.05 * k - 0.04), at(0.13 * k, 0.05, 0.05 * k + 0.2), 0.05, 4), 0x17191b);
     const elbow = at(0.27 * k, neck - 0.36, ahead + (pose === 'stand' ? 0.02 : 0.12));
     paint.solid(bar(at(0.2 * k, neck - 0.07, ahead), elbow, 0.058, slim), jacket);
     paint.solid(bar(elbow, pose === 'stand' ? at(0.24 * k, hip - 0.04, ahead + 0.14) : at(pose === 'arms' ? -0.08 * k : 0.12 * k, neck - 0.32 - low * 0.6, ahead + 0.36), 0.046, slim), jacket);
@@ -203,6 +288,5 @@ export function person(paint: Paint, x: number, z: number, yaw: number, [jacket,
   paint.solid(bar(at(0, hip - 0.08, 0), at(0, hip + 0.12, ahead * 0.3), 0.165, round), trousers);
   paint.solid(bar(at(0, hip + 0.1, ahead * 0.25), at(0, hip + 0.3, ahead * 0.5), 0.17, round), jacket);
   paint.solid(limb([...at(0, hip + 0.28, ahead * 0.45)], [...at(0, neck, ahead)], 0.2, round), jacket);
-  paint.solid(afar ? new SphereGeometry(0.135, 6, 4).translate(...at(0, neck + 0.16, ahead + 0.02)) : sphere(0.135, ...at(0, neck + 0.16, ahead + 0.02), 8), helmet);
-  if (pose !== 'stand' && !afar) paint.solid(limb([...at(0, neck + 0.16, ahead + 0.08)], [...at(0, neck + 0.165, ahead + 0.165)], 0.085, 6), 0x14171a);
+  paint.solid(new SphereGeometry(0.135, 6, 4).translate(...at(0, neck + 0.16, ahead + 0.02)), helmet);
 }

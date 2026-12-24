@@ -78,7 +78,7 @@ function jobs(legs: Legs, lean: number, turn: number, own: Partial<Record<'kneel
     drop: at({ more: 0.2, side: -1.05, look: [-0.7, 0.6], left: [0.2, 0.55, 0.42], right: [-0.34, 0.12, 0], curl: 0.5 }),
     /** Close to the hub with a hand on the caliper. */
     check: at({ more: 0.16, look: [0.1, 0.3], left: [0.2, 0.6, 0.42], right: [-0.16, 0.42, 0.72], twist: 0.22, flare: [0, 0.4], closed: [0.3, 0.6], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null], ...own.check }),
-    polish: at({ look: [0.05, 0.4], left: [0.13, 0.48, 0.68], right: [0.06, 0.64, 0.4], twist: -0.16, closed: [0.2, 0.4], ...own.polish }),
+    polish: at({ look: [0.05, 0.4], left: [0.15, 0.52, 0.68], right: [0.05, 0.64, 0.44], flare: [0.3, 0], twist: -0.16, closed: [0.2, 0.4], ...own.polish }),
     /** Sitting back, one arm on the knee. */
     rest: at({ more: -0.28, look: [0.05, 0.2], left: [0.17, 0.64, 0.38], right: [-0.16, 0.6, 0.34], closed: [0.35, 0.5], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null], ...own.rest }),
   };
@@ -91,11 +91,11 @@ const low = (legs: Legs, lean: number) => pose({ legs, lean, curl: 0.62, look: [
 
 /** Someone who stands and waits, his weight on one leg. The arm goes up from the same stance. */
 function standing(o: Omit<Shape, 'lean'> & { lean?: number }, raised: V3 = [0.32, 1.98, 0.1]) {
-  const stand = pose({ lean: 0.1, curl: 0.1, ...o });
+  const stand = pose({ lean: 0.1, curl: 0.1, flare: [0.35, 0.35], ...o });
   return { stand, signal: pose({ ...o, lean: -0.02, curl: 0.05, look: [0, 0.02], left: raised, right: [-0.24, 0.92, 0.1], flare: [0.25, 0], grasp: [[[0.1, 1, 0.05], [0, 0, 1]], null], closed: [0.08, 0.4] }) };
 }
-const onLeft = (wide: number, z = 0.05): Legs => ({ hip: [0.045, 0.935, 0], feet: [[0.12, -0.02, 0, 0.2], [-wide, z, 0, 0.45]], spread: [0.05, 0.35] });
-const onRight = (wide: number, z = 0.05): Legs => ({ hip: [-0.045, 0.935, 0], feet: [[wide, z, 0, 0.45], [-0.12, -0.02, 0, 0.2]], spread: [0.35, 0.05] });
+const onLeft = (wide: number, z = 0.05): Legs => ({ hip: [0.065, 0.925, 0], feet: [[0.15, -0.02, 0, 0.2], [-wide - 0.035, z + 0.05, 0.3, 0.45]], spread: [0.08, 0.4] });
+const onRight = (wide: number, z = 0.05): Legs => ({ hip: [-0.065, 0.925, 0], feet: [[wide + 0.035, z + 0.05, 0.3, 0.45], [-0.15, -0.02, 0, 0.2]], spread: [0.4, 0.08] });
 
 const FOLDED: readonly [readonly [V3, V3], readonly [V3, V3]] = [[[-1, 0.12, -0.1], [0, 0, -1]], [[1, 0.12, -0.1], [0, 0, -1]]];
 
@@ -117,32 +117,21 @@ export const POSES = [
   mechanic(standing({ legs: onLeft(0.2), lean: 0.14, left: [0.12, 1.02, 0.3], right: [-0.14, 1, 0.24], look: [0, 0.1] }), jobs(KNEE, 0.9, 0.24), low(BENT, 1.22)),
   mechanic(
     standing({ legs: onRight(0.24, 0.1), lean: 0.06, curl: 0.16, left: [0.29, 1.0, -0.02], right: [-0.24, 0.8, 0.1], flare: [0.7, 0], closed: [0.7, 0.8], grasp: [[[-0.7, -0.5, 0.2], [-0.6, 0, -0.8]], null] }, [0.36, 1.92, 0.16]),
-    jobs(swapped(kneeling(0.5, 0.02, 0.36)), 0.88, 0.12, {
-      // His right knee is the one in front: that elbow goes out and over it.
-      kneel: { right: [-0.2, 0.45, 0.65], flare: [0.15, 1] },
-      brake: { right: [-0.1, 0.5, 0.7], flare: [0, 1] },
-      check: { right: [-0.15, 0.4, 0.7], flare: [0, 1] },
-      polish: { flare: [0, 1] },
-      rest: { flare: [0, 1] },
-    }), low(swapped(DEEP), 1.0),
+    jobs(kneeling(0.51, 0.02, 0.42, 0.24, 1.05), 0.88, 0.12), low(DEEP, 1.0),
   ),
   mechanic(standing({ legs: onRight(0.2, -0.08), lean: 0.2, left: [0.12, 1.02, 0.3], right: [-0.14, 1, 0.24], twist: 0.15 }, [0.27, 2.0, 0.05]), jobs(deepAtWork(), 0.9, 0.05), low(DEEP, 1.05)),
   mechanic(
     standing({ legs: onLeft(0.26, 0.16), lean: 0.08, curl: 0.2, left: [0.25, 0.78, 0.1], right: [-0.24, 0.8, 0.1], twist: -0.18, closed: [0.4, 0.8] }, [0.38, 1.94, 0.02]),
     jobs(kneeling(0.49, -0.02, 0.38, 0.22), 0.7, 0.12), low(BENT, 1.3),
   ),
-  idle(standing({ legs: { hip: [0.03, 0.92, 0.02], feet: [[0.14, 0.14, 0, 0.15], [-0.15, -0.16, 0.1, 0.35]], spread: [0.15, 0.2] }, lean: 0.16, left: [0.12, 1.02, 0.3], right: [-0.14, 1, 0.24] })),
-  idle(standing({ legs: { hip: [0, 0.92, 0], feet: [[0.17, 0.12, 0, 0.3], [-0.16, -0.14, 0, 0.4]], spread: [0.2, 0.25] }, lean: 0.12, left: [0.1, 1.2, 0.3], right: [-0.1, 1, 0.24] })),
-  idle(standing({ legs: { hip: [-0.02, 0.925, -0.01], feet: [[0.22, 0.05, 0, 0.35], [-0.2, -0.05, 0, 0.35]], spread: [0.3, 0.3] }, lean: 0.16, curl: 0.2, twist: 0.2, left: [0.06, 1.1, 0.3], right: [-0.16, 0.98, 0.36], closed: [0.85, 0.85] })),
-  idle(standing({ legs: onRight(0.23, 0.08), lean: 0.05, curl: 0.12, look: [0, 0.2], left: [0.1, 1.12, 0.27], right: [-0.05, 1.225, 0.3], closed: [0.3, 0.85], grasp: [[[-0.5, 0, 0.85], [0, 1, -0.1]], [[0.75, -0.35, 0.55], [0.3, -0.8, 0]]] })),
+  idle(standing({ legs: { hip: [0.03, 0.92, 0.02], feet: [[0.17, 0.16, 0, 0.15], [-0.18, -0.18, 0.3, 0.35]], spread: [0.15, 0.2] }, lean: 0.16, left: [0.12, 1.02, 0.3], right: [-0.14, 1, 0.24] })),
+  idle(standing({ legs: { hip: [0, 0.92, 0], feet: [[0.2, 0.14, 0, 0.3], [-0.19, -0.14, 0.2, 0.4]], spread: [0.2, 0.25] }, lean: 0.12, left: [0.1, 1.2, 0.3], right: [-0.1, 1, 0.24] })),
+  idle(standing({ legs: { hip: [-0.02, 0.925, -0.01], feet: [[0.25, 0.1, 0, 0.35], [-0.24, -0.08, 0.15, 0.35]], spread: [0.3, 0.3] }, lean: 0.16, curl: 0.2, twist: 0.2, left: [0.06, 1.1, 0.3], right: [-0.16, 0.98, 0.36], closed: [0.85, 0.85] })),
+  idle(standing({ legs: onRight(0.23, 0.08), lean: 0.05, curl: 0.12, look: [-0.75, 0.1], twist: -0.15, flare: [0.45, 0.45], left: [0.1, 1.12, 0.27], right: [-0.05, 1.225, 0.3], closed: [0.3, 0.85], grasp: [[[-0.5, 0, 0.85], [0, 1, -0.1]], [[0.75, -0.35, 0.55], [0.3, -0.8, 0]]] })),
   idle(standing({ legs: onLeft(0.27, 0.12), lean: 0.03, curl: 0.15, twist: 0.1, left: [-0.13, 1.2, 0.235], right: [0.13, 1.17, 0.27], flare: [0.12, 0.12], closed: [0.3, 0.3], grasp: FOLDED })),
 ] as const;
 export type PoseName = keyof (typeof POSES)[0];
 
-/** The same legs with left and right changed. */
-function swapped({ hip: [x, y, z], feet: [l, r], spread: [a, b] }: Legs): Legs {
-  return { hip: [-x, y, z], feet: [[-r[0], r[1], r[2], r[3]], [-l[0], l[1], l[2], l[3]]], spread: [b, a] };
-}
 /** Not on the knee, but low over both feet, one far behind. */
 function deepAtWork(): Legs {
   return { hip: [0.02, 0.56, -0.12], feet: [[0.2, 0.34, 0, 0.25], [-0.19, -0.4, 0.95, 0.12]], spread: [0.35, 0.12] };
@@ -154,7 +143,7 @@ export const PEOPLE: readonly Person[] = [
   { kit: 0, large: 1.035, broad: 0.97, helmet: 'full', shell: 0 },
   { kit: 0, large: 0.965, broad: 1.07, helmet: 'full', shell: 0, tint: 0xb8d0d4 },
   { kit: 0, large: 1.02, broad: 1, helmet: 'peak', shell: 1, tint: 0xa8b4b8 },
-  { kit: 0, large: 1.01, broad: 1.03, helmet: 'full', shell: 0 },
+  { kit: 0, large: 1.01, broad: 1.03, helmet: 'full', shell: 0, vest: true },
   { kit: 1, large: 1.0, broad: 1, helmet: 'full', shell: 0 },
   { kit: 2, large: 0.98, broad: 1.06, helmet: 'full', shell: 0 },
   { kit: 3, large: 0.975, broad: 0.98, helmet: 'headset', shell: 0 },
@@ -165,8 +154,8 @@ export const PEOPLE: readonly Person[] = [
 export type GunAt = 'carry' | 'near' | 'nut' | 'ground';
 export type WheelAt = 'car' | 'held' | 'flat';
 export type NozzleAt = 'carry' | 'near' | 'port';
-/** The board of the car controller: upright, or down before the nose of the car. */
-export type BoardAt = 'up' | 'stop';
+/** The board of the car controller: upright, down before the nose of the car, or on its way there, beside him. */
+export type BoardAt = 'up' | 'aside' | 'stop';
 /** What a hand holds; `pose`: nothing, it is where the pose says. */
 export type Grip = 'pose' | 'gun' | 'old' | 'new' | 'nozzle' | 'board';
 
@@ -202,6 +191,9 @@ export const REACH = 0.62;
  */
 const WAIT_Z = [0.1, -0.05, 0.72, 0.25];
 const WORK_Z = [0.03, -0.04, 0.1, 0.05];
+/** When the hand lets go of the gun on the ground, and when it has it again, from the beginning of the change. */
+export const GUN_FREE = 0.36;
+export const GUN_TAKEN = 0.62;
 const seat = (corner: number) => (corner >> 1) + (CORNERS[corner]!.side === TRACK ? 2 : 0);
 
 /** Where a figure stands that turns to a wheel on the ground; `end`: 1 towards the rear of the car. */
@@ -254,7 +246,7 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   add(w.loosen.from, { gun: 'nut' });
   add(w.loosen.to);
   // He bends down to stand the gun on the ground, then both hands take the wheel and pull it off.
-  add(w.off.from + 0.32, { gun: 'ground', pose: 'drop' });
+  add(w.off.from + GUN_FREE, { gun: 'ground', pose: 'drop' });
   add(w.off.from + WHEEL_FREE, { right: 'old', pose: 'kneel' });
   add(w.off.to, { old: 'held' });
   add(w.off.to + 0.42, { ...besideWheel(corner, OLD_END), pose: 'low' });
@@ -276,7 +268,7 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   add(w.on.from, { ...working, pose: 'kneel', new: 'held' });
   add(w.on.from + WHEEL_SEATED, { new: 'car' });
   // One hand holds it while the other one gets the gun.
-  add(w.on.from + 0.7, { right: 'gun', pose: 'drop' });
+  add(w.on.from + GUN_TAKEN, { right: 'gun', pose: 'drop' });
   add(w.on.to, { gun: 'near', pose: 'kneel' });
   add(w.tighten.from, { gun: 'nut' });
   add(w.tighten.to);
@@ -323,8 +315,11 @@ const CONTROL_OUT = { x: GARAGE * 2.5, z: -3.35, yaw: GARAGE * -0.95 };
 export function controlKeys({ down, done }: StopPlan): Key[] {
   const { keys, add } = track({ t: 0, ...CONTROL_WAIT, pose: 'stand', left: 'board', right: 'board', gun: 'carry', old: 'car', new: 'flat', nozzle: 'carry', board: 'up', rub: 0 });
   add(0.15);
-  add(0.95, { ...CONTROL_STOP, board: 'stop' });
-  add(down.from - 0.75);
+  // It comes down on the side away from the car, so that its shadow does not cross the nose.
+  add(0.85, { ...CONTROL_STOP, board: 'aside' });
+  add(1.3, { board: 'stop' });
+  add(down.from - 1);
+  add(down.from - 0.6, { board: 'aside' });
   add(down.from - 0.1, { board: 'up' });
   add(done - 0.05, { ...CONTROL_OUT });
   add(done);
@@ -334,6 +329,6 @@ export function controlKeys({ down, done }: StopPlan): Key[] {
 /** Those who keep their place: with the extinguisher, with a clipboard, and with folded arms. */
 export const WATCHERS = [
   { x: GARAGE * 3.3, z: -0.55, yaw: GARAGE * -1.3 },
-  { x: GARAGE * 4.1, z: -1.1, yaw: GARAGE * -1.5 },
+  { x: GARAGE * 4.1, z: -1.1, yaw: GARAGE * -0.6 },
   { x: GARAGE * 4.25, z: -1.95, yaw: GARAGE * -1.15 },
 ] as const;

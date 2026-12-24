@@ -13,6 +13,9 @@ import { ARRIVE_WAY, LEAVE_WAY } from '../drive.ts';
 import { buildPit } from '../pit.ts';
 import { glassCenter, glassOutline } from '../windscreen.ts';
 import { EDGE, LANE_FROM, LANE_TO } from './layout.ts';
+import { EYES } from './paint.ts';
+import { stumbled } from '../../camera/stumble.ts';
+import { LIFT } from '../../round/stop-plan.ts';
 
 // Drawn on canvases, which do not exist here.
 vi.mock('./signs.ts', async (original) => ({ ...(await original<typeof import('./signs.ts')>()), createSignTexture: () => new Texture() }));
@@ -52,6 +55,32 @@ function solid(low: Vector3, high: Vector3): Vector3[] {
 const SIZES = [[390, 844], [844, 390]] as const;
 /** The player's view while he stands and does not turn his head. */
 const view = (w: number, h: number) => ({ ...standingPose(w / h), fovY: fovFor(w / h), aspect: w / h });
+
+describe('faces nobody can see', () => {
+  it('are only left out for places where the player never is', () => {
+    const inside = ({ x, y, z }: { x: number; y: number; z: number }, what: string) => {
+      for (const [v, [low, high]] of [[x, EYES.x], [y, EYES.y], [z, EYES.z]] as const) {
+        expect(v, what).toBeGreaterThan(low);
+        expect(v, what).toBeLessThan(high);
+      }
+    };
+    // From very narrow to very wide screens.
+    for (let aspect = 0.4; aspect < 2.6; aspect += 0.1) {
+      const stand = standingPose(aspect);
+      const hood = hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect);
+      for (let k = 0; k <= 1; k += 0.05) {
+        for (const yaw of [-1.05, 0, 1.05]) inside(stumbled({ ...stand, yaw: stand.yaw + yaw }, k).position, `standing, ${aspect.toFixed(1)}`);
+        const { x, y, z } = jumpPose(stand, hood, k).position;
+        inside({ x, y, z }, `jump, ${aspect.toFixed(1)}`);
+        inside({ x, y: y + LIFT, z }, `jump, ${aspect.toFixed(1)}`);
+      }
+    }
+  });
+
+  it('keep the surroundings below 30,000 triangles', () => {
+    expect(faces.length).toBeLessThan(30000);
+  });
+});
 
 describe('the sides of the pit lane', () => {
   it('has the garages and the roof on the right of the car, and the wall and the far stands on its left', () => {

@@ -3,7 +3,7 @@ import { HOSE_TOP } from '../crew.ts';
 import { box, cylinderY } from '../geo.ts';
 import { teamAt } from './garages.ts';
 import { LANE_TO, PLACE } from './layout.ts';
-import { bar, bow, disc, hose, openCone, person } from './paint.ts';
+import { bar, bow, disc, hose, mechanic, openCone, person } from './paint.ts';
 import type { Clothes, Paint, V3 } from './paint.ts';
 import type { Sign } from './signs.ts';
 
@@ -142,20 +142,29 @@ function tower(paint: Paint, z: number, own: boolean, detail: Detail): void {
 }
 
 /** What the crews wear, by team; and an official in blue. */
-const CREWS: readonly Clothes[] = [[0x1a7079, 0x263036, 0xd8d6cc], [0x1c3158, 0x1b2438, 0xc9ced4], [0x26292e, 0x1f2226, 0xc4cc2c], [0x4a525a, 0x232f4a, 0xb9bcbc]];
+const CREWS: readonly Clothes[] = [[0x1a7079, 0x263036, 0x1d4a50], [0x1c3158, 0x1b2438, 0x8b9299], [0x26292e, 0x1f2226, 0xb4bc28], [0x3a4148, 0x1f2839, 0x33393f]];
 const OFFICIAL: Clothes = [0x2f62a8, 0x27303c, 0xd8d6cc];
+/** The same at the next two boxes, where more of them is seen: suits, two kinds of helmet, armband. */
+const SUITS: readonly (readonly [suit: number, legs: number, helmets: readonly [number, number], band: number])[] = [
+  [0x153c43, 0x132c31, [0x161d20, 0x11474d], 0x2f9a4a], [0x172744, 0x121b2e, [0x1a2232, 0xb9bec4], 0x2f9a4a], [0x1d2023, 0x16181b, [0xb4bc28, 0x1a1d20], 0xb4bc28], [0x33393f, 0x1c2430, [0x20262b, 0x8f9698], 0x2f9a4a],
+];
 
 /** Groups of neighbours: middle along the place and distance from its middle line. */
 const GROUPS = [[-5.4, 2.9], [-0.1, 2.75], [4.9, 3]] as const;
 
 /** Two or three stand or crouch close together, turned to each other or to something else. */
-function crowd(paint: Paint, x: number, z: number, team: number, afar: boolean, random: () => number): void {
+function crowd(paint: Paint, x: number, z: number, team: number, detail: Detail, random: () => number): void {
   const count = random() < 0.5 ? 2 : 3;
   for (let k = 0; k < count; k++) {
     const pick = random();
     const pose = pick < 0.15 ? 'crouch' : pick < 0.3 ? 'lean' : pick < 0.65 ? 'arms' : 'stand';
-    const clothes = random() < 0.14 ? OFFICIAL : CREWS[team]!;
-    person(paint, x + (k % 2 ? -0.35 : 0.1) + 0.2 * random(), z + (k - (count - 1) / 2) * 0.6, random() * Math.PI * 2, clothes, pose, 0, afar);
+    const official = random() < 0.14;
+    const [px, pz, yaw] = [x + (k % 2 ? -0.35 : 0.1) + 0.2 * random(), z + (k - (count - 1) / 2) * 0.6, random() * Math.PI * 2];
+    if (z > 2.5 * PLACE || detail === 0) person(paint, px, pz, yaw, official ? OFFICIAL : CREWS[team]!, pose);
+    else {
+      const [suit, legs, helmets, band] = SUITS[team]!;
+      mechanic(paint, px, pz, yaw, official ? OFFICIAL : [suit, legs, helmets[k % 2]!], pose, band);
+    }
   }
 }
 
@@ -190,7 +199,7 @@ function place(paint: Paint, z: number, random: () => number): void {
   tyres(paint, 4.05, z + 3.5, 3, detail);
   if (own) return;
   for (const dz of [-1.7, 1.4]) tyres(paint, 2.5, z + dz + 0.3 * random(), 1, detail);
-  for (const [dz, x] of detail ? GROUPS : [GROUPS[0], GROUPS[2]]) crowd(paint, x, z + dz + 0.3 * random(), team, detail < 2, random);
+  for (const [dz, x] of detail ? GROUPS : [GROUPS[0], GROUPS[2]]) crowd(paint, x, z + dz + 0.3 * random(), team, detail, random);
 }
 
 export function buildWorkplaces(paint: Paint, lamps: Paint): void {

@@ -63,9 +63,9 @@ function stand(paint: Paint, z: number, board: number, coat: number, white: numb
   paint.sign('screens', towardsGarages(z - 1.4, z + 1.4, [-14.75, 1.45], [-14.78, 2.1]), 0.8);
   paint.solid(box(0.6, 0.06, 3.1, -14.3, 1.25, z), 0x4a4f55);
   paint.solid(bar([-14.6, 2.7, z + 0.9], [-14.6, 4.7, z + 0.9], 0.022, 3), 0x8c9094, 0.5);
-  person(paint, -13.6, z - 0.95, -Math.PI / 2 + 0.2, [coat, 0x23262a, 0x2b2622], 'arms', 0.35, true);
-  person(paint, -13.5, z + 0.1, -Math.PI / 2 - 0.35, [0x23262a, 0x1b1d20, 0x3a332c], 'lean', 0.35, true);
-  person(paint, -13.4, z + 1.05, Math.PI / 2 - 0.4, [coat, 0x23262a, 0x7a5f4a], 'stand', 0.35, true);
+  person(paint, -13.6, z - 0.95, -Math.PI / 2 + 0.2, [coat, 0x23262a, 0x2b2622], 'arms', 0.35);
+  person(paint, -13.5, z + 0.1, -Math.PI / 2 - 0.35, [0x23262a, 0x1b1d20, 0x3a332c], 'lean', 0.35);
+  person(paint, -13.4, z + 1.05, Math.PI / 2 - 0.4, [coat, 0x23262a, 0x7a5f4a], 'stand', 0.35);
 }
 
 /** A lattice mast with an aerial or a camera on top. */
@@ -189,7 +189,7 @@ export function buildTrackSide(paint: Paint, lamps: Paint): void {
   for (const x of [-15.6, -13.6]) for (const z of [22.3, 24.3]) paint.solid(bar([x, 0, z], [x, 4.4, z], 0.035, 4), 0xb9b9b4);
   for (const y of [1.5, 3, 4.4]) for (const z of [22.3, 24.3]) paint.solid(bar([-15.6, y, z], [-13.6, y, z], 0.03, 3), 0xb9b9b4);
   paint.solid(box(2.1, 0.08, 2.1, -14.6, 3.05, 23.3), 0x77736a);
-  person(paint, -14.4, 23.5, 0.6, CAMERAMAN, 'arms', 3.1, true);
+  person(paint, -14.4, 23.5, 0.6, CAMERAMAN, 'arms', 3.1);
   fence(paint, FENCE, 3.5, 0.6, 70, 2.5);
   straight(paint);
   fence(paint, -34.2, 3.9, 0, 80, 5);

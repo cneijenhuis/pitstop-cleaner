@@ -177,6 +177,8 @@ export interface Person {
   shell: 0 | 1 | 2;
   /** Shade of the helmet. */
   tint?: number;
+  /** Wears a lighter vest. */
+  vest?: boolean;
 }
 
 type Row = readonly [y: number, w: number, f: number, b: number, z?: number];
@@ -187,6 +189,8 @@ const TORSO: readonly Row[] = [
   [1.385, 0.21, 0.136, 0.142, -0.006], [1.32, 0.21, 0.145, 0.146], [1.25, 0.2, 0.14, 0.14], [1.19, 0.194, 0.138, 0.134], [1.145, 0.194, 0.145, 0.138], [1.115, 0.188, 0.144, 0.137], [1.1, 0.168, 0.125, 0.12],
   [1.04, 0.17, 0.126, 0.126], [1.025, 0.183, 0.133, 0.14], [0.97, 0.194, 0.13, 0.158], [0.9, 0.196, 0.126, 0.16], [0.845, 0.168, 0.11, 0.135], [0.81, 0.09, 0.07, 0.08],
 ];
+const VEST: readonly Row[] = [[1.42, 0.2, 0.115, 0.13, -0.01], [1.4, 0.216, 0.138, 0.146, -0.008], [1.32, 0.218, 0.152, 0.153], [1.25, 0.208, 0.147, 0.148], [1.19, 0.202, 0.146, 0.142], [1.15, 0.2, 0.15, 0.144], [1.14, 0.18, 0.13, 0.13]];
+const HEM: readonly Row[] = [[1.16, 0.188, 0.138, 0.132], [1.115, 0.2, 0.153, 0.148], [1.05, 0.197, 0.15, 0.16], [0.985, 0.204, 0.146, 0.172], [0.955, 0.202, 0.143, 0.172], [0.95, 0.18, 0.12, 0.145]];
 const LEG: readonly Row[] = [
   [1.0, 0.06, 0.06, 0.08], [0.95, 0.094, 0.108, 0.125], [0.88, 0.108, 0.122, 0.138], [0.8, 0.11, 0.12, 0.128], [0.71, 0.102, 0.113, 0.114], [0.64, 0.095, 0.104, 0.108], [0.585, 0.093, 0.104, 0.098],
   [0.555, 0.087, 0.104, 0.085], [0.51, 0.084, 0.101, 0.078], [0.465, 0.084, 0.098, 0.083], [0.435, 0.087, 0.09, 0.096], [0.37, 0.087, 0.084, 0.104], [0.3, 0.085, 0.082, 0.102], [0.235, 0.082, 0.082, 0.092], [0.195, 0.084, 0.088, 0.09],
@@ -208,8 +212,9 @@ const SHELL: readonly Row[] = [
 ];
 /** Head without a helmet: crown, brow, cheeks, jaw and neck. */
 const FACE: readonly Row[] = [
-  [1.836, 0.026, 0.03, 0.036, -0.004], [1.828, 0.052, 0.062, 0.07, -0.004], [1.805, 0.07, 0.086, 0.094, -0.003], [1.77, 0.078, 0.098, 0.102], [1.74, 0.078, 0.096, 0.1, 0.002], [1.722, 0.077, 0.093, 0.096, 0.003], [1.7, 0.076, 0.094, 0.09, 0.003], [1.675, 0.073, 0.094, 0.082, 0.004],
-  [1.65, 0.068, 0.096, 0.072, 0.004], [1.622, 0.056, 0.088, 0.062, 0.004], [1.608, 0.062, 0.058, 0.07, -0.002], [1.57, 0.067, 0.06, 0.075, -0.004], [1.52, 0.076, 0.066, 0.082, -0.004],
+  [1.816, 0.026, 0.03, 0.036, -0.004], [1.808, 0.052, 0.062, 0.07, -0.004], [1.785, 0.07, 0.086, 0.094, -0.003], [1.75, 0.078, 0.098, 0.102], [1.72, 0.078, 0.096, 0.1, 0.002], [1.702, 0.077, 0.093, 0.094, 0.003], [1.68, 0.075, 0.094, 0.086, 0.004],
+  // The jaw: from the ears down to a narrow chin, while the nape already goes back out to the neck.
+  [1.655, 0.071, 0.095, 0.074, 0.005], [1.632, 0.064, 0.097, 0.064, 0.005], [1.612, 0.052, 0.09, 0.064, 0.003], [1.598, 0.056, 0.058, 0.066, 0], [1.572, 0.058, 0.053, 0.063, 0.002], [1.54, 0.062, 0.054, 0.062, 0.004], [1.505, 0.062, 0.056, 0.058, 0.004],
 ];
 
 /** Adds a body whose bones are counted from `base`. */
@@ -222,6 +227,10 @@ export function addBody(shape: Shape, base: number, person: Person): void {
   };
   const J = JOINT;
   shape.tube(stack(TORSO, 0, 0, broad), 20, blend(at([HEAD, CHEST, BELLY, PELVIS]), [[1.57, 1.5], [1.33, 1.15], [1.13, 1.01]]), area('torso'), TORSO_Y, { n: 2.35, swell: loose(base, 0.008) });
+  // A vest in the car controller's grey over the overalls, to tell him from others who stand close.
+  if (person.vest) shape.tube(stack(VEST, 0, 0, broad), 20, blend(at([HEAD, CHEST, BELLY, PELVIS]), [[1.57, 1.5], [1.33, 1.15], [1.13, 1.01]]), [AREA.kitWidth, AREA.torso[1], AREA.torso[2], AREA.torso[3]], TORSO_Y, { n: 2.35, swell: loose(base, 0.008), skip: 0 });
+  // A jacket's hem hangs over the belt.
+  if (kit === 3) shape.tube(stack(HEM, 0, 0, broad), 20, blend(at([CHEST, BELLY, PELVIS]), [[1.33, 1.15], [1.13, 0.98]]), AREA.plain, TORSO_Y, { n: 2.35, swell: loose(base, 0.02), skip: 0, tint: 0x1a656b });
   // Neck: a hood of dark cloth between collar and helmet.
   if (helmet !== 'headset') shape.tube(stack([[1.62, 0.08, 0.09, 0.09, 0.012], [1.56, 0.074, 0.082, 0.08, 0.012], [1.51, 0.068, 0.07, 0.074]]), 10, () => [[base + HEAD, 1]], AREA.black, [2, 1], { skip: 0 });
 
@@ -235,22 +244,22 @@ export function addBody(shape: Shape, base: number, person: Person): void {
     addShoe(shape, base, side);
   }
 
-  belongings(shape, base, base % 60 ? 1 : -1);
+  if (kit !== 3) belongings(shape, base, base % 60 ? 1 : -1);
   const head = () => [[base + HEAD, 1]] as const;
   if (helmet === 'headset') {
     // Cap, face with glasses, and a headset over it.
-    shape.tube(stack(FACE), 18, head, AREA.hood, HEAD_Y, { n: 2, swell: (a, y) => (Math.min(a, Math.PI * 2 - a) < 0.2 && y < 1.722 && y > 1.675 ? 0.13 : 0) });
+    shape.tube(stack(FACE), 18, head, AREA.hood, [HEAD_Y[0] - SIT, HEAD_Y[1] - SIT], { n: 2, swell: (a, y) => (Math.min(a, Math.PI * 2 - a) < 0.2 && y < 1.702 && y > 1.655 ? 0.13 : 0) });
     const bone = base + HEAD;
     for (const s of [1, -1]) {
-      shape.part(colored(limb([s * 0.07, 1.705, -0.004], [s * 0.108, 1.705, -0.004], 0.04, 12), 0x15191b), bone);
-      shape.part(colored(limb([s * 0.108, 1.705, -0.004], [s * 0.114, 1.705, -0.004], 0.026, 10), 0xf0b020), bone, false);
+      shape.part(colored(limb([s * 0.07, 1.685, -0.004], [s * 0.108, 1.685, -0.004], 0.04, 12), 0x15191b), bone);
+      shape.part(colored(limb([s * 0.108, 1.685, -0.004], [s * 0.114, 1.685, -0.004], 0.026, 10), 0xf0b020), bone, false);
       for (const [from, to] of [[0, 1], [1, 2], [2, 3]] as const) {
-        const over = (k: number): [number, number, number] => [s * 0.1 * Math.cos((k / 3) * 1.5708), 1.74 + 0.105 * Math.sin((k / 3) * 1.5708), -0.006];
+        const over = (k: number): [number, number, number] => [s * 0.1 * Math.cos((k / 3) * 1.5708), 1.72 + 0.105 * Math.sin((k / 3) * 1.5708), -0.006];
         shape.part(colored(limb(over(from), over(to), 0.0085, 6), 0x15191b), bone, false);
       }
     }
-    shape.part(colored(limb([0.1, 1.69, 0.02], [0.04, 1.638, 0.115], 0.0045, 5), 0x15191b), bone, false);
-    shape.part(colored(box(0.13, 0.008, 0.075, 0, 1.762, 0.125), 0x155055), bone);
+    shape.part(colored(limb([0.1, 1.67, 0.02], [0.04, 1.62, 0.115], 0.0045, 5), 0x15191b), bone, false);
+    shape.part(colored(box(0.13, 0.008, 0.075, 0, 1.742, 0.125), 0x155055), bone);
     return;
   }
   const low = (rows: readonly Row[]): Row[] => rows.map(([y, w, f, b, z = 0]) => [y - DROP, w * 0.97, f * 0.96, b * 0.96, z + 0.012]);
@@ -258,6 +267,8 @@ export function addBody(shape: Shape, base: number, person: Person): void {
   if (helmet === 'peak') shape.part(peak().translate(0, -DROP, 0.012), base + HEAD);
 }
 
+/** How deep a bare head sits between the shoulders, against its picture. */
+const SIT = 0.02;
 /** How far a helmet is pulled down over the collar. */
 const DROP = 0.022;
 /** The opening of a helmet lies a little deeper than its rim, and the chin bar juts out. */

@@ -47,8 +47,8 @@ interface Colours {
 const KITS: readonly Colours[] = [
   { main: '#153c43', yoke: '#0f2023', legs: '#132c31', shin: '#10191c', stripe: '#1fa6a8', edge: '#f0b020', band: '#2f9a4a', ink: '#e6e4da' },
   { main: '#5f777b', yoke: '#1b2a2f', legs: '#4d6267', shin: '#33434a', stripe: '#1b2a2f', edge: '#f0b020', band: '#e59a22', ink: '#e6e4da' },
-  { main: '#b8932a', yoke: '#23292c', legs: '#a98624', shin: '#8f7120', stripe: '#e6e4da', edge: '#e6e4da', band: '#2f9a4a', ink: '#22282b' },
-  { main: '#1d7177', yoke: '#122529', legs: '#1a1f23', shin: '#1a1f23', stripe: '#f0b020', edge: '#f0b020', band: '#1d7177', ink: '#e6e4da' },
+  { main: '#968449', yoke: '#23292c', legs: '#887843', shin: '#72653c', stripe: '#e6e4da', edge: '#e6e4da', band: '#2f9a4a', ink: '#22282b' },
+  { main: '#1d7177', yoke: '#122529', legs: '#4f5a5e', shin: '#4a5458', stripe: '#f0b020', edge: '#f0b020', band: '#1d7177', ink: '#e6e4da' },
 ];
 const BLACK = '#0f1416';
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';

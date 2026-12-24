@@ -10,6 +10,7 @@ import { createCrewSheet } from './crew-kit.ts';
 import { FUEL_PAT, FUEL_WAIT, NEW_END, OLD_END, PAT_POINT, PEOPLE, POSES, REACH, WATCHERS, besideWheel, controlKeys, fuelKeys, mechanicKeys } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { Shape, addBody } from './crew-shape.ts';
+import { WHEEL_DOWN } from '../round/stop-plan.ts';
 import { box, colored, limb } from './geo.ts';
 import { CORNERS, facing } from './wheels.ts';
 import { GARAGE } from '../sides.ts';
@@ -30,7 +31,7 @@ export const FIGURES = PEOPLE.length;
 export const GUN = FIGURES * BODY_BONES;
 export const NOZZLE = GUN + MECHANICS;
 export const BOARD = NOZZLE + 1;
-const EXTINGUISHER = BOARD + 1;
+export const EXTINGUISHER = BOARD + 1;
 export const HOSE = EXTINGUISHER + 1;
 export const HOSE_BONES = 14;
 
@@ -155,6 +156,12 @@ export interface CarNow {
 }
 
 const SIDES = [0, 1] as const;
+/** Where the gun of either corner stands during the change: from the middle of the car, along it from the axle, and its turn. */
+const GUN_DOWN = [[2.2, 0.15, 2.2], [2.25, -0.36, Math.PI], [2.2, 0.2, 2.2], [2.25, -0.36, Math.PI]] as const;
+/** How far a gun is lifted on its way past the legs. */
+const OVER_KNEE = 0.14;
+/** Seconds in which an old wheel is turned from upright to lying. */
+const TURN_OVER = 0.48;
 /** The middle of a palm on the air gun: behind its tip, below its axis, to its left. */
 const GUN_RIGHT = [0.3, 0.1, -0.036] as const;
 const GUN_LEFT = [0.13, 0.08, 0.02] as const;
@@ -214,11 +221,12 @@ export function createCrew(wheels: Wheels) {
       o.yaw = root.yaw + (corner % 2 ? 0.05 : 0.25 + 0.15 * corner);
       o.pitch = corner % 2 ? 0.85 : 0.5 - 0.12 * corner;
     } else if (where === 'ground') {
-      // Standing on its grip beside the front foot.
-      o.x = side * 1.46;
+      // Standing on its grip, clear of his legs and of both wheels on their ways.
+      const [wide, along, turn] = GUN_DOWN[corner]!;
+      o.x = side * wide;
       o.y = 0.19;
-      o.z = axle.z - side * 0.3;
-      o.yaw += side * 0.1;
+      o.z = axle.z + along;
+      o.yaw += turn;
     } else {
       o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : 0));
       o.y = car.wheelY[corner]!;
@@ -281,11 +289,25 @@ export function createCrew(wheels: Wheels) {
     o.tilt = a.tilt + (o.tilt - a.tilt) * k;
   }
 
+  /** The old wheel is turned over slowly, from when he has stepped aside with it until it lies; on its edge, never in the ground. */
+  function layDown(off: number, t: number): void {
+    if (t <= off + WHEEL_DOWN - TURN_OVER || t >= off + WHEEL_DOWN) return;
+    wheelAt('held', 'old', wheelA);
+    wheelAt('flat', 'old', oldWheel);
+    mixWheel(oldWheel, wheelA, smooth(off + WHEEL_DOWN - TURN_OVER, off + WHEEL_DOWN, t));
+    const { r, w } = CORNERS[corner]!.axle;
+    oldWheel.y = Math.max(oldWheel.y, r * Math.cos(oldWheel.tilt) + (w / 2) * Math.sin(oldWheel.tilt) + 0.004);
+  }
+
   function boardAt(where: BoardAt, o: Tool): void {
     if (where === 'up') {
       local(o, -0.02, 1.16, 0.33);
       o.yaw = root.yaw + 0.3;
       o.pitch = -1.32;
+    } else if (where === 'aside') {
+      local(o, -0.1, 1.02, 0.32);
+      o.yaw = root.yaw - 1.15;
+      o.pitch = 0.36;
     } else {
       local(o, -0.02, 1.02, 0.34);
       o.yaw = root.yaw - 0.12;
@@ -522,9 +544,12 @@ export function createCrew(wheels: Wheels) {
       towards(b);
       gunAt(b.gun, gun);
       mixTool(gun, toolA, e);
+      // Over the knee on its way to the ground and back.
+      if (a.gun !== b.gun && (a.gun === 'ground' || b.gun === 'ground' || a.gun === 'carry')) gun.y += OVER_KNEE * Math.sin(Math.PI * e);
       wheelAt(a.old, 'old', wheelA);
       wheelAt(b.old, 'old', oldWheel);
       mixWheel(oldWheel, wheelA, e);
+      layDown(plan.wheels[i]!.off.to, t);
       wheelAt(a.new, 'new', wheelA);
       wheelAt(b.new, 'new', newWheel);
       mixWheel(newWheel, wheelA, e);
@@ -542,6 +567,8 @@ export function createCrew(wheels: Wheels) {
       handA.set(hand);
       grip(side ? b.right : b.left, side);
       for (let k = 0; k < 10; k++) hand[k] = handA[k]! + (hand[k]! - handA[k]!) * e;
+      const [from, to] = side ? [a.right, b.right] : [a.left, b.left];
+      if (i < 4 && from !== to && from !== 'gun' && to !== 'gun') hand[1] = hand[1]! + 0.1 * Math.sin(Math.PI * e);
       for (let k = 0; k < 3; k++) channels[HAND + side * 3 + k] = hand[k]!;
       for (let k = 0; k < 6; k++) channels[GRASP + side * 6 + k] = hand[3 + k]!;
       channels[CLOSED + side] = hand[9]!;
