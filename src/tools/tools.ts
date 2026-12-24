@@ -1,4 +1,6 @@
 import { CELL_MM, cellAt } from '../dirt/grid.ts';
+import { LEVELS } from '../dirt/levels.ts';
+import type { Grip } from '../dirt/levels.ts';
 import type { DirtGrid } from '../dirt/grid.ts';
 import type { GlassPoint } from './glass-hit.ts';
 import { CLOTH_LENGTH, CLOTH_SPARE, CLOTH_SPEED, CLOTH_WIDTH, NEW_STROKE, PRESS_LENGTH, SQUIRT_GAP, SQUIRT_TIME } from './values.ts';
@@ -46,6 +48,9 @@ export class Tools {
   private deferred: (readonly [GlassPoint, GlassPoint])[] = [];
   /** Seconds the squirt has held them up. */
   private deferredTime = 0;
+
+  /** How the dirt of this round holds on. */
+  grip: Readonly<Grip> = LEVELS.normal.grip;
 
   constructor(private readonly grid: DirtGrid) {
     this.wet = new WetCells(grid);
@@ -116,7 +121,7 @@ export class Tools {
           const { x, y } = state.direction;
           wetness = Math.max(wetness, this.fluidAhead(from, state.direction));
           cleaned += PRESS_LENGTH;
-          wipe(this.grid, { x: from.x - x * half, y: from.y - y * half }, { x: from.x + x * half, y: from.y + y * half }, met);
+          wipe(this.grid, { x: from.x - x * half, y: from.y - y * half }, { x: from.x + x * half, y: from.y + y * half }, met, this.grip);
           this.cloth = from;
           continue;
         }
@@ -124,7 +129,7 @@ export class Tools {
         state.direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
         cleaned += length;
         wetness = Math.max(wetness, this.fluidAhead(to, state.direction));
-        wipe(this.grid, from, to, met);
+        wipe(this.grid, from, to, met, this.grip);
         this.cloth = to;
       }
     } else {

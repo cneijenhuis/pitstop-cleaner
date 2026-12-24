@@ -215,6 +215,17 @@ describe('round', () => {
     expect(round.overrun).toBe(0);
     expect(round.hasJumped).toBe(false);
   });
+
+  it('can be broken off anywhere and set up anew', () => {
+    const { round, arrive, run } = setup(10);
+    arrive();
+    round.jump();
+    run(3);
+    round.reset({ seed: 5, level: 'hard' });
+    expect(round.moment).toEqual({ phase: 'ready', t: 0, stop: 10 });
+    expect(round.settings).toMatchObject({ seed: 5, level: 'hard', stop: 10 });
+    expect([round.hasJumped, round.record, round.stance]).toEqual([false, null, { at: 'standing', stumble: null }]);
+  });
 });
 
 describe('stop parameter', () => {

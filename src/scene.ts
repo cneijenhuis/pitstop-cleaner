@@ -14,7 +14,10 @@ import type { DirtParams } from './dirt/params.ts';
 import { soil } from './dirt/generate.ts';
 import { cleanedShares, copyDirt, coverage, quality } from './dirt/measure.ts';
 import { driverZone } from './dirt/sight-zone.ts';
-import { DEFAULT_STOP, Round } from './round/round.ts';
+import { LEVELS } from './dirt/levels.ts';
+import type { Level } from './dirt/levels.ts';
+import type { Grade } from './score/score.ts';
+import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
 import { createRoundUi } from './ui/round-ui.ts';
@@ -46,8 +49,9 @@ export function createScene(
   canvas: HTMLCanvasElement,
   dirt: DirtParams,
   overlay?: HTMLElement,
-  /** `stop`: seconds the crew works. `nextSeed`: the windscreen of the following stop. */
-  options: { stop?: number; nextSeed?: () => number } = {},
+  /** `stop`: seconds the crew works. `nextSeed`: the windscreen of the following stop. `best` and `menu`: the
+   * results' new best and their way back. */
+  options: { stop?: number; nextSeed?: () => number; best?: (points: number, grade: Grade) => boolean; menu?: () => void } = {},
 ) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -96,32 +100,54 @@ export function createScene(
   /** Takes the car's coordinates, in which the glass, the hands and the tools live, to the camera's. */
   const carView = new Matrix4();
   const raised = new Matrix4();
-  /** The results' buttons: the same pit box, a windscreen in the same grid and textures. */
-  function restart(seed: number): void {
-    if (!round.next(seed)) return;
-    soil(grid, round.settings.seed, round.settings.dirtiness);
+  /** While true the round takes nothing from the player. */
+  let paused = false;
+  /** The same pit box, ready again: a windscreen in the same grid and textures, the player beside the car. */
+  function prepare(seed: number, level: Level): void {
+    // The crew and wheels first see the last stop over, which clears away what a broken-off one left.
+    play.step(0, { phase: 'over', t: 0, stop: round.settings.stop });
+    play.apply(1);
+    round.reset({ seed, level });
+    const { bugs, grip } = LEVELS[level];
+    soil(grid, seed, round.settings.dirtiness, bugs);
     copyDirt(grid, before);
     camRig.controller.reset();
     lift = prevLift = 0;
     tools.reset();
+    tools.grip = grip;
     controls.release();
     controls.select('cloth');
+    renderer.shadowMap.needsUpdate = true;
+  }
+  /** A new round, and the car is on its way. */
+  function begin(seed: number, level: Level): void {
+    prepare(seed, level);
+    round.start();
     ui?.cover();
   }
-  const nextStop = () => restart((options.nextSeed ?? (() => dirt.seed))());
+  const current = (): Level => round.settings.level ?? 'normal';
+  /** The results' buttons, refused until the screen has been up for a moment. */
+  const leave = () => round.phase === 'over' && round.moment.t >= CARD_GUARD;
+  const nextStop = () => {
+    if (leave()) begin((options.nextSeed ?? (() => dirt.seed))(), current());
+  };
   const player: InputTarget = {
     get currentPhase() {
       return camRig.controller.currentPhase;
     },
-    // Before the start a tap starts the round, and is never also a jump.
     // Lifting a thumb that rested on the screen is no attempt to jump at a car still driving in.
     tap: (slow) => {
-      if (round.phase === 'ready') round.start();
-      else if (!slow || round.phase !== 'arriving') round.jump();
+      if (!paused && (!slow || round.phase !== 'arriving')) round.jump();
     },
-    hopOff: () => round.hopOff(),
-    confirm: nextStop,
-    drag: (dx, dy, width) => camRig.controller.drag(dx, dy, width),
+    hopOff: () => {
+      if (!paused) round.hopOff();
+    },
+    confirm: () => {
+      if (!paused) nextStop();
+    },
+    drag: (dx, dy, width) => {
+      if (!paused) camRig.controller.drag(dx, dy, width);
+    },
   };
   const detach = attachInput(canvas, player, controls);
   let size = { width: 1, height: 1, fovY: fovFor(1) };
@@ -129,7 +155,20 @@ export function createScene(
   const screen = (): ScreenView => ({ pose: camRig.controller.view, ...size });
   const hud = overlay && createHud(overlay, controls, player, (at: ScreenPoint) => screenToGlass(screen(), at) !== null);
   const ui =
-    overlay && createRoundUi(overlay, round, { before, after: grid, zone, next: nextStop, same: () => restart(round.settings.seed) });
+    overlay &&
+    createRoundUi(overlay, round, {
+      before,
+      after: grid,
+      zone,
+      next: nextStop,
+      same: () => {
+        if (leave()) begin(round.settings.seed, current());
+      },
+      menu: () => {
+        if (leave()) options.menu?.();
+      },
+      best: options.best ?? (() => false),
+    });
 
   /** Hands the tools what the player did since the last step, on the glass. */
   function useTools(dt: number): void {
@@ -170,6 +209,21 @@ export function createScene(
     },
     /** The player's inputs, as the screen and the keys give them. */
     player,
+    begin,
+    /** The empty box, as behind the menu. */
+    idle(): void {
+      prepare(round.settings.seed, current());
+    },
+    /** The windscreen of this round. */
+    get seed() {
+      return round.settings.seed;
+    },
+    /** Pausing drops every pointer and key, so that no stroke goes on by itself. */
+    set paused(value: boolean) {
+      if (value === paused) return;
+      paused = value;
+      controls.release();
+    },
     get activeTool() {
       return controls.bottleHeld ? 'spray' : controls.active;
     },

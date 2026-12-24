@@ -6,28 +6,45 @@ import { parseDirtParams } from './dirt/params.ts';
 import { createSound } from './audio/sound.ts';
 import { createScene } from './scene.ts';
 import { parseStop } from './round/round.ts';
+import { CHANGING, createApp } from './app/app.ts';
+import { watchStandalone } from './pwa/standalone.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
 // A new windscreen for every stop, unless the address fixes it.
 const dirt = () => parseDirtParams(location.search, Math.floor(Math.random() * 2 ** 32));
-const game = createScene(canvas, dirt(), overlay, { stop: parseStop(location.search), nextSeed: () => dirt().seed });
 const sound = createSound();
+const query = new URLSearchParams(location.search);
+const app = createApp({
+  overlay,
+  sound,
+  seed: () => dirt().seed,
+  counts: !CHANGING.some((name) => query.has(name)),
+  input: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse',
+});
+const game = createScene(canvas, dirt(), overlay, {
+  stop: parseStop(location.search),
+  nextSeed: () => dirt().seed,
+  best: app.best,
+  menu: app.menu,
+});
+app.attach(game);
+watchStandalone();
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-const app = document.getElementById('app') as HTMLElement;
+const box = document.getElementById('app') as HTMLElement;
 
 // Size the drawing buffer from the element the canvas actually fills, not from the window: in iOS
 // home-screen mode the reported viewport can differ from the painted area, which would stretch the image.
 function resize(): void {
-  const r = app.getBoundingClientRect();
+  const r = box.getBoundingClientRect();
   game.resize(computeSize({ innerWidth: r.width, innerHeight: r.height, devicePixelRatio }));
 }
 resize();
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
 window.visualViewport?.addEventListener('resize', resize);
-new ResizeObserver(resize).observe(app);
+new ResizeObserver(resize).observe(box);
 
 let fpsText: HTMLElement | null = null;
 const fps = new FpsMeter();
@@ -43,10 +60,13 @@ if (new URLSearchParams(location.search).has('debug')) {
 const loop = new GameLoop({
   now: () => performance.now(),
   update: (dt) => {
+    if (app.frozen) return;
     game.update(dt);
     sound.update(dt, game.tools, game.round, game.yaw);
+    app.follow();
   },
-  render: (alpha) => game.render(alpha),
+  // A paused picture stands still.
+  render: (alpha) => game.render(app.frozen ? 1 : alpha),
 });
 
 let raf = 0;

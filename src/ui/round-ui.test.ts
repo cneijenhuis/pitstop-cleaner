@@ -44,7 +44,7 @@ class Fake extends EventTarget {
 }
 
 const cells = () => ({ dust: new Float32Array(176 * 106), bugs: new Float32Array(176 * 106), rubber: new Float32Array(176 * 106) });
-const results = (): Results => ({ before: cells(), after: cells(), zone: { u: 0.5, v: 0.5, radiusU: 200, radiusV: 150, outline: [[0.2, 0.2], [0.8, 0.8]] }, next: vi.fn(), same: vi.fn() });
+const results = (): Results => ({ before: cells(), after: cells(), zone: { u: 0.5, v: 0.5, radiusU: 200, radiusV: 150, outline: [[0.2, 0.2], [0.8, 0.8]] }, next: vi.fn(), same: vi.fn(), menu: vi.fn(), best: vi.fn(() => false) });
 const measured = { coverage: 0.5, quality: 0.9, zoneCoverage: 0.5, restCoverage: 0.5 };
 
 /** The overlay with its display, and the parts of the results screen. */
@@ -77,7 +77,7 @@ describe('the round on screen', () => {
       ui.update();
     };
     run(0);
-    expect([hint.textContent, screen.hidden]).toEqual(['Tap to start', true]);
+    expect([hint.textContent, screen.hidden]).toEqual(['', true]);
     round.start();
     run(4);
     expect([hint.textContent, screen.hidden]).toEqual(['Tap to jump on', true]);

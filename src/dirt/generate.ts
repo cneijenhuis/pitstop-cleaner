@@ -192,8 +192,8 @@ function apart(a: Mark, b: Mark): boolean {
   return dx * dx + dy * dy > gap * gap;
 }
 
-function bugMarks(r: Rand, dirtiness: number): Mark[] {
-  const count = Math.round(20 + 120 * dirtiness);
+function bugMarks(r: Rand, dirtiness: number, times: number): Mark[] {
+  const count = Math.round((20 + 120 * dirtiness) * times);
   const span = GRID_W * CELL_MM.u;
   const marks: Mark[] = [];
   for (let n = 0; n < count; n++) {
@@ -280,35 +280,35 @@ function seeds(seed: number) {
 }
 
 /** The bug marks and rubber specks of a windscreen, as `generate` paints them. They do not depend on the sight zone. */
-export function placeDirt(seed: number, dirtiness: number): { marks: Mark[]; smudges: Smudge[] } {
+export function placeDirt(seed: number, dirtiness: number, bugTimes = 1): { marks: Mark[]; smudges: Smudge[] } {
   const d = clamp01(dirtiness);
   if (d === 0) return { marks: [], smudges: [] };
   const { bugs, rubber } = seeds(seed);
-  return { marks: bugMarks(mulberry32(bugs), d), smudges: rubberSmudges(mulberry32(rubber), d) };
+  return { marks: bugMarks(mulberry32(bugs), d, bugTimes), smudges: rubberSmudges(mulberry32(rubber), d) };
 }
 
 /** A dirty windscreen: the same seed and dirtiness (0 to 1) always give the same grid. */
-export function generate(seed: number, dirtiness: number, zone: Pick<SightZone, 'weight'> = driverZone()): DirtGrid {
+export function generate(seed: number, dirtiness: number, zone: Pick<SightZone, 'weight'> = driverZone(), bugTimes = 1): DirtGrid {
   const grid = new DirtGrid(zone.weight);
-  soil(grid, seed, dirtiness);
+  soil(grid, seed, dirtiness, bugTimes);
   return grid;
 }
 
-/** Gives `grid` the dirty windscreen of `generate`, whatever was on it before. */
-export function soil(grid: DirtGrid, seed: number, dirtiness: number): void {
+/** Gives `grid` the dirty windscreen of `generate`, whatever was on it before. `bugTimes`: that many times the bugs. */
+export function soil(grid: DirtGrid, seed: number, dirtiness: number, bugTimes = 1): void {
   grid.clear();
   const zone = { weight: grid.weight };
   const d = clamp01(dirtiness);
   if (d > 0) {
     let total = 0;
     for (const c of GLASS_CELLS) total += zone.weight[c]!;
-    const { marks, smudges } = placeDirt(seed, d);
+    const { marks, smudges } = placeDirt(seed, d, bugTimes);
     const [bugs, rubber] = [new Float32Array(CELL_COUNT), new Float32Array(CELL_COUNT)];
     for (const m of marks) paintMark(bugs, m);
     for (const m of smudges) paintSmudge(rubber, m);
     const layers = {
       dust: scaleTo(dustLayer(seeds(seed).dust), zone.weight, MEAN.dust(d) * total),
-      bugs: scaleTo(bugs, zone.weight, MEAN.bugs(d) * total),
+      bugs: scaleTo(bugs, zone.weight, MEAN.bugs(d) * bugTimes * total),
       rubber: scaleTo(rubber, zone.weight, MEAN.rubber(d) * total),
     };
     for (const field of ['dust', 'bugs', 'rubber'] as const) {

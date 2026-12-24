@@ -30,7 +30,11 @@ This file only holds how we work and what is easy to get wrong.
 - Only runtime dependency: `three`. Dev: Vite, TypeScript, Vitest.
 - The user tests on an iPhone (iOS 18.5, installed PWA), not in a desktop browser. Chromium emulation
   cannot show real iOS Safari, notch or vibration behaviour; say what was not verified.
-- Offline/PWA support is not built yet (comes with `game-shell`); the user will supply the app icon.
+- The built site has a service worker (`src/pwa/sw-source.ts`, cache first, only our own `pitstop-cleaner-*`
+  caches). It takes over on the menu's button or after the app is closed; say so when shipping. Test an update twice
+  in a row before shipping a change to it. The icons in `public/icons/` are placeholders until the user's come.
+- iOS home-screen mode reports a viewport shorter than the screen: `src/pwa/standalone.ts` sets `--canvas-h`. Keep
+  its decision the same in both states, or it flickers.
 
 ## Preferences
 - Red is only for errors (never a fill elsewhere). Short answers. When a sensible default exists, state

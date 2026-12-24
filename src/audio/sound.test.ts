@@ -288,3 +288,33 @@ describe('noise', () => {
     expect(Math.abs(sum / a.length)).toBeLessThan(0.02);
   });
 });
+
+describe('the sound switch and the pause', () => {
+  it('makes no sound at all while off, and comes on with the switch', () => {
+    const s = setup();
+    s.sound.on = false;
+    s.gesture();
+    expect(s.createContext).not.toHaveBeenCalled();
+    s.sound.on = true;
+    expect(s.ctx.state).toBe('running');
+    s.sound.on = false;
+    expect(s.ctx.state).toBe('suspended');
+    s.gesture();
+    expect(s.ctx.state).toBe('suspended');
+  });
+
+  it('sleeps through a pause, whatever is touched or seen', () => {
+    const s = setup();
+    s.gesture();
+    s.sound.update(1 / 60, state('spray'));
+    s.sound.paused = true;
+    expect(s.ctx.state).toBe('suspended');
+    expect(s.levels()).toEqual([0, 0, 0, 0]);
+    s.gesture('click');
+    s.hide(true);
+    s.hide(false);
+    expect(s.ctx.state).toBe('suspended');
+    s.sound.paused = false;
+    expect(s.ctx.state).toBe('running');
+  });
+});

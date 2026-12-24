@@ -48,13 +48,15 @@ export function createSound(host: SoundHost = browser()) {
   let pit: PitSounds | null = null;
   let volume = 1;
   let failed = false;
+  let on = true;
+  let paused = false;
   let action: Action | null = null;
   /** Seconds since a tool was last in use. */
   let rested = QUIET;
 
   const ignore = () => {};
   const wake = () => {
-    if (failed || host.page.hidden) return;
+    if (failed || host.page.hidden || paused || !on) return;
     try {
       if (!ctx) {
         try {
@@ -77,10 +79,9 @@ export function createSound(host: SoundHost = browser()) {
       engine = null;
     }
   };
-  const visibility = () => {
+  /** Cut at once and put to sleep: the page is away, the game paused or the sound off. */
+  const sleep = () => {
     if (!ctx) return;
-    // Back again: works without a gesture in some browsers; if not, the next one wakes it.
-    if (!host.page.hidden) return wake();
     try {
       engine?.silence(ctx.currentTime);
       pit?.hush();
@@ -88,6 +89,12 @@ export function createSound(host: SoundHost = browser()) {
     } catch {
       // Silence either way.
     }
+  };
+  // Back again: works without a gesture in some browsers; if not, the next one wakes it.
+  const visibility = () => {
+    if (!ctx) return;
+    if (host.page.hidden) sleep();
+    else wake();
   };
   for (const type of GESTURES) host.events.addEventListener(type, wake, true);
   host.page.addEventListener('visibilitychange', visibility);
@@ -105,7 +112,7 @@ export function createSound(host: SoundHost = browser()) {
       action = tools.action;
       rested = action ? 0 : rested + dt;
       const levels = state.step(dt, tools);
-      if (!engine || ctx?.state !== 'running') return;
+      if (!engine || ctx?.state !== 'running' || paused || !on) return;
       engine.apply(levels, ctx.currentTime);
       try {
         pit?.update(tools.action !== null, moment, yaw);
@@ -124,6 +131,20 @@ export function createSound(host: SoundHost = browser()) {
     },
     get volume() {
       return volume;
+    },
+    /** The sound switch. Set it from a gesture: iOS wakes sound only then. */
+    set on(value: boolean) {
+      if (value === on) return;
+      on = value;
+      if (on) wake();
+      else sleep();
+    },
+    /** The pause. Ending it, too, has to come from a gesture. */
+    set paused(value: boolean) {
+      if (value === paused) return;
+      paused = value;
+      if (paused) sleep();
+      else wake();
     },
     dispose(): void {
       for (const type of GESTURES) host.events.removeEventListener(type, wake, true);

@@ -6,6 +6,7 @@ import { CARD_GUARD } from '../round/round.ts';
 import type { Round, RoundRecord } from '../round/round.ts';
 import { radioLine } from '../score/radio.ts';
 import { score } from '../score/score.ts';
+import type { Grade } from '../score/score.ts';
 import type { Score } from '../score/score.ts';
 import { PICTURE_H, PICTURE_W, glassPixels } from './glass-picture.ts';
 import type { PictureCells } from './glass-picture.ts';
@@ -19,6 +20,9 @@ export interface Results {
   next(): void;
   /** The same stop again. */
   same(): void;
+  menu(): void;
+  /** Takes the points of a finished stop; true if they are a new best. */
+  best(points: number, grade: Grade): boolean;
 }
 
 const lost = (points: number) => (points < 0 ? `−${-points}` : '0');
@@ -106,6 +110,8 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
   const head = element('div', 'head', panel);
   const total = element('div', 'total', head);
   const grade = element('div', 'grade', head);
+  const fresh = element('div', 'fresh', head, 'New best');
+  fresh.hidden = true;
   const radio = element('p', 'radio', panel);
   const figure = element('div', 'picture', panel);
   const canvas = element('canvas', 'glass', figure);
@@ -118,7 +124,10 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
   // The round refuses both while the screen is new, and a second press.
   const same = button('same', actions, 'Same again', () => results.same());
   const next = button('next', actions, 'Next stop', () => results.next());
-  for (const b of [same, next]) b.setAttribute('aria-disabled', 'true');
+  // Last here, first on the screen.
+  const menu = button('menu-button', actions, 'Menu', () => results.menu());
+  const all = [same, next, menu];
+  for (const b of all) b.setAttribute('aria-disabled', 'true');
 
   let view: 'before' | 'after' = 'after';
   function draw(): void {
@@ -146,6 +155,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
     total.textContent = String(points.total);
     grade.textContent = points.grade;
     grade.setAttribute('aria-label', `Grade ${points.grade}`);
+    fresh.hidden = !results.best(points.total, points.grade);
     radio.textContent = `“${radioLine(record, points, round.settings.seed)}”`;
     list.replaceChildren();
     for (const [label, what, value] of resultParts(record, points)) {
@@ -165,7 +175,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
     /** Call once per frame; the DOM is only written when something changed. */
     update(): void {
       const moment = round.moment;
-      const words = moment.phase === 'ready' ? 'Tap to start' : round.tooEarly ? 'Too early!' : round.canJump && !round.hasJumped ? 'Tap to jump on' : '';
+      const words = round.tooEarly ? 'Too early!' : round.canJump && !round.hasJumped ? 'Tap to jump on' : '';
       if (words !== shown.hint) {
         shown.hint = words;
         hint.textContent = words;
@@ -182,7 +192,7 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
       const ready = !!record && moment.t >= CARD_GUARD;
       if (ready !== shown.ready) {
         shown.ready = ready;
-        for (const b of [same, next]) b.setAttribute('aria-disabled', String(!ready));
+        for (const b of all) b.setAttribute('aria-disabled', String(!ready));
       }
     },
     /** The box is made ready for the next stop: a short dark moment, in which old wheels and dirt change. */

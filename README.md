@@ -9,16 +9,30 @@ in `openspec/specs/` (active proposals in `openspec/changes/`).
 ```
 npm install
 npm run dev        # dev server
-npm test           # Vitest (loop, sizing, fps meter, round, score, stop timetable, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound)
+npm test           # Vitest (loop, sizing, fps meter, round, score, stop timetable, camera, hands, scene wiring, lighting, windscreen geometry, cockpit and driver, car and crew in motion, dirt and how it is drawn, sound, screens, storage, service worker)
 npm run typecheck
 npm run build      # static site in dist/
 ```
 
 Open the page with `?debug` to show an FPS, draw call and triangle readout in the top-left corner of the overlay.
 
+## Menu, pause and offline
+
+- The menu lies over the empty pit box: difficulty (Normal or Hard) with the best points of each, "Play", the sound
+  switch and "How to play". Before the first round the instructions come by themselves, once.
+- Hard takes the same 30 seconds: 1.7 times the bugs, and dirt that holds on. One soaked pass leaves about a third of
+  a bug, so it takes another. Points and grades are worked out the same way. Scripted players score 100 (Normal) and
+  about 82 (Hard) with the same good stop.
+- A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
+  does the same. The pause offers going on, starting the stop again, the menu, the sound switch and the instructions.
+- Kept on the device: best points and grade per difficulty, the difficulty used last, the sound switch and whether
+  the instructions were seen. Rounds with `seed`, `dirt`, `stop` or `debug` in the address set no best.
+- The game can be added to the home screen and then plays without a network. A new version is fetched in the
+  background and offered in the menu ("New version: load it"); else it takes over once the game has been closed.
+
 ## A pit stop
 
-1. "Tap to start": tap, click or press Space. The car takes 4 seconds to drive into the box.
+1. "Play" in the menu: the car takes 4 seconds to drive into the box.
 2. Once it stands, tap again to jump onto the nose. Trying while it still drives in makes you stumble, and you
    land one second later than you could have.
 3. The crew works for 30 seconds. No time is shown: the pit tells it, the car coming down and the fuel hose
@@ -27,7 +41,7 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
    after 15 seconds of that the crew pulls you off. A jump just before the end is
    allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
 5. When the car has left, the results show (see below). "Next stop" (or Enter or Space) brings a new
-   windscreen, "Same again" the same one.
+   windscreen, "Same again" the same one; either starts at once. "Menu" goes back.
 
 The car is lifted on its air jacks after it has stopped and let down before the crew is done; the player on
 the nose goes up and down with it.
@@ -47,7 +61,7 @@ The zones are never shown while cleaning, nor is anything else about time or res
 
 ## Controls
 
-Standing: drag (touch or mouse) to look around; tap, click or press Space to start and to jump onto the nose.
+Standing: drag (touch or mouse) to look around; tap, click or press Space to jump onto the nose. Escape or P pauses.
 
 On the nose:
 
@@ -79,6 +93,11 @@ for the departure. All of it steps back a little while a tool is used.
 - `index.html`: a full-viewport `<canvas id="game">` and a DOM `<div id="overlay">` above it for HUD and
   menus. The overlay is padded by the safe-area insets; its children receive pointer input.
 - `src/main.ts`: wires canvas, resize handling, loop and the `?debug` readout. Pauses while the page is hidden.
+- `src/app/`: the screens around the round: `flow.ts` (pure: which screen follows which) and `app.ts` (tells scene
+  and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts` and `press.ts` are their DOM; `src/storage.ts` what is kept.
+- `src/pwa/`: `sw-source.ts` (the service worker, as text), `register.ts` (registers it, offers new versions) and
+  `standalone.ts` (full height in iOS home-screen mode). `build/sw-plugin.ts` writes `dist/sw.js` with the list of
+  built files. `public/`: manifest and icons (placeholders: replace the four PNGs in `public/icons/`).
 - `src/engine/loop.ts`: fixed-step loop (1/60 s, at most 5 steps per frame, backlog dropped after a stall),
   with an injected clock so it is unit tested. `sizing.ts` (viewport and pixel ratio, capped at 2) and
   `fps.ts` are DOM-free as well.
@@ -127,8 +146,7 @@ for the departure. All of it steps back a little while a tool is used.
   is `src/camera/input.ts` and `hud.ts`.
 - `src/audio/`: sound made in code, no files. For the tools: `levels.ts` (pure: what the tools do to loudness and
   pitch) and `engine.ts` (one looped noise buffer through Web Audio filters). `sound.ts` makes and wakes the context
-  inside a gesture, sleeps while the page is hidden, vibrates and holds the master `volume` for the sound switch to
-  come; `src/main.ts` feeds it after every step. Around them, stepped by `pit.ts` and the same for a live and an
+  inside a gesture, sleeps while the page is hidden, the game paused or the sound off, and vibrates; `src/main.ts` feeds it after every step. Around them, stepped by `pit.ts` and the same for a live and an
   offline context:
   - pure: `schedule.ts` (seeded events and groups of cars), `pass.ts` (pitch, loudness and side of a passing car),
     `own-car.ts` (our engine from the round's moment), `crew-cues.ts` (what is heard when, from

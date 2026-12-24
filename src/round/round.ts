@@ -6,6 +6,7 @@
 import { JUMP_DURATION } from '../camera/jump.ts';
 import { ARRIVE_TIME, LEAVE_TIME } from './phase.ts';
 import type { RoundMoment, RoundPhase } from './phase.ts';
+import type { Level } from '../dirt/levels.ts';
 
 export const DEFAULT_STOP = 30;
 export const MIN_STOP = 10;
@@ -26,6 +27,8 @@ export interface RoundSettings {
   stop: number;
   dirtiness: number;
   seed: number;
+  /** Normal where not said. */
+  level?: Level;
 }
 
 export interface RoundRecord {
@@ -156,7 +159,13 @@ export class Round {
    */
   next(seed: number = this.settings.seed): boolean {
     if (this.current !== 'over' || this.t < CARD_GUARD - EPS) return false;
-    this.options = { ...this.options, seed };
+    this.reset({ seed });
+    return true;
+  }
+
+  /** Back to ready from anywhere: leaving a paused round, and starting one from the menu. */
+  reset(settings: Partial<RoundSettings> = {}): void {
+    this.options = { ...this.options, ...settings };
     this.enter('ready', 0);
     this.place = 'standing';
     this.jumped = this.late = this.hoodTime = 0;
@@ -164,7 +173,6 @@ export class Round {
     this.pending = false;
     this.off = undefined;
     this.result = null;
-    return true;
   }
 
   step(dt: number): void {

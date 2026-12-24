@@ -1,4 +1,6 @@
 import type { DirtGrid } from '../dirt/grid.ts';
+import { LEVELS } from '../dirt/levels.ts';
+import type { Grip } from '../dirt/levels.ts';
 import { BLOCKING } from '../dirt/measure.ts';
 import { SOAK_NEED } from '../dirt/soaking.ts';
 import type { GlassPoint } from './glass-hit.ts';
@@ -41,11 +43,11 @@ export interface Met {
  * length of path over which the cloth covers it, so pieces add up exactly: events, frame rate and speed
  * do not matter.
  *
- * With x that length in cloth lengths, dirt decays as e^(-rate x). Smear is laid down by the dirt that is
+ * With x that length in cloth lengths, dirt decays as e^(-rate x), more slowly where it holds on (`grip`). Smear is laid down by the dirt that is
  * not loose as the cloth meets it, and comes off like dust where the glass is wet: s' = -w s + sum(c a(x)),
  * solved exactly.
  */
-export function wipe(grid: DirtGrid, from: GlassPoint, to: GlassPoint, met?: Met): void {
+export function wipe(grid: DirtGrid, from: GlassPoint, to: GlassPoint, met?: Met, grip: Readonly<Grip> = LEVELS.normal.grip): void {
   const length = Math.hypot(to.x - from.x, to.y - from.y);
   if (length <= 0) return;
   const dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
@@ -71,7 +73,7 @@ export function wipe(grid: DirtGrid, from: GlassPoint, to: GlassPoint, met?: Met
         const amount = grid[type][cell]!;
         if (amount <= 0) continue;
         const loose = looseness(soak, SOAK_NEED[type]);
-        const rate = -Math.log(1 - (DRY_RATE[type] + (LOOSE_RATE - DRY_RATE[type]) * loose));
+        const rate = -Math.log(1 - (DRY_RATE[type] + (LOOSE_RATE - DRY_RATE[type]) * loose)) * grip[type];
         const remaining = Math.exp(-rate * passes);
         const laid = SMEAR_GAIN * BLOCKING[type] * (1 - loose);
         smearing ||= laid > 0;

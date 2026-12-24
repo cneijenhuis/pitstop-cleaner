@@ -52,7 +52,7 @@ function arrived(stop = 30, nextSeed?: () => number) {
   const steps = (n: number) => {
     for (let i = 0; i < n; i++) game.update(1 / 60);
   };
-  player.tap();
+  game.begin(7, 'normal');
   steps(ARRIVE_TIME * 60 + 1);
   return { game, player, controls, steps };
 }
@@ -213,7 +213,8 @@ describe('scene wiring of the round', () => {
     for (let round = 0; round < 20; round++) {
       steps(LEAVE_TIME * 60 + 30);
       player.confirm();
-      expect(game.round.phase).toBe('ready');
+      // The next car is on its way at once.
+      expect(game.round.phase).toBe('arriving');
       expect(game.grid).toBe(grid);
       const expected = createScene({} as HTMLCanvasElement, { seed: 100 + round, dirtiness: 0.6 }).grid;
       for (const field of ['dust', 'bugs', 'rubber', 'smear', 'fluid', 'soak', 'strokeX', 'strokeY'] as const) {
@@ -223,7 +224,6 @@ describe('scene wiring of the round', () => {
       expect(grid.dust).not.toEqual(fresh);
       expect(game.activeTool).toBe('cloth');
       expect(game.tools).toMatchObject({ action: null, aim: null, wetness: 0, grime: 0, speed: 0 });
-      player.tap();
       steps((ARRIVE_TIME + 10) * 60 + 2);
     }
   });
@@ -269,7 +269,6 @@ describe('scene wiring of the round', () => {
     play(scene);
     scene.steps(LEAVE_TIME * 60 + 30);
     scene.player.confirm();
-    scene.player.tap();
     scene.steps(ARRIVE_TIME * 60 + 1);
     play(scene);
     expect({ record: scene.game.record, smear: [...scene.game.grid.smear], fluid: [...scene.game.grid.fluid], dust: [...scene.game.grid.dust] }).toEqual(first);
@@ -284,12 +283,12 @@ describe('same again and next stop', () => {
       made.ui = results as typeof made.ui;
     };
     const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, {} as HTMLElement, { stop: 10, nextSeed: () => seed++ });
-    const player = seen.player as InputTarget;
     const steps = (n: number) => {
       for (let i = 0; i < n; i++) game.update(1 / 60);
     };
     const toResults = () => {
-      player.tap();
+      // The buttons have started the round already; only the first needs it.
+      if (game.round.phase === 'ready') game.begin(game.seed, 'normal');
       steps((ARRIVE_TIME + 10 + LEAVE_TIME) * 60 + 40);
       expect(game.round.phase).toBe('over');
     };
@@ -298,7 +297,7 @@ describe('same again and next stop', () => {
     toResults();
     game.grid.set('dust', 0, 0);
     made.ui.same();
-    expect(game.round.phase).toBe('ready');
+    expect(game.round.phase).toBe('arriving');
     expect([...game.grid.dust]).toEqual(first);
     expect([...made.ui.before.dust]).toEqual(first);
     toResults();
@@ -310,5 +309,53 @@ describe('same again and next stop', () => {
     toResults();
     made.ui.same();
     expect([...game.grid.dust]).toEqual(second);
+  });
+});
+
+describe('scene wiring of the screens', () => {
+  const size = { width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 };
+
+  it('takes nothing from a paused player and lets no stroke go on by itself', () => {
+    const { game, player, controls, steps } = arrived();
+    game.resize(size);
+    player.tap();
+    steps(60);
+    controls.press(1, { x: 140, y: 420 });
+    steps(1);
+    expect(game.tools.action).toBe('wipe');
+    game.paused = true;
+    const before = [...game.grid.dust];
+    player.hopOff();
+    player.confirm();
+    game.paused = false;
+    controls.move(1, { x: 260, y: 420 });
+    steps(60);
+    expect(game.tools.action).toBeNull();
+    expect([...game.grid.dust]).toEqual(before);
+    // Still on the hood: a new touch wipes.
+    controls.press(2, { x: 140, y: 420 });
+    steps(1);
+    expect(game.tools.action).toBe('wipe');
+  });
+
+  it('leaves a stop for the empty box, and starts it again as it was or harder', () => {
+    const { game, player, controls, steps } = arrived();
+    game.resize(size);
+    const fresh = [...game.grid.dust];
+    player.tap();
+    steps(60);
+    controls.press(1, { x: 140, y: 420 });
+    controls.move(1, { x: 260, y: 420 });
+    steps(1);
+    game.idle();
+    expect(game.round.phase).toBe('ready');
+    expect([...game.grid.dust]).toEqual(fresh);
+    game.begin(game.seed, 'normal');
+    expect(game.round).toMatchObject({ phase: 'arriving', t: 0 });
+    expect([...game.grid.dust]).toEqual(fresh);
+    const bugs = () => game.grid.bugs.reduce((s, v) => s + v, 0);
+    const normal = bugs();
+    game.begin(game.seed, 'hard');
+    expect(bugs()).toBeGreaterThan(1.5 * normal);
   });
 });

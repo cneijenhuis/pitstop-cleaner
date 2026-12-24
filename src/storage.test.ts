@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { STORAGE_KEY, createStorage, defaults, improve } from './storage.ts';
+
+function memory(text?: string) {
+  const kept = new Map<string, string>(text === undefined ? [] : [[STORAGE_KEY, text]]);
+  return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+}
+
+describe('what is kept on the device', () => {
+  it('starts with the defaults and remembers', () => {
+    const store = memory();
+    const storage = createStorage(() => store);
+    expect(storage.load()).toEqual(defaults());
+    const saved = { level: 'hard', sound: false, seen: true, best: { hard: { points: 71, grade: 'B' } } } as const;
+    storage.save({ ...saved, best: { ...saved.best } });
+    expect(createStorage(() => store).load()).toEqual(saved);
+  });
+
+  it('starts with the defaults on damaged text', () => {
+    for (const text of ['{', 'null', '3', '"x"', '[]', '{"level":"easy","sound":"no","best":{"normal":{"points":"9","grade":"S"},"hard":{"points":900,"grade":"Z"}}}']) {
+      expect(createStorage(() => memory(text)).load()).toEqual(defaults());
+    }
+  });
+
+  it('goes on where storage is refused', () => {
+    const refused = createStorage(() => {
+      throw new Error('SecurityError');
+    });
+    expect(refused.load()).toEqual(defaults());
+    expect(() => refused.save(defaults())).not.toThrow();
+    const full = createStorage(() => ({ getItem: () => null, setItem: () => void JSON.parse('{') }));
+    expect(() => full.save(defaults())).not.toThrow();
+  });
+
+  it('takes a new best per difficulty, only when there are more points', () => {
+    const saved = defaults();
+    expect(improve(saved, 'normal', 0, 'D')).toBe(false);
+    expect(improve(saved, 'normal', 60, 'C')).toBe(true);
+    expect(improve(saved, 'normal', 60, 'C')).toBe(false);
+    expect(improve(saved, 'hard', 40, 'D')).toBe(true);
+    expect(saved.best).toEqual({ normal: { points: 60, grade: 'C' }, hard: { points: 40, grade: 'D' } });
+  });
+});

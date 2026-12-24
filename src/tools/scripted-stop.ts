@@ -1,5 +1,7 @@
 import { GLASS_CELLS, cellCentre } from '../dirt/grid.ts';
 import type { DirtGrid } from '../dirt/grid.ts';
+import { LEVELS } from '../dirt/levels.ts';
+import type { Grip } from '../dirt/levels.ts';
 import { coverage, quality } from '../dirt/measure.ts';
 import type { GlassPoint } from './glass-hit.ts';
 import { Tools } from './tools.ts';
@@ -7,7 +9,7 @@ import type { Action } from './tools.ts';
 
 /*
  * A player as a script, for tuning and tests: squirts spread over the glass, then the cloth moving at a
- * steady speed in rows, back and forth, stepped at 60 Hz like the game.
+ * steady speed (500 mm/s unless told) in rows, back and forth, stepped at 60 Hz like the game.
  */
 
 export const STOP_SECONDS = 25;
@@ -52,8 +54,14 @@ export interface Pass {
 }
 
 /** Plays the passes over and over until the time is up. */
-export function play(grid: DirtGrid, passes: Pass[], seconds = STOP_SECONDS): { coverage: number; quality: number } {
+export function play(
+  grid: DirtGrid,
+  passes: Pass[],
+  seconds = STOP_SECONDS,
+  { speed = SPEED, grip = LEVELS.normal.grip }: { speed?: number; grip?: Readonly<Grip> } = {},
+): { coverage: number; quality: number } {
   const tools = new Tools(grid);
+  tools.grip = grip;
   let time = 0;
   const step = (wiping: boolean, at: GlassPoint | null = null, strokes: [GlassPoint, GlassPoint][] = []) => {
     tools.step(DT, wiping, at, strokes);
@@ -76,7 +84,7 @@ export function play(grid: DirtGrid, passes: Pass[], seconds = STOP_SECONDS): { 
       while (time < seconds) {
         const d = Math.hypot(corner.x - at.x, corner.y - at.y);
         if (d < 1e-6) break;
-        const k = Math.min(1, (SPEED * DT) / d);
+        const k = Math.min(1, (speed * DT) / d);
         const next = { x: at.x + (corner.x - at.x) * k, y: at.y + (corner.y - at.y) * k };
         step(true, next, [[at, next]]);
         at = next;
