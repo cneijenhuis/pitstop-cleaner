@@ -96,7 +96,7 @@ for the departure. All of it steps back a little while a tool is used.
   the light of the lamps as a light map), `garages.ts` (garages, gallery, grandstand roof), `workplace.ts` (trusses, booms,
   boards, neighbouring crews), `track.ts` (wall, stands, straight), `signs.ts` (one picture with all signs, windows and
   spectators) and `paint.ts`, which works out the light on everything beforehand: apart from the ground, nothing around the
-  box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles.
+  box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds it at 178,000 to leave room for the crew.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: the way of the car), `headlights.ts`, `wheels.ts`
   (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop),
   `crew.ts` (figures, guns, wheels in their hands, hose), `crew-body.ts` (figure and joints) and `bones.ts` (many moving parts in

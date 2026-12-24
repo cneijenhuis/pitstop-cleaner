@@ -69,8 +69,8 @@ function glow(): Mesh {
       }
     }
   };
-  for (let z = 6; z < 50; z += 5) for (const x of [3.45, -0.8]) disc(x, 3.18, z, 0.5, 0.36, 0.1 + 0.005 * z);
-  for (const [z, strength] of [[55, 0.05], [80, 0.08], [110, 0.1], [140, 0.12]] as const) disc(1.4, 1.6, z, 7, 4, strength);
+  for (let z = 6; z < 50; z += 5) for (const x of [3.45, -0.8]) disc(x, 3.18, z, 0.5, 0.36, 0.08 + 0.001 * z);
+  for (const [z, strength] of [[80, 0.03], [140, 0.05]] as const) disc(1.4, 1.6, z, 7, 4, strength);
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(position, 3));
   g.setAttribute('color', new Float32BufferAttribute(color, 3));

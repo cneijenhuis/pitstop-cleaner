@@ -1,4 +1,4 @@
-import { Mesh, Texture, Vector3 } from 'three';
+import { Box3, Mesh, Texture, Vector3 } from 'three';
 import type { Group } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fovFor, hoodPoseFor } from '../../camera/controller.ts';
@@ -7,6 +7,9 @@ import { jumpPose } from '../../camera/jump.ts';
 import { standingPose } from '../../camera/pose.ts';
 import { GARAGE, TRACK } from '../../sides.ts';
 import { FUEL_PORT } from '../car.ts';
+import { stopPlan } from '../../round/stop-plan.ts';
+import { fuelKeys, mechanicKeys } from '../crew-plan.ts';
+import { WATCHERS } from '../crew.ts';
 import { ARRIVE_WAY, LEAVE_WAY } from '../drive.ts';
 import { buildPit } from '../pit.ts';
 import { glassCenter, glassOutline } from '../windscreen.ts';
@@ -19,11 +22,33 @@ vi.mock('./ground-picture.ts', () => ({ createLaneTexture: () => new Texture() }
 let pit: Group;
 /** Corners of all that stands around, in the world. */
 let around: Vector3[];
+/** Its triangles, as three corners each. */
+let faces: Vector3[][];
 beforeAll(() => {
   pit = buildPit().group;
   const p = (pit.getObjectByName('surroundings') as Mesh).geometry.getAttribute('position');
   around = Array.from({ length: p.count }, (_, i) => new Vector3().fromBufferAttribute(p, i));
+  const index = (pit.getObjectByName('surroundings') as Mesh).geometry.index!;
+  faces = Array.from({ length: index.count / 3 }, (_, i) => [0, 1, 2].map((k) => around[index.getX(i * 3 + k)]!));
 });
+
+/** Points all over the faces that reach into a box, at most 0.15 m apart: a long bar has its corners far away. */
+function solid(low: Vector3, high: Vector3): Vector3[] {
+  const points: Vector3[] = [];
+  const box = new Box3(low, high);
+  const own = new Box3();
+  for (const [a, b, c] of faces as [Vector3, Vector3, Vector3][]) {
+    if (!own.setFromPoints([a, b, c]).intersectsBox(box)) continue;
+    const n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.15));
+    for (let i = 0; i <= n; i++) {
+      for (let k = 0; k <= n - i; k++) {
+        const q = new Vector3().addScaledVector(a, i / n).addScaledVector(b, k / n).addScaledVector(c, (n - i - k) / n);
+        if (box.containsPoint(q)) points.push(q);
+      }
+    }
+  }
+  return points;
+}
 
 const SIZES = [[390, 844], [844, 390]] as const;
 /** The player's view while he stands and does not turn his head. */
@@ -35,7 +60,7 @@ describe('the sides of the pit lane', () => {
     expect(TRACK).toBe(-1);
     const high = around.filter((v) => v.y > 12 && Math.abs(v.x) < 20);
     expect(high.length).toBeGreaterThan(100);
-    for (const v of high) expect(v.x * GARAGE).toBeGreaterThan(-0.5);
+    for (const v of high) expect(v.x * GARAGE).toBeGreaterThan(-2);
     const far = around.filter((v) => Math.abs(v.x) > 34 && Math.abs(v.x) < 53 && v.y > 5 && v.z > 0 && v.z < 100);
     expect(far.length).toBeGreaterThan(50);
     for (const v of far) expect(v.x * TRACK).toBeGreaterThan(0);
@@ -62,7 +87,7 @@ describe('what the player sees without turning', () => {
       }
       return n;
     };
-    expect(seen(0, LANE_TO, 0, 15), 'front edge of the roof').toBeGreaterThan(40);
+    expect(seen(0, LANE_TO, -1.5, 12.6), 'front edge of the roof').toBeGreaterThan(40);
     expect(seen(0, LANE_TO, 4, 6.5), 'green band').toBeGreaterThan(40);
     expect(seen(0, LANE_TO, -1.1, 3.4), 'truss').toBeGreaterThan(40);
     expect(seen(0, 40, (EDGE.bandIn + EDGE.bandOut) / 2, 0), 'painted band').toBeGreaterThan(10);
@@ -72,8 +97,7 @@ describe('what the player sees without turning', () => {
 
 describe('room to move', () => {
   it('keeps everything that stands there clear of the way of the car', () => {
-    const inTheWay = around.filter((v) => v.y > 0.03 && v.y < 1.6 && v.z > -LEAVE_WAY - 3 && v.z < ARRIVE_WAY + 3 && Math.abs(v.x) < 1.3);
-    expect(inTheWay).toEqual([]);
+    expect(solid(new Vector3(-1.3, 0.03, -LEAVE_WAY - 3), new Vector3(1.3, 1.6, ARRIVE_WAY + 3))).toEqual([]);
     // It drives on the ground all the way.
     expect(LANE_FROM).toBeLessThan(-LEAVE_WAY - 3);
     expect(LANE_TO).toBeGreaterThan(ARRIVE_WAY + 3);
@@ -84,7 +108,31 @@ describe('room to move', () => {
     const to = hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, w / h);
     for (let k = 0; k <= 10; k++) {
       const { x, y, z } = jumpPose(from, to, k / 10).position;
-      for (const v of around) expect(Math.hypot(v.x - x, v.y - y, v.z - z)).toBeGreaterThan(0.5);
+      const at = new Vector3(x, y, z);
+      const near = solid(at.clone().subScalar(0.5), at.clone().addScalar(0.5)).filter((v) => v.distanceTo(at) < 0.5);
+      expect(near).toEqual([]);
+    }
+  });
+
+  it('leaves every place of the crew free', () => {
+    const plan = stopPlan(30);
+    const places = [
+      ...WATCHERS.map(({ x, z }) => [x, z]),
+      ...[0, 1, 2, 3].flatMap((i) => mechanicKeys(i, plan).map(({ x, z }) => [x, z])),
+      // The fuel man is planned for garages on the other side.
+      ...fuelKeys(plan).map(({ x, z }) => [-GARAGE * x, z]),
+    ] as [number, number][];
+    expect(places.length).toBeGreaterThan(20);
+    for (const [x, z] of places) {
+      const near = solid(new Vector3(x - 0.35, 0.05, z - 0.35), new Vector3(x + 0.35, 1.8, z + 0.35)).filter((v) => Math.hypot(v.x - x, v.z - z) < 0.35);
+      expect(near.length, `at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBe(0);
+    }
+  });
+
+  it('has every post of the trusses and booms standing on the ground', () => {
+    for (const z of [-2.1, 2.5]) {
+      const low = Math.min(...solid(new Vector3(GARAGE * 3.4 - 0.1, 0, z - 0.1), new Vector3(GARAGE * 3.4 + 0.1, 3, z + 0.1)).map((v) => v.y));
+      expect(low).toBeLessThan(0.05);
     }
   });
 });

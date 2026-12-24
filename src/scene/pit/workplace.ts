@@ -18,12 +18,17 @@ const TRUSS_Y = 3.3;
 const TRUSS = 0.3;
 const TRUSS_FROM = -31.5;
 const CROSS = 5;
+/** The posts of the booms stand on the ground here. */
+const POST_X = 3.4;
 const SILVER = 0xc4c4be;
 const BLACK = 0x17181a;
 const TYRE = 0x1b1c1e;
 
+/** How much of a thing is drawn: all of it only near our box. */
+type Detail = 0 | 1 | 2;
+
 /** A truss between two points at the same height, along x or z. The further away, the coarser and stouter. */
-function truss(paint: Paint, a: V3, b: V3, detail: 0 | 1 | 2): void {
+function truss(paint: Paint, a: V3, b: V3, detail: Detail): void {
   const long = a[0] === b[0];
   const h = TRUSS / 2;
   const across = (p: V3, side: number, up: number): V3 => [p[0] + (long ? side : 0), p[1] + h + up, p[2] + (long ? 0 : side)];
@@ -68,89 +73,131 @@ function numberBoard(paint: Paint, sign: Sign, z: number): void {
 }
 
 /** A swinging arm of two black tubes from a post, with its hose in loose bows below it. */
-function boom(paint: Paint, z: number, y: number, bend: number, reach: number, cable: number | null, fine: boolean): void {
+function boom(paint: Paint, z: number, y: number, bend: number, reach: number, cable: number | null, detail: Detail): void {
   const [post, joint, tip]: V3[] = [[3.35, y, z], [1.75, y, z + bend], [reach, y + 0.04, z + bend * 0.3]];
-  paint.solid(bar(post!, joint!, 0.045, fine ? 7 : 4), BLACK);
-  paint.solid(bar([joint![0], y + 0.11, joint![2]], [tip![0], tip![1] + 0.08, tip![2]], 0.036, fine ? 7 : 4), BLACK);
+  paint.solid(bar(post!, joint!, 0.045, detail === 2 ? 7 : 4), BLACK);
+  paint.solid(bar([joint![0], y + 0.11, joint![2]], [tip![0], tip![1] + 0.08, tip![2]], 0.036, detail === 2 ? 7 : 4), BLACK);
   paint.solid(box(0.13, 0.24, 0.13, joint![0], y + 0.05, joint![2]), 0x4d5054);
-  if (!fine) return;
+  if (detail === 0) return;
   const hang: V3 = [tip![0] + 0.75, y + 0.05, tip![2] + bend * 0.2];
-  paint.solid(hose([...bow([tip![0] - 0.02, tip![1], tip![2]], hang, 0.42), ...bow(hang, [joint![0], y, joint![2]], 0.16).slice(1)], 0.017, 22, 5), BLACK);
-  if (cable !== null) paint.solid(hose(bow([3.4, y - 0.05, z], [joint![0], y + 0.05, joint![2]], 0.24), 0.011, 10, 4), cable);
+  paint.solid(hose([...bow([tip![0] - 0.02, tip![1], tip![2]], hang, 0.42), ...bow(hang, [joint![0], y, joint![2]], 0.16).slice(1)], 0.017, detail === 2 ? 22 : 10, detail === 2 ? 5 : 3), BLACK);
+  if (cable !== null && detail === 2) paint.solid(hose(bow([3.4, y - 0.05, z], [joint![0], y + 0.05, joint![2]], 0.24), 0.011, 10, 4), cable);
 }
 
 /** Tyres on top of each other; the uppermost with its rim and a ring of lettering. */
-function tyres(paint: Paint, x: number, z: number, count: number): void {
+function tyres(paint: Paint, x: number, z: number, count: number, detail: Detail): void {
+  const seg = [7, 9, 14][detail]!;
   paint.spots.push([x, z, 0.55, 0.55]);
   for (let k = 0; k < count; k++) {
     const y = 0.015 + k * 0.3;
     const at = x + 0.02 * (k % 2);
-    paint.solid(bar([at, y + 0.04, z], [at, y + 0.25, z], 0.33, 14), TYRE);
+    paint.solid(bar([at, y + 0.04, z], [at, y + 0.25, z], 0.33, seg), TYRE);
     // Rounded shoulders: they catch the light from above.
-    for (const [r0, y0, r1, y1] of [[0.29, y, 0.33, y + 0.04], [0.33, y + 0.25, 0.285, y + 0.29]] as const) {
-      paint.solid(openCone(r1, r0, y1 - y0, at, (y0 + y1) / 2, z, 14), 0x232527);
-    }
+    if (detail) paint.solid(openCone(0.285, 0.33, 0.04, at, y + 0.27, z, seg), 0x232527);
+    if (detail === 2) paint.solid(openCone(0.33, 0.29, 0.04, at, y + 0.02, z, seg), 0x232527);
     if (k < count - 1) continue;
-    for (const [r, up, hex] of [[0.29, 0, 0x26282a], [0.262, 0.004, 0xb9952a], [0.243, 0.008, TYRE], [0.2, 0.012, 0x3a3d40]] as const) paint.solid(disc(r, at, y + 0.288 + up, z, 14), hex);
+    const top = [[0.29, 0, 0x26282a], [0.262, 0.004, 0xb9952a], [0.243, 0.008, TYRE], [0.2, 0.012, 0x3a3d40]] as const;
+    for (const [r, up, hex] of detail ? top : [top[0], top[3]]) paint.solid(disc(r, at, y + 0.288 + up, z, seg), hex);
+  }
+}
+
+/** A cabinet that hangs before a pillar, closed by a door in the colours of the team or of plain metal. */
+function cabinet(paint: Paint, z: number, team: number | null, detail: Detail): void {
+  const door = team === null ? 0xa4a7aa : [0x0f7d86, 0x1b3b74, 0x2b3037, 0xcfd3d3][team]!;
+  paint.solid(box(0.48, 1.05, 1.5, 4.16, 2.72, z), 0x9a9da0);
+  paint.solid(box(0.03, 1.01, 1.46, 3.915, 2.72, z), door);
+  if (team !== null && detail) paint.sign(`team${team}` as Sign, [[3.89, 2.55, z - 0.62], [3.89, 2.55, z + 0.62], [3.89, 2.9, z + 0.62], [3.89, 2.9, z - 0.62]], 0.8, 0xffffff, [0.28, 1, 0.12, 0.88]);
+  if (detail < 2) return;
+  // The joint of the door, its handle and hinges, what it hangs on, and two cables.
+  paint.solid(box(0.012, 0.02, 1.46, 3.897, 2.4, z), 0x14171a);
+  paint.solid(box(0.03, 0.05, 0.22, 3.885, 2.31, z + 0.5), 0x2b2e31);
+  for (const s of [-0.5, 0.5]) paint.solid(box(0.02, 0.06, 0.1, 3.892, 3.19, z + s), 0x55595d), paint.solid(box(0.06, 0.34, 0.05, 4.0, 3.38, z + s), 0x6b6f73);
+  for (const s of [-0.2, 0.05]) paint.solid(hose(bow([4.05, 3.24, z + s], [3.72, 3.5, z + s + 0.9], 0.16), 0.014, 8, 3), BLACK);
+}
+
+/** The tower for the fuel, with thick grey hoses. */
+function tower(paint: Paint, z: number, own: boolean, detail: Detail): void {
+  paint.spots.push([3.85, z, 0.62, 0.62]);
+  paint.solid(box(0.7, 0.12, 0.7, 3.85, 0.06, z), 0x1c1f22);
+  paint.solid(box(0.62, 1.08, 0.62, 3.85, 0.66, z), own ? 0x0f7d86 : 0x8d9194);
+  paint.solid(bar([3.6, 1.1, z], [3.6, 3.3, z], 0.07, detail === 2 ? 7 : 4), 0xb4b8ba);
+  if (!detail) return;
+  if (detail === 2) {
+    // Lid, gauges on a plate, and the pipe that comes from the garage.
+    paint.solid(box(0.66, 0.05, 0.66, 3.85, 1.22, z), 0x24282c);
+    paint.solid(box(0.02, 0.3, 0.42, 3.53, 0.94, z), 0xd4d6d4);
+    for (const s of [-0.1, 0.1]) {
+      paint.solid(box(0.02, 0.15, 0.15, 3.515, 0.99, z + s), 0x22262a);
+      paint.solid(box(0.02, 0.02, 0.1, 3.508, 0.99, z + s), 0xe59a1c, 0.8);
+    }
+    paint.solid(hose([[4.05, 1.2, z + 0.1], [4.06, 1.6, z + 0.1], [4.2, 1.75, z + 0.1], [4.75, 1.78, z + 0.1]], 0.035, 10, 6), 0xa9adb0);
+  }
+  // They lie in a bow on the ground: ours where none of the crew stands.
+  const way = own ? -1 : 1;
+  const [steps, seg] = own ? [64, 7] : detail === 2 ? [24, 5] : [12, 4];
+  for (const [dz, out] of [[-0.12 * way, 0.42], [0.12 * way, 0.62]] as const) {
+    const path: V3[] = [[3.55, 2.8, z + dz], [3.42, 2, z + dz * 1.5], [3.3, 0.9, z + dz * 2], [3.35 - out * 0.3, 0.25, z + dz * 2.5], [3.45 - out, 0.07, z + way * 0.45 + dz * 3], [3.3 - out * 0.6, 0.07, z + way * 0.95 + dz]];
+    paint.ribbed(hose(path, 0.052, steps, seg), 0x9a9da0, seg);
   }
 }
 
 /** What the crews wear, by team; and an official in blue. */
-const CREWS: readonly Clothes[] = [[0x1a7079, 0x263036, 0xd8d6cc], [0x23407a, 0x1b2b4e, 0xd9dde2], [0x31353b, 0x24272b, 0xc4cc2c], [0x8f979e, 0x2a3e6c, 0xd8d6cc]];
-const OFFICIAL: Clothes = [0x2f62a8, 0xb9b7ae, 0xd8d6cc];
+const CREWS: readonly Clothes[] = [[0x1a7079, 0x263036, 0xd8d6cc], [0x1c3158, 0x1b2438, 0xc9ced4], [0x26292e, 0x1f2226, 0xc4cc2c], [0x4a525a, 0x232f4a, 0xb9bcbc]];
+const OFFICIAL: Clothes = [0x2f62a8, 0x27303c, 0xd8d6cc];
+
+/** Groups of neighbours: middle along the place and distance from its middle line. */
+const GROUPS = [[-5.4, 2.9], [-0.1, 2.75], [4.9, 3]] as const;
+
+/** Two or three stand or crouch close together, turned to each other or to something else. */
+function crowd(paint: Paint, x: number, z: number, team: number, afar: boolean, random: () => number): void {
+  const count = random() < 0.5 ? 2 : 3;
+  for (let k = 0; k < count; k++) {
+    const pick = random();
+    const pose = pick < 0.15 ? 'crouch' : pick < 0.3 ? 'lean' : pick < 0.65 ? 'arms' : 'stand';
+    const clothes = random() < 0.14 ? OFFICIAL : CREWS[team]!;
+    person(paint, x + (k % 2 ? -0.35 : 0.1) + 0.2 * random(), z + (k - (count - 1) / 2) * 0.6, random() * Math.PI * 2, clothes, pose, 0, afar);
+  }
+}
 
 /** One team's place around `z`: our own only gets what does not move. */
 function place(paint: Paint, z: number, random: () => number): void {
   const own = z === 0;
   const team = teamAt(z);
-  const far = Math.abs(z) > 32;
+  const detail: Detail = own || z === PLACE ? 2 : z > 0 && z < 50 ? 1 : 0;
   // Posts with their arms, before the garages.
   for (const [dz, bend, reach] of [[-2.1, 0.7, -0.35], [2.5, -0.6, -0.2]] as const) {
-    paint.solid(bar([3.4, 1.35, z + dz], [3.4, TRUSS_Y + 0.4, z + dz], 0.06, far ? 5 : 9), 0xa9adb0);
-    boom(paint, z + dz, 3.02, bend, reach, dz < 0 ? 0xc89a1c : 0x2b5aa8, !far);
-    boom(paint, z + dz + 0.12, 2.76, -bend * 0.8, reach + 0.5, null, !far);
-  }
-  // Cabinets hanging at the pillars, in the team's colours or plain metal.
-  for (const [dz, plain] of [[-5, false], [0, true], [5, false]] as const) {
-    if (own && dz === 0) continue;
-    paint.solid(box(0.5, 1.05, 1.5, 4.15, 2.72, z + dz), plain ? 0x9a9da0 : [0x0f7d86, 0x1b3b74, 0x2b3037, 0xcfd3d3][team]!);
-    if (!plain && !far) paint.sign(`team${team}` as Sign, [[3.89, 2.55, z + dz - 0.62], [3.89, 2.55, z + dz + 0.62], [3.89, 2.9, z + dz + 0.62], [3.89, 2.9, z + dz - 0.62]], 0.8, 0xffffff, [0.28, 1, 0.12, 0.88]);
-  }
-  numberBoard(paint, `board${(team * 2 + (Math.abs(z / PLACE) > 3 ? 1 : 0)) as 0}`, z + 4.9);
-  // The tower for the fuel, with thick grey hoses.
-  const rig = own ? 1.15 : 0.9;
-  paint.spots.push([3.85, z + rig, 0.62, 0.62]);
-  paint.solid(box(0.62, 1.15, 0.62, 3.85, 0.62, z + rig), own ? 0x0f7d86 : 0x8d9194);
-  paint.solid(bar([3.6, 1.1, z + rig], [3.6, 3.3, z + rig], 0.07, 7), 0xb4b8ba);
-  if (!far) {
-    for (const [dz, out] of [[-0.12, 0.42], [0.12, 0.62]] as const) {
-      const path: V3[] = [[3.55, 2.8, z + rig + dz], [3.42, 2, z + rig + dz * 1.5], [3.3, 0.9, z + rig + dz * 2], [3.35 - out * 0.3, 0.25, z + rig + dz * 3], [3.45 - out, 0.07, z + rig + 0.3 + dz * 4], [3.3 - out * 0.6, 0.07, z + rig + 0.95 + dz]];
-      paint.ribbed(hose(path, 0.052, own ? 84 : 24, own ? 8 : 5), 0x9a9da0, own ? 8 : 5);
+    paint.solid(bar([POST_X, 0.03, z + dz], [POST_X, TRUSS_Y + 0.4, z + dz], 0.06, [4, 5, 9][detail]!), 0xa9adb0);
+    if (detail) {
+      paint.solid(box(0.3, 0.04, 0.3, POST_X, 0.02, z + dz), 0x74787c);
+      paint.spots.push([POST_X, z + dz, 0.3, 0.3]);
     }
+    boom(paint, z + dz, 3.02, bend, reach, dz < 0 ? 0xc89a1c : 0x2b5aa8, detail);
+    boom(paint, z + dz + 0.12, 2.76, -bend * 0.8, reach + 0.5, null, detail);
   }
+  cabinet(paint, z - 5, team, detail);
+  if (!own) cabinet(paint, z, null, detail);
+  cabinet(paint, z + 5, team, detail);
+  numberBoard(paint, `board${(team * 2 + (Math.abs(z / PLACE) > 3 ? 1 : 0)) as 0}`, z + 4.9);
+  const rig = z + (own ? 1.15 : 0.9);
+  tower(paint, rig, own, detail);
   if (own) {
     // The arm that holds our fuel hose.
     const top: V3 = [Math.abs(HOSE_TOP[0]), HOSE_TOP[1], HOSE_TOP[2]];
-    paint.solid(bar([3.6, 2.7, z + rig], [top[0], top[1] + 0.12, top[2]], 0.045, 7), BLACK);
+    paint.solid(bar([3.6, 2.7, rig], [top[0], top[1] + 0.12, top[2]], 0.045, 7), BLACK);
     paint.solid(cylinderY(0.055, 0.055, 0.2, top[0], top[1] + 0.05, top[2], 10), 0xd8a020);
   }
-  tyres(paint, 4.05, z - 3.4, 4);
-  tyres(paint, 4.05, z + 3.5, 3);
+  tyres(paint, 4.05, z - 3.4, 4, detail);
+  tyres(paint, 4.05, z + 3.5, 3, detail);
   if (own) return;
-  for (const dz of [-1.7, 1.4]) tyres(paint, 2.5, z + dz + 0.3 * random(), 1);
-  // Some wait at the garage, one or two are busy with wheels.
-  const people = far ? 3 : 5;
-  for (let k = 0; k < people; k++) {
-    const pose = k === 1 ? 'crouch' : k % 2 ? 'arms' : 'stand';
-    person(paint, k === 1 ? 2 : 2.4 + 1.2 * random(), z - 3.2 + (6.4 * (k + 0.6 * random())) / people, -Math.PI / 2 + (random() - 0.5) * 1.8, k === 3 ? OFFICIAL : CREWS[team]!, pose);
-  }
+  for (const dz of [-1.7, 1.4]) tyres(paint, 2.5, z + dz + 0.3 * random(), 1, detail);
+  for (const [dz, x] of detail ? GROUPS : [GROUPS[0], GROUPS[2]]) crowd(paint, x, z + dz + 0.3 * random(), team, detail < 2, random);
 }
 
 export function buildWorkplaces(paint: Paint, lamps: Paint): void {
   const random = mulberry32(91);
   for (let z = -30; z <= 90; z += PLACE) place(paint, z, random);
   for (let z = TRUSS_FROM; z < LANE_TO; z += CROSS) {
-    const detail = z > -12 && z < 26 ? 2 : z < 58 && z > -22 ? 1 : 0;
+    const detail = z > -9 && z < 20 ? 2 : z > 0 && z < 52 ? 1 : 0;
     for (const x of RUNS) truss(paint, [x, TRUSS_Y, z], [x, TRUSS_Y, Math.min(LANE_TO, z + CROSS)], detail);
     truss(paint, [4.5, TRUSS_Y, z], [RUNS[1] + 0.15, TRUSS_Y, z], detail);
     // Two flat lamps on either run, turned to the middle.

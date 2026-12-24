@@ -7,3 +7,5 @@ export const PLACE = 15;
 /** The lane is built from here to there. */
 export const LANE_FROM = -60;
 export const LANE_TO = 150;
+/** The blue stretch of the painted band within a place; the rest is yellow. */
+export const BLUE = { from: 1.4, to: 8.4 } as const;

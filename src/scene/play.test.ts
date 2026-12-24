@@ -15,11 +15,13 @@ import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
 import { FUEL_PAT, PAT_POINT as PAT_PLAN } from './crew-plan.ts';
+import { createHands } from './hands.ts';
 import { GARAGE } from '../sides.ts';
 import { CORNERS } from './wheels.ts';
 import { glassCenter, glassOutline } from './windscreen.ts';
 
 // Drawn on a canvas, which does not exist here.
+vi.mock('./hand-textures.ts', () => ({ clothTextures: () => ({}), gloveTextures: () => ({}) }));
 vi.mock('./textures.ts', async (original) => ({
   ...(await original<typeof import('./textures.ts')>()),
   createLiveryTexture: () => new Texture(),
@@ -393,13 +395,12 @@ describe('the crew', () => {
 });
 
 describe('what it costs', () => {
-  /** The hands are drawn on top, in a few draws of their own. Counted in the browser. */
-  const HANDS = { calls: 6, triangles: 17_036 };
   const SKY = { calls: 1, triangles: 32 * 48 * 2 };
 
-  it('stays within 36 draw calls and 200,000 triangles even if everything is in the picture and throws its shadow', () => {
-    let [calls, triangles] = [HANDS.calls + SKY.calls, HANDS.triangles + SKY.triangles];
-    for (const root of [car.group, pit.group]) {
+  it('stays within 36 draw calls and 178,000 triangles even if everything is in the picture and throws its shadow', () => {
+    let { calls, triangles } = SKY;
+    // The hands are drawn on top, in a few draws of their own.
+    for (const root of [car.group, pit.group, createHands(null).scene]) {
       root.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const n = (o.geometry.index?.count ?? o.geometry.getAttribute('position').count) / 3;
@@ -409,7 +410,7 @@ describe('what it costs', () => {
       });
     }
     expect(calls).toBeLessThanOrEqual(36);
-    expect(triangles).toBeLessThanOrEqual(200_000);
+    expect(triangles).toBeLessThanOrEqual(178_000);
     expect(car.group.children).not.toContain(car.wheels.mesh);
   });
 

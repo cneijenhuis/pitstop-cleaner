@@ -33,9 +33,16 @@ export const SIGNS = {
   board5: [1280, 696, 248, 80],
   board6: [1536, 696, 248, 80],
   board7: [1792, 696, 248, 80],
-  /** 20 m of seats with people: over the garages, and on the far side. */
+  /** 20 m of seats with people over the garages. */
   crowd: [0, 784, 1016, 500],
-  farCrowd: [0, 1292, 1016, 380],
+  /** 20 m of a single row on the far side, 0.9 m high: people before seats of either colour, and pale empty seats. */
+  farBlue0: [0, 1292, 1016, 46],
+  farBlue1: [0, 1346, 1016, 46],
+  farBlue2: [0, 1400, 1016, 46],
+  farGreen0: [0, 1454, 1016, 46],
+  farGreen1: [0, 1508, 1016, 46],
+  farGreen2: [0, 1562, 1016, 46],
+  farEmpty: [0, 1616, 1016, 46],
   /** 12 m of the roof over the garages from below; its front edge is at the bottom. */
   soffit: [1024, 784, 1016, 760],
   room0: [1024, 1552, 248, 248],
@@ -57,7 +64,7 @@ export const TEAMS = [
   { number: '27', name: 'TEAM TIDEWAY', panel: '#0c6a72', ink: '#f4e6b8', board: '#f0b020', mark: '#14282c' },
   { number: '14', name: 'NORDLICHT RACING', panel: '#16305e', ink: '#e8ecf0', board: '#e9ecec', mark: '#1a2230' },
   { number: '61', name: 'ORIOLE SPORT', panel: '#2b3037', ink: '#e2ea2c', board: '#e2ea2c', mark: '#17190c' },
-  { number: '8', name: 'ECURIE VALMONT', panel: '#dfe2e2', ink: '#1d3a78', board: '#23272c', mark: '#f0f0ea' },
+  { number: '8', name: 'EQUIPE MARELUNE', panel: '#dfe2e2', ink: '#1d3a78', board: '#23272c', mark: '#f0f0ea' },
 ] as const;
 
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -182,7 +189,7 @@ export function createSignTexture(): CanvasTexture {
       ctx.quadraticCurveTo(x - w / 2 + h * 0.6, y + h * (dy + 0.3), x - w / 2 + h * 1.15, y + h * (dy - 0.3));
       ctx.stroke();
     }
-    write(ctx, 'solventis', x + h * 0.75, y, h * 0.72, w - h * 1.7, ink, '700');
+    write(ctx, 'quellora', x + h * 0.75, y, h * 0.72, w - h * 1.7, ink, '700');
   };
   into('wallWhite', (w, h) => {
     fill('#dedcd6');
@@ -255,22 +262,51 @@ export function createSignTexture(): CanvasTexture {
         }
       }
     });
-  const COATS = ['#1c2230', '#2a2826', '#d8d4ca', '#33507e', '#6d6a66', '#15171a', '#b5602a', '#4c5a48', '#8b8578'];
+  const COATS = ['#1c2230', '#2a2826', '#33507e', '#4d4a46', '#15171a', '#3c4a3a', '#23252a', '#b8b4aa', '#5c5a56'];
   people('crowd', 15, 0.72, '#a39c8e', '#4a433b', COATS, null);
-  people('farCrowd', 12, 0.66, '#5c574f', '#2a2723', COATS, null);
+  // A row on the far side: a figure is 0.45 m wide, a head 0.22 m.
+  const DARK = ['#1c2230', '#23252a', '#2a2826', '#15171a', '#2b3a5c', '#33302c', '#3a4048'];
+  const BRIGHT = ['#b8b4aa', '#a06a34', '#6f8fb8'];
+  const rowOf = (sign: Sign, seat: string, share: number) =>
+    into(sign, (w, h) => {
+      const m = w / 20;
+      fill('#15161a');
+      for (let x = 0; x < w; x += 0.5 * m) rect(seat, x + 2, h - 0.62 * m, 0.42 * m, 0.4 * m);
+      for (let x = 0.25 * m; x < w - 0.3 * m; x += 0.5 * m) {
+        // Groups with gaps between them.
+        if (rnd() > share * (0.55 + 0.75 * Math.abs(Math.sin(x * 0.011 + SIGNS[sign][1])))) continue;
+        const at = x + (rnd() - 0.5) * 6;
+        const top = h - (0.72 + 0.14 * rnd()) * m;
+        const coats = rnd() < 0.1 ? BRIGHT : DARK;
+        ctx.fillStyle = coats[Math.floor(rnd() * coats.length)]!;
+        ctx.beginPath();
+        ctx.ellipse(at, top + 0.5 * m, 0.225 * m, 0.32 * m, 0, 0, 7);
+        ctx.fill();
+        rect(ctx.fillStyle, at - 0.225 * m, top + 0.45 * m, 0.45 * m, m);
+        ctx.fillStyle = rnd() < 0.35 ? '#3c2c22' : '#8a6c54';
+        ctx.beginPath();
+        ctx.arc(at, top + 0.11 * m, 0.11 * m, 0, 7);
+        ctx.fill();
+      }
+    });
+  for (const k of [0, 1, 2] as const) {
+    rowOf(`farBlue${k}`, '#24407a', 0.95 - 0.12 * k);
+    rowOf(`farGreen${k}`, '#3f6a34', 0.95 - 0.12 * k);
+  }
+  rowOf('farEmpty', '#ffffff', 0);
 
   // Sheets on steel beams; lamps at the back light them from below.
   into('soffit', (w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#8a5218');
     g.addColorStop(0.35, '#8c551b');
-    g.addColorStop(0.7, '#75491f');
-    g.addColorStop(1, '#5e4a30');
+    g.addColorStop(0.7, '#8a5218');
+    g.addColorStop(1, '#6e4620');
     ctx.fillStyle = g;
     ctx.fillRect(-8, -8, w + 16, h + 16);
-    for (const k of [0.25, 0.75]) {
+    for (const [k, at] of [[0.25, 0.24], [0.75, 0.24], [0.25, 0.68], [0.75, 0.68]] as const) {
       ctx.save();
-      ctx.translate(k * w, h * 0.24);
+      ctx.translate(k * w, h * at);
       ctx.scale(1, 0.95);
       const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 0.25);
       glow.addColorStop(0, '#ffd05a');

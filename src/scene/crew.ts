@@ -20,9 +20,9 @@ import type { WheelPlace, Wheels } from './wheels.ts';
 const MECHANICS = 4;
 const FUEL_MAN = 4;
 /** Those who only watch: place, heading and pose. */
-const WATCHERS = [
-  { x: GARAGE * 3.1, z: -2.3, yaw: GARAGE * -1.15, pose: POSES.watch },
-  { x: GARAGE * 3.9, z: 3.6, yaw: GARAGE * -1.9, pose: POSES.wait },
+export const WATCHERS = [
+  { x: GARAGE * 4.1, z: -1.1, yaw: GARAGE * -1.15, pose: POSES.watch },
+  { x: GARAGE * 3.1, z: 4.5, yaw: GARAGE * -1.9, pose: POSES.wait },
 ];
 const FIGURES = MECHANICS + 1 + WATCHERS.length;
 const GUN = FIGURES * BODY_BONES;

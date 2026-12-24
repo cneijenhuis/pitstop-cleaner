@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, TubeGeometry, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import { GARAGE } from '../../sides.ts';
 import { limb, merge, sphere } from '../geo.ts';
 import { SIGNS, SIGN_SIZE } from './signs.ts';
@@ -64,9 +64,10 @@ export class Paint {
 
   /**
    * A flat piece with a picture on it: its corners as one looks at it, from the lower left on, against the clock.
-   * `part` cuts out a piece of the picture: from and to across it, then upwards.
+   * `part` cuts out a piece of the picture: from and to across it, then upwards. Two values of `glow` are for the
+   * lower and the upper edge.
    */
-  sign(sign: Sign, corners: readonly [V3, V3, V3, V3], glow?: number, tint = 0xffffff, part: readonly [number, number, number, number] = [0, 1, 0, 1]): this {
+  sign(sign: Sign, corners: readonly [V3, V3, V3, V3], glow?: number | readonly [number, number], tint = 0xffffff, part: readonly [number, number, number, number] = [0, 1, 0, 1]): this {
     const [x, y, w, h] = SIGNS[sign];
     const [u0, u1, v0, v1] = part;
     const at = (u: number, v: number) => [(x + w * u) / SIGN_SIZE, 1 - (y + h * (1 - v)) / SIGN_SIZE];
@@ -78,7 +79,21 @@ export class Paint {
     g.setAttribute('uv', new Float32BufferAttribute(uv.flat(), 2));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     g.computeVertexNormals();
-    this.add(g, tint, glow);
+    if (typeof glow !== 'object') this.add(g, tint, glow);
+    else {
+      this.add(g, tint, 1);
+      const colour = g.getAttribute('color');
+      for (let i = 0; i < 4; i++) for (let c = 0; c < 3; c++) colour.setComponent(i, c, colour.getComponent(i, c) * glow[i >> 1]!);
+    }
+    return this;
+  }
+
+  /** A soft light on the ground below a lamp, which ends in the colour of the ground. */
+  sheen(x: number, y: number, z: number, rx: number, rz: number, middle: number, edge: number, glow: number): this {
+    const g = disc(1, 0, 0, 0, 12).scale(rx, 1, rz).translate(x, y, z);
+    this.solid(g, edge, glow);
+    const c = new Color(middle);
+    g.getAttribute('color').setXYZ(0, c.r * glow, c.g * glow, c.b * glow);
     return this;
   }
 
@@ -159,29 +174,35 @@ export function bow(a: V3, b: V3, sag: number, steps = 4): V3[] {
 /** Clothes of someone who waits: jacket, trousers, helmet. */
 export type Clothes = readonly [jacket: number, trousers: number, helmet: number];
 
-/** Someone who only stands or crouches there: a few simple shapes. `yaw` 0 looks along +z. */
-export function person(paint: Paint, x: number, z: number, yaw: number, [jacket, trousers, helmet]: Clothes, pose: 'stand' | 'crouch' | 'arms' = 'stand', y = 0): void {
+export type Waiting = 'stand' | 'crouch' | 'arms' | 'lean';
+
+/**
+ * Someone who only stands, crouches or bends over something there: a few simple shapes, even fewer if he is seen
+ * from `afar`. `yaw` 0 looks along +z.
+ */
+export function person(paint: Paint, x: number, z: number, yaw: number, [jacket, trousers, helmet]: Clothes, pose: Waiting = 'stand', y = 0, afar = false): void {
   const s = Math.sin(yaw);
   const c = Math.cos(yaw);
   const at = (px: number, py: number, pz: number): V3 => [x + px * c + pz * s, y + py, z - px * s + pz * c];
   const low = pose === 'crouch' ? 0.42 : 0;
-  const ahead = pose === 'crouch' ? 0.28 : 0;
+  const ahead = pose === 'crouch' ? 0.28 : pose === 'lean' ? 0.36 : 0;
   const hip = 0.92 - low;
-  const neck = 1.46 - low * 1.1;
+  const neck = 1.46 - low * 1.1 - (pose === 'lean' ? 0.16 : 0);
+  const [slim, round] = afar ? [3, 5] : [5, 7];
   if (y === 0) paint.spots.push([x, z, 0.42, 0.42]);
   for (const k of [-1, 1]) {
     if (low) {
-      paint.solid(bar(at(0.1 * k, hip, 0), at(0.17 * k, 0.5, 0.34), 0.085, 5), trousers);
-      paint.solid(bar(at(0.17 * k, 0.5, 0.34), at(0.13 * k, 0.05, 0.02 + 0.1 * k), 0.065, 5), trousers);
-    } else paint.solid(bar(at(0.09 * k, hip, 0), at(0.13 * k, 0.05, 0.05 * k), 0.085, 5), trousers);
-    paint.solid(bar(at(0.13 * k, 0.05, 0.05 * k - 0.04), at(0.13 * k, 0.05, 0.05 * k + 0.2), 0.05, 4), 0x17191b);
+      paint.solid(bar(at(0.1 * k, hip, 0), at(0.17 * k, 0.5, 0.34), 0.085, slim), trousers);
+      paint.solid(bar(at(0.17 * k, 0.5, 0.34), at(0.13 * k, 0.05, 0.02 + 0.1 * k), 0.065, slim), trousers);
+    } else paint.solid(bar(at(0.09 * k, hip, 0), at(0.13 * k, 0.05, 0.05 * k), 0.085, slim), trousers);
+    if (!afar) paint.solid(bar(at(0.13 * k, 0.05, 0.05 * k - 0.04), at(0.13 * k, 0.05, 0.05 * k + 0.2), 0.05, 4), 0x17191b);
     const elbow = at(0.27 * k, neck - 0.36, ahead + (pose === 'stand' ? 0.02 : 0.12));
-    paint.solid(bar(at(0.2 * k, neck - 0.07, ahead), elbow, 0.058, 5), jacket);
-    paint.solid(bar(elbow, pose === 'stand' ? at(0.24 * k, hip - 0.04, ahead + 0.14) : at(pose === 'arms' ? -0.08 * k : 0.12 * k, neck - 0.32 - low * 0.6, ahead + 0.36), 0.046, 5), jacket);
+    paint.solid(bar(at(0.2 * k, neck - 0.07, ahead), elbow, 0.058, slim), jacket);
+    paint.solid(bar(elbow, pose === 'stand' ? at(0.24 * k, hip - 0.04, ahead + 0.14) : at(pose === 'arms' ? -0.08 * k : 0.12 * k, neck - 0.32 - low * 0.6, ahead + 0.36), 0.046, slim), jacket);
   }
-  paint.solid(bar(at(0, hip - 0.08, 0), at(0, hip + 0.12, ahead * 0.3), 0.165, 7), trousers);
-  paint.solid(bar(at(0, hip + 0.1, ahead * 0.25), at(0, hip + 0.3, ahead * 0.5), 0.17, 7), jacket);
-  paint.solid(limb([...at(0, hip + 0.28, ahead * 0.45)], [...at(0, neck, ahead)], 0.2, 7), jacket);
-  paint.solid(sphere(0.135, ...at(0, neck + 0.16, ahead + 0.02), 8), helmet);
-  if (pose !== 'stand') paint.solid(limb([...at(0, neck + 0.16, ahead + 0.08)], [...at(0, neck + 0.165, ahead + 0.14)], 0.085, 6), 0x14171a);
+  paint.solid(bar(at(0, hip - 0.08, 0), at(0, hip + 0.12, ahead * 0.3), 0.165, round), trousers);
+  paint.solid(bar(at(0, hip + 0.1, ahead * 0.25), at(0, hip + 0.3, ahead * 0.5), 0.17, round), jacket);
+  paint.solid(limb([...at(0, hip + 0.28, ahead * 0.45)], [...at(0, neck, ahead)], 0.2, round), jacket);
+  paint.solid(afar ? new SphereGeometry(0.135, 6, 4).translate(...at(0, neck + 0.16, ahead + 0.02)) : sphere(0.135, ...at(0, neck + 0.16, ahead + 0.02), 8), helmet);
+  if (pose !== 'stand' && !afar) paint.solid(limb([...at(0, neck + 0.16, ahead + 0.08)], [...at(0, neck + 0.165, ahead + 0.165)], 0.085, 6), 0x14171a);
 }
