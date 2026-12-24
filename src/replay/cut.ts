@@ -57,7 +57,7 @@ function fixed(s: Summary): Shot[] {
   const jump = s.jumps[0];
   const stopped = s.arrived;
   // The car pulling in, to the moment it stands; a stumble has its own shot before or after.
-  const early = s.stumble !== null && s.stumble <= 2.2;
+  const early = s.stumble !== null && s.stumble < 1.6;
   if (s.stumble === null) {
     const to = Math.min(stopped + 0.4, Math.max(stopped, (jump ?? Infinity) - 0.2));
     add('arrival', to - 3, to, stopped - 0.5);
@@ -74,7 +74,7 @@ function fixed(s: Summary): Shot[] {
   if (s.release > s.done + 1) add('overrun', s.done - 0.4, s.done + 2.4, s.done + 1);
   const hop = s.hops.at(-1);
   if (hop !== undefined) add('hopOff', hop - 0.7, hop + 1.5, hop + 0.3);
-  add('departure', s.release - 0.2, s.release + 3.6, s.release + 1.5);
+  add('departure', s.release - 0.2, s.release + 3, s.release + 1.5);
 
   wanted.sort((a, b) => a.key - b.key);
   const shots: Shot[] = [];
