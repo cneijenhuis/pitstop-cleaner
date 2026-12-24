@@ -46,7 +46,11 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
   const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
   const load = vi.fn();
   let offer = () => {};
+  /** What waits for the next paint. */
+  const painted: (() => void)[] = [];
+  const paint = () => painted.splice(0).forEach((run) => run());
   const app = createApp({
+    afterPaint: (run) => void painted.push(run),
     overlay: overlay as unknown as HTMLElement,
     sound,
     seed: () => 9,
@@ -86,6 +90,7 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
   const tap = () => press(card.children[0]!);
   /** From the card to the car gone, with the glass cleaned to `coverage`. */
   const finish = (coverage = 1) => {
+    paint();
     app.follow(0.5);
     tap();
     game.round.phase = 'leaving';
@@ -101,7 +106,7 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
     game.record = null;
   };
   const read = () => JSON.parse(kept.get(STORAGE_KEY)!) as { best: Record<string, { points: number }>; race?: { points: number[]; counts: boolean } };
-  return { card, total, tap, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
+  return { paint, card, total, tap, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
 }
 
 const seen = { seen: true };
@@ -184,6 +189,9 @@ describe('a race', () => {
   it('lights the hour behind the card, and sends the car after it or at a tap', () => {
     const s = setup({ stored: seen });
     s.press(s.find(s.menu, 'Race'));
+    // The card first: the light would hold up its painting.
+    expect([s.card.hidden, s.game.setTime.mock.calls.length]).toEqual([false, 0]);
+    s.paint();
     expect([s.card.hidden, s.menu.hidden, s.game.setTime.mock.lastCall, s.game.begin.mock.calls.length]).toEqual([false, true, [18], 0]);
     expect(s.card.all().map((e) => e.textContent)).toEqual(expect.arrayContaining(['Stop 1 of 5', '18:00', 'Afternoon']));
     // The tap that asked for the race does not skip the card.
@@ -247,7 +255,13 @@ describe('a race', () => {
     expect(s.game.begin.mock.lastCall).toEqual([broken, 'normal']);
     s.key('Escape');
     s.press(s.find(s.pauseScreen, 'Menu'));
-    s.press(s.find(s.menu, 'New race'));
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const fresh = s.find(s.menu, 'New race');
+    s.press(fresh);
+    now += 500;
+    s.press(fresh);
+    vi.restoreAllMocks();
     expect(s.read().race!.points).toEqual([]);
   });
 
@@ -269,5 +283,112 @@ describe('a race', () => {
     const hard = setup({ search: '?hard', stored: seen });
     hard.play();
     expect(hard.game.begin.mock.lastCall).toEqual([9, 'hard']);
+  });
+});
+
+describe('a race that is not lost by accident', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const fifth = { ...seen, race: { seed: 3, points: [80, 90, 70, 60], counts: true } };
+
+  it('shows its result on the way to the menu, from the results and from the pause', () => {
+    for (const from of ['results', 'pause'] as const) {
+      const s = setup({ stored: fifth });
+      s.press(s.find(s.menu, 'Continue race'));
+      if (from === 'results') {
+        s.finish();
+        s.app.menu();
+      } else {
+        s.app.follow(0.5);
+        s.tap();
+        s.game.round.phase = 'leaving';
+        s.game.record = { coverage: 1, quality: 1, zoneCoverage: 1, restCoverage: 1, overrun: 0, stumbles: 0, hoodTime: 1 };
+        s.app.follow();
+        s.press(s.corner);
+        s.press(s.find(s.pauseScreen, 'Menu'));
+      }
+      expect([s.total.hidden, s.menu.hidden]).toEqual([false, true]);
+      s.app.follow(0.5);
+      s.press(s.find(s.total, 'Menu'));
+      expect([s.total.hidden, s.menu.hidden]).toEqual([true, false]);
+    }
+  });
+
+  it('is dropped only by a second tap on the changed button, not by a double tap', () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const s = setup({ stored: fifth });
+    const fresh = s.find(s.menu, 'New race');
+    s.press(fresh);
+    expect(fresh.textContent).toBe('Tap again to drop this race');
+    now += 100;
+    s.press(fresh);
+    expect(s.read().race!.points).toHaveLength(4);
+    now += 500;
+    s.press(fresh);
+    expect(s.read().race!.points).toHaveLength(0);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('what counts for a race', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const race = (counts: boolean) => ({ ...seen, race: { seed: 3, points: [100, 100, 100, 100], counts } });
+
+  it('is no best when one of its stops was changed, in this visit or an earlier one', () => {
+    for (const [search, counts] of [['?stop=20', true], ['', false]] as const) {
+      const s = setup({ search, stored: race(counts) });
+      s.press(s.find(s.menu, 'Continue race'));
+      s.finish();
+      expect(s.read().best.race).toBeUndefined();
+    }
+  });
+
+  it('keeps with it that the address has changed a stop', () => {
+    const s = setup({ search: '?stop=20', stored: { ...seen, race: { seed: 3, points: [], counts: true } } });
+    s.press(s.find(s.menu, 'Continue race'));
+    s.app.follow(0.5);
+    s.tap();
+    expect(s.read().race!.counts).toBe(false);
+  });
+
+  it('takes no press on its result while that is new', () => {
+    const s = setup({ stored: race(true) });
+    s.press(s.find(s.menu, 'Continue race'));
+    s.finish();
+    s.onward();
+    s.press(s.find(s.total, 'Menu'));
+    s.press(s.find(s.total, 'New race'));
+    expect([s.total.hidden, s.read().race]).toEqual([false, undefined]);
+  });
+});
+
+describe('the light of the screens', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is dusk again for Quick Stop and the menu after a race', () => {
+    const s = setup({ stored: seen });
+    s.press(s.find(s.menu, 'Race'));
+    s.paint();
+    s.key('Escape');
+    expect(s.game.setTime.mock.lastCall).toEqual([20.5]);
+    s.game.setTime.mockClear();
+    s.press(s.find(s.menu, 'Quick Stop'));
+    expect(s.game.setTime.mock.calls).toEqual([[20.5]]);
+  });
+
+  it('is not changed late, once the card has been left', () => {
+    const s = setup({ stored: seen });
+    s.press(s.find(s.menu, 'Race'));
+    s.key('Escape');
+    s.paint();
+    expect(s.game.setTime.mock.calls).toEqual([[20.5]]);
+  });
+
+  it('is set before the car is sent, even if nothing was painted', () => {
+    const s = setup({ stored: seen });
+    s.press(s.find(s.menu, 'Race'));
+    s.app.follow(2);
+    expect(s.game.setTime.mock.calls).toEqual([[18]]);
+    expect(s.game.setTime.mock.invocationCallOrder[0]).toBeLessThan(s.game.begin.mock.invocationCallOrder[0]!);
   });
 });

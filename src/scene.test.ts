@@ -7,13 +7,16 @@ import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown, results: (_: unknown) => {} }));
+const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), maps: [] as { hours: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown, results: (_: unknown) => {} }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
   ...(await original<typeof import('three')>()),
   WebGLRenderer: class {
-    shadowMap = {};
+    constructor() {
+      seen.renderer = this;
+    }
+    shadowMap: { needsUpdate?: boolean } = {};
     info = { reset() {}, render: { calls: 0, triangles: 0 } };
     clear() {}
     clearDepth() {}
@@ -30,11 +33,19 @@ vi.mock('./ui/round-ui.ts', () => ({
   },
 }));
 vi.mock('./scene/car.ts', () => ({
-  buildCar: () => ({ group: new Group(), windscreen: new Mesh(new BufferGeometry(), new MeshStandardMaterial()), reflect() {} }),
+  buildCar: () => ({ group: new Group(), windscreen: new Mesh(new BufferGeometry(), new MeshStandardMaterial()), reflect: seen.reflect }),
 }));
 vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ group: new Object3D() }) }));
 vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, shadowsChanged: false }) }));
-vi.mock('./scene/lighting.ts', () => ({ applyLighting() {}, createEnvironment: () => null, createLightRig() {} }));
+vi.mock('./scene/lighting.ts', () => ({
+  applyLighting: seen.lit,
+  createEnvironment: (_: unknown, p: { time: number }) => {
+    const map = { hours: p.time, dispose: vi.fn() };
+    seen.maps.push(map);
+    return map;
+  },
+  createLightRig() {},
+}));
 vi.mock('./camera/input.ts', () => ({
   attachInput: (_: unknown, player: unknown, controls: unknown) => {
     seen.player = player;
@@ -43,7 +54,7 @@ vi.mock('./camera/input.ts', () => ({
   },
 }));
 vi.mock('./scene/hands.ts', () => ({
-  createHands: () => ({ scene: new Scene(), camera: new PerspectiveCamera(), update: seen.update, use: seen.use, apply: seen.apply, resize() {} }),
+  createHands: (environment: unknown) => ({ scene: (seen.hands = Object.assign(new Scene(), { environment }) as never), camera: new PerspectiveCamera(), update: seen.update, use: seen.use, apply: seen.apply, resize() {} }),
 }));
 
 /** A scene whose car has arrived and stands: the next tap jumps on. */
@@ -445,5 +456,51 @@ describe('a stop of a race', () => {
     player.confirm();
     expect([game.round.phase, onward.mock.calls.length]).toEqual(['over', 2]);
     seen.results = () => {};
+  });
+});
+
+describe('the hour of the light', () => {
+  const make = (canvas = {}) => {
+    seen.maps.length = 0;
+    const game = createScene(canvas as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
+    seen.lit.mockClear();
+    seen.reflect.mockClear();
+    return game;
+  };
+  const shown = () => [seen.reflect.mock.lastCall![0], seen.hands.environment];
+
+  it('starts at dusk, and the same hour again does nothing', () => {
+    const game = make();
+    expect(seen.maps.map((m) => m.hours)).toEqual([20.5]);
+    seen.renderer.shadowMap.needsUpdate = false;
+    game.setTime(20.5);
+    expect([seen.lit.mock.calls.length, seen.reflect.mock.calls.length, seen.renderer.shadowMap.needsUpdate]).toEqual([0, 0, false]);
+  });
+
+  it('gives car and hands the reflections of the hour, made once each, and redraws the shadows', () => {
+    const game = make();
+    const hours = [18, 1.5, 18, 20.5];
+    for (const [i, hour] of hours.entries()) {
+      seen.renderer.shadowMap.needsUpdate = false;
+      game.setTime(hour);
+      const map = seen.maps.find((m) => m.hours === hour);
+      expect(shown()).toEqual([map, map]);
+      expect(shown()[0]).toBe(map);
+      expect(shown()[1]).toBe(map);
+      expect([seen.lit.mock.calls.length, seen.renderer.shadowMap.needsUpdate]).toEqual([i + 1, true]);
+    }
+    expect(seen.maps.map((m) => m.hours)).toEqual([20.5, 18, 1.5]);
+  });
+
+  it('makes the reflections anew when a lost context is restored', () => {
+    const canvas = new EventTarget();
+    const game = make(canvas);
+    game.setTime(18);
+    const old = [...seen.maps];
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    expect(old.every((m) => vi.mocked(m.dispose).mock.calls.length === 1)).toBe(true);
+    expect(seen.maps.at(-1)!.hours).toBe(18);
+    expect(shown()[0]).toBe(seen.maps.at(-1));
+    expect(shown()[1]).toBe(seen.maps.at(-1));
   });
 });

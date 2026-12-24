@@ -28,7 +28,17 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
   const quick = mode('primary', 'Quick Stop', () => actions.quick());
   quick.about.textContent = 'One pit stop';
   const race = mode('outline', 'Race', () => actions.race());
-  const fresh = button('outline new-race', panel, 'New race', () => actions.newRace());
+  /** A race with a stop in it is dropped only by a second tap; a double tap is none. */
+  let atRisk = false;
+  let asked: number | null = null;
+  const fresh = button('outline new-race', panel, 'New race', () => {
+    if (!atRisk) return actions.newRace();
+    if (asked === null) {
+      asked = performance.now();
+      fresh.textContent = 'Tap again to drop this race';
+    } else if (performance.now() - asked >= 400) actions.newRace();
+  });
+  fresh.setAttribute('aria-live', 'polite');
   const row = element('div', 'row', panel);
   const sound = button('quiet', row, '', () => actions.sound());
   button('quiet', row, 'How to play', () => actions.help());
@@ -45,6 +55,9 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
       race.name.textContent = going ? 'Continue race' : 'Race';
       race.about.textContent = saved.race ? stopName(dueStop(saved.race)) : '24 hours, five stops';
       fresh.hidden = !going;
+      atRisk = !!saved.race?.points.length;
+      asked = null;
+      fresh.textContent = 'New race';
       sound.textContent = saved.sound ? 'Sound on' : 'Sound off';
       screen.hidden = false;
     },

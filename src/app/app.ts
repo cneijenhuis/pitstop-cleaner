@@ -41,6 +41,8 @@ export interface AppOptions {
   input: Input;
   /** Replaced in tests. */
   register?: typeof registerServiceWorker;
+  /** Runs something once the screen as it is now has been painted; replaced in tests. */
+  afterPaint?: (run: () => void) => void;
 }
 
 /** The parameters that make a round another one than everybody else's. `hard` is for tests only. */
@@ -70,6 +72,18 @@ export function createApp(options: AppOptions) {
   /** The race just finished, for its result. */
   let done: { points: readonly number[]; best: boolean } | null = null;
 
+  /** The race is over and its result has not been shown yet. */
+  let owed = false;
+  /** "Menu" on the way out of a race's last stop leads to its result first. */
+  const toMenu = () => send(owed ? 'total' : 'menu');
+  const afterPaint = options.afterPaint ?? ((run: () => void) => requestAnimationFrame(() => setTimeout(run)));
+  /** The hour of the card's stop, while the box is still to be lit for it. */
+  let unlit: number | null = null;
+  const lightNow = () => {
+    if (unlit === null) return;
+    game.setTime(unlit);
+    unlit = null;
+  };
   const toggle = () => {
     saved.sound = !saved.sound;
     sound.on = saved.sound;
@@ -95,7 +109,7 @@ export function createApp(options: AppOptions) {
     pause: () => send('pause'),
     resume: () => send('resume'),
     restart: () => send('restart'),
-    menu: () => send('menu'),
+    menu: toMenu,
     sound: toggle,
     help,
   });
@@ -138,6 +152,7 @@ export function createApp(options: AppOptions) {
     const next = advance(flow, event);
     if (next.flow === flow) return;
     flow = next.flow;
+    if (flow.screen === 'total') owed = false;
     if (flow.seen !== saved.seen) {
       saved.seen = flow.seen;
       storage.save(saved);
@@ -149,12 +164,15 @@ export function createApp(options: AppOptions) {
       game.begin(options.seed(), level);
     } else if (next.effect === 'same') game.begin(game.seed, level);
     else if (next.effect === 'card') {
-      // The box is made ready and lit while the card covers it.
+      // The box is made ready and lit while the card covers it. Lighting takes a moment: the card is painted
+      // first, so that the tap does not seem to hang.
       stop = dueStop(saved.race!);
       due = false;
       game.idle();
-      game.setTime(STOPS[stop]!.time);
+      unlit = STOPS[stop]!.time;
+      afterPaint(lightNow);
     } else if (next.effect === 'go') {
+      lightNow();
       // An address's change holds for the whole race.
       if (!counts && saved.race!.counts) {
         saved.race = { ...saved.race!, counts: false };
@@ -165,6 +183,7 @@ export function createApp(options: AppOptions) {
     } else if (next.effect === 'clear') game.idle();
     else if (next.effect === 'idle') {
       due = false;
+      unlit = null;
       game.idle();
       game.setTime(DUSK);
       worker.check();
@@ -186,6 +205,10 @@ export function createApp(options: AppOptions) {
     },
     { passive: false },
   );
+  // A held Enter must not press the button of the screen that comes next.
+  overlay.addEventListener('keydown', (e) => {
+    if (e.repeat && e.code === 'Enter') e.preventDefault();
+  });
   // Whether keys or a pointer were used last, for the focus ring.
   window.addEventListener('keydown', () => overlay.classList.toggle('keys', true), true);
   window.addEventListener('pointerdown', () => overlay.classList.toggle('keys', false), true);
@@ -200,6 +223,7 @@ export function createApp(options: AppOptions) {
     if (finished(race)) {
       const best = race.counts && counts && improve(saved, 'race', raceResult(race.points));
       done = { points: race.points, best };
+      owed = true;
       delete saved.race;
     } else saved.race = race;
     storage.save(saved);
@@ -217,7 +241,7 @@ export function createApp(options: AppOptions) {
       storage.save(saved);
       return true;
     },
-    menu: () => send('menu'),
+    menu: toMenu,
     /** While the stop is one of a race: what its results say, and what follows them. */
     race: (): { title: string; last: boolean; onward(): void } | null => {
       if (flow.mode !== 'race') return null;

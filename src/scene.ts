@@ -108,6 +108,13 @@ export function createScene(
   const drawnDirt = addDirt(car.windscreen.material, grid);
 
   const hands = createHands(env);
+  // A lost context loses what was drawn into the maps of reflections: make the hour's anew.
+  const restored = () => {
+    environments.forEach((map) => map.dispose());
+    environments.clear();
+    hands.scene.environment = light(hour);
+  };
+  canvas.addEventListener?.('webglcontextrestored', restored);
   const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   const controls = new Controls();
   const tools = new Tools(grid);
@@ -409,6 +416,7 @@ export function createScene(
     },
     dispose() {
       detach();
+      canvas.removeEventListener?.('webglcontextrestored', restored);
       hud?.dispose();
       ui?.dispose();
     },
