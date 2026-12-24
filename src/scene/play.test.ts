@@ -688,12 +688,23 @@ describe('the crew', () => {
         for (const kind of ['loosen', 'tighten'] as const) {
           const slip = w.slips[kind];
           if (!slip) continue;
-          const gun = (t: number) => {
+          /** How far gun and chest are from the car. */
+          const out = (t: number, bone: number) => {
             show('stopped', t, 30, undefined, seed);
-            return point.setFromMatrixPosition(crew.skeleton.bones[GUN + (i < 2 ? 0 : 1)]!.matrixWorld).x * CORNERS[i]!.side;
+            return point.setFromMatrixPosition(crew.skeleton.bones[bone]!.matrixWorld).x * CORNERS[i]!.side;
           };
-          const on = gun(slip.from + 0.15);
-          expect(gun((slip.to + w[kind].from) / 2) - on, `${kind} ${i}, seed ${seed}`).toBeGreaterThan(0.04);
+          const gun = GUN + (i < 2 ? 0 : 1);
+          const chest = GUNNERS[i < 2 ? 0 : 1]! * BODY + CHEST;
+          const [nut, leant] = [out(w[kind].from + 0.3, gun), out(w[kind].from + 0.05, chest)];
+          const moments = Array.from({ length: 30 }, (_, k) => slip.from + ((w[kind].from - slip.from) * k) / 30);
+          const what = `${kind} ${i}, seed ${seed}`;
+          // Jumping on the nut, then well back from it, the trunk with it.
+          expect(Math.max(...moments.filter((t) => t < slip.to).map((t) => out(t, gun))) - nut, what).toBeGreaterThan(0.03);
+          const far = Math.max(...moments.map((t) => out(t, gun))) - nut;
+          if (w[kind].from - slip.to > 0.4) expect(far, what).toBeGreaterThan(0.3);
+          expect(far, what).toBeGreaterThan(0.2);
+          expect(far, what).toBeLessThan(0.42);
+          expect(Math.max(...moments.map((t) => out(t, chest))) - leant, what).toBeGreaterThan(0.08);
         }
         for (const { kind } of plan.mishaps) seen.add(kind);
       });
@@ -972,8 +983,8 @@ describe('the crew', () => {
       }).length / points.length;
       const grid = (z: number, from: number, to: number) => Array.from({ length: 9 * 9 }, (_, i) => new Vector3(0, from + ((to - from) * (i % 9)) / 8, SIGN - z + (2 * z * Math.floor(i / 9)) / 8));
       const board = (points: Vector3[]) => points.map((v) => v.applyMatrix4(crew.skeleton.bones[BOARD]!.matrixWorld));
-      for (const [phase, t] of [['stopped', 1], ['stopped', 5], ['stopped', 18.5]] as const) {
-        show(phase, t, 20);
+      for (const [phase, t] of [['stopped', 1], ['stopped', 5], ['stopped', 24]] as const) {
+        show(phase, t);
         const name = `${w}x${h} at ${t}`;
         // Name and number, then the arrow along its middle.
         expect(part(board(grid(0.21, -0.24, 0.12))), `sign, ${name}`).toBeGreaterThan(0.95);

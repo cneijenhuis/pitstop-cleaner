@@ -73,8 +73,8 @@ function jobs(legs: Legs, lean: number, turn: number) {
   return {
     /** Leaning in, both hands at the wheel or at the gun. */
     kneel: at({ look: [0, 0.42], left: [0.26, 0.62, 0.5], right: [-0.16, 0.45, 0.6], flare: [0.15, 0.25] }),
-    /** Leaning back from the gun for a look at the nut. */
-    puzzled: at({ more: -0.16, look: [0.12, 0.5], side: -0.25, left: [0.26, 0.62, 0.5], right: [-0.16, 0.45, 0.6], flare: [0.15, 0.25] }),
+    /** Thrown back from the nut, with a look at the gun. */
+    puzzled: at({ more: -0.42, look: [-0.1, 0.72], side: -0.28, left: [0.26, 0.62, 0.5], right: [-0.16, 0.45, 0.6], flare: [0.15, 0.25] }),
     /** Sitting back, one arm on the knee. */
     rest: at({ more: -0.28, look: [0.05, 0.2], left: [0.17, 0.64, 0.38], right: [-0.16, 0.6, 0.34], closed: [0.35, 0.5], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null] }),
   };
@@ -312,13 +312,14 @@ export function gunnerKeys(which: 0 | 1, plan: StopPlan): Key[] {
     const w = plan.wheels[corner]!;
     const work: Spot = { x: side * WORK_X, z: z0 + 0.03, yaw: facing(side) };
     const beside: Spot = before(places(corner).stood, 0.74);
-    /** The gun on the nut; if it does not catch he takes it back, looks, and sets it again. */
+    /** The gun on the nut; if it does not catch he takes it well back, shakes it with a look at it, and rams it on again. */
     const burst = (slip: Span | null, { from, to }: Span) => {
       if (slip) {
         add(slip.from, { gun: 'nut' });
         add(slip.to);
-        add(slip.to + 0.14, { gun: 'back', pose: 'puzzled' });
-        if (from - slip.to > 0.45) add(from - 0.16);
+        const wait = from - slip.to;
+        add(slip.to + Math.min(0.24, 0.5 * wait), { gun: 'back', pose: 'puzzled' });
+        if (wait > 0.45) add(from - 0.18);
       }
       add(from, { gun: 'nut', pose: 'kneel' });
       add(to);
@@ -399,7 +400,7 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   Object.assign(keys.at(-1)!, both, { tyre: pair.second + 4, at: 'flat' });
   add(pick.to, { pose: 'haul', at: 'belly' });
   mount(pair.second, [[1.85, z0 - 1.05], [1.55, END - 0.3], [0.7, ROUND], [-0.7, ROUND], [-1.5, END - 0.36], [-1.95, z0 - 0.5]], 0.8);
-  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[TRACK * 2.48, z0 + 0.74], [TRACK * 2.78, z0 + 0.3], [TRACK * 2.66, z0 - 0.3], [-1.5, END - 0.36], [-0.7, ROUND], [0.7, ROUND], [1.5, END - 0.33]], false, 0.8);
+  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[TRACK * 2.62, z0 + 0.72], [TRACK * 2.78, z0 + 0.2], [TRACK * 2.6, z0 - 0.35], [-1.5, END - 0.36], [-0.7, ROUND], [0.7, ROUND], [1.5, END - 0.33]], false, 0.8);
   add(lane.laid, { pose: 'low', at: 'flat' });
   add(lane.laid + 0.12, { ...none });
   // And turns round to the car, and waits.

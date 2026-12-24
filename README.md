@@ -44,7 +44,8 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
    allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
 5. Two pairs change the wheels, one at the front, one at the rear: the gun mechanic takes the old wheel off, the
    carrier puts the new one on, then they jog round to the other side. In every stop one to four small things go
-   wrong, as its seed will have it: a gun does not catch, an old wheel sticks, a new one does not go on at once.
+   wrong, as its seed will have it. The first is always a gun that does not catch: it stutters, he takes it back,
+   shakes it and sets it again. Besides, an old wheel may stick, or a new one not go on at once.
    They work straight through and are done after about 16 to 20 seconds. Each gun mechanic then raises a hand for
    about 3 seconds, until the car controller has nodded to him, and waits. When the fuel hose is off both raise a hand
    again: the end is near. Then the car is let down, and the car controller, who watches them, lifts the board before the
