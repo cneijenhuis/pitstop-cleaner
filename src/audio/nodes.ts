@@ -26,6 +26,23 @@ export function panner(ctx: BaseAudioContext, pan: number, to: AudioNode): { inp
   return { input: p, pan: p.pan };
 }
 
+/**
+ * Finished buffers, for the next context: they belong to none. Working out the samples is what takes time
+ * when a context is replaced.
+ */
+export type Kept = Map<string, AudioBuffer>;
+
+/** The buffer called `name`, from `kept` or made now. */
+export function keep(kept: Kept | undefined, ctx: BaseAudioContext, name: string, make: () => Float32Array<ArrayBuffer>): AudioBuffer {
+  const key = `${name} ${ctx.sampleRate}`;
+  let data = kept?.get(key);
+  if (!data) {
+    data = buffer(ctx, make());
+    kept?.set(key, data);
+  }
+  return data;
+}
+
 export function buffer(ctx: BaseAudioContext, samples: Float32Array<ArrayBuffer>): AudioBuffer {
   const b = ctx.createBuffer(1, samples.length, ctx.sampleRate);
   b.copyToChannel(samples, 0);
@@ -34,7 +51,7 @@ export function buffer(ctx: BaseAudioContext, samples: Float32Array<ArrayBuffer>
 
 /** Long enough that nobody hears it come round, above all read at several paces. */
 export const NOISE_SECONDS = 23;
-export const noiseBuffer = (ctx: BaseAudioContext) => buffer(ctx, noise(NOISE_SECONDS * ctx.sampleRate));
+export const noiseBuffer = (ctx: BaseAudioContext, kept?: Kept) => keep(kept, ctx, 'bed', () => noise(NOISE_SECONDS * ctx.sampleRate));
 
 /** A looping source, started at `at` from `offset` seconds into its buffer. */
 export function loop(ctx: BaseAudioContext, data: AudioBuffer, to: AudioNode | AudioParam, rate = 1, offset = 0, at = 0): AudioBufferSourceNode {

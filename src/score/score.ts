@@ -11,22 +11,12 @@ export const CURVE: readonly (readonly [share: number, points: number])[] = [
   [0.998, 100],
 ];
 export const OVERRUN_POINTS = 10;
-export const GRADES = [
-  ['S', 95],
-  ['A', 85],
-  ['B', 70],
-  ['C', 50],
-  ['D', 0],
-] as const;
-export type Grade = (typeof GRADES)[number][0];
-
 export interface Score {
   clean: number;
   /** Zero or negative, as is `overrun`. */
   smears: number;
   overrun: number;
   total: number;
-  grade: Grade;
 }
 
 /** Sums of fixed steps are not exact. */
@@ -42,10 +32,6 @@ export function points(share: number): number {
   return y;
 }
 
-export function gradeOf(total: number): Grade {
-  return GRADES.find(([, from]) => total >= from)?.[0] ?? 'D';
-}
-
 export function score({ coverage, quality, overrun }: { coverage: number; quality: number; overrun: number }): Score {
   const clean = points(coverage);
   // As if the smeared share of the glass had not been cleaned.
@@ -53,5 +39,5 @@ export function score({ coverage, quality, overrun }: { coverage: number; qualit
   // Every second that has begun. `0 -` rather than `-`: never a negative zero.
   const late = 0 - OVERRUN_POINTS * Math.max(0, Math.ceil(overrun - EPS));
   const total = Math.max(0, clean + smears + late);
-  return { clean, smears, overrun: late, total, grade: gradeOf(total) };
+  return { clean, smears, overrun: late, total };
 }

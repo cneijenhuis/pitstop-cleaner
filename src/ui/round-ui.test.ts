@@ -56,11 +56,11 @@ function setup(round: Round) {
   const [hint, screen] = overlay.children as [Fake, Fake];
   const [panel] = screen.children as [Fake];
   const [head, radio, figure, list, buttons] = panel.children as [Fake, Fake, Fake, Fake, Fake];
-  const [total, grade] = head.children as [Fake, Fake];
+  const [total] = head.children as [Fake];
   const [canvas, views] = figure.children as [Fake, Fake];
   const [before, after] = views.children as [Fake, Fake];
   const [same, next] = buttons.children as [Fake, Fake];
-  return { overlay, ui, actions, hint, screen, total, grade, radio, list, canvas, before, after, same, next };
+  return { overlay, ui, actions, hint, screen, total, radio, list, canvas, before, after, same, next };
 }
 
 const release = (to: Fake, pointerType: string, clientX = 10) =>
@@ -71,7 +71,7 @@ describe('the round on screen', () => {
 
   it('shows the hints, no time and nothing of the result, then the results', () => {
     const round = new Round({ stop: 10, dirtiness: 0.6, seed: 1 }, () => measured);
-    const { ui, actions, hint, screen, total, grade, radio, list, same, next } = setup(round);
+    const { ui, actions, hint, screen, total, radio, list, same, next } = setup(round);
     const run = (seconds: number) => {
       for (let i = 0; i < Math.round(seconds * 60); i++) round.step(1 / 60);
       ui.update();
@@ -85,7 +85,7 @@ describe('the round on screen', () => {
     run(10 + 3);
     expect(screen.hidden).toBe(false);
     const points = score({ ...measured, overrun: 0 });
-    expect([total.textContent, grade.textContent]).toEqual([String(points.total), 'D']);
+    expect(total.textContent).toBe(String(points.total));
     expect(radio.textContent).toBe(`“${radioLine(measured, points, round.settings.seed)}”`);
     expect(list.children.map((c) => c.textContent)).toContain('50%');
     expect([same, next].map((b) => b.attributes['aria-disabled'])).toEqual(['true', 'true']);

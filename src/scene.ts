@@ -16,7 +16,6 @@ import { cleanedShares, copyDirt, coverage, quality } from './dirt/measure.ts';
 import { driverZone } from './dirt/sight-zone.ts';
 import { LEVELS } from './dirt/levels.ts';
 import type { Level } from './dirt/levels.ts';
-import type { Grade } from './score/score.ts';
 import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
@@ -51,7 +50,7 @@ export function createScene(
   overlay?: HTMLElement,
   /** `stop`: seconds the crew works. `nextSeed`: the windscreen of the following stop. `best` and `menu`: the
    * results' new best and their way back. */
-  options: { stop?: number; nextSeed?: () => number; best?: (points: number, grade: Grade) => boolean; menu?: () => void } = {},
+  options: { stop?: number; nextSeed?: () => number; best?: (points: number) => boolean; menu?: () => void } = {},
 ) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -116,7 +115,7 @@ export function createScene(
     tools.reset();
     tools.grip = grip;
     controls.release();
-    controls.select('cloth');
+    controls.select('spray');
     renderer.shadowMap.needsUpdate = true;
   }
   /** A new round, and the car is on its way. */

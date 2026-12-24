@@ -40,7 +40,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
       for (const { level, b, best } of choices) {
         b.setAttribute('aria-pressed', String(saved.level === level));
         const top = saved.best[level];
-        best.textContent = top ? `Best ${top.points} · ${top.grade}` : 'No best yet';
+        best.textContent = top ? `Best ${top.points}` : 'No best yet';
       }
       sound.textContent = saved.sound ? 'Sound on' : 'Sound off';
       screen.hidden = false;

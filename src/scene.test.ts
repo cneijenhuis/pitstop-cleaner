@@ -131,6 +131,7 @@ describe('scene wiring of the tools', () => {
     steps(20);
     expect(game.tools.action).toBeNull();
     const before = dirt();
+    controls.select('cloth');
     controls.press(1, { x: 140, y: 420 });
     controls.move(1, { x: 260, y: 420 });
     steps(1);
@@ -144,10 +145,10 @@ describe('scene wiring of the tools', () => {
     expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), null, game.tools);
     player.tap();
     steps(60);
-    expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), 'cloth', game.tools);
-    controls.select('spray');
-    steps(1);
     expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), 'spray', game.tools);
+    controls.select('cloth');
+    steps(1);
+    expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), 'cloth', game.tools);
   });
 
   it('leaves the dirt alone standing and jumping, and needs a new press after the landing', () => {
@@ -163,7 +164,7 @@ describe('scene wiring of the tools', () => {
     steps(1);
     expect(dirt()).toBe(before);
     expect(game.tools.action).toBeNull();
-    expect(game.activeTool).toBe('cloth');
+    expect(game.activeTool).toBe('spray');
   });
 });
 
@@ -179,6 +180,7 @@ describe('scene wiring of the round', () => {
     controls.mouse({ x: 195, y: 420 }, 2);
     controls.mouse({ x: 195, y: 420 }, 0);
     steps(30);
+    controls.select('cloth');
     controls.press(1, { x: 140, y: 420 });
     for (let i = 0; i < 30; i++) {
       controls.move(1, { x: i % 2 ? 140 : 260, y: 420 });
@@ -222,7 +224,7 @@ describe('scene wiring of the round', () => {
       }
       expect(grid.startDirt).toBe(expected.startDirt);
       expect(grid.dust).not.toEqual(fresh);
-      expect(game.activeTool).toBe('cloth');
+      expect(game.activeTool).toBe('spray');
       expect(game.tools).toMatchObject({ action: null, aim: null, wetness: 0, grime: 0, speed: 0 });
       steps((ARRIVE_TIME + 10) * 60 + 2);
     }
@@ -320,6 +322,7 @@ describe('scene wiring of the screens', () => {
     game.resize(size);
     player.tap();
     steps(60);
+    controls.select('cloth');
     controls.press(1, { x: 140, y: 420 });
     steps(1);
     expect(game.tools.action).toBe('wipe');
@@ -357,5 +360,32 @@ describe('scene wiring of the screens', () => {
     const normal = bugs();
     game.begin(game.seed, 'hard');
     expect(bugs()).toBeGreaterThan(1.5 * normal);
+  });
+});
+
+describe('the tool at the start of a stop', () => {
+  const size = { width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 };
+
+  it('is the bottle for every stop, however it starts, and stays on jumping back on', () => {
+    const { game, player, controls, steps } = arrived();
+    game.resize(size);
+    player.tap();
+    steps(60);
+    // The first tap on the glass sprays.
+    controls.press(1, { x: 195, y: 420 });
+    controls.lift(1);
+    steps(1);
+    expect(game.tools.action).toBe('spray');
+    controls.select('cloth');
+    player.hopOff();
+    steps(60);
+    player.tap();
+    steps(60);
+    expect(game.activeTool).toBe('cloth');
+    for (const again of [() => game.begin(game.seed, 'normal'), () => game.begin(game.seed + 1, 'hard'), () => game.idle()]) {
+      controls.select('cloth');
+      again();
+      expect(game.activeTool).toBe('spray');
+    }
   });
 });

@@ -21,11 +21,11 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 - The menu lies over the empty pit box: difficulty (Normal or Hard) with the best points of each, "Play", the sound
   switch and "How to play". Before the first round the instructions come by themselves, once.
 - Hard takes the same 30 seconds: 1.7 times the bugs, and dirt that holds on. One soaked pass leaves about a third of
-  a bug, so it takes another. Points and grades are worked out the same way. Scripted players score 100 (Normal) and
+  a bug, so it takes another. Points are worked out the same way. Scripted players score 100 (Normal) and
   about 82 (Hard) with the same good stop.
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
   does the same. The pause offers going on, starting the stop again, the menu, the sound switch and the instructions.
-- Kept on the device: best points and grade per difficulty, the difficulty used last, the sound switch and whether
+- Kept on the device: best points per difficulty, the difficulty used last, the sound switch and whether
   the instructions were seen. Rounds with `seed`, `dirt`, `stop` or `debug` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
   background and offered in the menu ("New version: load it"); else it takes over once the game has been closed.
@@ -48,7 +48,7 @@ the nose goes up and down with it.
 
 ## Results
 
-Points from 0 to 100, a grade (S from 95, A from 85, B from 70, C from 50, else D) and one line from the driver
+Points from 0 to 100 and one line from the driver
 on the radio about the costliest fault.
 
 - Clean glass: 50 points at 90% cleaned, 75 at 96%, 88 at 98%, 100 from 99.8%.
@@ -65,8 +65,8 @@ Standing: drag (touch or mouse) to look around; tap, click or press Space to jum
 
 On the nose:
 
-- Touch: a finger on the glass uses the active tool (cloth at first). Tap the bottle hand or the cloth hand to
-  choose. The cloth wipes for as long as you drag. The bottle has a pump: each tap sprays one squirt, and holding
+- Touch: a finger on the glass uses the active tool. Every stop starts with the bottle. Tap the bottle hand or
+  the cloth hand to choose. The cloth wipes for as long as you drag. The bottle has a pump: each tap sprays one squirt, and holding
   or dragging adds nothing. You can also hold the bottle with one thumb and tap with the other hand.
 - Mouse: drag with the left button to wipe; each right click or press of Space sprays once at the cursor, also
   in the middle of a wipe.
@@ -136,7 +136,7 @@ for the departure. All of it steps back a little while a tool is used.
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
-  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/score/`: points and grade (`score.ts`) and the
+  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/score/`: points (`score.ts`) and the
   radio line (`radio.ts`). `src/ui/`: the hint and the results (`round-ui.ts`) with the picture of the glass
   (`glass-picture.ts`); the time left is not shown, only heard and seen in the box.
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
@@ -147,7 +147,8 @@ for the departure. All of it steps back a little while a tool is used.
   is `src/camera/input.ts` and `hud.ts`.
 - `src/audio/`: sound made in code, no files. For the tools: `levels.ts` (pure: what the tools do to loudness and
   pitch) and `engine.ts` (one looped noise buffer through Web Audio filters). `sound.ts` makes and wakes the context
-  inside a gesture, sleeps while the page is hidden, the game paused or the sound off, and vibrates; `src/main.ts` feeds it after every step. Around them, stepped by `pit.ts` and the same for a live and an
+  inside a gesture, sleeps while the game is paused or the sound off, closes it when the page is left (the next gesture
+  makes a new one, with the buffers kept from before), and vibrates; `src/main.ts` feeds it after every step. Around them, stepped by `pit.ts` and the same for a live and an
   offline context:
   - pure: `schedule.ts` (seeded events and groups of cars), `pass.ts` (pitch, loudness and side of a passing car),
     `own-car.ts` (our engine from the round's moment), `crew-cues.ts` (what is heard when, from

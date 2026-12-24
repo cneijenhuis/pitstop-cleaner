@@ -3,14 +3,11 @@
  * game: it starts with the defaults.
  */
 import type { Level } from './dirt/levels.ts';
-import { GRADES } from './score/score.ts';
-import type { Grade } from './score/score.ts';
 
 export const STORAGE_KEY = 'pitstop-cleaner';
 
 export interface Best {
   points: number;
-  grade: Grade;
 }
 
 export interface Saved {
@@ -32,10 +29,9 @@ function parse(text: string): Saved {
   if (data.sound === false) saved.sound = false;
   if (data.seen === true) saved.seen = true;
   for (const level of ['normal', 'hard'] as const) {
-    const best = (data.best as Partial<Record<Level, Partial<Best>>> | undefined)?.[level];
-    const points = best?.points;
-    const grade = GRADES.find(([g]) => g === best?.grade)?.[0];
-    if (typeof points === 'number' && points >= 0 && points <= 100 && grade) saved.best[level] = { points, grade };
+    // Older versions stored a grade beside them.
+    const points = (data.best as Partial<Record<Level, Partial<Best>>> | undefined)?.[level]?.points;
+    if (typeof points === 'number' && points >= 0 && points <= 100) saved.best[level] = { points };
   }
   return saved;
 }
@@ -64,8 +60,8 @@ export function createStorage(store: () => Store = () => window.localStorage) {
 }
 
 /** Takes a stop's points into the bests; true if they beat what was there. */
-export function improve(saved: Saved, level: Level, points: number, grade: Grade): boolean {
+export function improve(saved: Saved, level: Level, points: number): boolean {
   if (points <= (saved.best[level]?.points ?? 0)) return false;
-  saved.best[level] = { points, grade };
+  saved.best[level] = { points };
   return true;
 }

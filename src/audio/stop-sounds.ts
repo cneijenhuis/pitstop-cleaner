@@ -12,7 +12,8 @@ import type { LastingCue, Shot, ShotCue } from './crew-cues.ts';
 import { motorVoice } from './motor-voice.ts';
 import type { MotorParts, MotorVoice } from './motor-voice.ts';
 import { cycleHz, MOTORS } from './motors.ts';
-import { buffer, filter, gain, loop, panner, release } from './nodes.ts';
+import { filter, gain, keep, loop, panner, release } from './nodes.ts';
+import type { Kept } from './nodes.ts';
 import { ownEngine } from './own-car.ts';
 import type { OwnEngine } from './own-car.ts';
 import { clunk, fuel, gun, knock, starter, thud } from './samples.ts';
@@ -55,17 +56,17 @@ export class StopSounds {
   private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, z: 0 };
   private readonly sent = { rpm: 0, level: -1, bright: 0, rush: -1, pan: 2 };
 
-  constructor(private readonly ctx: BaseAudioContext, private readonly parts: MotorParts, private readonly out: AudioNode) {
+  constructor(private readonly ctx: BaseAudioContext, private readonly parts: MotorParts, private readonly out: AudioNode, kept?: Kept) {
     const rate = ctx.sampleRate;
-    const make = (samples: Float32Array<ArrayBuffer>) => buffer(ctx, samples);
+    const make = (name: string, sample: (rate: number) => Float32Array<ArrayBuffer>) => keep(kept, ctx, name, () => sample(rate));
     this.shots = {
-      clunk: make(clunk(rate)),
-      thud: make(thud(rate)),
-      knock: make(knock(rate)),
-      starter: make(starter(rate)),
+      clunk: make('clunk', clunk),
+      thud: make('thud', thud),
+      knock: make('knock', knock),
+      starter: make('starter', starter),
     };
-    this.gunSample = make(gun(rate));
-    this.fuelSample = make(fuel(rate));
+    this.gunSample = make('gun', gun);
+    this.fuelSample = make('fuel', fuel);
   }
 
   /** Lasting sounds and engine under way: none once the box is quiet. */

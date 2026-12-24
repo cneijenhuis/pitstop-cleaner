@@ -3,7 +3,8 @@
  * garages, and single events from both, after the schedule.
  */
 import { mulberry32 } from '../dirt/random.ts';
-import { buffer, filter, gain, loop, panner, release } from './nodes.ts';
+import { filter, gain, keep, loop, panner, release } from './nodes.ts';
+import type { Kept } from './nodes.ts';
 import { clank, gun, putDown } from './samples.ts';
 import { eventSchedule } from './schedule.ts';
 import type { PitEvent } from './schedule.ts';
@@ -30,11 +31,12 @@ export class Background {
   private readonly random: () => number;
   private yaw = Number.NaN;
 
-  constructor(private readonly ctx: BaseAudioContext, noise: AudioBuffer, out: AudioNode, private readonly start: number, seed: number) {
+  constructor(private readonly ctx: BaseAudioContext, noise: AudioBuffer, out: AudioNode, private readonly start: number, seed: number, kept?: Kept) {
     this.random = mulberry32(seed ^ 0x0bac);
     this.next = eventSchedule(seed);
     this.event = this.next();
-    this.samples = { gun: buffer(ctx, gun(ctx.sampleRate)), clank: buffer(ctx, clank(ctx.sampleRate)), putdown: buffer(ctx, putDown(ctx.sampleRate)) };
+    const make = (name: string, sample: (rate: number) => Float32Array<ArrayBuffer>) => keep(kept, ctx, `far ${name}`, () => sample(ctx.sampleRate));
+    this.samples = { gun: make('gun', gun), clank: make('clank', clank), putdown: make('putdown', putDown) };
 
     const side = (towards: number) => {
       const p = panner(ctx, 0, out);
