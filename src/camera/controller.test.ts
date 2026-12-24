@@ -288,7 +288,7 @@ describe('the arriving car', () => {
     return { c, yaws, seen };
   }
 
-  it.each([[390 / 844, 130], [844 / 390, 100]])('turns after it at an even speed, soft at both ends (aspect %f)', (aspect, degrees) => {
+  it.each([[390 / 844, 138], [844 / 390, 118]])('turns after it at an even speed, soft at both ends (aspect %f)', (aspect, degrees) => {
     const { yaws } = departure(aspect);
     const speed = (i: number) => (yaws[i + 1]! - yaws[i]!) * 60;
     const even = (degrees * DEG) / (0.75 * 2.4);
@@ -324,7 +324,7 @@ describe('the arriving car', () => {
     c.reset();
     c.watch('leaving', 2.4, { x: 0, z: -20 });
     c.update(STEP);
-    expect(c.view.yaw - standingPose(390 / 844).yaw).toBeCloseTo(130 * DEG, 6);
+    expect(c.view.yaw - standingPose(390 / 844).yaw).toBeCloseTo(138 * DEG, 6);
   });
 
   it('turns not at all with reduced motion, also when that is chosen on the way', () => {

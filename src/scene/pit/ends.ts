@@ -38,6 +38,7 @@ const CANVAS = 0xe2e2dc;
 const YELLOW = 0xe3b21c;
 const BLUE = 0x2566b4;
 const GREEN = 0x2f5a3c;
+const MARGIN = 0x2f8a55;
 
 const smooth = (a: number, b: number, v: number) => {
   const k = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -127,8 +128,8 @@ function leaningSign(paint: Paint, z: number): void {
     const [hl, hr] = side > 0 ? [-9, -20.4] : [-20.4, -9];
     paint.sign('totemHead', [[hl, y1, f], [hr, y1, f], [hr, y2, f], [hl, y2, f]], 0.75);
   }
-  paint.solid(prism([foot, neck].flatMap(([a], i) => [[a, i * y1]]).concat([[neck[1], y1], [foot[1], 0]]) as [number, number][], 'z', z - thick + 0.02, z + thick - 0.02), YELLOW);
-  paint.solid(box(11.4, y2 - y1, 2 * thick - 0.04, -14.7, (y1 + y2) / 2, z), YELLOW);
+  paint.solid(prism([foot, neck].flatMap(([a], i) => [[a, i * y1]]).concat([[neck[1], y1], [foot[1], 0]]) as [number, number][], 'z', z - thick + 0.15, z + thick - 0.15), YELLOW);
+  paint.solid(box(11.4, y2 - y1, 2 * thick - 0.3, -14.7, (y1 + y2) / 2, z), YELLOW);
 }
 
 /** A green arch from `x0` to `x1`. */
@@ -136,8 +137,8 @@ function arch(paint: Paint, x0: number, x1: number, z: number, high: number): vo
   for (const x of [x0, x1]) paint.solid(box(0.9, high, 0.9, x, high / 2, z), GREEN);
   const [y0, y1] = [high - 1.9, high];
   paint.solid(box(x1 - x0, y1 - y0, 0.84, (x0 + x1) / 2, (y0 + y1) / 2, z), GREEN);
-  paint.sign('wallGreen', [[x1, y0, z - 0.45], [x0, y0, z - 0.45], [x0, y1, z - 0.45], [x1, y1, z - 0.45]]);
-  paint.sign('wallGreen', [[x0, y0, z + 0.45], [x1, y0, z + 0.45], [x1, y1, z + 0.45], [x0, y1, z + 0.45]]);
+  paint.sign('wallGreen', [[x1, y0, z - 0.6], [x0, y0, z - 0.6], [x0, y1, z - 0.6], [x1, y1, z - 0.6]]);
+  paint.sign('wallGreen', [[x0, y0, z + 0.6], [x1, y0, z + 0.6], [x1, y1, z + 0.6], [x0, y1, z + 0.6]]);
 }
 
 /** Terraces on the outside of the turn: a slope with rows of people, a few of them empty. */
@@ -166,8 +167,8 @@ function north(paint: Paint): void {
   paint.solid(strip(edge, EDGE.wall - 0.4, 0.04, WALL_END, from, 12), 0x4a443c);
   fence(paint, edge, 0.04, 3.4, WALL_END, from, 9);
   paint.solid(box(1.6, 1, 2.4, -13.4, 0.5, WALL_END - 1.4), YELLOW);
-  paint.solid(strip(near, EDGE.wall, -0.02, end, WALL_END, 7), LANE);
-  paint.solid(strip(far, near, -0.02, end, from, 7), ASPHALT);
+  paint.solid(strip(near, EDGE.wall, -0.02, end, WALL_END, 10), LANE);
+  paint.solid(strip(far, near, -0.02, end, from, 10), ASPHALT);
   for (let k = 0; k < 9; k++) {
     // The marks before the place where both join: broad, and slanting towards the track.
     const [z, x] = [WALL_END - 6 - 4 * k, -14.6 + 0.12 * k];
@@ -180,8 +181,10 @@ function north(paint: Paint): void {
   for (const [x, until] of [[near, WALL_END], [far, -190], [EDGE.wall + 0.4, -190]] as const) paint.solid(strip(x - 0.1, x + 0.1, 0.05, until, from, 7), LINE);
   // Kerbs on the outside in two colours, then gravel that grows ever wider, and boards behind it.
   for (let z = from - 4, k = 0; z > -230; z -= 4, k++) paint.solid(strip(far - 1.3, far - 0.1, 0.03, z - 4, z, 4), [YELLOW, BLUE, LINE][k % 3]!);
+  // The green margin that one sees from the air.
+  paint.solid(strip(far - 2.9, far - 1.3, 0.02, end, from - 40, 10), MARGIN);
   const outer = (z: number) => back - 1 - 34 * smooth(from - 10, from - 150, z);
-  paint.solid(strip((z) => outer(z), far - 0.1, -0.04, end, from, 7), GRAVEL);
+  paint.solid(strip((z) => outer(z), far - 0.1, -0.04, end, from, 10), GRAVEL);
   upright(paint, outer, 0, 1.3, -180, from, 10, 0xffffff, 1, 'wallGreen');
   upright(paint, outer, 0, 1.3, end, -180, 14, 0xcbc9c6, 1);
   fence(paint, (z) => outer(z) - 0.4, 0, 3.8, -250, from, 13);
@@ -197,7 +200,7 @@ function north(paint: Paint): void {
   upright(paint, 2.4, 0.06, 0.96, -150, from - 4, 14, 0xffffff, -1, 'wallWhite');
   fence(paint, 2.7, 1, 3.6, -150, from - 4, 12);
   // The gable of the garages and their roof, towards the north.
-  for (const [k, x] of [12, 26, 41].entries()) tent(paint, x, from - 34 - 14 * k, 11, 22, 4.5);
+  for (const [k, x] of [27, 41, 56].entries()) tent(paint, x, from - 40 - 14 * k, 11, 22, 4.5);
   // One arch over the lane, one over the straight, and between the first and the garages a blue line and a pale strip.
   arch(paint, EDGE.wall - 1.2, 3.4, ARCH, 6.4);
   arch(paint, far - 1.8, edge + 0.6, ARCH, 7.6);
@@ -234,6 +237,7 @@ function south(paint: Paint): void {
     paint.solid(strip(near + 0.1, near + 1.3, 0.03, z, z + 4, 4), [YELLOW, BLUE, LINE][k % 3]!);
     paint.solid(strip(far - 1.3, far - 0.1, 0.03, z, z + 4, 4), [YELLOW, BLUE, LINE][(k + 1) % 3]!);
   }
+  paint.solid(strip(far - 2.9, far - 1.3, 0.02, 150, CORNER.from + 40, 7), MARGIN);
   const outer = (z: number) => back - 16 * smooth(150, 200, z);
   paint.solid(strip(outer, far - 0.1, -0.04, 150, to, 7, straight), GRAVEL);
   paint.solid(strip(back, far, -0.04, from, 150, 60), GRASS);

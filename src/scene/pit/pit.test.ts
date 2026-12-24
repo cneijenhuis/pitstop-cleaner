@@ -15,6 +15,7 @@ import { buildPit } from '../pit.ts';
 import { glassCenter, glassOutline } from '../windscreen.ts';
 import { EDGE, EXIT_TO, LANE_FROM, LANE_TO } from './layout.ts';
 import { CORNER, EXIT, around as aroundBend } from '../../round/bends.ts';
+import { wayAt, wayPoint } from '../../round/way.ts';
 import { CAMERAS } from '../../replay/angles.ts';
 import { EYES } from './paint.ts';
 import { stumbled } from '../../camera/stumble.ts';
@@ -205,6 +206,37 @@ describe('the ends of the lane', () => {
     for (const up of [-0.02, -0.004, 0.012]) {
       for (const [x, z] of [[-0.4, -4.5], [1.9, -0.9]] as const) expect(closed(new Vector3(x, 1.7, z), up, seen), `player, ${up}`).toEqual([]);
       for (const { id, from } of CAMERAS.filter(({ subject }) => subject === 'car')) expect(closed(new Vector3(...from), up, all), `${id}, ${up}`).toEqual([]);
+    }
+  });
+
+  it('leave the car its way, and have track and gravel beside it', () => {
+    const hit = new Vector3();
+    const way = wayPoint();
+    const place = new Vector3();
+    /** The first thing on the way from `from`, within `far` metres, or null. */
+    const first = (from: Vector3, to: Vector3, far: number) => {
+      const ray = new Ray(from, to.normalize());
+      let best = far;
+      for (const [a, b, c] of faces) if (ray.intersectTriangle(a!, b!, c!, false, hit)) best = Math.min(best, hit.distanceTo(from));
+      return best < far ? best : null;
+    };
+    for (let s = 44; s > -140; s -= 4) {
+      wayAt(s, way);
+      for (const side of [-1, 0, 1]) {
+        place.set(way.x + side * Math.cos(way.yaw), 0.6, way.z - side * Math.sin(way.yaw));
+        // Forward over the next four metres.
+        expect(first(place, new Vector3(-Math.sin(way.yaw), 0, -Math.cos(way.yaw)), 4), `in the way at ${s}, ${side}`).toBeNull();
+      }
+    }
+    // Higher than the open country at -0.3: the track, and the gravel outside it.
+    for (const [bend, x, z] of [[EXIT, -24, -80], [EXIT, -24, -200], [EXIT, -40, -160], [EXIT, -40, -220], [CORNER, -24, 130], [CORNER, -24, 230], [CORNER, -38, 230]] as const) {
+      const [px, pz] = aroundBend(bend, x, z);
+      expect(first(new Vector3(px, 0.6, pz), new Vector3(0, -1, 0), 0.75), `ground at ${x}, ${z}`).not.toBeNull();
+    }
+    // The leaning sign, and the arch over the lane.
+    for (const [x, y, z] of [[-14.7, 12.9, -102], [-5, 5.5, -86]] as const) {
+      const [px, pz] = aroundBend(EXIT, x, z);
+      expect(first(new Vector3(px, y, pz + 5), new Vector3(0, 0, -1), 10), `landmark at ${z}`).not.toBeNull();
     }
   });
 
