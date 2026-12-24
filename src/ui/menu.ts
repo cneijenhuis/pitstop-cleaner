@@ -1,7 +1,11 @@
-/* The start menu, over the idle pit lane: the two ways to play. */
+/* The start menu, over the idle pit lane: the track, and the two ways to play on it. */
 import { dueStop, stopName } from '../race/course.ts';
+import { bestsOf } from '../storage.ts';
 import type { Saved } from '../storage.ts';
+import { trackInfo } from '../track/list.ts';
+import type { TrackId } from '../track/list.ts';
 import { button, element } from './press.ts';
+import { createTrackRow } from './track-row.ts';
 
 export interface MenuActions {
   quick(): void;
@@ -11,15 +15,18 @@ export interface MenuActions {
   sound(): void;
   help(): void;
   update(): void;
+  track(id: TrackId): void;
 }
 
-export function createMenu(overlay: HTMLElement, actions: MenuActions) {
+export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: readonly TrackId[]) {
   const screen = element('div', 'screen menu', overlay);
   screen.hidden = true;
   const title = element('h1', 'title', screen);
   element('span', '', title, 'Pitstop');
   element('span', '', title, 'Cleaner');
   const panel = element('div', 'panel', screen);
+  // One track is no choice.
+  const chooser = tracks.length > 1 ? createTrackRow(panel, tracks, (id) => actions.track(id)) : null;
   const mode = (kind: string, name: string, press: () => void) => {
     const b = button(`mode ${kind}`, panel, '', press);
     const words = element('span', 'words', b);
@@ -48,12 +55,16 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions) {
 
   return {
     show(saved: Saved): void {
-      for (const [{ best }, top] of [[quick, saved.best.normal], [race, saved.best.race]] as const) {
+      chooser?.show(saved.track);
+      const bests = bestsOf(saved, saved.track);
+      for (const [{ best }, top] of [[quick, bests.normal], [race, bests.race]] as const) {
         best.textContent = top ? `Best ${top.points}` : 'No best yet';
       }
       going = !!saved.race;
       race.name.textContent = going ? 'Continue race' : 'Race';
-      race.about.textContent = saved.race ? stopName(dueStop(saved.race)) : '24 hours, five stops';
+      // A race goes on where it was begun: named if that is not the track shown.
+      const there = saved.race && saved.race.track !== saved.track ? `${trackInfo(saved.race.track).name} \u00b7 ` : '';
+      race.about.textContent = saved.race ? there + stopName(dueStop(saved.race)) : '24 hours, five stops';
       fresh.hidden = !going;
       atRisk = !!saved.race?.points.length;
       asked = null;

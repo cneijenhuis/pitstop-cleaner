@@ -11,6 +11,8 @@ import { score } from '../score/score.ts';
 import { DUSK } from '../scene/time-of-day.ts';
 import { createStorage, improve } from '../storage.ts';
 import type { Saved } from '../storage.ts';
+import { BUILT, isTrack, trackInfo } from '../track/list.ts';
+import type { TrackId } from '../track/list.ts';
 import { createHowto } from '../ui/howto.ts';
 import type { Input } from '../ui/howto.ts';
 import { createMenu } from '../ui/menu.ts';
@@ -23,6 +25,8 @@ interface Game {
   begin(seed: number, level: Level): void;
   idle(): void;
   setTime(hours: number): void;
+  /** Builds the scenery of a track in place of the one there. Not yet there in a scene with Me Lons alone. */
+  setTrack?(id: TrackId): void;
   /** What the finished stop came to, and null before that. */
   readonly record: Readonly<RoundRecord> | null;
   readonly seed: number;
@@ -40,6 +44,10 @@ export interface AppOptions {
   input: Input;
   /** Replaced in tests. */
   register?: typeof registerServiceWorker;
+  /** Runs something once the screen as it is now has been painted; replaced in tests. */
+  afterPaint?: (run: () => void) => void;
+  /** The tracks offered; replaced in tests. */
+  tracks?: readonly TrackId[];
 }
 
 /** The parameters that make a round another one than everybody else's. `hard` is for tests only. */
@@ -55,6 +63,11 @@ export function createApp(options: AppOptions) {
   const saved: Saved = storage.load();
   // Before the first gesture, so that a silent game makes no sound at all.
   sound.on = saved.sound;
+  const tracks = options.tracks ?? BUILT;
+  // `?track=` chooses one. By itself it changes no stop.
+  const asked = query.get('track');
+  if (isTrack(asked, tracks)) saved.track = asked;
+  if (!tracks.includes(saved.track)) saved.track = 'lons';
   let flow = startFlow(saved.seen);
   let game: Game;
   let load: (() => void) | null = null;
@@ -65,7 +78,7 @@ export function createApp(options: AppOptions) {
   /** How long the race's result has been up. */
   let shown = 0;
   /** The race just finished, for its result. */
-  let done: { points: readonly number[]; best: boolean } | null = null;
+  let done: { points: readonly number[]; best: boolean; track: string } | null = null;
 
   /** The race is over and its result has not been shown yet. */
   let owed = false;
@@ -78,12 +91,34 @@ export function createApp(options: AppOptions) {
     show();
   };
   const help = () => send('help');
+  const afterPaint = options.afterPaint ?? ((run: () => void) => requestAnimationFrame(() => setTimeout(run)));
+  /** A track chosen whose scenery is still to be built. */
+  let unbuilt: TrackId | null = null;
+  const build = () => {
+    if (unbuilt === null) return;
+    game.setTrack?.(unbuilt);
+    unbuilt = null;
+  };
+  /** The menu names it at once; building takes a moment, after that has been painted. */
+  const choose = (id: TrackId) => {
+    if (id === saved.track) return;
+    saved.track = id;
+    storage.save(saved);
+    unbuilt = id;
+    afterPaint(build);
+    show();
+  };
   const newRace = () => {
-    saved.race = startRace(options.seed(), counts);
+    saved.race = startRace(options.seed(), counts, saved.track);
     storage.save(saved);
     send('race');
   };
-  const race = () => (saved.race ? send('race') : newRace());
+  /** A race goes on at its track, which the menu shows from then on. */
+  const race = () => {
+    if (!saved.race) return newRace();
+    choose(saved.race.track);
+    send('race');
+  };
   const menu = createMenu(overlay, {
     quick: () => send('quick'),
     race,
@@ -91,7 +126,8 @@ export function createApp(options: AppOptions) {
     sound: toggle,
     help,
     update: () => load?.(),
-  });
+    track: choose,
+  }, tracks);
   const pause = createPause(overlay, {
     pause: () => send('pause'),
     resume: () => send('resume'),
@@ -140,6 +176,7 @@ export function createApp(options: AppOptions) {
     }
     game.paused = frozen(flow);
     sound.paused = frozen(flow);
+    if (next.effect === 'begin' || next.effect === 'same' || next.effect === 'stop') build();
     if (next.effect === 'begin') {
       game.setTime(DUSK);
       game.begin(options.seed(), level);
@@ -194,8 +231,8 @@ export function createApp(options: AppOptions) {
     due = false;
     const race = recordStop(saved.race!, stop, score(record).total);
     if (finished(race)) {
-      const best = race.counts && counts && improve(saved, 'race', raceResult(race.points));
-      done = { points: race.points, best };
+      const best = race.counts && counts && improve(saved, race.track, 'race', raceResult(race.points));
+      done = { points: race.points, best, track: tracks.length > 1 ? trackInfo(race.track).name : '' };
       owed = true;
       delete saved.race;
     } else saved.race = race;
@@ -210,7 +247,7 @@ export function createApp(options: AppOptions) {
   return {
     /** For the results: keeps a new best of Quick Stop, and says so. A race has its best only at its end. */
     best(points: number): boolean {
-      if (flow.mode === 'race' || !counts || !improve(saved, level, points)) return false;
+      if (flow.mode === 'race' || !counts || !improve(saved, saved.track, level, points)) return false;
       storage.save(saved);
       return true;
     },
@@ -223,6 +260,8 @@ export function createApp(options: AppOptions) {
     },
     attach(scene: Game): void {
       game = scene;
+      // The scene comes with Me Lons.
+      if (saved.track !== 'lons') game.setTrack?.(saved.track);
       show();
       focus();
     },

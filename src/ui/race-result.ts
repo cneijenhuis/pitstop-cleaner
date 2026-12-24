@@ -15,7 +15,7 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Result of the race');
   const head = element('div', 'head', panel);
-  element('h2', '', head, '24 hours');
+  const heading = element('h2', '', head, '24 hours');
   const average = element('div', 'average', head);
   const fresh = element('div', 'fresh', head, 'New best');
   const list = element('ol', '', panel);
@@ -32,9 +32,11 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
 
   return {
     /** The five stops' points; null takes the screen away. */
-    show(result: { points: readonly number[]; best: boolean } | null): void {
+    /** `track`: its name, where there is more than one. */
+    show(result: { points: readonly number[]; best: boolean; track: string } | null): void {
       screen.hidden = !result;
       if (!result) return;
+      heading.textContent = result.track ? `24 hours \u00b7 ${result.track}` : '24 hours';
       average.textContent = String(raceResult(result.points));
       fresh.hidden = !result.best;
       rows.forEach((cell, i) => (cell.textContent = String(result.points[i] ?? 0)));

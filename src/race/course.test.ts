@@ -45,6 +45,14 @@ describe('the course of a race', () => {
     expect(parseRace(JSON.parse(JSON.stringify(race)))).toEqual(race);
     const bad = [null, 7, {}, { seed: -1, points: [] }, { seed: 1.5, points: [] }, { seed: 1 }, { seed: 1, points: [101] }, { seed: 1, points: ['1'] }, { seed: 1, points: [1, 2, 3, 4, 5] }];
     for (const data of bad) expect(parseRace(data)).toBeNull();
-    expect(parseRace({ seed: 1, points: [] })).toEqual({ seed: 1, points: [], counts: false });
+    expect(parseRace({ seed: 1, points: [] })).toEqual({ track: 'lons', seed: 1, points: [], counts: false });
+  });
+
+  it('keeps its track, takes one without for Me Lons, and counts none whose track is not there', () => {
+    const at = (track?: unknown) => parseRace({ track, seed: 1, points: [50], counts: true });
+    expect(at('spank')).toEqual({ track: 'spank', seed: 1, points: [50], counts: true });
+    expect(at()).toEqual({ track: 'lons', seed: 1, points: [50], counts: true });
+    expect([at('monza'), at(7), at('nightona')].map((r) => [r!.track, r!.counts])).toEqual(Array(3).fill(['lons', false]));
+    expect(recordStop(startRace(1, true, 'spank'), 0, 9).track).toBe('spank');
   });
 });

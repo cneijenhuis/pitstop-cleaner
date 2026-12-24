@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoundRecord } from '../round/round.ts';
 import { STORAGE_KEY } from '../storage.ts';
+import type { TrackId } from '../track/list.ts';
 import { createApp } from './app.ts';
 
 /** Just enough of a DOM element for the screens. */
@@ -33,7 +34,7 @@ class Fake extends EventTarget {
   }
 }
 
-function setup({ search = '', stored = undefined as object | undefined } = {}) {
+function setup({ search = '', stored = undefined as object | undefined, tracks = undefined as readonly TrackId[] | undefined, lay = true } = {}) {
   const kept = new Map<string, string>(stored ? [[STORAGE_KEY, JSON.stringify(stored)]] : []);
   const page = Object.assign(new EventTarget(), { createElement: () => new Fake(), hidden: false, activeElement: null });
   const win = Object.assign(new EventTarget(), {
@@ -43,10 +44,15 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
   vi.stubGlobal('window', win);
   const overlay = new Fake();
   const sound = { on: true, paused: false };
-  const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
+  const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), setTrack: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
   const load = vi.fn();
   let offer = () => {};
+  /** What waits for the next paint. */
+  const painted: (() => void)[] = [];
+  const paint = () => painted.splice(0).forEach((run) => run());
   const app = createApp({
+    tracks,
+    afterPaint: lay ? (run) => run() : (run) => void painted.push(run),
     overlay: overlay as unknown as HTMLElement,
     sound,
     seed: () => 9,
@@ -96,8 +102,8 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
     game.round.phase = 'arriving';
     game.record = null;
   };
-  const read = () => JSON.parse(kept.get(STORAGE_KEY)!) as { best: Record<string, { points: number }>; race?: { points: number[]; counts: boolean } };
-  return { total, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
+  const read = () => JSON.parse(kept.get(STORAGE_KEY)!) as { track: string; best: Record<string, { points: number }>; away: Record<string, Record<string, { points: number }>>; race?: { track: string; points: number[]; counts: boolean } };
+  return { paint, total, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
 }
 
 const seen = { seen: true };
@@ -354,5 +360,123 @@ describe('the light of the screens', () => {
     s.game.setTime.mockClear();
     s.press(s.find(s.menu, 'Quick Stop'));
     expect(s.game.setTime.mock.calls).toEqual([[20.5]]);
+  });
+});
+
+describe('the choice of track', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const four = ['lons', 'spank', 'neubuerger', 'nightona'] as const;
+  const best = { ...seen, best: { normal: { points: 88 } }, away: { spank: { normal: { points: 40 }, race: { points: 30 } } } };
+  const words = (e: Fake) => e.all().filter((c) => !c.hidden).map((c) => c.textContent);
+  const arrows = (s: ReturnType<typeof setup>) => {
+    const [before, shown, after] = s.menu.all().find((e) => e.className === 'track-row')!.children as [Fake, Fake, Fake];
+    return { before, after, shown, name: () => shown.children[1]!.children[0]!.textContent, country: () => shown.children[1]!.children[1]!.textContent };
+  };
+  const row = (s: ReturnType<typeof setup>) => s.menu.all().find((e) => e.className === 'track-row')!;
+  const arrowKey = (s: ReturnType<typeof setup>, key: string) => row(s).dispatchEvent(Object.assign(new Event('keydown'), { key }));
+
+  it('shows the name and the bests of the track chosen, and builds it', () => {
+    const s = setup({ stored: best });
+    const a = arrows(s);
+    expect(a.country()).toBe('France');
+    expect([a.name(), words(s.menu).includes('Best 88'), a.after.attributes['aria-label']]).toEqual(['Me Lons', true, 'Next track: Spank-Old-Champs, Belgium']);
+    expect(s.game.setTrack).not.toHaveBeenCalled();
+    s.press(a.after);
+    expect([a.name(), words(s.menu).includes('Best 40'), words(s.menu).includes('Best 30')]).toEqual(['Spank-Old-Champs', true, true]);
+    expect([s.game.setTrack.mock.calls, s.read().track]).toEqual([[['spank']], 'spank']);
+    s.press(a.before);
+    expect(a.name()).toBe('Me Lons');
+  });
+
+  it('goes round four by key and by swipe', () => {
+    const s = setup({ stored: seen, tracks: four });
+    const a = arrows(s);
+    arrowKey(s, 'ArrowLeft');
+    expect(a.name()).toBe('Nightona');
+    arrowKey(s, 'ArrowRight');
+    arrowKey(s, 'ArrowRight');
+    expect(a.name()).toBe('Spank-Old-Champs');
+    const swipe = (from: number, to: number) => {
+      a.shown.dispatchEvent(Object.assign(new Event('pointerdown'), { clientX: from }));
+      // The fake has no bubbling.
+      row(s).dispatchEvent(Object.assign(new Event('pointerup'), { clientX: to }));
+    };
+    swipe(200, 100);
+    expect(a.name()).toBe('Neubürgerring');
+    swipe(100, 200);
+    swipe(100, 120);
+    expect(a.name()).toBe('Spank-Old-Champs');
+  });
+
+  it('builds after the menu has been painted, only the last of several, and before a car is sent', () => {
+    const s = setup({ stored: seen, tracks: four, lay: false });
+    const a = arrows(s);
+    s.press(a.after);
+    s.press(a.after);
+    expect([a.name(), s.game.setTrack.mock.calls.length]).toEqual(['Neubürgerring', 0]);
+    s.paint();
+    expect(s.game.setTrack.mock.calls).toEqual([['neubuerger']]);
+    s.press(a.after);
+    s.play();
+    expect(s.game.setTrack.mock.lastCall).toEqual(['nightona']);
+    expect(s.game.setTrack.mock.invocationCallOrder.at(-1)!).toBeLessThan(s.game.begin.mock.invocationCallOrder[0]!);
+  });
+
+  it('is remembered, and offers no track that is not built', () => {
+    const s = setup({ stored: { ...seen, track: 'spank' } });
+    expect([arrows(s).name(), s.game.setTrack.mock.calls]).toEqual(['Spank-Old-Champs', [['spank']]]);
+    s.press(arrows(s).after);
+    s.press(arrows(s).after);
+    expect(arrows(s).name()).toBe('Spank-Old-Champs');
+    vi.unstubAllGlobals();
+    const other = setup({ stored: { ...seen, track: 'nightona' } });
+    expect(arrows(other).name()).toBe('Me Lons');
+    vi.unstubAllGlobals();
+    const one = setup({ stored: seen, tracks: ['lons'] });
+    expect(one.menu.all().some((e) => e.className === 'track-row')).toBe(false);
+  });
+
+  it('keeps the best of the track that was driven', () => {
+    const s = setup({ stored: { ...best, track: 'spank' } });
+    s.play();
+    // Below Spank-Old-Champs' 40, far below Me Lons' 88.
+    expect(s.app.best(35)).toBe(false);
+    expect(s.app.best(50)).toBe(true);
+    expect(s.read()).toMatchObject({ best: { normal: { points: 88 } }, away: { spank: { normal: { points: 50 } } } });
+  });
+
+  it('drives a race on one track to its end, and names it if another is chosen', () => {
+    const s = setup({ stored: { ...seen, race: { track: 'spank', seed: 3, points: [80, 90, 70, 60], counts: true } } });
+    expect(words(s.menu)).toContain('Spank-Old-Champs \u00b7 Stop 5 of 5');
+    s.press(s.find(s.menu, 'Continue race'));
+    expect([s.game.setTrack.mock.lastCall, s.read().track]).toEqual([['spank'], 'spank']);
+    s.finish();
+    expect(s.read().away.spank!.race).toEqual({ points: 80 });
+    expect(s.read().best.race).toBeUndefined();
+    s.onward();
+    expect(words(s.total)).toContain('24 hours \u00b7 Spank-Old-Champs');
+    s.app.follow(0.5);
+    s.press(s.find(s.total, 'Menu'));
+    expect(arrows(s).name()).toBe('Spank-Old-Champs');
+  });
+
+  it('starts a new race on the track chosen, and says no name for one there', () => {
+    const s = setup({ stored: { ...seen, track: 'spank' } });
+    s.press(s.find(s.menu, 'Race'));
+    expect(s.read().race!.track).toBe('spank');
+    s.key('Escape');
+    s.press(s.find(s.pauseScreen, 'Menu'));
+    expect(words(s.menu)).toContain('Stop 1 of 5');
+  });
+
+  it('can be chosen by the address, which by itself changes no best', () => {
+    const s = setup({ search: '?track=spank', stored: seen });
+    expect(arrows(s).name()).toBe('Spank-Old-Champs');
+    s.play();
+    expect(s.app.best(60)).toBe(true);
+    vi.unstubAllGlobals();
+    const changed = setup({ search: '?track=spank&seed=2', stored: seen });
+    changed.play();
+    expect(changed.app.best(60)).toBe(false);
   });
 });
