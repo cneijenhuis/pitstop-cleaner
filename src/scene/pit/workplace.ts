@@ -1,5 +1,5 @@
 import { mulberry32 } from '../../dirt/random.ts';
-import { HOSE_TOP } from '../crew.ts';
+import { HOSE_TOP, airTop } from '../crew.ts';
 import { box, cylinderY } from '../geo.ts';
 import { teamAt } from './garages.ts';
 import { LANE_TO, PLACE } from './layout.ts';
@@ -181,14 +181,19 @@ function place(paint: Paint, z: number, random: () => number): void {
       paint.spots.push([POST_X, z + dz, 0.3, 0.3]);
     }
     boom(paint, z + dz, 3.02, bend, reach, dz < 0 ? 0xc89a1c : 0x2b5aa8, detail);
-    // Ours before the nose turn away from the player, over whom they would hang.
-    boom(paint, z + dz + 0.12, 2.76, own && dz < 0 ? 1.3 : -bend * 0.8, reach + 0.5, null, detail);
+    if (!own) boom(paint, z + dz + 0.12, 2.76, -bend * 0.8, reach + 0.5, null, detail);
+    else {
+      // An arm of ours holds the hose of an air gun, which moves (`crew.ts`).
+      const top = airTop(dz > 0);
+      paint.solid(bar([3.35, top[1], z + dz], [top[0], top[1] + 0.12, top[2]], 0.04, 7), BLACK);
+      paint.solid(cylinderY(0.045, 0.045, 0.16, top[0], top[1] + 0.06, top[2], 10), 0x4d5054);
+    }
   }
   cabinet(paint, z - 5, team, detail);
   if (!own) cabinet(paint, z, null, detail);
   cabinet(paint, z + 5, team, detail);
   numberBoard(paint, `board${(team * 2 + (Math.abs(z / PLACE) > 3 ? 1 : 0)) as 0}`, z + 4.9);
-  const rig = z + (own ? 1.15 : 0.9);
+  const rig = z + (own ? 0.65 : 0.9);
   tower(paint, rig, own, detail);
   if (own) {
     // The arm that holds our fuel hose.

@@ -14,7 +14,7 @@ import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, tr
 import { LATE, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
 import { GARAGE, TRACK } from '../sides.ts';
-import { mechanicKeys } from '../scene/crew-plan.ts';
+import { GUNNERS, carrierKeys, gunnerKeys } from '../scene/crew-plan.ts';
 import { standingPose } from '../camera/pose.ts';
 
 const take = <T>(next: () => T, n: number) => Array.from({ length: n }, next);
@@ -133,7 +133,7 @@ describe('a passing car', () => {
   });
 });
 
-const STOPS = [10, 30, 120];
+const STOPS = [20, 30, 120];
 const moment = (phase: RoundPhase, t: number, stop = 30): RoundMoment => ({ phase, t, stop });
 
 describe('own car', () => {
@@ -168,6 +168,7 @@ describe('cues of the crew', () => {
   it.each(STOPS)('follow the timetable of a %i s stop', (stop) => {
     const plan = stopPlan(stop);
     const { shots, lasting } = crewCues(plan);
+    expect(lasting.filter((c) => c.sound === 'gun')).toHaveLength(8);
     expect(lasting.filter((c) => c.sound === 'gun').map((c) => c.from).sort()).toEqual(
       plan.wheels.flatMap((w) => [w.loosen.from, w.tighten.from]).sort(),
     );
@@ -177,13 +178,14 @@ describe('cues of the crew', () => {
     const lift = (t: number) => carLift({ phase: 'stopped', t, stop });
     expect(lift(touchdown(plan))).toBeCloseTo(DROOP, 6);
     // The wheels are heard when the picture moves them.
-    plan.wheels.forEach((_, i) => {
-      const keys = mechanicKeys(i, plan);
-      const seated = keys.find((k) => k.new === 'car')!.t;
-      const down = keys.find((k) => k.old === 'flat')!.t;
-      const knocks = shots.filter((s) => s.sound === 'knock').map((s) => s.at);
-      expect(knocks).toContain(seated);
-      expect(knocks).toContain(down);
+    const knocks = shots.filter((s) => s.sound === 'knock').map((s) => s.at);
+    GUNNERS.forEach((_, which) => {
+      const [gunner, carrier] = [gunnerKeys(which as 0 | 1, plan), carrierKeys(which as 0 | 1, plan)];
+      for (const i of [plan.pairs[which]!.first, plan.pairs[which]!.second]) {
+        expect(knocks).toContain(gunner.find((k) => k.tyre === i && k.at === 'out')!.t);
+        expect(knocks).toContain(carrier.find((k) => k.tyre === i + 4 && k.at === 'car')!.t);
+        expect(knocks).toContain(carrier.find((k) => k.tyre === i && k.at === 'flat')!.t);
+      }
     });
     for (const c of lasting) expect(c.to).toBeLessThanOrEqual(stop);
   });
@@ -295,7 +297,7 @@ describe('sounds of the stop', () => {
 
   it('cuts each gun off with the end of its stretch, even if no step follows', () => {
     const s = setup();
-    const loosen = stopPlan(30).wheels[0]!.loosen;
+    const loosen = stopPlan(30).wheels[1]!.loosen;
     s.run('stopped', 0, loosen.from + 0.1);
     const from = s.ctx.currentTime;
     for (const source of s.playing()) expect(source.to - from).toBeLessThan(1.5);

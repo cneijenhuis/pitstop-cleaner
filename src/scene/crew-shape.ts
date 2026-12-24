@@ -34,15 +34,19 @@ export class Shape {
   private readonly faces: number[] = [];
   private readonly dark: number[] = [];
 
-  /** Takes over a finished part of one colour that follows one bone and has no picture. `shadow`: it throws one. */
-  part(g: BufferGeometry, bone: number, shadow = true): void {
+  /**
+   * Takes over a finished part of one colour that follows one bone. `shadow`: it throws one. `picture`: its place in
+   * the sheet, and where on it a point is, from 0 to 1; without it the part has none.
+   */
+  part(g: BufferGeometry, bone: number, shadow = true, picture?: { area: Area; at: (x: number, y: number, z: number) => readonly [number, number] }): void {
     const first = this.p.length / 3;
     const [p, n, c] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('color')];
-    const [x, y, w, h] = AREA.plain;
+    const [x, y, w, h] = picture?.area ?? AREA.plain;
     for (let i = 0; i < p.count; i++) {
       this.p.push(p.getX(i), p.getY(i), p.getZ(i));
       this.n.push(n.getX(i), n.getY(i), n.getZ(i));
-      this.uv.push((x + w / 2) / SHEET_W, 1 - (y + h / 2) / SHEET_H);
+      const [u, v] = picture?.at(p.getX(i), p.getY(i), p.getZ(i)) ?? [0.5, 0.5];
+      this.uv.push((x + w * u) / SHEET_W, 1 - (y + h * v) / SHEET_H);
       this.c.push(c.getX(i), c.getY(i), c.getZ(i));
       this.si.push(bone, 0, 0, 0);
       this.sw.push(1, 0, 0, 0);

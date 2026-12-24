@@ -41,9 +41,11 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 4. Hop off before the crew is done. You may jump back on while they still work. Staying on holds the car, and
    after 15 seconds of that the crew pulls you off. A jump just before the end is
    allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
-5. Each mechanic raises a hand when done. Then the car is let down, and the car controller, who watches them, lifts the
-   board before the nose; while you are still on the car it stays down. The car turns out into the lane again, and
-   the view turns after it.
+5. Two pairs change the wheels, one at the front, one at the rear: the gun mechanic takes the old wheel off, the
+   carrier puts the new one on, then they go round to the other side. Each gun mechanic raises a hand after the
+   second wheel. Then the car is let down, and the car controller, who watches them, lifts the board before the
+   nose; while you are still on the car it stays down. The car turns out into the lane again, and the view turns
+   after it.
 6. When the car has left, the results show (see below). "Next stop" (or Enter or Space) brings a new
    windscreen, "Same again" the same one; either starts at once. "Menu" goes back.
 
@@ -89,7 +91,7 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
 The pit lane is heard too: a quiet background of other garages and of the crowd across the main straight, with a
 distant air gun, a clank or a cheer now and then, and every 5 to 20 seconds one to five race cars passing on the
 straight. Once the round hands its moment to the sound, our own stop is heard with it: the car driving in, the air
-jacks, the four wheel guns, the wheels, the fuel, and the engine firing
+jacks, the two wheel guns (eight bursts), the wheels, the fuel, and the engine firing
 for the departure. All of it steps back a little while a tool is used.
 
 ## Structure
@@ -121,7 +123,8 @@ for the departure. All of it steps back a little while a tool is used.
   spectators) and `paint.ts`, which leaves out faces the player can never see (`EYES`) and works out the light on everything beforehand: apart from the ground, nothing around the
   box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds both, with the coarser body that throws the crew's shadow.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: where the car is on its way, dive and lift), `headlights.ts`, `wheels.ts`
-  (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop),
+  (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop; the rear pair is planned like the
+  front one and turned over), `crew-walk.ts` (pure: planted steps along a way),
   `crew.ts` (nine figures, their tools, wheels in their hands, hose), `crew-body.ts` (pure: skeleton, and how a pose bends it),
   `crew-shape.ts` (bodies and helmets), `crew-kit.ts` (their clothes, drawn with folds; all badges invented) and `bones.ts` (many moving parts in
   one draw call). `play.shadowsChanged` tells when the shadow map has to be drawn again.
@@ -173,7 +176,7 @@ for the departure. All of it steps back a little while a tool is used.
 ## Address parameters
 
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
-- `?stop=45`: seconds the crew works, 10 to 120 (30 without it). Invalid values are ignored.
+- `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).

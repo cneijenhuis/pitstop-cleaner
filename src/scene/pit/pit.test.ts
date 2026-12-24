@@ -9,7 +9,7 @@ import { GARAGE, TRACK } from '../../sides.ts';
 import { FUEL_PORT } from '../car.ts';
 import { ARRIVE_TIME, LEAVE_TIME } from '../../round/phase.ts';
 import { stopPlan } from '../../round/stop-plan.ts';
-import { CONTROL_OUT, WATCHERS, controlKeys, fuelKeys, mechanicKeys } from '../crew-plan.ts';
+import { CONTROL_OUT, WATCHERS, controlKeys, fuelKeys, carrierKeys, gunnerKeys } from '../crew-plan.ts';
 import { carPlace, newPlace } from '../drive.ts';
 import { buildPit } from '../pit.ts';
 import { glassCenter, glassOutline } from '../windscreen.ts';
@@ -159,7 +159,8 @@ describe('room to move', () => {
     const plan = stopPlan(30);
     const places = [
       ...WATCHERS.map(({ x, z }) => [x, z]),
-      ...[0, 1, 2, 3].flatMap((i) => mechanicKeys(i, plan).map(({ x, z }) => [x, z])),
+      // The pair at the rear is planned as if it was at the front.
+      ...([0, 1] as const).flatMap((i) => [...gunnerKeys(i, plan), ...carrierKeys(i, plan)].map(({ x, z }) => [x, i ? -z : z])),
       ...[...controlKeys(plan), CONTROL_OUT].map(({ x, z }) => [x, z]),
       // The fuel man is planned for garages on the other side.
       ...fuelKeys(plan).map(({ x, z }) => [-GARAGE * x, z]),

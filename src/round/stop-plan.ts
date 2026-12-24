@@ -13,12 +13,33 @@ export interface Span {
 
 /** One wheel, in the order front left, front right, rear left, rear right (as seen by the driver). */
 export interface WheelPlan {
-  /** The air gun loosens the nut; then the old wheel comes off. */
+  /** The air gun loosens the nut; then the gun mechanic pulls the old wheel off, and has rolled it aside at `aside`. */
   loosen: Span;
   off: Span;
-  /** The new wheel goes on; then the gun tightens the nut. */
+  aside: number;
+  /** The tyre carrier puts the new wheel on; then the gun tightens the nut. */
   on: Span;
   tighten: Span;
+  /** The carrier picks the old wheel up from there, and has laid it down on the side of the garages. */
+  lifted: Span;
+  laid: number;
+}
+
+/** A gun mechanic and a tyre carrier, who change the wheel on the side of the garages first, then the one opposite. */
+export interface PairPlan {
+  /** Numbers of the two wheels in `wheels`. */
+  first: number;
+  second: number;
+  /** The gun mechanic goes round the car. */
+  round: Span;
+  /** The carrier picks the second new wheel up, brings it round the car, and takes the second old one back. */
+  pick: Span;
+  bring: Span;
+  back: Span;
+  /** The gun mechanic raises a hand: from when it leaves the gun until it is up. */
+  hand: Span;
+  /** The air hose, let go by the gun, is drawn back to the garage. */
+  reel: Span;
 }
 
 export interface StopPlan {
@@ -26,12 +47,12 @@ export interface StopPlan {
   up: Span;
   down: Span;
   wheels: readonly WheelPlan[];
+  /** The one at the front, the one at the rear. */
+  pairs: readonly [PairPlan, PairPlan];
   /** Fuel flows. */
   fuel: Span;
   /** The engine is started for the departure. */
   ignition: number;
-  /** The mechanics raise a hand, done with their wheels: from when they rise until it is up. */
-  hands: readonly Span[];
   /** All is done, and the car may go. */
   done: number;
 }
@@ -42,38 +63,60 @@ export const LIFT = 0.09;
 /** How far the wheels hang down when the jacks lift the car (m). */
 export const DROOP = 0.03;
 
-/**
- * Moments of a wheel change that are both seen and heard (s): the old wheel breaks free after the start of
- * `off` and touches the ground after its end; the new one is on the hub after the start of `on`.
- */
-export const WHEEL_FREE = 0.68;
-export const WHEEL_DOWN = 0.7;
-export const WHEEL_SEATED = 0.33;
+/** The shortest stop in which two pairs can change four wheels without running (s). */
+export const SHORTEST = 20;
 
-/** When each mechanic starts, and where in the time between them the new wheels go on: never all at once. */
-const STARTS = [0, 0.18, 0.32, 0.11];
-const SHARES = [0.45, 0.68, 1, 0.86];
-/** The last new wheel goes on this long before the end. */
-const WHEELS_LAST = 4.02;
-/** With the wheel tight they see to the car around it, until their hands go up one after the other, this long before the end. */
-const HANDS = [3.1, 2.55, 2.13, 2.85];
-const HAND_UP = 0.98;
+/**
+ * Moments of a wheel change that are both seen and heard (s): the old wheel breaks free this long after the start of
+ * `off`; the new one is on the hub this long after the start of `on`.
+ */
+export const WHEEL_FREE = 0.45;
+export const WHEEL_SEATED = 0.4;
+
+/** When the pairs start, and how what is left of a longer stop is shared out: at the first wheel, on the way, at the second. */
+const PAIRS = [
+  { first: 1, second: 0, start: 1, spare: [0.4, 0.15, 0.45] },
+  { first: 3, second: 2, start: 1.15, spare: [0.5, 0.1, 0.4] },
+] as const;
 
 const span = (from: number, length: number): Span => ({ from, to: from + length });
 
-/** The timetable for a stop of `stop` seconds (10 or more). */
+/** One wheel whose change starts at `from`; the hub is bare for `spare` seconds longer than it has to be. */
+function change(from: number, spare: number, fetch: number, away: number): WheelPlan {
+  const loosen = span(from, 0.5);
+  const off = span(from + 0.6, 0.95);
+  const on = span(from + 2.65 + spare, 0.95);
+  const lifted = span(on.from + fetch, 0.6);
+  return { loosen, off, aside: off.to + 0.75, on, tighten: span(on.from + 1.5, 0.75), lifted, laid: lifted.to + away };
+}
+
+/** The timetable for a stop of `stop` seconds (`SHORTEST` or more). Longer ones have longer pauses, not slower movements. */
 export function stopPlan(stop: number): StopPlan {
-  const wheels = STARTS.map((start, i) => {
-    const loosen = span(1.1 + start, 0.5);
-    const off = span(loosen.to + 0.1, 0.95);
-    const on = span(3.9 + (stop - WHEELS_LAST - 3.9) * SHARES[i]!, 0.95);
-    return { loosen, off, on, tighten: span(on.to + 0.1, 0.75) };
-  });
+  // With more time to spare they do not have to hurry round the car with a wheel.
+  const ease = Math.min(0.6, Math.max(0, stop - SHORTEST) * 0.1);
+  const left = Math.max(0, stop - SHORTEST - ease);
+  const wheels: WheelPlan[] = [];
+  const pair = ({ first, second, start, spare: [here, way, there] }: (typeof PAIRS)[number]): PairPlan => {
+    const a = (wheels[first] = change(start, here * left, 2.15, 1.05 + ease / 2));
+    const b = (wheels[second] = change(a.on.from + 5.8 + way * left, 0.2 + there * left, 2.55, 4.15 + ease));
+    const bring = { from: b.on.from - 3.5 - ease, to: b.on.from };
+    return {
+      first,
+      second,
+      round: { from: b.loosen.from - 3.25, to: b.loosen.from - 0.2 },
+      pick: { from: bring.from - 0.6, to: bring.from },
+      bring,
+      back: { from: b.lifted.to, to: b.laid - 0.55 },
+      hand: span(b.tighten.to + 0.05, 1),
+      reel: span(b.tighten.to + 0.3, 2.4),
+    };
+  };
+  const pairs = [pair(PAIRS[0]), pair(PAIRS[1])] as const;
   return {
     up: span(0.25, 0.6),
-    down: span(stop - 1.1, 0.7),
+    down: span(stop - 1.3, 0.7),
     wheels,
-    hands: HANDS.map((before, i) => span(Math.max(stop - before, wheels[i]!.tighten.to + 0.08), HAND_UP)),
+    pairs,
     fuel: { from: 1.5, to: stop - 2.6 },
     ignition: stop - 0.3,
     done: stop,
@@ -130,8 +173,8 @@ export function touchdown({ down }: StopPlan): number {
   return down.from + high * (down.to - down.from);
 }
 
-/** The car controller lifts his board in this time (s), beginning when the car is nearly down. */
-export const BOARD_LIFT = 0.36;
+/** The car controller lifts his board in this time (s), beginning when the car is nearly down: straight up first, for all to see. */
+export const BOARD_LIFT = 0.58;
 export const boardFree = ({ down }: StopPlan): number => down.to - 0.02;
 
 /** Whether the board goes up, or is up: the crew is done and the player is off the car, or on the way down from it. */

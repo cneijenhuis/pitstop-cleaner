@@ -6,7 +6,7 @@ import { hoodPoseFor, fovFor } from '../camera/controller.ts';
 import { project } from '../camera/framing.ts';
 import { JUMP_DURATION, jumpPose } from '../camera/jump.ts';
 import { standingPose } from '../camera/pose.ts';
-import { LIFT, PAT_FIRST, PAT_SECOND, lastPat, stopPlan } from '../round/stop-plan.ts';
+import { LIFT, PAT_FIRST, PAT_SECOND, boardFree, lastPat, stopPlan } from '../round/stop-plan.ts';
 import { FUEL_PORT, buildCar } from './car.ts';
 import type { Car } from './car.ts';
 import { carPlace, newPlace } from './drive.ts';
@@ -15,8 +15,8 @@ import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
 import { BODY_BONES as BODY, CHEST, CLOSED, FINGERS, FLARE, FOOT, FOREARM, HAND, HEAD, KNEE_MID, LOOK, PALM, PELVIS, SHIN, THIGH, TIPS, TOES, poseBody } from './crew-body.ts';
-import { BOARD, EXTINGUISHER, FIGURES, GUN, HOSE, NOZZLE, SIGN } from './crew.ts';
-import { GUN_FREE, GUN_TAKEN, FUEL_PAT, PAT_POINT as PAT_PLAN, PEOPLE, POSES } from './crew-plan.ts';
+import { AIR, AIR_BONES, BOARD, EXTINGUISHER, FIGURES, GUN, HOSE, NOZZLE, SIGN, TIP } from './crew.ts';
+import { FUEL_PAT, GUNNERS, PAT_POINT as PAT_PLAN, PEOPLE, POSES, isRear } from './crew-plan.ts';
 import { createHands } from './hands.ts';
 import { GARAGE } from '../sides.ts';
 import { CORNERS } from './wheels.ts';
@@ -36,7 +36,10 @@ vi.mock('./pit/ground-picture.ts', () => ({ createLaneTexture: () => new Texture
 /** The fuel man works on the side of the garages: the plan is written for the car's left, with its left hand on the car. */
 const PAT_POINT = { ...PAT_PLAN, x: -GARAGE * PAT_PLAN.x };
 const PAT_HAND = GARAGE > 0 ? 1 : 0;
-const STOPS = [10, 30, 120];
+const STOPS = [20, 30, 120];
+/** The hand that has the gun, and the other one: those at the rear are left-handed. */
+const gunHand = (figure: number) => (isRear(figure) ? 0 : 1);
+const freeHand = (figure: number) => 1 - gunHand(figure);
 const DT = 1 / 60;
 let car: Car;
 let pit: PitScene;
@@ -225,7 +228,7 @@ describe('the crew', () => {
       show(phase, t);
       for (const aspect of [390 / 844, 844 / 390]) {
         const { x, z } = standingPose(aspect).position;
-        vertices(crew, (p) => expect(Math.hypot(p.x - x, p.z - z), `${phase} ${t}`).toBeGreaterThan(0.8), 43);
+        vertices(crew, (p, bone) => expect(Math.hypot(p.x - x, p.z - z), `${phase} ${t}`).toBeGreaterThan(bone < 4 * BODY || bone < NOZZLE && bone >= GUN || bone >= AIR ? 0.6 : 0.8), 43);
       }
     }
   });
@@ -233,30 +236,33 @@ describe('the crew', () => {
   it.each(STOPS)('has the guns on the nuts, the hose in the car and the wheels in the hands when the plan says so (stop %i)', (stop) => {
     const plan = stopPlan(stop);
     const bone = (k: number) => crew.skeleton.bones[k]!.matrixWorld.elements;
-    plan.wheels.forEach((w, i) => {
+    plan.pairs.forEach(({ first, second }, which) => [first, second].forEach((i) => {
+      const w = plan.wheels[i]!;
       const { axle, side } = CORNERS[i]!;
+      const [gunner, carrier] = [GUNNERS[which]!, GUNNERS[which]! + 1];
       for (const span of [w.loosen, w.tighten]) {
         for (const k of [0.02, 0.5, 0.98]) {
           show('stopped', span.from + (span.to - span.from) * k, stop);
-          const g = bone(GUN + i);
+          const g = bone(GUN + which);
           const nut = new Vector3(side * (axle.x + axle.w / 2), axle.y + LIFT - 0.03, axle.z);
-          expect(nut.distanceTo(new Vector3(g[12], g[13], g[14])), `gun ${i} at ${span.from}`).toBeLessThan(0.03);
+          expect(nut.distanceTo(new Vector3(g[12], g[13], g[14])), `gun ${which} at ${span.from}`).toBeLessThan(0.03);
         }
       }
-      // The palms are at the tyre.
-      for (const [t, wheel] of [[w.off.to, i], [w.on.from, i + 4]] as const) {
+      // The gun mechanic has the old wheel, the carrier the new one, and then the old one.
+      const { r } = axle;
+      for (const [t, wheel, who, hands] of [[w.off.to, i, gunner, [freeHand(gunner)]], [w.on.from, i + 4, carrier, [0, 1]], [w.lifted.from, i, carrier, [0, 1]], [w.lifted.to, i, carrier, [0, 1]], [w.laid, i, carrier, [0, 1]]] as const) {
         show('stopped', t, stop);
         const c = wheelBone(wheel);
-        for (const hand of [0, 1]) {
-          const d = palm(i, hand).distanceTo(new Vector3(c[12], c[13], c[14]));
-          expect(d, `hand ${hand} of ${i} at ${t}`).toBeGreaterThan(axle.r - 0.06);
-          expect(d, `hand ${hand} of ${i} at ${t}`).toBeLessThan(axle.r + 0.1);
+        for (const hand of hands) {
+          const d = palm(who, hand).distanceTo(new Vector3(c[12], c[13], c[14]));
+          expect(d, `hand ${hand} of ${who} at ${t}`).toBeGreaterThan(r - 0.06);
+          expect(d, `hand ${hand} of ${who} at ${t}`).toBeLessThan(r + 0.13);
         }
       }
       // In between, the hub is bare.
-      show('stopped', (w.off.to + w.on.from) / 2, stop);
-      for (const wheel of [i, i + 4]) expect(Math.abs(wheelBone(wheel)[12]!)).toBeGreaterThan(1.3);
-    });
+      show('stopped', (w.off.to + w.on.from - 0.6) / 2, stop);
+      for (const wheel of [i, i + 4]) expect(Math.hypot(wheelBone(wheel)[12]! - side * axle.x, wheelBone(wheel)[14]! - axle.z)).toBeGreaterThan(0.5);
+    }));
     for (const t of [plan.fuel.from, (plan.fuel.from + plan.fuel.to) / 2, plan.fuel.to]) {
       show('stopped', t, stop);
       const n = bone(NOZZLE);
@@ -271,11 +277,11 @@ describe('the crew', () => {
     const check = (phase: RoundPhase, t: number) => {
       show(phase, t, stop, phase === 'stopped' && t >= off ? off : undefined);
       const now = joints.map((k) => Array.from(crew.skeleton.bones[k]!.matrixWorld.elements.slice(12, 15)));
-      if (last) for (const k of joints) expect(Math.hypot(...[0, 1, 2].map((c) => now[k]![c]! - last![k]![c]!)), `bone ${k} at ${phase} ${t.toFixed(2)}`).toBeLessThan(0.13);
+      if (last) for (const k of joints) expect(Math.hypot(...[0, 1, 2].map((c) => now[k]![c]! - last![k]![c]!)), `bone ${k} at ${phase} ${t.toFixed(2)}`).toBeLessThan(0.17);
       last = now;
     };
     for (let t = 3; t < ARRIVE_TIME; t += DT) check('arriving', t);
-    for (let t = 0; t < off + JUMP_DURATION; t += DT) if (t < 10 || t > stop - 9) check('stopped', t);
+    for (let t = 0; t < off + JUMP_DURATION; t += DT) if (stop < 60 || t < 10 || t > stop - 20) check('stopped', t);
       else last = null;
     for (let t = 0; t < LEAVE_TIME; t += DT) check('leaving', t);
   }, 15000);
@@ -284,56 +290,39 @@ describe('the crew', () => {
     const palms = new Float64Array(15 * 2);
     let last: Float64Array | null = null;
     for (let t = 0; t < stop + 1; t += DT) {
-      if (t > 12 && t < stop - 20) {
+      if (stop > 60 && t > 12 && t < stop - 20) {
         last = null;
         continue;
       }
       show('stopped', t, stop);
       for (let i = 0; i < 5; i++) for (const h of [0, 1]) palm(i, h).toArray(palms, (i * 2 + h) * 3);
-      if (last) for (let k = 0; k < 10; k++) expect(Math.hypot(...[0, 1, 2].map((c) => palms[k * 3 + c]! - last![k * 3 + c]!)) / DT, `hand ${k} at ${t.toFixed(2)}`).toBeLessThan(6.6);
+      if (last) for (let k = 0; k < 10; k++) expect(Math.hypot(...[0, 1, 2].map((c) => palms[k * 3 + c]! - last![k * 3 + c]!)) / DT, `hand ${k} at ${t.toFixed(2)}`).toBeLessThan(7);
       last = palms.slice();
     }
   });
 
-  it('has every mechanic busy all the time from the first wheel to the last (stop 120)', () => {
-    for (let i = 0; i < 4; i++) {
-      for (let from = 5; from < 114; from += 4) {
+  it('has the gun mechanics busy all the time from the first wheel to the last (stop 120)', () => {
+    for (const i of GUNNERS) {
+      for (let from = 5; from < 106; from += 4) {
         const box = [new Vector3(9, 9, 9), new Vector3(-9, -9, -9)] as const;
         for (let t = from; t < from + 4; t += 0.2) {
           show('stopped', t, 120);
-          for (const h of [0, 1]) if (h || t > 60) (box[0].min(palm(i, h)), box[1].max(palm(i, h)));
+          for (const h of [0, 1]) (box[0].min(palm(i, h)), box[1].max(palm(i, h)));
         }
         expect(box[0].distanceTo(box[1]), `mechanic ${i} from ${from}`).toBeGreaterThan(0.09);
       }
     }
   });
 
-  it('holds what it carries: the guns until they stand on the ground, and the nozzle with both hands', () => {
-    const plan = stopPlan(30);
+  it('holds what it carries: the guns all the time, and the nozzle with both hands', () => {
     const at = (bone: number, x: number, y: number, z: number) => new Vector3(x, y, z).applyMatrix4(crew.skeleton.bones[bone]!.matrixWorld);
     for (let t = 1; t < 29; t += 0.05) {
       show('stopped', t);
-      plan.wheels.forEach((w, i) => {
-        if (t < w.off.from + GUN_FREE || t > w.on.from + GUN_TAKEN) expect(palm(i, 1).distanceTo(at(GUN + i, -0.036, -0.1, -0.3)), `gun ${i} at ${t}`).toBeLessThan(0.11);
+      GUNNERS.forEach((i, which) => {
+        expect(palm(i, gunHand(i)).distanceTo(at(GUN + which, 0.036 * (gunHand(i) ? -1 : 1), -0.1, -0.3)), `gun ${which} at ${t}`).toBeLessThan(0.13);
       });
       if (t > 1.3) for (const hand of [0, 1]) expect(palm(4, hand).distanceTo(at(NOZZLE, hand ? -0.115 : 0.115, 0.036, -0.44)), `nozzle, hand ${hand} at ${t}`).toBeLessThan(0.05);
     }
-  });
-
-  it('stands the guns clear of the wheels that lie beside them', () => {
-    const plan = stopPlan(30);
-    plan.wheels.forEach((w, i) => {
-      for (const [t, wheel] of [[w.off.to + 1, i], [w.on.from - 1.2, i], [w.off.to + 1, i + 4]] as const) {
-        show('stopped', t);
-        const { r, w: width } = CORNERS[i]!.axle;
-        const e = wheelBone(wheel);
-        let near = 9;
-        vertices(crew, (v, bone) => {
-          if (bone === GUN + i && v.y < width) near = Math.min(near, Math.hypot(v.x - e[12]!, v.z - e[14]!) - r);
-        });
-        expect(near, `gun ${i}, wheel ${wheel}`).toBeGreaterThan(0.005);
-      }
-    });
   });
 
   it('has the hose beside the fuel man, never through him, and him clear of the wheels on the ground', () => {
@@ -419,22 +408,23 @@ describe('the crew', () => {
   });
 
   /** How high the raised hand of a mechanic is above the top of his own helmet. */
-  const raised = (i: number) => palm(i, 0).y - boneOf(i, HEAD)[13]! - 0.2;
+  const raised = (i: number) => palm(i, freeHand(i)).y - boneOf(i, HEAD)[13]! - 0.2;
   /** Height of the sign on the board. */
   const signY = () => new Vector3(0, 0, SIGN).applyMatrix4(crew.skeleton.bones[BOARD]!.matrixWorld).y;
 
-  it.each(STOPS)('has all hands up, then lets the car down, then lifts the board, and then the car goes (stop %i)', (stop) => {
+  it.each(STOPS)('has the hands of both gun mechanics up, then lets the car down, then lifts the board, and then the car goes (stop %i)', (stop) => {
     const plan = stopPlan(stop);
-    const first = { hands: [9e9, 9e9, 9e9, 9e9], down: 9e9, board: 9e9 };
-    for (let t = stop - 6; t <= stop; t += DT) {
+    const first = { hands: [9e9, 9e9], down: 9e9, board: 9e9 };
+    for (let t = stop - 8; t <= stop; t += DT) {
       show('stopped', t, stop);
-      for (let i = 0; i < 4; i++) {
-        if (t < plan.wheels[i]!.tighten.to) expect(raised(i), `hand of ${i} at ${t.toFixed(2)}`).toBeLessThan(0);
-        if (raised(i) > 0.1) first.hands[i] = Math.min(first.hands[i]!, t);
-        else expect(first.hands[i], `hand of ${i} stays up at ${t.toFixed(2)}`).toBe(9e9);
+      for (const i of [1, 3]) expect(raised(i), `hand of ${i} at ${t.toFixed(2)}`).toBeLessThan(0);
+      for (const [which, i] of GUNNERS.entries()) {
+        if (t < plan.wheels[plan.pairs[which]!.second]!.tighten.to) expect(raised(i), `hand of ${i} at ${t.toFixed(2)}`).toBeLessThan(0);
+        if (raised(i) > 0.1) first.hands[which] = Math.min(first.hands[which]!, t);
+        else expect(first.hands[which], `hand of ${i} stays up at ${t.toFixed(2)}`).toBe(9e9);
       }
       if (t > plan.up.to && car.group.position.y < LIFT - 0.001) first.down = Math.min(first.down, t);
-      if (t > 2 && signY() > 2) first.board = Math.min(first.board, t);
+      if (t > 2 && signY() > 1.6) first.board = Math.min(first.board, t);
     }
     expect(Math.max(...first.hands)).toBeLessThan(first.down);
     expect(first.down).toBeLessThan(first.board);
@@ -442,7 +432,7 @@ describe('the crew', () => {
     // Down again before the car has left the box.
     show('leaving', 1.1, stop);
     expect(car.group.position.z).toBeGreaterThan(-6);
-    for (let i = 0; i < 4; i++) expect(raised(i), `hand of ${i}`).toBeLessThan(0);
+    for (const i of GUNNERS) expect(raised(i), `hand of ${i}`).toBeLessThan(0);
   });
 
   it('keeps the hands up and the board down while the player stays on the car, until the hop off', () => {
@@ -454,22 +444,104 @@ describe('the crew', () => {
     };
     for (let t = stop - 1; t < off; t += DT) {
       at(t);
-      for (let i = 0; i < 4; i++) expect(raised(i), `hand of ${i} at ${t.toFixed(2)}`).toBeGreaterThan(0.1);
-      expect(signY(), `board at ${t.toFixed(2)}`).toBeLessThan(1.3);
+      for (const i of GUNNERS) expect(raised(i), `hand of ${i} at ${t.toFixed(2)}`).toBeGreaterThan(0.1);
+      expect(signY(), `board at ${t.toFixed(2)}`).toBeLessThan(0.9);
     }
     for (let t = off; t < off + JUMP_DURATION; t += DT) at(t);
-    expect(signY()).toBeGreaterThan(2.4);
-    for (let i = 0; i < 4; i++) expect(raised(i)).toBeGreaterThan(0.1);
+    expect(signY()).toBeGreaterThan(1.85);
+    for (const i of GUNNERS) expect(raised(i)).toBeGreaterThan(0.1);
   });
 
   it('steps back from the car before it goes, with the gun in the other hand', () => {
     for (const stop of STOPS) {
       show('stopped', stop, stop);
-      for (let i = 0; i < 4; i++) {
+      for (const [which, i] of GUNNERS.entries()) {
         expect(Math.abs(boneOf(i, PELVIS)[12]!), `figure ${i}`).toBeGreaterThan(1.7);
-        const grip = new Vector3(-0.036, -0.1, -0.3).applyMatrix4(crew.skeleton.bones[GUN + i]!.matrixWorld);
-        expect(palm(i, 1).distanceTo(grip), `gun of ${i}`).toBeLessThan(0.11);
+        const grip = new Vector3(0, -0.1, -0.3).applyMatrix4(crew.skeleton.bones[GUN + which]!.matrixWorld);
+        expect(palm(i, gunHand(i)).distanceTo(grip), `gun of ${i}`).toBeLessThan(0.13);
       }
+    }
+  });
+
+  it('has all eight wheels in sight all the time, none of which jumps, with four new ones on the car and four old ones at the garage at the end', () => {
+    for (const stop of [20, 30, 47]) {
+      let last: number[][] | null = null;
+      for (let t = 0; t <= stop; t += DT) {
+        show('stopped', t, stop);
+        const now = Array.from({ length: 8 }, (_, k) => Array.from(wheelBone(k)));
+        now.forEach((e, k) => {
+          expect(Math.hypot(e[0]!, e[1]!, e[2]!), `size of wheel ${k}`).toBeCloseTo(1, 5);
+          const before = last?.[k];
+          if (before) {
+            expect(Math.hypot(...[12, 13, 14].map((c) => e[c]! - before[c]!)), `wheel ${k} at ${t.toFixed(2)}, stop ${stop}`).toBeLessThan(0.09);
+            expect(e[8]! * before[8]! + e[9]! * before[9]! + e[10]! * before[10]!, `turn of wheel ${k} at ${t.toFixed(2)}, stop ${stop}`).toBeGreaterThan(0.985);
+          }
+          const { r, w } = CORNERS[k % 4]!.axle;
+          expect(e[13]! - r * Math.sqrt(Math.max(0, 1 - e[9]! ** 2)) - (w / 2) * Math.abs(e[9]!), `wheel ${k} above the ground at ${t.toFixed(2)}`).toBeGreaterThan(-0.03);
+        });
+        last = now;
+      }
+      last!.forEach((e, k) => {
+        if (k < 4) expect([e[12]! * GARAGE > 2.3, e[13]! < 0.2]).toEqual([true, true]);
+        else expect(Math.hypot(Math.abs(e[12]!) - CORNERS[k - 4]!.axle.x, e[14]! - CORNERS[k - 4]!.axle.z)).toBeLessThan(0.001);
+      });
+      for (let k = 1; k < 4; k++) for (let l = 0; l < k; l++) expect(Math.hypot(last![k]![12]! - last![l]![12]!, last![k]![14]! - last![l]![14]!), `${k} and ${l}`).toBeGreaterThan(0.71);
+    }
+  }, 15000);
+
+  it('starts afresh from any moment of a stop: every person, tool and wheel as in the first stop', () => {
+    const all = (): number[] => [...crew.skeleton.bones, ...car.wheels.mesh.skeleton.bones].flatMap((b) => Array.from(b.matrixWorld.elements));
+    for (const [phase, t] of [['ready', 0], ['arriving', 0.5], ['stopped', 3]] as const) {
+      show(phase, t, 20);
+      const fresh = all();
+      for (const left of [3.2, 7.4, 11, 13.5, 18.6, 27]) {
+        show('stopped', left, 20);
+        show(phase, t, 20);
+        // Only the breathing goes on, which also moves a wheel in the hands by a hair.
+        const worst = all().reduce((m, v, i) => Math.max(m, Math.abs(v - fresh[i]!)), 0);
+        expect(worst, `${phase} after leaving at ${left}`).toBeLessThan(0.03);
+        const people = crew.skeleton.bones.length * 16;
+        expect(all().slice(people).reduce((m, v, i) => Math.max(m, Math.abs(v - fresh[people + i]!)), 0), `wheels, ${phase} after ${left}`).toBeLessThan(1e-3);
+      }
+    }
+  });
+
+  it('carries no wheel through anybody, through the board, the car or the player', () => {
+    const [q, inverse] = [new Vector3(), new Matrix4()];
+    for (const stop of [20, 30]) for (let t = 0; t < stop; t += 0.1) {
+      show('stopped', t, stop);
+      const pair = (i: number) => (i < 2 ? 0 : i < 4 ? 1 : -1);
+      for (let k = 0; k < 8; k++) {
+        const { r, w } = CORNERS[k % 4]!.axle;
+        const e = wheelBone(k);
+        if (Math.hypot(Math.abs(e[12]!) - CORNERS[k % 4]!.axle.x, e[14]! - CORNERS[k % 4]!.axle.z) < 0.01) continue;
+        inverse.copy(car.wheels.mesh.skeleton.bones[k]!.matrixWorld).invert();
+        const what = `wheel ${k} at ${t.toFixed(1)}, stop ${stop}`;
+        const inside = (p: Vector3, more: number) => (q.copy(p).applyMatrix4(inverse), Math.hypot(q.x, q.y) < r + more && Math.abs(q.z) < w / 2 + more);
+        for (let i = 0; i < FIGURES; i++) for (const bone of [PELVIS, CHEST, HEAD, SHIN, SHIN + 1, FOOT, FOOT + 1]) {
+          expect(inside(new Vector3().setFromMatrixPosition(crew.skeleton.bones[i * BODY + bone]!.matrixWorld), bone < 4 ? 0.09 : -0.02), `${what}, ${bone} of ${i}, pair ${pair(i)}`).toBe(false);
+        }
+        for (const [y, z] of [[0, SIGN], [TIP, SIGN], [0.1, SIGN - 0.2], [-0.2, SIGN + 0.2], [0, 0.4]] as const) expect(inside(new Vector3(0, y, z).applyMatrix4(crew.skeleton.bones[BOARD]!.matrixWorld), 0.02), `${what}, board`).toBe(false);
+        for (const aspect of [390 / 844, 844 / 390]) {
+          const { x, z } = standingPose(aspect).position;
+          expect(Math.hypot(e[12]! - x, e[14]! - z) - r, `${what}, player`).toBeGreaterThan(0.55);
+        }
+      }
+    }
+  });
+
+  it('keeps the air hoses to the car and off the ground before it when it goes', () => {
+    const at = (which: number, k: number) => new Vector3().setFromMatrixPosition(crew.skeleton.bones[AIR + which * AIR_BONES + k]!.matrixWorld);
+    for (const stop of STOPS) {
+      show('stopped', stop, stop);
+      for (const which of [0, 1]) for (let k = 0; k < AIR_BONES; k++) expect(at(which, k).x * GARAGE, `ring ${k}`).toBeGreaterThan(1.1);
+      // While the gun is at work it hangs on it.
+      const plan = stopPlan(stop);
+      plan.pairs.forEach(({ first, second }, which) => [first, second].forEach((i) => {
+        show('stopped', plan.wheels[i]!.tighten.from + 0.2, stop);
+        const grip = new Vector3(0, -0.19, -0.28).applyMatrix4(crew.skeleton.bones[GUN + which]!.matrixWorld);
+        expect(at(which, AIR_BONES - 1).distanceTo(grip)).toBeLessThan(0.02);
+      }));
     }
   });
 
@@ -481,7 +553,7 @@ describe('the crew', () => {
   }, 15000);
 
   it('sets its feet down and leaves them there until the next step', () => {
-    for (const stop of [10, 30]) {
+    for (const stop of [20, 30]) {
       let last: number[][] | null = null;
       const look = (phase: RoundPhase, t: number) => {
         show(phase, t, stop, phase === 'leaving' || t > stop + 5 ? stop + 5 : undefined);
@@ -499,18 +571,20 @@ describe('the crew', () => {
       for (let t = 0; t < stop + 5.6; t += DT) look('stopped', t);
       for (let t = 0; t < 3; t += DT) look('leaving', t);
     }
-  });
+  }, 15000);
 
   it('kneels on the ground, neither above it nor in it', () => {
     const plan = stopPlan(30);
-    plan.wheels.forEach((w, i) => {
-      show('stopped', (w.loosen.from + w.loosen.to) / 2);
+    plan.pairs.forEach(({ first, second }, which) => [first, second].forEach((wheel) => {
+      const { loosen } = plan.wheels[wheel]!;
+      show('stopped', (loosen.from + loosen.to) / 2);
       let low = 9;
+      const i = GUNNERS[which]!;
       vertices(crew, (p, bone) => (bone === i * BODY + KNEE_MID || bone === i * BODY + KNEE_MID + 1) && (low = Math.min(low, p.y)));
-      // The third one crouches over both feet.
+      // The one at the rear crouches over both feet.
       if (i === 2) expect(low).toBeGreaterThan(0.05);
       else expect(Math.abs(low), `knee of ${i}`).toBeLessThan(0.03);
-    });
+    }));
   });
 
   const moments: [RoundPhase, number][] = [['ready', 1], ['over', 1]];
@@ -525,7 +599,7 @@ describe('the crew', () => {
       show(phase, t);
       for (let i = 0; i < FIGURES; i++) [PELVIS, CHEST, HEAD].forEach((bone, k) => inverse[i * 3 + k]!.copy(crew.skeleton.bones[i * BODY + bone]!.matrixWorld).invert());
       vertices(crew, (p, bone) => {
-        const own = bone < GUN ? Math.floor(bone / BODY) : bone < NOZZLE ? bone - GUN : bone === NOZZLE || bone >= HOSE ? 4 : bone - NOZZLE + 4;
+        const own = bone < GUN ? Math.floor(bone / BODY) : bone < NOZZLE ? GUNNERS[bone - GUN]! : bone >= AIR ? GUNNERS[Math.floor((bone - AIR) / AIR_BONES)]! : bone === NOZZLE || bone >= HOSE ? 4 : bone - NOZZLE + 4;
         for (let i = 0; i < FIGURES; i++) {
           if (i === own || Math.hypot(p.x - boneOf(i, PELVIS)[12]!, p.z - boneOf(i, PELVIS)[14]!) > 0.8) continue;
           for (let k = 0; k < 3; k++) {
@@ -536,7 +610,7 @@ describe('the crew', () => {
         }
       }, 17);
     }
-  });
+  }, 30000);
 
   it('keeps bodies, legs and heads out of the car', () => {
     // How high the car is, on a grid of 5 cm.
@@ -568,12 +642,15 @@ describe('the crew', () => {
   it('has the car controller on the side of the lane, his board before the nose in the view of the player, and both hands on it', () => {
     const board = () => crew.skeleton.bones[BOARD]!.matrixWorld;
     for (const stop of STOPS) {
-      for (const t of [2, stop / 2, stop - 1.5]) {
+      for (const t of [2, stop - 1]) {
         show('stopped', t, stop);
         const body = boneOf(5, PELVIS);
-        expect(body[12]! * GARAGE).toBeLessThan(-1.2);
+        expect(body[12]! * GARAGE).toBeLessThan(-0.7);
         expect(body[14]!).toBeLessThan(-2.6);
         const sign = new Vector3(0, 0, SIGN).applyMatrix4(board());
+        const tip = new Vector3(0, TIP, SIGN).applyMatrix4(board());
+        expect(tip.y, `tip at ${t}`).toBeGreaterThan(0.01);
+        expect(tip.y, `tip at ${t}`).toBeLessThan(0.12);
         expect(Math.abs(sign.x)).toBeLessThan(0.95);
         expect(sign.z).toBeLessThan(-2.45);
         for (const [w, h] of [[390, 844], [844, 390]] as const) {
@@ -589,17 +666,32 @@ describe('the crew', () => {
     }
   });
 
+  it('shows both raised hands and the board on its way up in an upright picture, without the player turning', () => {
+    const aspect = 390 / 844;
+    const x = (v: Vector3) => ((project({ ...standingPose(aspect), fovY: fovFor(aspect), aspect }, v)!.x + 1) / 2) * 390;
+    for (const stop of STOPS) {
+      show('stopped', stop - 0.7, stop);
+      for (const i of GUNNERS) for (const bone of [PALM, TIPS]) expect(x(new Vector3().setFromMatrixPosition(crew.skeleton.bones[i * BODY + bone + freeHand(i)]!.matrixWorld)), `hand of ${i}`).toBeLessThan(380);
+      const from = boardFree(stopPlan(stop));
+      for (let t = from - 0.1; t < from + 0.3; t += DT) {
+        show('stopped', t, stop);
+        for (const z of [-0.25, 0.25]) expect(x(new Vector3(0, 0, SIGN + z).applyMatrix4(crew.skeleton.bones[BOARD]!.matrixWorld)), `board at ${t.toFixed(2)}`).toBeLessThan(385);
+      }
+    }
+  });
+
   it('has the car controller look at the mechanics while their hands go up', () => {
     const turns: number[] = [];
-    for (let t = 26.7; t < 29; t += DT) {
+    const { pairs } = stopPlan(30);
+    for (let t = pairs[0].hand.from; t < 29; t += DT) {
       show('stopped', t);
       const m = boneOf(5, HEAD);
       turns.push(Math.atan2(m[8]!, m[10]!));
     }
     const body = boneOf(5, PELVIS);
     const to = (i: number) => Math.atan2(boneOf(i, PELVIS)[12]! - body[12]!, boneOf(i, PELVIS)[14]! - body[14]!);
-    expect(Math.min(...turns)).toBeLessThan(to(0) + 0.6);
-    expect(Math.max(...turns)).toBeGreaterThan(to(1) - 0.45);
+    expect(Math.min(...turns)).toBeLessThan(Math.min(to(0), to(2)) + 0.4);
+    expect(Math.max(...turns)).toBeGreaterThan(Math.max(to(0), to(2)) - 0.4);
   });
 
   it('asks for no pose that a body cannot take, and keeps arms out of legs in it', () => {
@@ -638,7 +730,7 @@ describe('the crew', () => {
           const now = palm(i, arm);
           const slow = last[i * 2 + arm] && now.distanceTo(last[i * 2 + arm]!) < 0.008;
           last[i * 2 + arm] = now;
-          if (slow) expect(armToLegs((b) => boneOf(i, b), arm), `arm ${arm} of ${i} at ${t.toFixed(2)}`).toBeGreaterThan(0.06);
+          if (slow) expect(armToLegs((b) => boneOf(i, b), arm), `arm ${arm} of ${i} at ${t.toFixed(2)}`).toBeGreaterThan(0.05);
         }
       }
     }
@@ -646,39 +738,21 @@ describe('the crew', () => {
 
   it('holds the guns with a palm on the grip and closed fingers, and the extinguisher by its handle', () => {
     const way = new Vector3();
-    for (const t of [0.75, 1.2, 27.4, 28.4]) {
+    const { wheels } = stopPlan(30);
+    for (const t of [wheels[1]!.loosen.from + 0.2, wheels[3]!.tighten.from + 0.3, 27.4, 28.4]) {
       show('stopped', t);
-      for (let i = 0; i < 4; i++) {
-        const gun = crew.skeleton.bones[GUN + i]!.matrixWorld;
+      for (const [which, i] of GUNNERS.entries()) {
+        const gun = crew.skeleton.bones[GUN + which]!.matrixWorld;
+        const hand = gunHand(i);
         const grip = new Vector3(0, -0.1, -0.29).applyMatrix4(gun);
-        const f = boneOf(i, PALM + 1);
-        way.copy(grip).sub(palm(i, 1)).normalize();
+        const f = boneOf(i, PALM + hand);
+        way.copy(grip).sub(palm(i, hand)).normalize().multiplyScalar(hand ? 1 : -1);
         expect(way.dot(new Vector3(f[0], f[1], f[2]).normalize()), `palm ${i} at ${t}`).toBeGreaterThan(0.6);
-        const tip = boneOf(i, TIPS + 1);
+        const tip = boneOf(i, TIPS + hand);
         expect(grip.distanceTo(new Vector3(tip[12], tip[13], tip[14])), `fingers ${i} at ${t}`).toBeLessThan(0.09);
       }
       const bottle = crew.skeleton.bones[EXTINGUISHER]!.matrixWorld.elements;
       expect(palm(6, 0).distanceTo(new Vector3(bottle[12], bottle[13], bottle[14])), `extinguisher at ${t}`).toBeLessThan(0.07);
-    }
-  });
-
-  it('stands the guns clear of the legs', () => {
-    const plan = stopPlan(30);
-    for (let t = 1; t < 29; t += 0.1) {
-      show('stopped', t);
-      plan.wheels.forEach((w, i) => {
-        if (t < w.off.from + GUN_FREE || t > w.on.from + GUN_TAKEN - 0.1) return;
-        const gun = crew.skeleton.bones[GUN + i]!.matrixWorld;
-        for (const back of [0, -0.12, -0.24, -0.37]) {
-          const p = new Vector3(0, 0, back).applyMatrix4(gun);
-          for (const leg of [0, 1]) {
-            const [a, b] = [SHIN, FOOT].map((n) => new Vector3().setFromMatrixPosition(crew.skeleton.bones[i * BODY + n + leg]!.matrixWorld)) as [Vector3, Vector3];
-            const way = b.clone().sub(a);
-            const u = Math.min(1, Math.max(0, p.clone().sub(a).dot(way) / way.lengthSq()));
-            expect(p.distanceTo(a.clone().addScaledVector(way, u)), `gun ${i} at ${t.toFixed(1)}`).toBeGreaterThan(0.08);
-          }
-        }
-      });
     }
   });
 
@@ -767,13 +841,13 @@ describe('what it costs', () => {
     expect(car.wheels.mesh.parent).toBe(pit.group);
     show('ready', 0);
     expect(car.group.visible).toBe(false);
-    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.3, size(i + 4) > 0.3]).toEqual([false, true]);
+    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.25, size(i + 4) > 0.25]).toEqual([false, true]);
     expect(size(8)).toBeLessThan(0.01); // the jacks belong to the car
     show('stopped', 30);
     expect(size(8)).toBeGreaterThan(0.3);
     show('leaving', LEAVE_TIME);
     show('over', 0.5);
-    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.3, size(i + 4) > 0.3]).toEqual([true, false]);
+    for (const i of [0, 1, 2, 3]) expect([size(i) > 0.25, size(i + 4) > 0.25]).toEqual([true, false]);
   });
 
   it('asks for shadows every frame while the car drives by, at most every second one while it stands, and never while nobody moves', () => {

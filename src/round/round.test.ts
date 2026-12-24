@@ -229,11 +229,11 @@ describe('round', () => {
 });
 
 describe('stop parameter', () => {
-  it('takes 10 to 120 seconds and ignores the rest', () => {
-    expect(parseStop('?stop=10')).toBe(10);
+  it('takes 20 to 120 seconds and ignores the rest', () => {
+    expect(parseStop('?stop=20')).toBe(20);
     expect(parseStop('?stop=120&seed=3')).toBe(120);
     expect(parseStop('?stop=45.5')).toBe(45.5);
-    for (const bad of ['', '?stop=', '?stop=9', '?stop=121', '?stop=abc', '?stop=-20', '?stop=1e2']) {
+    for (const bad of ['', '?stop=', '?stop=9', '?stop=19.9', '?stop=121', '?stop=abc', '?stop=-20', '?stop=1e2']) {
       expect(parseStop(bad)).toBe(DEFAULT_STOP);
     }
   });

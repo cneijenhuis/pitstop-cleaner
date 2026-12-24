@@ -5,11 +5,12 @@
  */
 import { JUMP_DURATION } from '../camera/jump.ts';
 import { ARRIVE_TIME, LEAVE_TIME } from './phase.ts';
+import { SHORTEST } from './stop-plan.ts';
 import type { RoundMoment, RoundPhase } from './phase.ts';
 import type { Level } from '../dirt/levels.ts';
 
 export const DEFAULT_STOP = 30;
-export const MIN_STOP = 10;
+export const MIN_STOP = SHORTEST;
 export const MAX_STOP = 120;
 /** A stumble makes the jump start this long after the car stands. */
 export const STUMBLE_DELAY = 1;
@@ -53,7 +54,7 @@ export type Stance =
   | { at: 'hood' }
   | { at: 'jumping'; to: 'hood' | 'standing'; progress: number };
 
-/** `?stop=` in seconds, from 10 to 120; anything else gives the usual 30. */
+/** `?stop=` in seconds, from 20 to 120; anything else gives the usual 30. */
 export function parseStop(search: string): number {
   const value = new URLSearchParams(search).get('stop') ?? '';
   const stop = /^\d{1,3}(\.\d+)?$/.test(value) ? Number(value) : NaN;

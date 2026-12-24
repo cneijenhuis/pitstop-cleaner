@@ -24,6 +24,7 @@ export const AREA = {
   shoe: [804, 600, 216, 156],
   plain: [1320, 604, 60, 60],
   black: [1400, 604, 60, 60],
+  board: [1828, 600, 216, 156],
   shell0: [0, 764, 508, 256],
   shell1: [512, 764, 508, 256],
   shell2: [1024, 764, 508, 256],
@@ -287,6 +288,26 @@ function paintRest(ctx: Ctx): void {
   };
   into(AREA.plain, () => rect('#ffffff', -9, -9, 99, 99));
   into(AREA.black, () => rect('#14181a', -9, -9, 99, 99));
+  into(AREA.board, (w, h) => {
+    // The board of the car controller: the name in one corner, and the number as large as it goes.
+    rect('#0b0d0e', -4, -4, w + 8, h + 8);
+    const words = (what: string, right: number, y: number, tall: number, wide: number, colour: string) => {
+      ctx.save();
+      ctx.font = `800 ${tall / 0.72}px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = colour;
+      ctx.translate(w * right, h * y);
+      ctx.scale((w * wide) / ctx.measureText(what).width, 1);
+      ctx.translate(-ctx.measureText(what).width, 0);
+      ctx.fillText(what, 0, 0);
+      ctx.restore();
+    };
+    words('TIDEWAY', 0.76, 0.225, h * 0.125, 0.5, '#f2f3f1');
+    words('RACING', 0.76, 0.34, h * 0.07, 0.24, '#d3d8dc');
+    rect('#1fa6a8', w * 0.26, h * 0.27, w * 0.13, h * 0.03);
+    rect('#f0b020', w * 0.4, h * 0.27, w * 0.09, h * 0.03);
+    words('27', 0.86, 0.93, h * 0.52, 0.7, '#b9c1d0');
+  });
   into(AREA.glove, (w, h) => {
     // 0.27 m from top to bottom, across from the thumb over the back of the hand to the little finger and the palm.
     rect('#13181a', -9, -9, w + 18, h + 18);
@@ -474,6 +495,7 @@ export function createCrewSheet(): CrewSheet {
   rough(AREA.plain, 0.5);
   rough(AREA.shoe, 0.55);
   rough(AREA.glove, 0.95);
+  rough(AREA.board, 0.55);
   for (const [x, y, w, h] of [AREA.shell0, AREA.shell1, AREA.shell2]) {
     rough([x, y, w, h], 0.42);
     for (const left of [x, x + w * 0.79]) rough([left, y + h * 0.27, w * 0.21, h * 0.46], 0.12);
