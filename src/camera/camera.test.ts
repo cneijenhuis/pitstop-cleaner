@@ -98,9 +98,9 @@ describe('look clamping', () => {
 describe('jump', () => {
   const aspects = [390 / 844, 844 / 390, 1280 / 800];
   const glass = { outline: glassOutline(), center: glassCenter() };
-  it('lasts 0.8 to 1.1 seconds, and 0.6 to 0.9 back, and at most 0.6 longer to let somebody pass', () => {
+  it('lasts 0.8 to 1.1 seconds, and 0.7 to 0.9 back, and at most 0.6 longer to let somebody pass', () => {
     expect([JUMP_HURRY.hood, JUMP_TIME.hood]).toEqual([0.8, 1.1]);
-    expect([JUMP_HURRY.standing, JUMP_TIME.standing]).toEqual([0.6, 0.9]);
+    expect([JUMP_HURRY.standing, JUMP_TIME.standing]).toEqual([0.7, 0.9]);
     expect(JUMP_WAIT).toBeLessThanOrEqual(0.6);
   });
 

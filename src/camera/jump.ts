@@ -12,7 +12,7 @@ export type JumpTo = 'hood' | 'standing';
 
 /** Seconds it takes with nobody in the way, and if one hurries to be past before somebody comes. */
 export const JUMP_TIME: Readonly<Record<JumpTo, number>> = { hood: 1.1, standing: 0.9 };
-export const JUMP_HURRY: Readonly<Record<JumpTo, number>> = { hood: 0.8, standing: 0.6 };
+export const JUMP_HURRY: Readonly<Record<JumpTo, number>> = { hood: 0.8, standing: 0.7 };
 /** The longest the player lets somebody pass (s). */
 export const JUMP_WAIT = 0.6;
 /** Where along the way that time is spent: before the car, a short step; on the hood, before going down (progress). */
@@ -22,7 +22,7 @@ const SLOW: Readonly<Record<JumpTo, readonly [number, number]>> = { hood: [0.05,
 const TAKE_OFF = { x: GARAGE * 1.22, y: 1.6, z: -2.62 };
 const BEND = { x: GARAGE * 0.78, z: -1.85 };
 /** Share of the length of the way that is walked, and of its time spent on getting going and on stopping. */
-const WALKED = 0.47;
+const WALKED = 0.42;
 const RAMP = 0.16;
 /** The hop: how far the eyes rise above the line between its ends (m). The steps: how far they sink with each. */
 const HOP = 0.3;

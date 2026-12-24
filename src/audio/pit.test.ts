@@ -11,7 +11,7 @@ import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
 import { PitSounds } from './pit.ts';
 import { clank, clunk, fuel, gun, knock, putDown, starter, thud } from './samples.ts';
 import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, trafficSchedule } from './schedule.ts';
-import { LATE, StopSounds } from './stop-sounds.ts';
+import { LATE, SLIP_LEVEL, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
 import { GARAGE, TRACK } from '../sides.ts';
 import { GUNNERS, carrierKeys, gunnerKeys } from '../scene/crew-plan.ts';
@@ -194,6 +194,7 @@ describe('cues of the crew', () => {
   });
 
   it('tell each mishap: a gun that rattles without catching, and dull knocks of a wheel that sticks or will not go on', () => {
+    expect(SLIP_LEVEL).toBeGreaterThan(0.35);
     for (let seed = 0; seed < 60; seed++) {
       const plan = stopPlan(30, seed);
       const { shots, lasting } = crewCues(plan);

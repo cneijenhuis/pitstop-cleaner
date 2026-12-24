@@ -663,6 +663,44 @@ describe('the crew', () => {
     expect(nearest).toBeLessThan(1);
   }, 60000);
 
+  it('shows every new wheel being wiggled on, and each mishap: the wheel rocked, the gun taken back from the nut', () => {
+    const point = new Vector3();
+    /** How far a wheel is turned to and fro in a stretch: all its changes of heading added up. */
+    const turned = (wheel: number, from: number, to: number, seed: number) => {
+      let [sum, last] = [0, NaN];
+      for (let t = from; t <= to; t += 1 / 30) {
+        show('stopped', t, 30, undefined, seed);
+        const e = wheelBone(wheel);
+        const heading = Math.atan2(e[8]! * Math.sign(e[8]!), e[10]! * Math.sign(e[8]!));
+        if (!Number.isNaN(last)) sum += Math.abs(heading - last);
+        last = heading;
+      }
+      return sum;
+    };
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 12; seed++) {
+      const plan = stopPlan(30, seed);
+      plan.wheels.forEach((w, i) => {
+        const has = (kind: string) => plan.mishaps.some((m) => m.wheel === i && m.kind === kind);
+        const wiggled = turned(i + 4, w.on.from + 0.2, w.seated - 0.13, seed);
+        expect(wiggled, `new wheel ${i}, seed ${seed}`).toBeGreaterThan(has('on') ? 0.6 : 0.1);
+        if (has('off')) expect(turned(i, w.off.from + 0.4, w.free, seed), `old wheel ${i}, seed ${seed}`).toBeGreaterThan(0.1);
+        for (const kind of ['loosen', 'tighten'] as const) {
+          const slip = w.slips[kind];
+          if (!slip) continue;
+          const gun = (t: number) => {
+            show('stopped', t, 30, undefined, seed);
+            return point.setFromMatrixPosition(crew.skeleton.bones[GUN + (i < 2 ? 0 : 1)]!.matrixWorld).x * CORNERS[i]!.side;
+          };
+          const on = gun(slip.from + 0.15);
+          expect(gun((slip.to + w[kind].from) / 2) - on, `${kind} ${i}, seed ${seed}`).toBeGreaterThan(0.04);
+        }
+        for (const { kind } of plan.mishaps) seen.add(kind);
+      });
+    }
+    expect(seen.size).toBe(4);
+  });
+
   it('lets the front pair pass at a distance from the player who stands and watches', () => {
     for (const [stop, seed] of [[20, 1], [20, 3], [30, 2], [30, 5]] as const) for (let t = 0; t < stop; t += 0.1) {
       show('stopped', t, stop, undefined, seed);
