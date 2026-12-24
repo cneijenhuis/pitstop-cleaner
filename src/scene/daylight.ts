@@ -1,0 +1,209 @@
+import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, Vector3 } from 'three';
+import type { Material, WebGLProgramParametersWithUniforms } from 'three';
+import { mulberry32 } from '../dirt/random.ts';
+import type { LightingParams } from './time-of-day.ts';
+
+/*
+ * The hour in the shaders of what is drawn without real lights: the surroundings, whose corners hold their material, their
+ * lamps and the way they face (`pit/paint.ts`), the lane, the glow of the lamps, the glass, and the sky. All of them share these values, so
+ * that another hour is only a few numbers: nothing is painted or compiled again.
+ */
+
+const value = <V>(v: V) => ({ value: v });
+
+export const hour = {
+  hourSun: value(new Vector3(0, 1, 0)),
+  hourSunlight: value(new Color(0, 0, 0)),
+  hourSky: value(new Color(0, 0, 0)),
+  hourBounce: value(0),
+  hourLamps: value(1),
+  hourGlow: value(1),
+  hourWindows: value(1),
+  hourNight: value(0),
+  hourDay: value(0),
+  hourShade: value(13.4),
+  /** 1 while the sun throws the real shadows. */
+  hourSunny: value(0),
+  /** The light fittings over the box, mirrored in the glass. */
+  hourTubes: value(1),
+  /** Dirt on the glass in the light of the hour. */
+  hourDust: value(1),
+  hourSkyGlow: value(new Color(0, 0, 0)),
+  hourClouds: value(0),
+  hourCloud: value(new Color(1, 1, 1)),
+};
+
+/** The sun is the light that throws the shadows if it is stronger than the lamps. */
+export const isSunny = (p: LightingParams) => p.sunIntensity > p.floodStrength;
+
+export function setHour(p: LightingParams): void {
+  const { paint } = p;
+  hour.hourSun.value.set(...p.sunDirection);
+  hour.hourSunlight.value.setRGB(...paint.sun);
+  hour.hourSky.value.setRGB(...paint.sky);
+  hour.hourBounce.value = paint.bounce;
+  hour.hourLamps.value = paint.lamps;
+  hour.hourGlow.value = paint.glow;
+  hour.hourWindows.value = paint.windows;
+  hour.hourNight.value = paint.night;
+  hour.hourDay.value = paint.day;
+  hour.hourShade.value = paint.shade;
+  hour.hourSunny.value = isSunny(p) ? 1 : 0;
+  hour.hourTubes.value = Math.min(1, p.floodStrength / 1.6);
+  hour.hourDust.value = p.dust;
+  hour.hourSkyGlow.value.set(p.skyGlow);
+  hour.hourClouds.value = p.clouds;
+  hour.hourCloud.value.set(p.cloudColor);
+}
+
+type Shader = WebGLProgramParametersWithUniforms;
+
+function patch(shader: Shader, part: 'vertexShader' | 'fragmentShader', find: string, code: string): void {
+  // A renamed piece of three.js would otherwise silently bring the plain material back.
+  if (!shader[part].includes(find)) throw new Error(`daylight: "${find}" not found`);
+  shader[part] = shader[part].replace(find, () => code);
+}
+
+/** Gives a material the hour and changes to its shader, on top of those it has. */
+function withHour(material: Material, change: (shader: Shader) => void): void {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, hour);
+    change(shader);
+  };
+  // What `change` does tells materials apart that would otherwise share a program.
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + change.toString();
+}
+
+/** Whether the sun reaches a place past the large buildings: the garages with their roof, and the grandstands beyond the track. */
+const SUNLIGHT = `
+uniform vec3 hourSun;
+uniform float hourShade;
+varying vec3 vPlace;
+float past( vec3 p, vec3 low, vec3 high ) {
+	vec3 a = ( low - p ) / hourSun;
+	vec3 b = ( high - p ) / hourSun;
+	vec3 near = min( a, b );
+	vec3 far = max( a, b );
+	float out_ = min( far.x, min( far.y, far.z ) );
+	return 1.0 - step( max( near.x, max( near.y, near.z ) ), out_ ) * step( 0.05, out_ );
+}
+float sunlight( vec3 p ) {
+	return past( p, vec3( 4.9, -1.0, -45.0 ), vec3( 16.0, hourShade, 100.0 ) )
+		* ( hourShade > 9.0 ? past( p, vec3( -1.5, 12.5, -45.0 ), vec3( 16.0, 13.3, 100.0 ) ) : 1.0 )
+		* past( p, vec3( -53.0, -1.0, -58.0 ), vec3( -36.0, 10.1, 150.0 ) );
+}
+`;
+
+/**
+ * The surroundings. Per corner: `color` the material; `face` the way it faces; `lit` light of the lamps, light of its own,
+ * how much daylight counts for it, and light at night only. Faces of windows and rooms take less than all of the daylight.
+ */
+export function lightSurroundings(material: Material): void {
+  withHour(material, (shader) => {
+    patch(shader, 'vertexShader', '#include <common>', `#include <common>
+attribute vec4 lit;
+attribute vec3 face;
+uniform vec3 hourSun, hourSunlight, hourSky;
+uniform float hourBounce, hourLamps, hourGlow, hourWindows, hourNight, hourDay;
+varying vec3 vSunlight, vPlace;
+varying float vGrey;`);
+    patch(shader, 'vertexShader', '#include <color_vertex>', `#include <color_vertex>
+	float window = step( lit.z, 0.99 );
+	float day = lit.z * mix( 1.0, hourDay, step( 1e-4, lit.y ) );
+	vec3 sky = day * ( hourSky * ( 0.55 + 0.45 * face.y ) + hourBounce * hourSunlight * 0.5 * ( 1.0 - face.y ) );
+	// By day everything shines a little, dark asphalt most of all for what it is.
+	float shine = 0.045 * hourDay;
+	vColor.rgb = color * ( sky + vec3( ${LAMP.join(', ')} ) * lit.x * hourLamps + lit.y * mix( hourGlow, hourWindows, window ) + vec3( 1.0, 0.84, 0.58 ) * lit.w * hourNight ) + shine * sky;
+	vSunlight = ( color + shine ) * hourSunlight * day * max( 0.0, dot( face, hourSun ) );
+	vPlace = position;
+	vGrey = 0.8 * window * hourDay;`);
+    patch(shader, 'fragmentShader', '#include <common>', `#include <common>
+${SUNLIGHT}
+uniform float hourDay;
+varying vec3 vSunlight;
+varying float vGrey;`);
+    patch(shader, 'fragmentShader', '#include <color_fragment>', `
+	vec3 light = vColor.rgb;
+	if ( vSunlight.r > 0.0 ) light += vSunlight * sunlight( vPlace );
+	// Rooms that shine warm at night are grey by day.
+	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ), vGrey ) * light;
+	diffuseColor.rgb = mix( diffuseColor.rgb, 1.0 - exp( - 1.15 * diffuseColor.rgb ), hourDay );`);
+  });
+}
+
+/** Sky at dusk, and the lamps, as they colour what they fall on (linear). */
+export const LAMP = [1.62, 1.42, 1.06] as const;
+
+/** The lane: the light of its lamps is a map; the shadow of the large buildings lies on it. */
+export function lightGround(material: Material): void {
+  withHour(material, (shader) => {
+    patch(shader, 'vertexShader', '#include <common>', '#include <common>\nvarying vec3 vPlace;');
+    patch(shader, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n\tvPlace = position;');
+    patch(shader, 'fragmentShader', '#include <common>', `#include <common>\n${SUNLIGHT}\nuniform float hourSunny;`);
+    patch(shader, 'fragmentShader', '#include <lights_fragment_end>', `#include <lights_fragment_end>
+	if ( hourSunny > 0.0 ) {
+		float reached = sunlight( vPlace );
+		reflectedLight.directDiffuse *= reached;
+		reflectedLight.directSpecular *= reached;
+	}`);
+  });
+}
+
+/** The glow around the lamps, and sparks of light that are there at night only (`night` 1). */
+export function lightGlow(material: Material): void {
+  withHour(material, (shader) => {
+    patch(shader, 'vertexShader', '#include <common>', '#include <common>\nattribute float night;\nuniform float hourLamps, hourNight;');
+    patch(shader, 'vertexShader', '#include <color_vertex>', '#include <color_vertex>\n\tvColor.rgb *= mix( hourLamps, hourNight, night );');
+  });
+}
+
+/** A tile of soft noise for the clouds. */
+function noise(): DataTexture {
+  const n = 128;
+  const sum = new Float32Array(n * n);
+  const random = mulberry32(77);
+  for (const [period, share] of [[4, 0.5], [9, 0.27], [21, 0.15], [43, 0.08]] as const) {
+    const lattice = Float32Array.from({ length: period * period }, random);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const [px, py] = [(x * period) / n, (y * period) / n];
+      const [x0, y0] = [Math.floor(px), Math.floor(py)];
+      const [u, v] = [px - x0, py - y0].map((f) => f * f * (3 - 2 * f)) as [number, number];
+      const at = (i: number, j: number) => lattice[((y0 + j) % period) * period + ((x0 + i) % period)]!;
+      sum[y * n + x]! += share * ((at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v);
+    }
+  }
+  const t = new DataTexture(Uint8Array.from(sum, (v) => Math.round(v * 255)), n, n, RedFormat);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = t.magFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Clouds, and light above the horizon where the sun is, on top of the colours of the sky's corners. */
+export function lightSky(material: Material): void {
+  const tile = { value: noise() };
+  withHour(material, (shader) => {
+    shader.uniforms['cloudNoise'] = tile;
+    patch(shader, 'vertexShader', '#include <common>', '#include <common>\nvarying vec3 vPlace;');
+    patch(shader, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n\tvPlace = position;');
+    patch(shader, 'fragmentShader', '#include <common>', `#include <common>
+varying vec3 vPlace;
+uniform sampler2D cloudNoise;
+uniform vec3 hourSun, hourSkyGlow, hourCloud;
+uniform float hourClouds;`);
+    patch(shader, 'fragmentShader', '#include <color_fragment>', `#include <color_fragment>
+	vec3 d = normalize( vPlace );
+	float side = 0.5 + 0.5 * dot( normalize( d.xz + 1e-5 ), normalize( hourSun.xz ) );
+	diffuseColor.rgb += hourSkyGlow * side * side * side * exp( - 7.0 * max( 0.0, d.y ) );
+	if ( hourClouds > 0.0 && d.y > 0.0 ) {
+		vec2 q = d.xz / ( d.y + 0.16 );
+		float n = 0.72 * texture2D( cloudNoise, q * 0.085 ).r + 0.28 * texture2D( cloudNoise, q * 0.31 + 0.4 ).r;
+		n = clamp( 2.0 * n - 0.5, 0.0, 1.0 );
+		float cloud = smoothstep( 0.66 - 0.34 * hourClouds, 0.76 - 0.3 * hourClouds, n ) * smoothstep( 0.02, 0.16, d.y );
+		diffuseColor.rgb = mix( diffuseColor.rgb, hourCloud * ( 1.06 - 0.35 * n ), 0.85 * cloud );
+	}`);
+  });
+}

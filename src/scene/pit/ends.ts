@@ -257,6 +257,7 @@ function south(paint: Paint): void {
 
 function bigWheel(paint: Paint, x: number, y: number, z: number, r: number): void {
   const n = 14;
+  paint.night = 3;
   const p = (k: number, f = 1, dz = 0): V3 => [x + f * r * Math.cos((k * 2 * Math.PI) / n), y + f * r * Math.sin((k * 2 * Math.PI) / n), z + dz];
   for (let k = 0; k < n; k++) {
     paint.solid(bar(p(k), p(k + 1), 0.2, 3), CANVAS);
@@ -265,6 +266,7 @@ function bigWheel(paint: Paint, x: number, y: number, z: number, r: number): voi
     paint.solid(box(1.5, 1.5, 1.5, cx, cy - 0.5, z), CANVAS);
   }
   for (const s of [-1, 1]) paint.solid(bar([x, y, z + 1], [x + s * 9, 0, z + 1], 0.4, 4), CANVAS);
+  paint.night = 0;
 }
 
 /** What closes the view on all sides: open ground, a wood in front of low hills. */

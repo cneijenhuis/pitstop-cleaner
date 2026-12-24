@@ -26,6 +26,8 @@ import type { HandPlacement } from '../camera/hand-layout.ts';
 import { createSwing, stepSwing } from '../camera/swing.ts';
 import { SPRAY_DWELL, createReach, eased, stepReach } from '../tools/reach.ts';
 import type { Reach } from '../tools/reach.ts';
+import { isSunny } from './daylight.ts';
+import type { LightingParams } from './time-of-day.ts';
 import type { Tool } from '../tools/controls.ts';
 import type { ToolState } from '../tools/tools.ts';
 import { SPRAY_RADIUS } from '../tools/values.ts';
@@ -69,6 +71,8 @@ export interface Hands {
   /** The cloth: in the right hand's space at rest, in the camera's while it is on the glass. */
   cloth: Group;
   resize(aspect: number, fovY: number): void;
+  /** The light of an hour, with the reflections of that hour. */
+  light(p: LightingParams, environment: Texture | null): void;
   /** Fixed step: idle motion at `t` seconds, plus the answer to the body: view direction (radians) and jump. */
   update(t: number, dt?: number, yaw?: number, pitch?: number, jumping?: boolean): void;
   /**
@@ -184,7 +188,8 @@ export function createHands(environment: Texture | null): Hands {
   scene.environmentIntensity = 0.5;
   const key = new DirectionalLight(0xfff0d8, 2.7);
   key.position.set(-0.7, 1, 0.9);
-  scene.add(key, new HemisphereLight(0xa8b0c4, 0x5a5048, 1.5));
+  const around = new HemisphereLight(0xa8b0c4, 0x5a5048, 1.5);
+  scene.add(key, around);
 
   const textures = gloveTextures();
   const gloveMat = new MeshStandardMaterial({
@@ -461,6 +466,14 @@ export function createHands(environment: Texture | null): Hands {
     right,
     cloth,
     resize,
+    light(p, reflections) {
+      scene.environment = reflections;
+      const [strong, soft] = p.hands;
+      key.intensity = strong;
+      around.intensity = soft;
+      // From lamps the colour of the lamps, by day that of the sun.
+      key.color.set(isSunny(p) ? p.sunColor : 0xfff0d8);
+    },
     update(t, dt = 0, yaw = 0, pitch = 0, jumping = false) {
       motion ??= createHandMotion(yaw, pitch);
       stepHandMotion(motion, dt, yaw, pitch, jumping);

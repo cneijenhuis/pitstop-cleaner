@@ -795,6 +795,8 @@ function wiper(): BufferGeometry[] {
 
 export interface Car {
   group: Group;
+  /** Headlights, rear lights and light lines: its colour is how bright they are. */
+  lampMaterial: MeshBasicMaterial;
   /** Part of `group`, so that they show and hide with it, but placed in the world on their own. */
   wheels: Wheels;
   windscreen: Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -872,7 +874,8 @@ export function buildCar(): Car {
     lamp(box(0.035, 0.24, 0.012, s * 0.9, 0.4, TAIL_Z), 0xffb030);
   }
   lamp(box(0.1, 0.035, 0.012, 0, 0.262, TAIL_Z + 0.006), 0xffb030);
-  const lampMesh = new Mesh(mergeAll(lamps), new MeshBasicMaterial({ vertexColors: true }));
+  const lampMaterial = new MeshBasicMaterial({ vertexColors: true });
+  const lampMesh = new Mesh(mergeAll(lamps), lampMaterial);
   lampMesh.name = 'car-lamps';
 
   const wheels = buildWheels();
@@ -881,6 +884,6 @@ export function buildCar(): Car {
     aimReflections(glass, env);
     cockpit.reflect(env);
   };
-  return { group, wheels, windscreen, reflect };
+  return { group, lampMaterial, wheels, windscreen, reflect };
 }
 

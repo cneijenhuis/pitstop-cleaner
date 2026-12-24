@@ -16,6 +16,7 @@ import {
 } from 'three';
 import type { Texture, WebGLRenderer } from 'three';
 import { GARAGE, TRACK } from '../sides.ts';
+import { isSunny, lightSky, setHour } from './daylight.ts';
 import { box } from './geo.ts';
 import type { LightingParams } from './time-of-day.ts';
 
@@ -25,6 +26,7 @@ const SUN_K = 2.2;
 const POINT_WARM_K = 70;
 const POINT_COOL_K = 22;
 const SKY_RADIUS = 150;
+const SPILL = 1;
 
 export interface LightRig {
   sun: DirectionalLight;
@@ -59,6 +61,7 @@ export function createLightRig(scene: Scene, lampMaterial: MeshBasicMaterial): L
   const skyGeo = new SphereGeometry(SKY_RADIUS, 32, 48);
   skyGeo.setAttribute('color', new Float32BufferAttribute(new Float32Array(skyGeo.getAttribute('position').count * 3), 3));
   const sky = new Mesh(skyGeo, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false, toneMapped: false }));
+  lightSky(sky.material);
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   sky.name = 'sky';
@@ -77,14 +80,54 @@ function skyColour(p: LightingParams): (h: number, out: Color) => Color {
   };
 }
 
+/** So far away the sun is (m): near enough to parallel light. Its shadows reach this far around the box. */
+const SUN_FAR = 400;
+const SUN_REACH = 11;
+
+/**
+ * The one light that throws shadows: the lamp over the box, or the sun. It stays the same light, so that no shader has to
+ * be compiled for another hour; `focus` keeps the shadow map to the box while the sun shines on everything.
+ */
+function throwShadows(p: LightingParams, spot: SpotLight, sunny: boolean): void {
+  const { shadow } = spot;
+  const camera = shadow.camera;
+  if (sunny) {
+    const [x, y, z] = p.sunDirection;
+    spot.target.position.set(0, 0.5, 0);
+    spot.position.set(x * SUN_FAR, 0.5 + y * SUN_FAR, z * SUN_FAR);
+    spot.color.set(p.sunColor);
+    spot.intensity = p.sunIntensity * SUN_K;
+    [spot.distance, spot.decay, spot.angle, spot.penumbra] = [0, 0, 0.8, 0];
+    shadow.focus = Math.atan(SUN_REACH / SUN_FAR) / spot.angle;
+    [camera.near, camera.far] = [SUN_FAR - 25, SUN_FAR + 25];
+  } else {
+    spot.target.position.set(0, 0.2, 0.2);
+    spot.position.set(GARAGE * 3.2, 7.2, -2.4);
+    spot.color.set(p.floodColor);
+    spot.intensity = p.floodStrength * SPOT_K;
+    [spot.distance, spot.decay, spot.angle, spot.penumbra] = [40, 1.6, 0.62, 0.75];
+    shadow.focus = 1;
+    [camera.near, camera.far] = [3, 20];
+  }
+  camera.updateProjectionMatrix();
+}
+
 /** Push the pure lighting parameters into the Three.js lights, sky, fog and exposure. */
 export function applyLighting(p: LightingParams, rig: LightRig, scene: Scene, renderer: WebGLRenderer): void {
   const [dx, dy, dz] = p.sunDirection;
+  setHour(p);
+  const sunny = isSunny(p);
+  throwShadows(p, rig.spot, sunny);
   rig.sun.color.set(p.sunColor);
-  rig.sun.intensity = p.sunIntensity * SUN_K;
+  // By day the light that throws the shadows is the sun.
+  rig.sun.intensity = sunny ? 0 : p.sunIntensity * SUN_K;
   rig.sun.position.set(dx * 50, dy * 50, dz * 50);
-  rig.spot.color.set(p.floodColor);
-  rig.spot.intensity = p.floodStrength * SPOT_K;
+  // With the sun below the horizon it is what the lamps along the garages throw as far as the lane.
+  if (dy < 0) {
+    rig.sun.color.set(p.floodColor);
+    rig.sun.intensity = p.floodStrength * SPILL;
+    rig.sun.position.set(GARAGE * 34, 34, -14);
+  }
   rig.warm.intensity = p.floodStrength * POINT_WARM_K;
   rig.cool.intensity = p.floodStrength * POINT_COOL_K;
   rig.hemi.color.set(p.skyMiddle).lerp(new Color(p.skyLow), 0.5);

@@ -23,6 +23,8 @@ export interface Play {
   apply(alpha: number): void;
   /** Whether the shadow map has to be rendered again for the picture just placed. */
   readonly shadowsChanged: boolean;
+  /** How bright the headlights are at this hour: 1 at dusk. */
+  headlights: number;
 }
 
 /**
@@ -53,6 +55,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
   let lastPhase = '';
   let frame = 0;
   let blend = 1;
+  let glare = 1;
 
   /** Wheels on the car roll with it. */
   function mounted(since: number): void {
@@ -81,7 +84,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
     car.group.position.set(place.x, place.lift, place.z);
     car.group.rotation.set(place.pitch, place.yaw, 0, 'YXZ');
     // Up close the glare would only hide the car.
-    headlights.shine(phase === 'arriving' ? Math.min(1, Math.max(0, (ARRIVE_TIME - 0.7 - t) / 1.9)) : 0);
+    headlights.shine(phase === 'arriving' ? glare * Math.min(1, Math.max(0, (ARRIVE_TIME - 0.7 - t) / 1.9)) : 0);
     carNow.x = place.x;
     carNow.z = place.z;
     for (let i = 0; i < 4; i++) carNow.wheelY[i] = CORNERS[i]!.axle.y + Math.max(0, place.lift - DROOP);
@@ -136,6 +139,12 @@ export function createPlay(car: Car, pit: PitScene): Play {
       if (before.phase === now.phase && before.t < now.t) shown.t = before.t + (now.t - before.t) * alpha;
       blend = alpha;
       draw();
+    },
+    get headlights() {
+      return glare;
+    },
+    set headlights(strength) {
+      glare = strength;
     },
     get shadowsChanged() {
       return changed;

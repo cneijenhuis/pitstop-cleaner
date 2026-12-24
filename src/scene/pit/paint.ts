@@ -7,8 +7,8 @@ import { SIGNS, SIGN_SIZE } from './signs.ts';
 import type { Sign } from './signs.ts';
 
 /*
- * What stands still in the pit lane is drawn without lights: its light is worked out once, here, and kept in the
- * colours of its corners. Places are given with +x towards the garages and turned over at the end if those are on
+ * What stands still in the pit lane is drawn without lights: what falls on it is worked out once, here, and kept in its
+ * corners, apart from the material; the hour of the day decides in the shader how much each counts (`daylight.ts`). Places are given with +x towards the garages and turned over at the end if those are on
  * the other side of the car.
  */
 
@@ -17,9 +17,11 @@ export type V3 = readonly [number, number, number];
 /** The lamps hang from the trusses over the working lane, all along it. */
 const LAMP_X = 1.4;
 const LAMP_Y = 3.3;
-/** Sky at dusk, and the lamps, as they colour what they fall on (linear). */
-const SKY = [0.33, 0.37, 0.46] as const;
-const LAMP = [1.62, 1.42, 1.06] as const;
+
+/** Pictures of what shines by itself, and how much of the daylight falls on it: rooms, windows, the lit side of the roof, screens. */
+const WINDOWS: Partial<Record<Sign, number>> = {
+  upper: 0.3, lower: 0.3, soffit: 0.3, room0: 0.3, room1: 0.3, room2: 0.3, room3: 0.3, racks: 0.3, bench: 0.3, screens: 0.15, totemHead: 0.15,
+};
 
 const smooth = (a: number, b: number, v: number) => {
   const k = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -31,17 +33,15 @@ export function lampLight(x: number): number {
   return x > LAMP_X ? 1 - 0.45 * smooth(2, 5.5, x - LAMP_X) : 1 - 0.95 * smooth(0, 9.5, LAMP_X - x) ** 0.8;
 }
 
-/** Light on a face at (x, y) with the normal (nx, ny): from the sky, from the lamps, and thrown back by the bright ground. */
-function shine(x: number, y: number, nx: number, ny: number, nz: number, lit: boolean, out: [number, number, number]): void {
+/** Light of the lamps on a face at (x, y) with the normal (nx, ny, nz), also what the bright ground throws back. */
+function shine(x: number, y: number, nx: number, ny: number, nz: number): number {
   const dx = LAMP_X - x;
   const dy = LAMP_Y - y;
   const d = Math.hypot(dx, dy, 0.6);
   // Lamps stand in a long row, so there is always one in front of a face that looks along the lane.
   const direct = dy > 0 ? Math.max(0, (nx * dx + ny * dy) / d + 0.35 * Math.abs(nz)) / (1 + (d / 4.2) ** 2) : 0;
   const bounce = (0.3 * (1 - 0.6 * ny)) / (1 + (Math.max(0, y - 0.5) / 4) ** 2);
-  const lamps = lit ? (direct + bounce) * (x > -2 ? 1 : lampLight(x)) : 0;
-  const sky = 0.55 + 0.45 * ny;
-  for (let c = 0; c < 3; c++) out[c] = SKY[c]! * sky + LAMP[c]! * lamps;
+  return (direct + bounce) * (x > -2 ? 1 : lampLight(x));
 }
 
 /** A soft dark spot on the ground: middle and half its size. */
@@ -56,6 +56,11 @@ export class Paint {
   bend: Bend | null = null;
   /** The lamps of the working lane reach what is added; the sky alone does if not. */
   lamps = true;
+  /** What is added is lit at night, as strongly as this. */
+  night = 0;
+
+  /** `lamp`: a mesh of lamps, whose colours are simply as bright as they shine. */
+  constructor(private readonly lamp = false) {}
 
   /** A plain body of one colour. `glow`: it shines by itself with that strength, instead of being lit. */
   solid(g: BufferGeometry, hex: number, glow?: number): this {
@@ -85,12 +90,8 @@ export class Paint {
     g.setAttribute('uv', new Float32BufferAttribute(uv.flat(), 2));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     g.computeVertexNormals();
-    if (typeof glow !== 'object') this.add(g, tint, glow);
-    else {
-      this.add(g, tint, 1);
-      const colour = g.getAttribute('color');
-      for (let i = 0; i < 4; i++) for (let c = 0; c < 3; c++) colour.setComponent(i, c, colour.getComponent(i, c) * glow[i >> 1]!);
-    }
+    this.add(g, tint, typeof glow === 'object' ? 1 : glow, WINDOWS[sign]);
+    if (typeof glow === 'object') for (let i = 0; i < 4; i++) g.getAttribute('lit').setY(i, glow[i >> 1]!);
     return this;
   }
 
@@ -99,7 +100,7 @@ export class Paint {
     const g = disc(1, 0, 0, 0, 12).scale(rx, 1, rz).translate(x, y, z);
     this.solid(g, edge, glow);
     const c = new Color(middle);
-    g.getAttribute('color').setXYZ(0, c.r * glow, c.g * glow, c.b * glow);
+    g.getAttribute('color').setXYZ(0, c.r, c.g, c.b);
     return this;
   }
 
@@ -113,22 +114,31 @@ export class Paint {
     return this;
   }
 
-  private add(g: BufferGeometry, hex: number, glow?: number): void {
+  private add(g: BufferGeometry, hex: number, glow?: number, day = 1): void {
     const p = g.getAttribute('position');
     const n = g.getAttribute('normal');
     const own = new Color(hex);
     const base = [own.r, own.g, own.b];
     const colour = new Float32Array(p.count * 3);
-    const light: [number, number, number] = [0, 0, 0];
+    const lit = new Float32Array(p.count * 4);
+    const face = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
-      if (glow === undefined) shine(p.getX(i), p.getY(i), n.getX(i), n.getY(i), n.getZ(i), this.lamps, light);
-      else light.fill(glow);
-      for (let c = 0; c < 3; c++) colour[i * 3 + c] = base[c]! * light[c]!;
+      const lamps = glow === undefined && this.lamps ? shine(p.getX(i), p.getY(i), n.getX(i), n.getY(i), n.getZ(i)) : 0;
+      lit.set([lamps, glow ?? 0, day, this.night], i * 4);
+      face.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3);
+      for (let c = 0; c < 3; c++) colour[i * 3 + c] = base[c]! * (this.lamp ? glow ?? 1 : 1);
     }
     g.setAttribute('color', new Float32BufferAttribute(colour, 3));
+    if (!this.lamp) {
+      g.setAttribute('lit', new Float32BufferAttribute(lit, 4));
+      g.setAttribute('face', new Float32BufferAttribute(face, 3));
+    }
     if (this.bend) {
       for (let i = 0; i < p.count; i++) {
         const [x, z] = around(this.bend, p.getX(i), p.getZ(i));
+        // It turns with the lane.
+        const [nx, nz] = around(this.bend, p.getX(i) + 0.01 * n.getX(i), p.getZ(i) + 0.01 * n.getZ(i));
+        g.getAttribute('face')?.setXYZ(i, (nx - x) * 100, n.getY(i), (nz - z) * 100);
         p.setXYZ(i, x, p.getY(i), z);
       }
     }
@@ -174,6 +184,8 @@ function facing(g: BufferGeometry): BufferGeometry {
 export function turned(g: BufferGeometry): BufferGeometry {
   if (GARAGE > 0) return g;
   g.scale(-1, 1, 1);
+  const face = g.getAttribute('face');
+  if (face) for (let i = 0; i < face.count; i++) face.setX(i, -face.getX(i));
   const index = g.index!;
   for (let i = 0; i < index.count; i += 3) {
     const a = index.getX(i);

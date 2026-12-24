@@ -11,6 +11,7 @@ import { CELL_COUNT, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W } from '../dirt/gri
 import type { DirtGrid, Field } from '../dirt/grid.ts';
 import { hash, mulberry32 } from '../dirt/random.ts';
 import { SOAK_NEED } from '../dirt/soaking.ts';
+import { hour } from './daylight.ts';
 import { patch } from './glass.ts';
 import type { Shader } from './glass.ts';
 import { GLASS_UV_SIZE } from './windscreen.ts';
@@ -215,6 +216,7 @@ const rgb = (c: Rgb) => `vec3( ${c.map(f).join(', ')} )`;
 const SIZE_MM = `vec2( ${f(GLASS_UV_SIZE.u * 1000)}, ${f(GLASS_UV_SIZE.v * 1000)} )`;
 
 const FUNCTIONS = `
+uniform float hourDust;
 uniform sampler2D dirtCells;
 uniform sampler2D dirtNoise;
 uniform sampler2D dirtWet;
@@ -326,10 +328,10 @@ const CODE = `
 		float s = clamp( cells.a * ( 0.35 + 2.2 * wipes.x + 1.1 * wipes.y ), 0.0, 1.0 ) * ( 1.0 - 0.7 * softDust * damp );
 
 		vec4 layers = vec4( diffuseColor.rgb * diffuseColor.a, diffuseColor.a );
-		dirtOver( layers, ${rgb(DIRT_COLORS.dust)} * ( 1.0 + 0.3 * patches ) * ( 1.0 - 0.4 * damp ), dustA );
-		dirtOver( layers, ${rgb(DIRT_COLORS.smear)}, 0.6 * s );
+		dirtOver( layers, hourDust * ${rgb(DIRT_COLORS.dust)} * ( 1.0 + 0.3 * patches ) * ( 1.0 - 0.4 * damp ), dustA );
+		dirtOver( layers, hourDust * ${rgb(DIRT_COLORS.smear)}, 0.6 * s );
 		dirtOver( layers, ${rgb(DIRT_COLORS.rubber)}, rubberA );
-		dirtOver( layers, ${rgb(DIRT_COLORS.bugs)}, bugA );
+		dirtOver( layers, hourDust * ${rgb(DIRT_COLORS.bugs)}, bugA );
 		// The far side of a droplet is dark.
 		dirtOver( layers, vec3( 0.004 ), 0.4 * bead * smoothstep( 0.35, 1.0, length( dome ) ) );
 		// Even a thin film takes the shine off the glass.
@@ -377,6 +379,7 @@ export function addDirt(glass: MeshStandardMaterial, grid: DirtGrid): { update()
     shader.uniforms['dirtCells'] = { value: dirt };
     shader.uniforms['dirtWet'] = { value: wet };
     shader.uniforms['dirtDrops'] = { value: drops };
+    shader.uniforms['hourDust'] = hour.hourDust;
     shader.uniforms['dirtNoise'] = { value: noise };
     patchDirt(shader);
   };

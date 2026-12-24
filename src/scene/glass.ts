@@ -1,4 +1,5 @@
 import { AddEquation, CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor } from 'three';
+import { hour } from './daylight.ts';
 import type { Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /**
@@ -21,6 +22,7 @@ const num = (v: number) => v.toFixed(3);
 
 /** Light of the fittings at the point where the mirrored line of sight from `p` along `r` meets the roof. */
 const FUNCTIONS = `
+uniform float hourTubes;
 float glassBand( float d, float halfWidth, float blur ) {
 	return 1.0 - smoothstep( halfWidth - blur, halfWidth + blur, abs( d ) );
 }
@@ -32,7 +34,7 @@ float glassTubes( vec3 p, vec3 r ) {
 ${TUBES.map((t) => `	light += ${num(t.strength)} * glassBand( q.x - ${num(t.x)}, ${num(t.half)}, blur.x ) * glassBand( q.y - ${num((t.from + t.to) / 2)}, ${num((t.to - t.from) / 2)}, blur.y );`).join('\n')}
 	// Sections of 1.5 m; the light fades out with distance, long before the horizon.
 	light *= glassBand( fract( q.y / 1.5 ) - 0.5, 0.465, blur.y / 1.5 );
-	return light * smoothstep( 0.05, 0.25, r.y );
+	return hourTubes * light * smoothstep( 0.05, 0.25, r.y );
 }
 `;
 
@@ -95,7 +97,10 @@ export function createGlassMaterial(): MeshStandardMaterial {
     depthWrite: false,
     envMapIntensity: 0.2,
   });
-  glass.onBeforeCompile = patchGlass;
+  glass.onBeforeCompile = (shader) => {
+    patchGlass(shader);
+    shader.uniforms['hourTubes'] = hour.hourTubes;
+  };
   return glass;
 }
 

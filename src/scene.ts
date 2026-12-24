@@ -39,6 +39,9 @@ import type { ScreenPoint, ScreenView } from './tools/glass-hit.ts';
 import { Tools } from './tools/tools.ts';
 import { glassCenter, glassOutline } from './scene/windscreen.ts';
 
+/** Strength of the lamps' light on the lane at dusk (see `pit/ground.ts`). */
+const LANE_LAMPS = 14;
+
 /** How loud the replay is behind the results, beside a stop. */
 const BEHIND = 0.33;
 
@@ -83,23 +86,28 @@ export function createScene(
   scene.add(pit.group, car.group);
   const play = createPlay(car, pit);
 
+  const hands = createHands(null);
   const rig = createLightRig(scene, pit.lampMaterial);
   /** One map of reflections for each time of day that has been shown. */
   const environments = new Map<number, ReturnType<typeof createEnvironment>>();
   let hour = NaN;
-  /** Lights the box for a time of day and gives back the reflections of that hour. */
-  function light(hours: number): ReturnType<typeof createEnvironment> {
+  /** Lights the box, and all that moves in it, for a time of day. */
+  function light(hours: number): void {
     const params = lightingFor(hours);
     applyLighting(params, rig, scene, renderer);
     let env = environments.get(hours);
     if (env === undefined) environments.set(hours, (env = createEnvironment(renderer, params)));
     scene.environment = env;
     car.reflect(env);
+    pit.ground.color.setHex(0xa2a2a2).multiplyScalar(params.ground);
+    pit.ground.lightMapIntensity = LANE_LAMPS * params.paint.lamps;
+    car.lampMaterial.color.setScalar(params.headlights);
+    play.headlights = params.headlights;
+    hands.light(params, env);
     renderer.shadowMap.needsUpdate = true;
     hour = hours;
-    return env;
   }
-  const env = light(DUSK);
+  light(DUSK);
 
   const grid = generate(dirt.seed, dirt.dirtiness);
   /** The windscreen as it came in, for the results. */
@@ -107,7 +115,6 @@ export function createScene(
   const zone = driverZone();
   const drawnDirt = addDirt(car.windscreen.material, grid);
 
-  const hands = createHands(env);
   const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   const controls = new Controls();
   const tools = new Tools(grid);
@@ -320,7 +327,7 @@ export function createScene(
     /** The light of a time of day (hours, 0 to 24). To be called while the picture is covered: it takes a moment. */
     setTime(hours: number): void {
       if (hours === hour) return;
-      hands.scene.environment = light(hours);
+      light(hours);
     },
     /** The empty box, as behind the menu. */
     idle(): void {
