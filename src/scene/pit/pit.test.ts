@@ -68,7 +68,8 @@ describe('faces nobody can see', () => {
     for (let aspect = 0.4; aspect < 2.6; aspect += 0.1) {
       const stand = standingPose(aspect);
       const hood = hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect);
-      for (let k = 0; k <= 1; k += 0.05) {
+      for (let n = 0; n <= 20; n++) {
+        const k = n / 20;
         for (const yaw of [-1.05, 0, 1.05]) inside(stumbled({ ...stand, yaw: stand.yaw + yaw }, k).position, `standing, ${aspect.toFixed(1)}`);
         const { x, y, z } = jumpPose(stand, hood, k).position;
         inside({ x, y, z }, `jump, ${aspect.toFixed(1)}`);

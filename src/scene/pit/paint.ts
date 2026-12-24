@@ -132,7 +132,7 @@ export class Paint {
 }
 
 /** All places of the player's eyes, with room around them: before the car, on it, and on the way there and back. */
-export const EYES = { x: [-1.95, 0.5], y: [1.3, 3.1], z: [-7.7, -0.8] } as const;
+export const EYES = { x: [-1.95, 0.5], y: [1.05, 3.1], z: [-7.7, -0.8] } as const;
 
 /** Leaves out the faces that are seen from behind, or not at all, from everywhere in `EYES`. */
 function facing(g: BufferGeometry): BufferGeometry {
