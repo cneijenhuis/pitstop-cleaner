@@ -3,11 +3,11 @@
 ## ADDED Requirements
 
 ### Requirement: Course of a race
-A race SHALL consist of five stops in one race of 24 hours that starts at 16:00: at about 18:00 in daylight, 21:45 at dusk, 1:30 at night, 6:20 at dawn and 12:30 in full daylight. Each SHALL be a stop as in Quick Stop, with a windscreen of its own, equally dirty. Before each, a short card SHALL show the time of day and which stop it is, for at most 2 seconds, or until a tap.
+A race SHALL consist of five stops in one race of 24 hours that starts at 16:00: at about 18:00 in daylight, 21:45 at dusk, 1:30 at night, 6:20 at dawn and 12:30 in full daylight. Each SHALL be a stop as in Quick Stop, with a windscreen of its own, equally dirty. Each SHALL start at once, without a screen before it.
 
 #### Scenario: Five stops
 - **WHEN** the player starts a race and chooses "Next stop" after each stop
-- **THEN** the five times of day follow in this order, and after the fifth the result of the race shows
+- **THEN** the car of the next stop comes in at once, the five times of day follow in this order, and after the fifth the result of the race shows
 
 #### Scenario: While playing
 - **WHEN** a stop of the race runs

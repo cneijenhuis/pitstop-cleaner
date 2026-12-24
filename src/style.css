@@ -554,43 +554,6 @@ body {
   font-size: 15px;
 }
 
-/* The card before a race's stop: opaque, so that the light changes unseen behind it. */
-#overlay .card {
-  padding: 0;
-  background: #0a0e12;
-}
-
-#overlay .card .face {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
-}
-
-.card .stop {
-  color: rgba(255, 255, 255, 0.75);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.card .sign {
-  width: 56px;
-  height: 56px;
-  color: #ffd23f;
-}
-
-.card .time {
-  font: italic 900 72px/1 system-ui, -apple-system, sans-serif;
-}
-
-.card .word {
-  font-size: 22px;
-}
-
 .sign svg {
   display: block;
   width: 100%;
@@ -731,10 +694,6 @@ body {
     grid-column: 2;
     grid-row: 2;
     align-self: end;
-  }
-
-  .card .time {
-    font-size: 64px;
   }
 }
 

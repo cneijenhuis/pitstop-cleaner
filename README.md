@@ -60,8 +60,8 @@ the nose goes up and down with it.
 ## A race
 
 24 hours from 16:00 with five stops: 18:00 (afternoon), 21:45 (dusk), 1:30 (night), 6:20 (dawn) and 12:30 (noon).
-Before each, a card names the stop and the time for 1.8 seconds, or until a tap. Each is a stop as above with a
-windscreen of its own; it cannot be done a second time, and after it "Next stop" leads to the next card. The replay
+Each is a stop as above with a windscreen of its own and starts at once, without a screen before it; the light tells
+the hour, the results name stop and time. It cannot be done a second time. The replay
 works as in Quick Stop. After the fifth, "Result of the race" shows the average of the five and each stop's points;
 that average is the race's best. A race that is left is continued from the menu with the first stop not finished (a
 stop broken off starts again with the same windscreen; its points count once the car has been let go), and "New race"
@@ -121,7 +121,7 @@ for the departure. All of it steps back a little while a tool is used.
   menus. The overlay is padded by the safe-area insets; its children receive pointer input.
 - `src/main.ts`: wires canvas, resize handling, loop and the `?debug` readout. Pauses while the page is hidden.
 - `src/app/`: the screens around the round: `flow.ts` (pure: which screen follows which) and `app.ts` (tells scene
-  and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts`, `race-card.ts`,
+  and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts`,
   `race-result.ts`, `signs.ts` and `press.ts` are their DOM; `src/storage.ts` what is kept.
 - `src/pwa/`: `sw-source.ts` (the service worker, as text), `register.ts` (registers it, offers new versions) and
   `standalone.ts` (full height in iOS home-screen mode). `build/sw-plugin.ts` writes `dist/sw.js` with the list of

@@ -42,18 +42,17 @@ describe('the screens', () => {
 });
 
 describe('the screens of a race', () => {
-  it('shows a card before every stop and the result after the last', () => {
-    expect(run(startFlow(true), 'race', 'go', 'over', 'next', 'go', 'over', 'total', 'menu')).toEqual([
-      'card card', 'playing go', 'results', 'card card', 'playing go', 'results', 'total clear', 'menu idle',
+  it('goes straight to every stop, and shows the result after the last', () => {
+    expect(run(startFlow(true), 'race', 'over', 'next', 'over', 'total', 'menu')).toEqual([
+      'playing stop', 'results', 'playing stop', 'results', 'total clear', 'menu idle',
     ]);
-    expect(run(startFlow(false), 'race', 'close')).toEqual(['howto', 'card card']);
-    expect(run(startFlow(true), 'race', 'go', 'over', 'total', 'race')).toEqual(['card card', 'playing go', 'results', 'total clear', 'card card']);
+    expect(run(startFlow(false), 'race', 'close')).toEqual(['howto', 'playing stop']);
+    expect(run(startFlow(true), 'race', 'over', 'total', 'race')).toEqual(['playing stop', 'results', 'total clear', 'playing stop']);
   });
 
-  it('has no starting again, and leads from card, pause and result to the menu', () => {
-    expect(run(startFlow(true), 'race', 'go', 'pause', 'restart', 'menu')).toEqual(['card card', 'playing go', 'paused', 'paused', 'menu idle']);
-    expect(run(startFlow(true), 'race', 'back')).toEqual(['card card', 'menu idle']);
-    expect(run(startFlow(true), 'race', 'go', 'over', 'total', 'back')).toEqual(['card card', 'playing go', 'results', 'total clear', 'menu idle']);
+  it('has no starting again, and leads from pause and result to the menu', () => {
+    expect(run(startFlow(true), 'race', 'pause', 'restart', 'menu')).toEqual(['playing stop', 'paused', 'paused', 'menu idle']);
+    expect(run(startFlow(true), 'race', 'over', 'total', 'back')).toEqual(['playing stop', 'results', 'total clear', 'menu idle']);
   });
 
   it('lets nothing of a race happen to a single stop', () => {

@@ -15,7 +15,6 @@ import { createHowto } from '../ui/howto.ts';
 import type { Input } from '../ui/howto.ts';
 import { createMenu } from '../ui/menu.ts';
 import { createPause } from '../ui/pause.ts';
-import { createRaceCard } from '../ui/race-card.ts';
 import { createRaceResult } from '../ui/race-result.ts';
 import { advance, frozen, startFlow } from './flow.ts';
 import type { FlowEvent } from './flow.ts';
@@ -41,14 +40,10 @@ export interface AppOptions {
   input: Input;
   /** Replaced in tests. */
   register?: typeof registerServiceWorker;
-  /** Runs something once the screen as it is now has been painted; replaced in tests. */
-  afterPaint?: (run: () => void) => void;
 }
 
 /** The parameters that make a round another one than everybody else's. `hard` is for tests only. */
 const CHANGING = ['seed', 'dirt', 'stop', 'debug', 'hard'];
-/** How long the card before a race's stop shows (s); a tap goes on sooner. */
-export const CARD_TIME = 1.8;
 
 export function createApp(options: AppOptions) {
   const { overlay, sound } = options;
@@ -67,8 +62,8 @@ export function createApp(options: AppOptions) {
   let stop = 0;
   /** Its points are still to be taken. */
   let due = false;
-  /** How long the card has been up. */
-  let card = 0;
+  /** How long the race's result has been up. */
+  let shown = 0;
   /** The race just finished, for its result. */
   let done: { points: readonly number[]; best: boolean } | null = null;
 
@@ -76,14 +71,6 @@ export function createApp(options: AppOptions) {
   let owed = false;
   /** "Menu" on the way out of a race's last stop leads to its result first. */
   const toMenu = () => send(owed ? 'total' : 'menu');
-  const afterPaint = options.afterPaint ?? ((run: () => void) => requestAnimationFrame(() => setTimeout(run)));
-  /** The hour of the card's stop, while the box is still to be lit for it. */
-  let unlit: number | null = null;
-  const lightNow = () => {
-    if (unlit === null) return;
-    game.setTime(unlit);
-    unlit = null;
-  };
   const toggle = () => {
     saved.sound = !saved.sound;
     sound.on = saved.sound;
@@ -114,13 +101,9 @@ export function createApp(options: AppOptions) {
     help,
   });
   const howto = createHowto(overlay, options.input, () => send('close'));
-  const raceCard = createRaceCard(overlay, () => {
-    // A second tap of the one that asked for the race does not skip it.
-    if (card >= CARD_GUARD / 2) send('go');
-  });
   const total = createRaceResult(overlay, { again: () => ready() && newRace(), menu: () => ready() && send('menu') });
   /** The race's result takes no press while it is new. */
-  const ready = () => card >= CARD_GUARD;
+  const ready = () => shown >= CARD_GUARD;
   const worker = (options.register ?? registerServiceWorker)((apply) => {
     load = apply;
     menu.offerUpdate();
@@ -134,7 +117,6 @@ export function createApp(options: AppOptions) {
     able = flow.screen === 'playing' && game.round.phase !== 'over';
     pause.show(flow.screen === 'paused', able, saved.sound, flow.mode === 'quick');
     howto.show(flow.screen === 'howto');
-    raceCard.show(flow.screen === 'card' ? stop : null);
     total.show(flow.screen === 'total' ? done : null);
     overlay.classList.toggle('covered', flow.screen !== 'playing' && flow.screen !== 'results');
   }
@@ -144,7 +126,6 @@ export function createApp(options: AppOptions) {
     if (flow.screen === 'menu') menu.focus();
     else if (flow.screen === 'paused') pause.focus();
     else if (flow.screen === 'howto') howto.focus();
-    else if (flow.screen === 'card') raceCard.focus();
     else if (flow.screen === 'total') total.focus();
   }
 
@@ -163,16 +144,9 @@ export function createApp(options: AppOptions) {
       game.setTime(DUSK);
       game.begin(options.seed(), level);
     } else if (next.effect === 'same') game.begin(game.seed, level);
-    else if (next.effect === 'card') {
-      // The box is made ready and lit while the card covers it. Lighting takes a moment: the card is painted
-      // first, so that the tap does not seem to hang.
+    else if (next.effect === 'stop') {
       stop = dueStop(saved.race!);
-      due = false;
-      game.idle();
-      unlit = STOPS[stop]!.time;
-      afterPaint(lightNow);
-    } else if (next.effect === 'go') {
-      lightNow();
+      game.setTime(STOPS[stop]!.time);
       // An address's change holds for the whole race.
       if (!counts && saved.race!.counts) {
         saved.race = { ...saved.race!, counts: false };
@@ -183,12 +157,11 @@ export function createApp(options: AppOptions) {
     } else if (next.effect === 'clear') game.idle();
     else if (next.effect === 'idle') {
       due = false;
-      unlit = null;
       game.idle();
       game.setTime(DUSK);
       worker.check();
     }
-    if (next.flow.screen === 'card' || next.flow.screen === 'total') card = 0;
+    if (flow.screen === 'total') shown = 0;
     // A focused button of the screen that goes would take the next Space or Enter.
     (document.activeElement as HTMLElement | null)?.blur?.();
     show();
@@ -257,13 +230,9 @@ export function createApp(options: AppOptions) {
     get frozen(): boolean {
       return frozen(flow);
     },
-    /** Call after each step of `dt` seconds: times the card, and follows the round to its results and on from them. */
+    /** Call after each step of `dt` seconds: follows the round to its results and on from them. */
     follow(dt = 0): void {
-      card += dt;
-      if (flow.screen === 'card') {
-        if (card >= CARD_TIME) send('go');
-        return;
-      }
+      shown += dt;
       if (due && game.record) take(game.record);
       const over = game.round.phase === 'over';
       if (over && flow.screen === 'playing') send('over');

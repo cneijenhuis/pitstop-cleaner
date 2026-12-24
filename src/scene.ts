@@ -332,7 +332,7 @@ export function createScene(
     /** The player's inputs, as the screen and the keys give them. */
     player,
     begin,
-    /** The light of a time of day (hours, 0 to 24). To be called while the picture is covered: it takes a moment. */
+    /** The light of a time of day (hours, 0 to 24). To be called before a new round, not while one runs: it takes a moment. */
     setTime(hours: number): void {
       if (hours === hour) return;
       light(hours);
