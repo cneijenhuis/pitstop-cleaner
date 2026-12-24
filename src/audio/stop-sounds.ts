@@ -4,7 +4,7 @@
  * when the moment jumps (a new round, a stall, sound that slept) everything is dropped and taken up afresh.
  */
 import { STAND_POSITION } from '../camera/pose.ts';
-import { lastPat, stopPlan } from '../round/stop-plan.ts';
+import { SLIP, SLIP_BLOWS, blowForce, lastPat, stopPlan } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { crewCues } from './crew-cues.ts';
@@ -17,7 +17,7 @@ import { filter, gain, keep, loop, panner, release } from './nodes.ts';
 import type { Kept } from './nodes.ts';
 import { ownEngine } from './own-car.ts';
 import type { OwnEngine } from './own-car.ts';
-import { clunk, fuel, gun, knock, starter, thud } from './samples.ts';
+import { clunk, fuel, gun, knock, ratchet, starter, thud } from './samples.ts';
 import { panAt } from './stereo.ts';
 
 /** A short sound later than this after its time is not played at all (s). */
@@ -27,8 +27,9 @@ const DRIFT = 0.1;
 /** Where the player listens from on the car. Beside it, it is from where he stands. */
 const ON_HOOD = { x: 0, z: -0.5 };
 type Ear = typeof ON_HOOD;
-/** How loud a gun is that does not catch; one at work: 1.05. */
-export const SLIP_LEVEL = 0.5;
+/** How loud a gun at work is, and one that does not catch: its single blows have to be heard over all the rest. */
+export const GUN_LEVEL = 1.05;
+export const SLIP_LEVEL = 0.9;
 
 const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5 };
 /** Gain of the own engine at level 1, and of its tyres. */
@@ -45,6 +46,7 @@ interface Running {
 export class StopSounds {
   private readonly shots: Record<Shot, AudioBuffer>;
   private readonly gunSample: AudioBuffer;
+  private readonly slipSample: AudioBuffer;
   private readonly fuelSample: AudioBuffer;
   private readonly running: Running[] = [];
   /** The one-off sounds under way, with their loudness. */
@@ -75,6 +77,7 @@ export class StopSounds {
       starter: make('starter', starter),
     };
     this.gunSample = make('gun', gun);
+    this.slipSample = make('slip', (r) => ratchet(r, SLIP, SLIP_BLOWS, blowForce));
     this.fuelSample = make('fuel', fuel);
   }
 
@@ -196,13 +199,11 @@ export class StopSounds {
       // It spins up as it bites.
       source.playbackRate.setValueAtTime(cue.rate * 0.8, now);
       source.playbackRate.linearRampToValueAtTime(cue.rate, now + 0.12);
-      envelope(1.05, 0.012, 0.03);
+      envelope(GUN_LEVEL, 0.012, 0.03);
     } else if (cue.sound === 'slip') {
-      // Without a load it races, lighter and higher, and dies down.
-      source = loop(ctx, this.gunSample, level, cue.rate * 1.25, 0, now);
-      source.playbackRate.setValueAtTime(cue.rate * 1.25, now);
-      source.playbackRate.linearRampToValueAtTime(cue.rate * 1.6, end);
-      envelope(SLIP_LEVEL, 0.01, 0.12);
+      // In step with the picture: neither slower nor faster, and from where it is now.
+      source = loop(ctx, this.slipSample, level, 1, t - cue.from, now);
+      envelope(SLIP_LEVEL, 0.002, 0.02);
     } else if (cue.sound === 'fuel') {
       source = loop(ctx, this.fuelSample, level, 1, 0, now);
       envelope(0.22, 0.15, 0.12);

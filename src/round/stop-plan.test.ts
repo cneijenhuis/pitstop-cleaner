@@ -118,6 +118,8 @@ describe('small mishaps', () => {
       counts.add(mishaps.length);
       expect(mishaps.length, `seed ${seed}`).toBeGreaterThanOrEqual(1);
       expect(mishaps.length, `seed ${seed}`).toBeLessThanOrEqual(4);
+      // Everybody meets a gun that does not catch, with time to notice it.
+      expect(Math.max(...mishaps.map(({ kind, cost }) => (kind === 'loosen' || kind === 'tighten' ? cost : 0))), `seed ${seed}`).toBeGreaterThan(0.75);
       for (const { wheel, kind, cost } of mishaps) {
         expect(cost).toBeGreaterThanOrEqual(MISHAP[0]);
         expect(cost).toBeLessThanOrEqual(MISHAP[1]);

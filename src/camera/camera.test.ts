@@ -149,6 +149,27 @@ describe('jump', () => {
     }
   });
 
+  it('keeps the windscreen in an upright picture all the way, without turning fast or with a jerk', () => {
+    for (const aspect of aspects) for (const to of ['hood', 'standing'] as const) {
+      const [stand, hood] = [standingPose(aspect), hoodPoseFor(glass, aspect)];
+      const [last, speed] = [[0, 0], [0, 0]];
+      for (let t = 0; t <= JUMP_TIME[to]; t += 1 / 60) {
+        const pose = to === 'hood' ? jumpPose(stand, hood, jumpProgress(to, t)) : jumpPose(hood, stand, jumpProgress(to, t));
+        const at = `${to} at ${t.toFixed(2)}, aspect ${aspect.toFixed(2)}`;
+        const middle = project({ ...pose, fovY: fovFor(aspect), aspect }, glass.center);
+        expect(Math.abs(middle?.x ?? 9), at).toBeLessThan(0.72);
+        const now = [pose.yaw, pose.pitch];
+        if (t > 0) {
+          const turn = now.map((v, i) => (v - last[i]!) * 60);
+          expect(Math.hypot(...turn), at).toBeLessThan(to === 'hood' ? 1 : 1.22);
+          if (t > 0.02) expect(Math.hypot(...turn.map((v, i) => (v - speed[i]!) * 60)), at).toBeLessThan(12);
+          speed.splice(0, 2, ...turn);
+        }
+        last.splice(0, 2, ...now);
+      }
+    }
+  });
+
   it('eases the view direction from one pose to the other', () => {
     const from = standingPose();
     const to = hoodPoseAt(glassCenter(), 1);

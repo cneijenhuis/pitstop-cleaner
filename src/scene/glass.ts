@@ -1,4 +1,4 @@
-import { AddEquation, CustomBlending, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor } from 'three';
+import { AddEquation, CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor } from 'three';
 import type { Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /**
@@ -85,6 +85,8 @@ export function createGlassMaterial(): MeshStandardMaterial {
     roughness: 0.05,
     metalness: 0,
     transparent: true,
+    side: DoubleSide,
+    forceSinglePass: true,
     opacity: 0.12,
     blending: CustomBlending,
     blendEquation: AddEquation,

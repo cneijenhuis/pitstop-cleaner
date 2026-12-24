@@ -81,6 +81,27 @@ export function gun(rate: number, seconds = 1.2): Samples {
   return finish(out, rate, 0.9, 0.004);
 }
 
+/**
+ * An air gun that jumps on the nut without catching: hard, single clacks of metal that come ever more slowly and die
+ * away, over a socket that spins down. `blows`: when (s); `force`: how hard, 0 to 1.
+ */
+export function ratchet(rate: number, seconds: number, blows: readonly number[], force: (at: number) => number): Samples {
+  const random = mulberry32(23);
+  const bright = smoother(rate, 7000);
+  const out = new Float32Array(Math.round(seconds * rate));
+  for (const at of blows) for (const [late, share] of [[0, 1], [0.011, 0.6]] as const) {
+    const from = Math.round((at + late) * rate);
+    for (let i = from; i < Math.min(out.length, from + 0.07 * rate); i++) {
+      const t = (i - from) / rate;
+      const ring = Math.sin(TAU * 620 * t) * 0.7 * Math.exp(-t / 0.014) + Math.sin(TAU * 1730 * t) * 0.6 * Math.exp(-t / 0.011) + Math.sin(TAU * 3110 * t) * 0.5 * Math.exp(-t / 0.008);
+      out[i] = out[i]! + force(at) * share * (bright(random() * 2 - 1) * 2.2 * Math.exp(-t / 0.006) + ring);
+    }
+  }
+  // Pressed together, for loud blows without high peaks.
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(1.6 * out[i]!);
+  return finish(out, rate, 0.9, 0.001);
+}
+
 /** Fuel rushing through the hose, gurgling. It loops: the end runs into the start. */
 export function fuel(rate: number, seconds = 5): Samples {
   const random = mulberry32(31);

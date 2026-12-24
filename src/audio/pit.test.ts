@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
-import { stopPlan, carLift, DROOP, touchdown, PAT_EVERY, PAT_FIRST, PAT_SECOND } from '../round/stop-plan.ts';
+import { SLIP, SLIP_BLOWS, blowForce, stopPlan, carLift, DROOP, touchdown, PAT_EVERY, PAT_FIRST, PAT_SECOND } from '../round/stop-plan.ts';
 import { limiterCurve, CEILING } from './balance.ts';
 import { crewCues, PAT_CUE } from './crew-cues.ts';
 import { firingHz, FIRING_MOST, MOTORS } from './motors.ts';
@@ -9,9 +9,9 @@ import { motorParts } from './motor-voice.ts';
 import { ownEngine } from './own-car.ts';
 import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
 import { PitSounds } from './pit.ts';
-import { clank, clunk, fuel, gun, knock, putDown, starter, thud } from './samples.ts';
+import { clank, clunk, fuel, gun, knock, putDown, ratchet, starter, thud } from './samples.ts';
 import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, trafficSchedule } from './schedule.ts';
-import { LATE, SLIP_LEVEL, StopSounds } from './stop-sounds.ts';
+import { GUN_LEVEL, LATE, SLIP_LEVEL, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
 import { GARAGE, TRACK } from '../sides.ts';
 import { GUNNERS, carrierKeys, gunnerKeys } from '../scene/crew-plan.ts';
@@ -194,7 +194,13 @@ describe('cues of the crew', () => {
   });
 
   it('tell each mishap: a gun that rattles without catching, and dull knocks of a wheel that sticks or will not go on', () => {
-    expect(SLIP_LEVEL).toBeGreaterThan(0.35);
+    // The loudest twentieth of a second is louder than that of a gun at work, and there is next to nothing between the blows.
+    const rate = 24000;
+    const loud = (x: Float32Array, level: number, from: number, to: number) => level * Math.sqrt(x.subarray(from * rate, to * rate).reduce((sum, v) => sum + v * v, 0) / ((to - from) * rate));
+    const [bad, good] = [ratchet(rate, SLIP, SLIP_BLOWS, blowForce), gun(rate)];
+    expect(loud(bad, SLIP_LEVEL, 0, 0.05)).toBeGreaterThan(1.8 * loud(good, GUN_LEVEL, 0.2, 0.7));
+    for (const at of SLIP_BLOWS.slice(3)) expect(loud(bad, 1, at - 0.012, at - 0.002), `before ${at}`).toBeLessThan(0.3 * loud(bad, 1, at, at + 0.02));
+    expect(loud(bad, 1, 0.4, 0.45)).toBeLessThan(0.6 * loud(bad, 1, 0, 0.05));
     for (let seed = 0; seed < 60; seed++) {
       const plan = stopPlan(30, seed);
       const { shots, lasting } = crewCues(plan);
@@ -369,8 +375,8 @@ describe('sounds of the stop', () => {
     s.advance(s.ctx.currentTime + 0.1);
     expect(s.playing()).toEqual([]);
     // Back with the round far on: only what runs at that moment, no knocks from in between.
-    const made = s.step(moment('stopped', 20), 60);
-    const running = crewCues(stopPlan(30)).lasting.filter((c) => c.from <= 20 && c.to > 20);
+    const made = s.step(moment('stopped', 24), 60);
+    const running = crewCues(stopPlan(30)).lasting.filter((c) => c.from <= 24 && c.to > 24);
     expect(made.length).toBe(running.length);
   });
 

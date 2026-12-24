@@ -91,10 +91,18 @@ export const SHORTEST = 20;
 /** Seconds from pulling at an old wheel until it breaks free, and of wiggling a new one onto its hub, if nothing goes wrong. */
 export const WHEEL_FREE = 0.45;
 export const WHEEL_WIGGLE = 0.5;
-/** How long a gun rattles on a nut without catching (s). */
-const SLIP = 0.3;
 /** What a mishap costs at least and at most (s). */
 export const MISHAP = [0.5, 1.5] as const;
+/** What the one gun costs that does not catch in every stop, so that there is time to notice it, if the stop has that time (s). */
+const NOTICED = 1;
+/**
+ * How long a gun stutters on a nut without catching, at most and as a share of what it costs (s), and when it jumps
+ * off the nut in that time: ever more slowly and weakly. Heard and seen from the same times.
+ */
+export const SLIP = 0.45;
+const SLIP_SHARE = 0.5;
+export const SLIP_BLOWS = [0, 0.042, 0.088, 0.138, 0.193, 0.256, 0.33, 0.41] as const;
+export const blowForce = (at: number): number => 1 - (0.75 * at) / SLIP;
 
 /** Seconds the way round the car takes at a jog: with the gun, with a new wheel, and further, with an old one. */
 const ROUND = 2.5;
@@ -115,7 +123,7 @@ type Costs = Record<MishapKind, number>;
 
 /** One wheel whose change starts at `from`. The carrier fetches the old one `fetch` after the new one sits, and is `away` seconds on the way with it. */
 function change(from: number, cost: Costs, fetch: number, away: number): WheelPlan {
-  const slip = (at: number, late: number) => (late > 0 ? span(at, SLIP) : null);
+  const slip = (at: number, late: number) => (late > 0 ? span(at, Math.min(SLIP, SLIP_SHARE * late)) : null);
   const loosen = span(from + cost.loosen, 0.55);
   const pull = loosen.to + 0.12;
   const free = pull + WHEEL_FREE + cost.off;
@@ -134,6 +142,8 @@ function change(from: number, cost: Costs, fetch: number, away: number): WheelPl
 
 /** The hose is off this long before the end; the hands go up for the release after that, one just after the other (s). */
 const HOSE_OFF = 2.6;
+/** The air hoses are back at the garage this long before the end (s). */
+const HOSE_BACK = 1.35;
 const RAISE = [0.1, 0.22] as const;
 /** From a hand up until the car controller nods, from one nod to the next, and from it until the hand goes down (s). */
 const NOD = 1.9;
@@ -174,7 +184,7 @@ function work(which: 0 | 1, start: number, mishaps: readonly Mishap[]): { a: Whe
 
 /**
  * The timetable for a stop of `stop` seconds (`SHORTEST` or more), in which one to four small things go wrong, as
- * `seed` will have it. The pairs work straight through, in a long stop as in a short one, and then wait for the
+ * `seed` will have it, the first of them always at a gun. The pairs work straight through, in a long stop as in a short one, and then wait for the
  * refuelling, which takes longest.
  */
 export function stopPlan(stop: number, seed = 0): StopPlan {
@@ -194,19 +204,30 @@ export function stopPlan(stop: number, seed = 0): StopPlan {
   };
   const draw = random();
   const count = draw < 0.25 ? 1 : draw < 0.62 ? 2 : draw < 0.88 ? 3 : 4;
-  for (let tries = 0; mishaps.length < count && (tries < 24 || (!mishaps.length && tries < 200)); tries++) {
+  const attempt = (wheel: number, kind: MishapKind, cost: number) => {
+    if (mishaps.some((m) => m.wheel === wheel && m.kind === kind)) return;
+    mishaps.push({ wheel, kind, cost });
+    if (!planned(wheel < 2 ? 0 : 1).fits) mishaps.pop();
+  };
+  // A gun that does not catch, so that everybody meets one. The front pair is out of the picture from the hood: so it
+  // is mostly at the first front wheel, best while the player still stands before it, or at the rear.
+  for (let tries = 0; !mishaps.length && tries < 200; tries++) {
+    const place = random();
+    const wheel = place < 0.5 ? 1 : place < 0.72 ? 2 : place < 0.94 ? 3 : 0;
+    attempt(wheel, random() < (wheel === 1 ? 0.7 : 0.5) ? 'loosen' : 'tighten', tries < 40 ? between(NOTICED, MISHAP[1]) : tries < 80 ? between(...MISHAP) : MISHAP[0]);
+  }
+  for (let tries = 0; mishaps.length < count && tries < 24; tries++) {
     const wheel = Math.floor(random() * 4);
     const kind = (['loosen', 'tighten', 'off', 'on', 'on'] as const)[Math.floor(random() * 5)]!;
     // In the shortest stops there is only room for little ones.
-    const cost = tries < 12 ? between(...MISHAP) : MISHAP[0];
-    if (mishaps.some((m) => m.wheel === wheel && m.kind === kind)) continue;
-    mishaps.push({ wheel, kind, cost });
-    if (!planned(wheel === 1 || wheel === 0 ? 0 : 1).fits) mishaps.pop();
+    attempt(wheel, kind, tries < 12 ? between(...MISHAP) : MISHAP[0]);
   }
   const [front, rear] = [planned(0), planned(1)];
   // One nod after the other, in the order in which the hands went up.
   let nodded = -Infinity;
   const pairs = [front.pair, rear.pair] as const;
+  // The hoses are out of the way before the car comes down.
+  for (const { reel } of pairs) reel.to = Math.min(reel.to, stop - HOSE_BACK);
   for (const pair of [...pairs].sort((a, b) => a.hand.to - b.hand.to)) {
     const nod = Math.max(pair.hand.to + NOD, nodded + NODS);
     const [lower, raise] = [span(nod + NODDED, LOWER), span(stop - HOSE_OFF + RAISE[pairs.indexOf(pair)]!, 0.95)];

@@ -2,11 +2,11 @@ import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
 import { LEAVE_TIME } from '../round/phase.ts';
-import { WHEEL_FREE, WHEEL_WIGGLE, patHeight, through } from '../round/stop-plan.ts';
+import { SLIP_BLOWS, WHEEL_FREE, WHEEL_WIGGLE, blowForce, patHeight, through } from '../round/stop-plan.ts';
 import type { Span, StopPlan, WheelPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SIDE, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
+import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
 import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
@@ -38,6 +38,12 @@ export const AIR = HOSE + HOSE_BONES;
 /** Bones of an air hose: from the boom to the ground, along it, and up to the gun. */
 const [AIR_DOWN, AIR_ALONG, AIR_UP] = [10, 14, 8] as const;
 export const AIR_BONES = AIR_DOWN + AIR_ALONG + AIR_UP;
+/** How far a gun is taken back from the nut that did not catch (m). */
+const BACK = 0.36;
+/** Away with a blow and back, `late` seconds after it: 0 to 1. */
+const jump = (late: number): number => (late < 0.12 ? smooth(0, 0.014, late) * (1 - smooth(0.014, 0.12, late)) : 0);
+/** From joint to joint, and how thick with room for a hose. */
+const LEGS = [[THIGH, SHIN, 0.105], [THIGH + 1, SHIN + 1, 0.105], [SHIN, FOOT, 0.085], [SHIN + 1, FOOT + 1, 0.085]] as const;
 
 /**
  * The fuel man, his nozzle and the hose are worked out as if the garages were on the left of the car (-x), and
@@ -288,12 +294,40 @@ export function createCrew(wheels: Wheels) {
       o.pitch = 0.75;
     } else {
       o.yaw = facing(side);
-      o.pitch = where === 'back' ? 0.22 : 0;
-      o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : where === 'back' ? 0.2 : 0));
-      o.y = car.wheelY[corner]!;
-      o.z = axleZ(corner);
+      o.pitch = where === 'back' ? 0.4 : 0;
+      o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : where === 'back' ? BACK : 0));
+      o.y = car.wheelY[corner]! + (where === 'back' ? 0.06 : 0);
+      // To his right, so that the hose does not run into him.
+      o.z = axleZ(corner) - (where === 'back' ? side * 0.14 : 0);
       bring(o);
     }
+  }
+
+  /**
+   * A gun that does not catch, until it is set again at `again`: it jumps off the nut with every blow and throws arms
+   * and trunk back; he shakes it, and then leans on it.
+   */
+  function stumble(t: number, slip: Span, again: number, side: number): void {
+    const late = t - slip.from;
+    if (late < 0 || t > again + 0.4) return;
+    let kick = 0;
+    for (const at of SLIP_BLOWS) if (late > at && at < slip.to - slip.from) kick += blowForce(at) * jump(late - at);
+    kick = Math.min(1, kick);
+    gun.x += side * 0.05 * kick;
+    gun.y += 0.018 * kick;
+    gun.pitch += 0.16 * kick;
+    channels[LEAN] = channels[LEAN]! - 0.13 * kick;
+    channels[TWIST] = channels[TWIST]! - 0.1 * kick;
+    // Three shakes while it is off, most of all in the middle.
+    const off = (t - slip.to) / (again - slip.to);
+    if (off > 0 && off < 1) {
+      const shake = Math.sin(Math.PI * off) ** 2 * Math.sin(6 * Math.PI * off);
+      gun.pitch += 0.3 * shake;
+      gun.y += 0.03 * shake;
+      channels[LEAN] = channels[LEAN]! + 0.03 * shake;
+    }
+    // On again with force.
+    channels[LEAN] = channels[LEAN]! + 0.12 * smooth(again - 0.12, again, t) * (1 - smooth(again + 0.1, again + 0.4, t));
   }
 
   function nozzleAt(where: NozzleAt, o: Tool): void {
@@ -796,7 +830,12 @@ export function createCrew(wheels: Wheels) {
         mixTool(gun, toolA, arm);
         // The gun shakes exactly while it turns the nut.
         let shake = 0;
-        for (const { loosen, tighten, slips } of plan.wheels) if (a.gun === 'nut' && b.gun === 'nut' && (within(loosen, t) || within(tighten, t) || (slips.loosen && within(slips.loosen, t)) || (slips.tighten && within(slips.tighten, t)))) shake = 1;
+        if (a.gun === 'nut' && b.gun === 'nut') for (const { loosen, tighten } of plan.wheels) if (within(loosen, t) || within(tighten, t)) shake = 1;
+        for (const corner of [plan.pairs[which].first, plan.pairs[which].second]) {
+          const { loosen, tighten, slips } = plan.wheels[corner]!;
+          if (slips.loosen) stumble(t, slips.loosen, loosen.from, CORNERS[corner]!.side);
+          if (slips.tighten) stumble(t, slips.tighten, tighten.from, CORNERS[corner]!.side);
+        }
         gun.y += shake * 0.004 * Math.sin(t * 131);
         gun.z += shake * 0.003 * Math.sin(t * 97 + 1);
         channels[LEAN] = channels[LEAN]! + shake * 0.012 * Math.sin(t * 83);
@@ -871,6 +910,28 @@ export function createCrew(wheels: Wheels) {
     ground.z = a[1] + (b[1] - a[1]) * k;
   }
 
+  /** The hose passes beside the legs of its gun mechanic, by `amount`: not while he runs. */
+  function clearOfLegs(which: 0 | 1, amount: number): void {
+    const own = GUNNERS[which]! * BODY_BONES;
+    if (amount <= 0) return;
+    const mirror = which ? -1 : 1;
+    for (let pass = 0; pass < 2; pass++) for (let k = 4; k < AIR_BONES - 1; k++) {
+      const n = k * 3;
+      for (const [from, to, thick] of LEGS) {
+        const [a, b] = [bones[own + from]!, bones[own + to]!];
+        const [ux, uy, uz] = [b[12]! - a[12]!, b[13]! - a[13]!, mirror * (b[14]! - a[14]!)];
+        const [px, py, pz] = [points[n]! - a[12]!, points[n + 1]! - a[13]!, points[n + 2]! - mirror * a[14]!];
+        const u = clamp((px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz), 0, 1);
+        const [dx, dy, dz] = [px - u * ux, py - u * uy, pz - u * uz];
+        const far = Math.hypot(dx, dy, dz) || 1;
+        const out = (amount * Math.max(0, thick - far)) / far;
+        points[n] = points[n]! + out * dx;
+        points[n + 1] = Math.max(0.014, points[n + 1]! + out * dy);
+        points[n + 2] = points[n + 2]! + out * dz;
+      }
+    }
+  }
+
   /**
    * The air hose of a pair hangs from its boom to the gun. When the gun mechanic goes round the car it lies down behind
    * him on the ground; when he is done he lets go of it, and it is drawn back.
@@ -888,7 +949,9 @@ export function createCrew(wheels: Wheels) {
     const whole = way.at.at(-1)!;
     const reached = on > 0 ? on * (way.at[4]! + (whole - way.at[4]!) * beside(plan.wheels[second]!)) : near1 * whole;
     const s = reached * (1 - back);
-    const lies = on > 0 ? Math.min(smooth(0, 0.12, on), 1 - smooth(0.7, 1, back)) : smooth(0, 0.35, near1);
+    // It is down before he gets up, so that he does not run through it.
+    const { to: tight } = plan.wheels[first]!.tighten;
+    const lies = Math.max(smooth(0, 0.35, near1), smooth(tight - 0.25, tight + 0.3, t)) * (1 - smooth(0.7, 1, back));
     // The end of it: below the grip of the gun, or on the ground, and at last hanging down.
     const [cp, sp] = [Math.cos(o.pitch), Math.sin(o.pitch)];
     const [gs, gc] = [Math.sin(o.yaw), Math.cos(o.yaw)];
@@ -907,7 +970,8 @@ export function createCrew(wheels: Wheels) {
     arc(direct, 0, AIR_BONES, tx, ty, tz, tx, ty - 1.2 + 0.6 * off * (1 - lies), tz, ex + (dx / l) * 0.3 * (1 - off), Math.max(0.02, ey - 0.5 * (1 - off)), ez + (dz / l) * 0.3 * (1 - off), ex, ey, ez);
     if (lies > 0) {
       const [sx, sz] = way.points[0]!;
-      arc(points, 0, AIR_DOWN, tx, ty, tz, tx, 0.9, tz, sx + 0.12, 0.014, sz, sx, 0.014, sz);
+      // Towards the car on its way down, clear of the head of who runs by.
+      arc(points, 0, AIR_DOWN, tx, ty, tz, sx - 0.42, 1.8, tz, sx - 0.04, 0.014, sz, sx, 0.014, sz);
       for (let k = 0; k < AIR_ALONG; k++) {
         lay(way, (s * (k + 1)) / AIR_ALONG);
         const n = (AIR_DOWN + k) * 3;
@@ -930,6 +994,7 @@ export function createCrew(wheels: Wheels) {
         points[c] = points[c]! * 0.3 + (points[c - 3]! + points[c + 3]!) * 0.35;
       }
     } else points.set(direct);
+    clearOfLegs(which, (1 - smooth(round.from - 0.1, round.from + 0.2, t) * (1 - smooth(round.to - 0.3, round.to, t))) * (1 - off));
     // Rings across it, each turned as little as possible against the one before.
     const mirror = which ? -1 : 1;
     let [rx, ry, rz] = [0, 0, 1];

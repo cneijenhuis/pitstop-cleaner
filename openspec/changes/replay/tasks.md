@@ -7,5 +7,5 @@
 - [x] 1.5 Behind the results, full view and back, next stop at any moment, hidden page, reduced motion. Verify: Vitest, browser run by touch.
 - [x] 1.6 Sound from the camera's place. Verify: Vitest for sides and cuts.
 - [x] 1.7 README. Verify: read.
-- [ ] 1.8 Review in rounds. Verify: score.
+- [x] 1.8 Review in rounds. Verify: score.
 - [ ] 1.9 Seen by the user on the phone.
