@@ -14,5 +14,5 @@ A race SHALL consist of five stops on one track in one race of 24 hours: at abou
 - **THEN** no time, number or gauge is on the screen, as in Quick Stop
 
 #### Scenario: One track
-- **WHEN** a race is begun at Spa, left, and continued after Le Mans was chosen
-- **THEN** all its stops are at Spa, and its result counts for Spa
+- **WHEN** a race is begun at Spank-Old-Champs, left, and continued after Me Lons was chosen
+- **THEN** all its stops are at Spank-Old-Champs, and its result counts there

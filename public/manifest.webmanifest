@@ -1,7 +1,7 @@
 {
   "name": "Pitstop Cleaner",
   "short_name": "Pitstop",
-  "description": "Clean the windscreen during a Le Mans pit stop.",
+  "description": "Clean the windscreen in the pit stop of a 24-hour race.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

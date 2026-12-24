@@ -2,8 +2,8 @@
 
 ## ADDED Requirements
 
-### Requirement: Nürburgring
-The Nürburgring SHALL show the pit lane of the Grand Prix circuit: a tall pit building of glass and white metal on the right with a round glass tower at its end, blue and white paint along the lane, a banner bridge across lane and track, a long covered stand close opposite, fuel pumps beside the lane, and wooded hills with a castle ruin in the distance.
+### Requirement: Neubürgerring
+It SHALL be modelled on the pit lane of the Nürburgring's Grand Prix circuit: a tall pit building of glass and white metal on the right with a round glass tower at its end, blue and white paint along the lane, a banner bridge across lane and track, a long covered stand close opposite, fuel pumps beside the lane, and wooded hills with a castle ruin in the distance.
 
 #### Scenario: Waiting for the car
 - **WHEN** the player stands at the box and looks towards the arriving car

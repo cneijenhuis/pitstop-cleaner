@@ -2,15 +2,15 @@
 
 ## ADDED Requirements
 
-### Requirement: Daytona
-Daytona SHALL show its pit road: in driving direction a low wall on the left with canopies, carts and tyres behind it and no garages; on the right grass, the track and a very long, tall stand with coloured seats and light masts. Banked turns with blue walls SHALL close both ends, and a scoring pylon, palms and flags SHALL stand in sight.
+### Requirement: Nightona
+It SHALL be modelled on the pit road of Daytona: in driving direction a low wall on the left with canopies, carts and tyres behind it and no garages; on the right grass, the track and a very long, tall stand with coloured seats and light masts. Banked turns with blue walls SHALL close both ends, and a scoring pylon, palms and flags SHALL stand in sight.
 
 #### Scenario: Waiting for the car
 - **WHEN** the player stands at the box and looks towards the arriving car
 - **THEN** wall and canopies are on one side, grass and the great stand on the other, and a banked turn is seen at the end
 
 #### Scenario: Night
-- **WHEN** the stop at 1:30 is played at Daytona
+- **WHEN** the stop at 1:30 is played at Nightona
 - **THEN** the masts of the stand shine and the box is lit by the canopies' lamps
 
 ### Requirement: Swapped sides

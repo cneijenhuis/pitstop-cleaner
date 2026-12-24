@@ -37,7 +37,7 @@ Lighting SHALL be derived from a time-of-day value by a pure function returning 
 - **THEN** it is nowhere more than 20% weaker than at the present dusk
 
 ### Requirement: Layers of the pit lane
-At Le Mans, from the garage outwards, the player SHALL recognise: garages with panels and number boards under a glazed gallery and a grandstand with a large sloping roof lit from below; steel trusses with lamps and hose booms over light concrete; a wide yellow and blue band; dark asphalt with double dashed white lines; the pit wall with stands and fence; the main straight and open grandstands with people. Neighbouring boxes SHALL continue into the distance.
+At Me Lons, from the garage outwards, the player SHALL recognise: garages with panels and number boards under a glazed gallery and a grandstand with a large sloping roof lit from below; steel trusses with lamps and hose booms over light concrete; a wide yellow and blue band; dark asphalt with double dashed white lines; the pit wall with stands and fence; the main straight and open grandstands with people. Neighbouring boxes SHALL continue into the distance.
 
 #### Scenario: Beside a photograph
 - **WHEN** a picture from the standing pose is laid beside photographs of the pit lane of Le Mans at dusk
@@ -48,7 +48,7 @@ At Le Mans, from the garage outwards, the player SHALL recognise: garages with p
 - **THEN** the garage side with trusses and grandstand roof, the band and the lane can be seen beside the car
 
 ### Requirement: Ends of the pit lane
-Pit lane and main straight SHALL go on believably as far as they can be seen. At Le Mans, to the south, where cars come from, the pit entry SHALL come out of a right turn off the track; to the north the lane SHALL run on past the end of the pit wall and SHALL follow, with the track, a very wide right turn with gravel on its outside, fences, stands, trees and low hills. A tall leaning sign SHALL stand at the end of the pit wall and an arch over the lane, with invented names only.
+Pit lane and main straight SHALL go on believably as far as they can be seen. At Me Lons, to the south, where cars come from, the pit entry SHALL come out of a right turn off the track; to the north the lane SHALL run on past the end of the pit wall and SHALL follow, with the track, a very wide right turn with gravel on its outside, fences, stands, trees and low hills. A tall leaning sign SHALL stand at the end of the pit wall and an arch over the lane, with invented names only.
 
 #### Scenario: Looking along the lane
 - **WHEN** the player looks south or north from any pose, during arrival and departure, in both formats

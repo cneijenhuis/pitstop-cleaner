@@ -9,7 +9,7 @@
 - **What the player sees**: looking south, the lane climbing towards La Source with woods behind it, the building on the left and wall, track and stand on the right. Raidillon lies behind the player and is seen when turning after the leaving car, in the replay and behind the results: the car drives down and up the hill, so this view deserves the most care.
 - **Choice in the menu**: one row above the two modes with the track's name and a small drawn outline of its course, changed by a tap on either side or by swiping; the scenery behind the menu changes with it, which is the best preview there is. No extra screen.
 - **Best results**: stored for each track; the old ones without a track belong to Le Mans. An unfinished race keeps its track; choosing another track shows whether a race is unfinished there: there is one unfinished race in all, and "Continue race" goes to its track.
-- **Names**: places only (Le Mans, Spa, Nürburgring, Daytona), no logos, no names of events. Boards show our invented brands; each track may have a leading brand and colour of its own.
+- **Names** (the user's, because there is no licence for the real ones): Me Lons, France; Spank-Old-Champs, Belgium; Neubürgerring, Germany; Nightona, USA. Ids in code and storage: `lons`, `spank`, `neubuerger`, `nightona`. In these documents the real places are named only as models. Outlines of the courses are simplified drawings of our own. Boards show our invented brands; each track may have a leading brand and colour of its own.
 - **Pictures** for modelling: scratchpad only, never in the repository.
 
 ## Risks

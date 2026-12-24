@@ -8,7 +8,9 @@ context: |
   Stack: Vite + TypeScript, Vitest for tests, Three.js as the only runtime dependency. No UI framework:
   HUD and menus are plain DOM over the WebGL canvas.
   All 3D assets are original and built procedurally in code or self-hosted (no real teams, sponsors,
-  liveries or car models). The pit lane is modelled on that of Le Mans, but shows no real names or logos. Works offline once loaded.
+  liveries or car models). Pit lanes are modelled on real ones, but the
+  game shows no real names or logos: the tracks are called Me Lons (after Le Mans), Spank-Old-Champs (Spa),
+  Neubürgerring (Nürburgring) and Nightona (Daytona) wherever a player can read it. Works offline once loaded.
   Deployed as a static site to GitHub Pages from a sub-path, so asset URLs must be relative / use Vite's base.
   Mobile constraints: 60 fps target on a recent phone (30 fps floor), touch targets >= 44px,
   no double-tap zoom, no text selection or context menu on long-press, respect safe-area insets,
