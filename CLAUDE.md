@@ -40,7 +40,7 @@ This file only holds how we work and what is easy to get wrong.
   closes it when the page is hidden and makes a new one in the next gesture (confirmed on the user's iPhone).
 
 ## Preferences
-- Red is only for errors (never a fill elsewhere). Short answers. When a sensible default exists, state
+- Red is only for errors (never a fill elsewhere; the one exception is the arrow of the car controller's board). Short answers. When a sensible default exists, state
   the assumption instead of asking.
 - No timer, gauge or meter on the screen while playing: time and result are told by the pit itself, the numbers
   come at the end.
