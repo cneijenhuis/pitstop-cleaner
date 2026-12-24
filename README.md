@@ -136,7 +136,7 @@ for the departure. All of it steps back a little while a tool is used.
   UVs: u left to right and v bottom to top as seen from the hood), `lighting.ts` (light rig, sky dome, PMREM reflection map),
   `time-of-day.ts` (pure `lightingFor(hours)`: the light of six hours, mixed in between; Quick Stop and menu use dusk, 20.5 h, a race five others),
   `daylight.ts` (the hour in the shaders of all that has no real lights: surroundings, shadow of the garages on the lane, glow, sky with
-  clouds; one shared set of values, so another hour paints and compiles nothing). The one light that throws shadows is the sun by day and
+  clouds; one shared set of values, so another hour paints and compiles nothing but the small sky). The one light that throws shadows is the sun by day and
   the lamp over the box otherwise. At noon the garages are counted lower than they are (`paint.shade`), or the box would lie in their shade, `textures.ts` (canvas
   livery), `geo.ts` (loft and merge helpers).
 - `src/sides.ts`: which side the garages are on (`GARAGE`, on the car's right) and which the lane, the pit wall and the main
