@@ -183,6 +183,8 @@ const blend = (bones: readonly number[], turns: readonly (readonly [number, numb
 
 /** What sets one crew member apart. */
 export interface Person {
+  /** The thumb of the right hand lies flat beside the palm. */
+  flatThumb?: boolean;
   kit: Kit;
   /** Size against 1.80 m, and how broad. */
   large: number;
@@ -260,7 +262,7 @@ export function addBody(shape: Shape, base: number, person: Person): void {
     const [ax, az] = [s * J.shoulder[0], J.shoulder[2]];
     shape.tube(stack(ARM, ax, az, broad), 12, blend(at([CHEST, SHOULDER_MID + side, UPPER_ARM + side, ELBOW_MID + side, FOREARM + side]), [[1.55, 1.43], [1.4, 1.31], [1.185, 1.125], [1.135, 1.075]]), area('arm'), LIMB_Y.arm, { flip, swell: loose(base + 2 + side, 0.022) });
     if (person.cape) shape.tube(stack(CAPE_ARM, ax, az, broad), 12, blend(at([CHEST, SHOULDER_MID + side, UPPER_ARM + side, ELBOW_MID + side]), [[1.55, 1.43], [1.4, 1.31], [1.185, 1.125]]), AREA.cape, CAPE_Y, { flip, swell: loose(base + 2 + side, 0.022), skip: 0 });
-    addHand(shape, base, side);
+    addHand(shape, base, side, side === 1 && person.flatThumb);
     const lx = s * J.hipX;
     shape.tube(stack(LEG, lx, 0, broad), 14, blend(at([PELVIS, HIP_MID + side, THIGH + side, KNEE_MID + side, SHIN + side]), [[1.0, 0.95], [0.93, 0.82], [0.57, 0.51], [0.51, 0.45]]), area('leg'), LIMB_Y.leg, { flip, swell: loose(base + 5 + side * 2, 0.02) });
     addShoe(shape, base, side);
@@ -336,7 +338,7 @@ function belongings(shape: Shape, base: number, side: 1 | -1): void {
 }
 
 const HAND_AREA = () => AREA.glove;
-function addHand(shape: Shape, base: number, side: 0 | 1): void {
+function addHand(shape: Shape, base: number, side: 0 | 1, flat = false): void {
   const s = side ? -1 : 1;
   const J = JOINT;
   const [x, z] = [s * J.shoulder[0], J.shoulder[2]];
@@ -357,8 +359,9 @@ function addHand(shape: Shape, base: number, side: 0 | 1): void {
       [K + 0.016, 0.0125, 0.012, 0.012], [K, 0.0145, 0.0125, 0.0125], [M, 0.0135, 0.012, 0.012], [end + 0.012, 0.012, 0.011, 0.011], [end, 0.006, 0.006, 0.006],
     ], x, z + dz), 6, digit, HAND_AREA(), [W + 0.08, W - 0.19], { flip, skip: 0 });
   });
-  // The thumb stands across to them.
-  shape.tube([[-0.018, 0.012, 0.03], [-0.045, 0.0155, 0.052], [-0.072, 0.0145, 0.062], [-0.098, 0.0125, 0.06], [-0.11, 0.006, 0.056]].map(([dy, r, dz], i) => ({ y: W + dy!, w: r!, f: r!, b: r!, x: x - s * (0.008 + 0.0115 * i), z: z + dz! })), 7, () => [[base + PALM + side, 1]], HAND_AREA(), [W + 0.08, W - 0.19], { flip, skip: 0 });
+  // The thumb stands across to them, or lies beside a palm that presses on something flat.
+  const across = flat ? 0.0035 : 0.0115;
+  shape.tube([[-0.018, 0.012, 0.03], [-0.045, 0.0155, 0.052], [-0.072, 0.0145, 0.062], [-0.098, 0.0125, 0.06], [-0.11, 0.006, 0.056]].map(([dy, r, dz], i) => ({ y: W + dy!, w: r!, f: r!, b: r!, x: x - s * (0.008 + across * i), z: z + dz! })), 7, () => [[base + PALM + side, 1]], HAND_AREA(), [W + 0.08, W - 0.19], { flip, skip: 0 });
 }
 
 /** A shoe from heel to toe with a flat sole, and its shaft. */

@@ -388,6 +388,33 @@ describe('the cleaner beside car and crew', () => {
     expect(shown(0.2)).toBe(expected(1500));
   });
 
+  it('wipes with a hand that stays on this side of the glass, thumb and all', () => {
+    const { moves } = played({ ...STOPS.onAndOff!, level: 'hard' }, calm);
+    const q = newSurface();
+    let [least, seen] = [9, 0];
+    for (let step = Math.floor(moves.track.leapt); step < moves.track.steps; step += 15) {
+      cleaner.pose(moves, step);
+      const { now, lift } = cleaner.figure;
+      if (now.way < KNEEL - 0.001 || now.cloth < 0.999 || now.hover > 0.001) continue;
+      seen++;
+      for (const [p, bone] of vertices(cleaner.mesh, 1)) {
+        if (![PALM + 1, FINGERS + 1, TIPS + 1].includes(bone)) continue;
+        // The place on the glass right under it.
+        let [x, y] = [now.clothX, now.clothY];
+        for (let n = 0; n < 6; n++) {
+          surfaceAt(x, y, 0, q);
+          const [dx, dy, dz] = [p.x - q.px, p.y - lift - q.py, p.z - q.pz];
+          x += 1000 * (dx * (q.uy * q.nz - q.uz * q.ny) + dy * (q.uz * q.nx - q.ux * q.nz) + dz * (q.ux * q.ny - q.uy * q.nx));
+          y += 1000 * (dx * q.ux + dy * q.uy + dz * q.uz);
+        }
+        surfaceAt(x, y, 0, q);
+        least = Math.min(least, (p.x - q.px) * q.nx + (p.y - lift - q.py) * q.ny + (p.z - q.pz) * q.nz);
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
+    expect(least).toBeGreaterThan(0.004);
+  });
+
   it('puts nothing into the car: hood, glass, sides and roof', { timeout: 30000 }, () => {
     // The top of the car on a grid of 1.5 cm.
     const CELL = 0.015;
@@ -429,7 +456,7 @@ describe('the cleaner beside car and crew', () => {
           if (y < 0 || p.y < y - 0.25) continue;
           const over = p.y - cleaner.figure.lift - y;
           const key = `${hands.name} bone ${bone}${cleaner.figure.now.way > KNEEL - 0.001 ? '' : ' on the way'}`;
-          if (over < (worst.get(key)?.[0] ?? (hands === calm ? (bone === PALM + 1 ? -0.032 : -0.022) : -0.04))) worst.set(key, [over, `at ${step}: ${p.toArray().map((n) => n.toFixed(2)).join(' ')}`]);
+          if (over < (worst.get(key)?.[0] ?? (hands === calm ? -0.022 : -0.04))) worst.set(key, [over, `at ${step}: ${p.toArray().map((n) => n.toFixed(2)).join(' ')}`]);
         }
       }
     }

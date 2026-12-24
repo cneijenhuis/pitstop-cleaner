@@ -65,7 +65,8 @@ windscreen of its own; it cannot be done a second time, and after it "Next stop"
 works as in Quick Stop. After the fifth, "Result of the race" shows the average of the five and each stop's points;
 that average is the race's best. A race that is left is continued from the menu with the first stop not finished (a
 stop broken off starts again with the same windscreen; its points count once the car has been let go), and "New race"
-starts over. The course is pure logic in `src/race/course.ts`.
+starts over (a race with a finished stop is dropped only by a second tap). "Menu" on the way out of the fifth stop
+shows the race's result first. The course is pure logic in `src/race/course.ts`.
 
 ## Results
 

@@ -38,7 +38,7 @@ describe('glass shader', () => {
       clean.call(material, shader, renderer);
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${dirt}`);
     };
-    const shader = { fragmentShader: ShaderLib.physical.fragmentShader };
+    const shader = { uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader };
     material.onBeforeCompile(shader as never, undefined as never);
     const f = shader.fragmentShader;
     expect(f).toContain(dirt);

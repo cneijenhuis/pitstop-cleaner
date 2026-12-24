@@ -28,6 +28,8 @@ export const hour = {
   hourTubes: value(1),
   /** Dirt on the glass in the light of the hour. */
   hourDust: value(1),
+  /** Light that comes through cloth. */
+  hourCloth: value(1),
   hourSkyGlow: value(new Color(0, 0, 0)),
   hourClouds: value(0),
   hourCloud: value(new Color(1, 1, 1)),
@@ -51,6 +53,7 @@ export function setHour(p: LightingParams): void {
   hour.hourSunny.value = isSunny(p) ? 1 : 0;
   hour.hourTubes.value = Math.min(1, p.floodStrength / 1.6);
   hour.hourDust.value = p.dust;
+  hour.hourCloth.value = p.cloth;
   hour.hourSkyGlow.value.set(p.skyGlow);
   hour.hourClouds.value = p.clouds;
   hour.hourCloud.value.set(p.cloudColor);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DUSK, duskLighting, lightingFor } from './time-of-day.ts';
+import { HOURS } from '../race/course.ts';
+import { isSunny } from './daylight.ts';
+import { DUSK, duskLighting, lightingFor, towardsSun } from './time-of-day.ts';
 
 describe('lightingFor', () => {
   it('is deterministic', () => {
@@ -28,5 +30,55 @@ describe('lightingFor', () => {
 
   it('returns plain data only', () => {
     expect(JSON.parse(JSON.stringify(duskLighting()))).toEqual(duskLighting());
+  });
+});
+
+describe('the hours of a race', () => {
+  const [afternoon, dusk, night, dawn, noon] = HOURS.map(lightingFor);
+
+  it('has the sun where it stands at that place in June', () => {
+    const near = (hours: number, height: number, compass: number) => {
+      const [x, y, z] = lightingFor(hours).sunDirection;
+      expect((Math.asin(y) * 180) / Math.PI).toBeCloseTo(height, 0);
+      // North is -z, where the cars drive to; east is +x, where the garages are.
+      expect(((Math.atan2(x, -z) * 180) / Math.PI + 360) % 360).toBeCloseTo(compass, 0);
+    };
+    near(18, 37, 265);
+    near(21.75, 1, 304);
+    near(1.5, -18, 353);
+    near(6 + 1 / 3, 2, 56);
+    near(12.5, 60, 136);
+    expect(towardsSun(0, 90).map((v) => Math.round(v) + 0)).toEqual([1, 0, 0]);
+  });
+
+  it('lets the sun throw the shadows by day and the lamps otherwise', () => {
+    expect([afternoon, dusk, night, dawn, noon, duskLighting()].map((p) => isSunny(p!))).toEqual([true, false, false, false, true, false]);
+  });
+
+  it('has the box in the shade of the garages at dawn, and in the sun by day', () => {
+    /** How high the light passes over the edge of the garages, 4.9 m beside the car. */
+    const passes = ([x, y]: readonly number[]) => (x! > 0 ? (4.9 / x!) * y! : Infinity);
+    expect(passes(dawn!.sunDirection)).toBeLessThan(dawn!.paint.shade);
+    for (const p of [afternoon!, noon!]) expect(passes(p.sunDirection)).toBeGreaterThan(p.paint.shade);
+  });
+
+  it('has lamps, windows and headlights on when it is dark, and sparks in the stands', () => {
+    for (const dark of [dusk!, night!]) for (const day of [afternoon!, noon!]) {
+      expect(dark.paint.lamps).toBeGreaterThan(5 * day.paint.lamps);
+      expect(dark.paint.windows).toBeGreaterThan(2 * day.paint.windows);
+      expect(dark.headlights).toBeGreaterThan(2 * day.headlights);
+      expect([dark.paint.night > 0, day.paint.night]).toEqual([true, 0]);
+    }
+  });
+
+  it('changes smoothly all around the clock', () => {
+    const numbers = (hours: number) => {
+      const p = lightingFor(hours);
+      return [p.sunIntensity, p.ambientIntensity, p.floodStrength, p.exposure, ...p.paint.sky, ...p.sunDirection];
+    };
+    for (let t = 0; t < 24; t += 0.05) {
+      const [a, b] = [numbers(t), numbers(t + 0.05)];
+      a.forEach((v, i) => expect(Math.abs(v - b[i]!), `${t.toFixed(2)}: ${i}`).toBeLessThan(0.4));
+    }
   });
 });

@@ -3,11 +3,19 @@
 ## MODIFIED Requirements
 
 ### Requirement: Start menu
-After loading, a menu SHALL show over the idle pit lane: the name of the game, "Quick Stop" and "Race" with the best result of each, a sound switch and a way to the instructions. One tap on a mode SHALL start it. While a race is unfinished, it SHALL offer to continue it, naming the stop, or to start a new one. It SHALL fit 390x844, 375x667 and 844x390 without scrolling, with controls at least 44 px high, and work with touch, mouse and keyboard.
+A menu SHALL show after loading, over the idle pit lane: the name of the game, "Quick Stop" and "Race" with the best result of each, a sound switch and a way to the instructions. One tap on a mode SHALL start it. While a race is unfinished, it SHALL offer to continue it, naming the stop, or to start a new one; one with a finished stop is dropped only by a second tap. It SHALL fit 390x844, 375x667 and 844x390 unscrolled, with controls of 44 px or more, for touch, mouse and keyboard.
 
 #### Scenario: Coming back
 - **WHEN** a player opens the game again
 - **THEN** the best results of both modes are shown, and one tap starts either
+
+#### Scenario: Dropping a race
+- **WHEN** the player taps "New race" while an unfinished race has a finished stop
+- **THEN** the button asks to be tapped again, and the race is kept until a tap at least 0.4 s later
+
+#### Scenario: Nothing to lose
+- **WHEN** the unfinished race has no finished stop
+- **THEN** one tap on "New race" starts a new one
 
 #### Scenario: From the results
 - **WHEN** the player chooses "Menu" on the results screen

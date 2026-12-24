@@ -14,11 +14,15 @@ A race SHALL consist of five stops in one race of 24 hours that starts at 16:00:
 - **THEN** no time, number or gauge is on the screen, as in Quick Stop
 
 ### Requirement: Result of a race
-After the fifth stop the results of that stop SHALL lead on to the result of the race: the average of the five stops from 0 to 100, large, and the five stops with time of day and points. It SHALL say so when it is a new best. "New race" and "Menu" SHALL be offered. No grade and no red.
+After the fifth stop the results of that stop SHALL lead on to the result of the race: the average of the five stops from 0 to 100, large, and the five stops with time of day and points. It SHALL say so when it is a new best. "New race" and "Menu" SHALL be offered. Once the fifth stop counts, "Menu" on the way out of it SHALL lead to the result of the race first. No grade and no red.
 
 #### Scenario: Adding up
 - **WHEN** the stops gave 80, 90, 70, 60 and 100 points
 - **THEN** the result is 80, and all five are listed with their time of day
+
+#### Scenario: Menu after the fifth stop
+- **WHEN** the player chooses "Menu" on the results of the fifth stop, or in the pause while its car leaves
+- **THEN** the result of the race shows, and its "Menu" leads to the menu
 
 #### Scenario: On the phone
 - **WHEN** the screen is 390x844, 375x667 or 844x390

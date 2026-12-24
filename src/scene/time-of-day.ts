@@ -37,6 +37,8 @@ export interface LightingParams {
   headlights: number;
   /** How brightly dirt on the windscreen shines in the light that falls on it: daylight scatters in it. */
   dust: number;
+  /** Light that comes through the cleaner's cloth, seen from inside the car. */
+  cloth: number;
   /** The player's hands: strength of the light from above and of that from all around. */
   hands: [key: number, around: number];
   /** Light on what stands around and is drawn without real lights (see `pit/paint.ts`); linear. */
@@ -66,7 +68,7 @@ export function towardsSun(height: number, direction: number): [number, number, 
 
 const DUSK_KEY: LightingParams = {
   time: DUSK,
-  sunDirection: [-0.9, 0.06, -0.4],
+  sunDirection: [-0.9121, 0.0608, -0.4054],
   sunColor: 0xff8a50,
   sunIntensity: 0.4,
   skyTop: 0x234c86,
@@ -86,6 +88,7 @@ const DUSK_KEY: LightingParams = {
   ground: 1,
   headlights: 1,
   dust: 1,
+  cloth: 1,
   hands: [2.7, 1.5],
   paint: { sky: [0.33, 0.37, 0.46], sun: [0, 0, 0], bounce: 0, lamps: 1, glow: 1, windows: 1, night: 0, day: 0, shade: 13.4 },
 };
@@ -115,6 +118,7 @@ const KEYS: readonly LightingParams[] = [
     ground: 1,
     headlights: 1.35,
     dust: 1,
+    cloth: 0.5,
     hands: [2.5, 1.05],
     paint: { sky: [0.13, 0.155, 0.23], sun: [0, 0, 0], bounce: 0, lamps: 1.02, glow: 0.72, windows: 1.05, night: 1, day: 0, shade: 13.4 },
   },
@@ -141,6 +145,7 @@ const KEYS: readonly LightingParams[] = [
     ground: 1.25,
     headlights: 0.9,
     dust: 1.4,
+    cloth: 0.75,
     hands: [1.7, 2.4],
     paint: { sky: [0.46, 0.56, 0.74], sun: [2.6, 1.15, 0.42], bounce: 0.08, lamps: 0.26, glow: 0.3, windows: 0.8, night: 0, day: 0.55, shade: 13.4 },
   },
@@ -167,6 +172,7 @@ const KEYS: readonly LightingParams[] = [
     ground: 0.78,
     headlights: 0.35,
     dust: 1.5,
+    cloth: 1.15,
     hands: [3.4, 1.9],
     paint: { sky: [0.5, 0.6, 0.78], sun: [1.9, 1.84, 1.7], bounce: 0.35, lamps: 0.04, glow: 0, windows: 0.32, night: 0, day: 1, shade: 3 },
   },
@@ -193,6 +199,7 @@ const KEYS: readonly LightingParams[] = [
     ground: 1,
     headlights: 0.5,
     dust: 1.7,
+    cloth: 1.1,
     hands: [3.2, 1.7],
     paint: { sky: [0.44, 0.5, 0.62], sun: [1.75, 1.42, 0.98], bounce: 0.3, lamps: 0.08, glow: 0, windows: 0.4, night: 0, day: 1, shade: 13.4 },
   },
@@ -220,6 +227,7 @@ const KEYS: readonly LightingParams[] = [
     ground: 1,
     headlights: 1.2,
     dust: 1,
+    cloth: 0.75,
     hands: [2.6, 1.25],
     paint: { sky: [0.19, 0.19, 0.27], sun: [0.9, 0.3, 0.1], bounce: 0, lamps: 1.02, glow: 0.8, windows: 1.05, night: 0.45, day: 0, shade: 13.4 },
   },

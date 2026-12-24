@@ -59,7 +59,8 @@ export function advance(flow: Flow, event: FlowEvent): { flow: Flow; effect: Eff
       if (screen !== 'results' || !racing) break;
       return to('card', 'card');
     case 'total':
-      if (screen !== 'results' || !racing) break;
+      // From the pause too: "Menu" while the car of the last stop leaves.
+      if ((screen !== 'results' && screen !== 'paused') || !racing) break;
       return to('total', 'clear');
     case 'pause':
     case 'hidden':

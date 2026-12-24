@@ -2,6 +2,7 @@ import { CylinderGeometry, Group, PlaneGeometry } from 'three';
 import type { BufferGeometry, MeshStandardMaterial } from 'three';
 import { boneMesh, setBone } from './bones.ts';
 import { CLOTH_BONES, CLOTH_REACH } from './cleaner-pose.ts';
+import { litCloth, markUnderside } from './cloth-light.ts';
 import type { Recording } from '../replay/recording.ts';
 import { cleanerTrack } from './cleaner-track.ts';
 import type { CleanerMoves } from './cleaner-moves.ts';
@@ -21,7 +22,7 @@ import { SPRAY_RADIUS } from '../tools/values.ts';
  * light shoulders, the bottle and the yellow cloth. One mesh; it is not visible unless a replay shows it.
  */
 
-export const CLEANER: Person = { kit: 0, large: 1, broad: 1, helmet: 'full', shell: 2, cape: true };
+export const CLEANER: Person = { kit: 0, large: 1, broad: 1, helmet: 'full', shell: 2, cape: true, flatThumb: true };
 export const BOTTLE = BODY_BONES;
 export const TRIGGER = BOTTLE + 1;
 export const CLOTH = TRIGGER + 1;
@@ -48,9 +49,12 @@ const triggerGeometry = (): BufferGeometry[] => [
   colored(limb([0.02, -0.0405, 0], [0.0385, -0.048, 0], 0.005, 6), ACCENT),
 ];
 
+/** Half the width of the cloth (m). */
+const HALF = 0.096;
+
 /** A folded cloth lying at y = 0, two sheets with a wavy edge between them; `n` faces along each side. */
 function clothGeometry(n: number): BufferGeometry[] {
-  const half = 0.096;
+  const half = HALF;
   const sheet = (top: boolean): BufferGeometry => {
     const g = new PlaneGeometry(2 * half, 2 * half, n, n).rotateX(top ? -Math.PI / 2 : Math.PI / 2);
     const p = g.getAttribute('position');
@@ -60,7 +64,7 @@ function clothGeometry(n: number): BufferGeometry[] {
       // Rounded corners and an edge that is not straight.
       const pull = 1 - 0.09 * (x * z) ** 2 + 0.03 * Math.sin(7 * x + 2 * z) * edge ** 3 - 0.025 * Math.sin(6 * z - 3 * x) * edge ** 3;
       const fold = 0.0035 * Math.sin(5 * x + 3.5 * z) + 0.003 * Math.sin(8 * z - 4 * x + 1);
-      p.setXYZ(i, x * pull * half, top ? (edge > 0.99 ? 0 : 0.013 + fold) : edge > 0.99 ? 0  : -0.004, z * pull * half);
+      p.setXYZ(i, x * pull * half, top ? (edge > 0.99 ? 0 : 0.013 + fold) : edge > 0.99 ? 0 : -0.004, z * pull * half);
     }
     g.computeVertexNormals();
     return colored(g, top ? ACCENT : 0xffd070);
@@ -75,7 +79,7 @@ export interface Playing {
   readonly recording: Recording;
 }
 
-/** `material`: that of the crew. */
+/** `material`: that of the crew, of which he gets a copy for the light through his cloth. */
 export function createCleaner(material: MeshStandardMaterial) {
   const shape = new Shape();
   addBody(shape, 0, CLEANER);
@@ -96,7 +100,8 @@ export function createCleaner(material: MeshStandardMaterial) {
   shape.part(colored(new CylinderGeometry(0.07, 0.07, 0.004, 8).translate(0, 0.006, 0), ACCENT), CLOTH + 4);
   const origins = [...BODY_ORIGINS, [0, 0, 0], [0, 0, 0], ...Array.from({ length: CLOTH_BONES }, (_, k) => [((k % 3) - 1) * CLOTH_REACH, 0, (Math.floor(k / 3) - 1) * CLOTH_REACH])] as (readonly [number, number, number])[];
   const { geometry, seen } = shape.build();
-  const { mesh, bones } = boneMesh('cleaner', geometry, material, origins);
+  markUnderside(geometry, CLOTH, HALF);
+  const { mesh, bones } = boneMesh('cleaner', geometry, litCloth(material), origins);
   geometry.setDrawRange(0, seen);
   const all = geometry.index!.count;
   mesh.onBeforeShadow = () => geometry.setDrawRange(seen, all - seen);
