@@ -3,7 +3,7 @@ import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { stopPlan, carLift, DROOP, touchdown, PAT_EVERY, PAT_FIRST, PAT_SECOND } from '../round/stop-plan.ts';
 import { limiterCurve, CEILING } from './balance.ts';
-import { crewCues } from './crew-cues.ts';
+import { crewCues, PAT_CUE } from './crew-cues.ts';
 import { firingHz, FIRING_MOST, MOTORS } from './motors.ts';
 import { motorParts } from './motor-voice.ts';
 import { ownEngine } from './own-car.ts';
@@ -13,7 +13,9 @@ import { clank, clunk, fuel, gun, knock, putDown, starter, thud } from './sample
 import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, trafficSchedule } from './schedule.ts';
 import { LATE, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
+import { GARAGE, TRACK } from '../sides.ts';
 import { mechanicKeys } from '../scene/crew-plan.ts';
+import { standingPose } from '../camera/pose.ts';
 
 const take = <T>(next: () => T, n: number) => Array.from({ length: n }, next);
 
@@ -95,10 +97,23 @@ describe('a passing car', () => {
     expect(pan(2, Math.PI)).toBeLessThan(-0.6);
   });
 
-  it('places the straight on the left and the garages on the right of someone facing +z', () => {
-    expect(sidePan(1, 0)).toBeLessThan(0);
-    expect(sidePan(-1, 0)).toBeGreaterThan(0);
-    expect(sidePan(1, Math.PI)).toBeGreaterThan(0);
+  it('is heard from the right as it goes by, by someone who stands before the car and faces it', () => {
+    const { along, abeam } = place(70, 0);
+    const facing = standingPose(390 / 844).yaw;
+    expect(straightPan(along, abeam, facing)).toBeGreaterThan(0.3);
+    expect(straightPan(along, abeam, facing + Math.PI)).toBeLessThan(-0.3);
+  });
+
+  it('places the straight on the right and the garages on the left of someone facing +z', () => {
+    for (const yaw of [0, standingPose(390 / 844).yaw]) {
+      expect(sidePan(TRACK, yaw)).toBeGreaterThan(0.4);
+      expect(sidePan(GARAGE, yaw)).toBeLessThan(-0.4);
+    }
+    expect(sidePan(TRACK, Math.PI)).toBeLessThan(0);
+    expect(PAT_CUE.place.x * GARAGE).toBeGreaterThan(0);
+    const { fuel } = stopPlan(30);
+    const refuel = crewCues(stopPlan(30)).lasting.find((c) => c.from === fuel.from)!;
+    expect(panAt(refuel.place.x, refuel.place.z, 0)).toBeLessThan(-0.4);
     expect(panAt(5, 0, 0)).toBeLessThan(-0.8);
     expect(panAt(0, 5, 0)).toBeCloseTo(0);
   });

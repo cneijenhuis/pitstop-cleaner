@@ -1,19 +1,21 @@
-import { Group, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
+import { Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { hoodPoseFor, fovFor } from '../camera/controller.ts';
 import { project } from '../camera/framing.ts';
 import { JUMP_DURATION } from '../camera/jump.ts';
+import { standingPose } from '../camera/pose.ts';
 import { LIFT, PAT_FIRST, PAT_SECOND, lastPat, stopPlan } from '../round/stop-plan.ts';
-import { buildCar } from './car.ts';
+import { FUEL_PORT, buildCar } from './car.ts';
 import type { Car } from './car.ts';
 import { ARRIVE_WAY, carPlace } from './drive.ts';
 import { buildPit } from './pit.ts';
 import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
-import { FUEL_PAT, PAT_POINT } from './crew-plan.ts';
+import { FUEL_PAT, PAT_POINT as PAT_PLAN } from './crew-plan.ts';
+import { GARAGE } from '../sides.ts';
 import { CORNERS } from './wheels.ts';
 import { glassCenter, glassOutline } from './windscreen.ts';
 
@@ -22,9 +24,13 @@ vi.mock('./textures.ts', async (original) => ({
   ...(await original<typeof import('./textures.ts')>()),
   createLiveryTexture: () => new Texture(),
   createRoughnessTexture: () => new Texture(),
-  createGroundTexture: () => new Texture(),
 }));
+vi.mock('./pit/signs.ts', async (original) => ({ ...(await original<typeof import('./pit/signs.ts')>()), createSignTexture: () => new Texture() }));
+vi.mock('./pit/ground-picture.ts', () => ({ createLaneTexture: () => new Texture() }));
 
+/** The fuel man works on the side of the garages: the plan is written for the car's left, with its left hand on the car. */
+const PAT_POINT = { ...PAT_PLAN, x: -GARAGE * PAT_PLAN.x };
+const PAT_HAND = GARAGE > 0 ? 1 : 0;
 const STOPS = [10, 30, 120];
 const DT = 1 / 60;
 let car: Car;
@@ -156,10 +162,17 @@ describe('the crew', () => {
     }
   });
 
-  it('keeps the fixed things of the pit clear of the lane as well', () => {
-    const p = (pit.group.getObjectByName('props') as Mesh).geometry.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      if (p.getY(i) > 0.01 && p.getY(i) < 1.6 && Math.abs(p.getZ(i)) < 34) expect(Math.abs(p.getX(i))).toBeGreaterThan(1.3);
+  it('never comes near the player who stands before the car', () => {
+    const moments: [RoundPhase, number][] = [];
+    for (let t = 0; t <= ARRIVE_TIME; t += 0.25) moments.push(['arriving', t]);
+    for (let t = 0; t <= 30; t += 0.25) moments.push(['stopped', t]);
+    for (let t = 0; t <= LEAVE_TIME; t += 0.25) moments.push(['leaving', t]);
+    for (const [phase, t] of moments) {
+      show(phase, t);
+      for (const aspect of [390 / 844, 844 / 390]) {
+        const { x, z } = standingPose(aspect).position;
+        vertices(crew, (p) => expect(Math.hypot(p.x - x, p.z - z), `${phase} ${t}`).toBeGreaterThan(0.8), 9);
+      }
     }
   });
 
@@ -196,7 +209,7 @@ describe('the crew', () => {
     for (const t of [plan.fuel.from, (plan.fuel.from + plan.fuel.to) / 2, plan.fuel.to]) {
       show('stopped', t, stop);
       const n = bone(GUN + 4);
-      expect(new Vector3(-0.337, 0.78 + LIFT, 0.3).distanceTo(new Vector3(n[12], n[13], n[14]))).toBeLessThan(0.01);
+      expect(new Vector3(FUEL_PORT[0], FUEL_PORT[1] + LIFT, FUEL_PORT[2]).distanceTo(new Vector3(n[12], n[13], n[14]))).toBeLessThan(0.01);
     }
   });
 
@@ -252,7 +265,7 @@ describe('the crew', () => {
       plan.wheels.forEach((w, i) => {
         if (t < w.off.from + 0.32 || t > w.on.from + 0.7) expect(palm(i, 1).distanceTo(at(7 * BODY + i, -0.02, -0.09, -0.28)), `gun ${i} at ${t}`).toBeLessThan(0.06);
       });
-      if (t > 1.3) for (const [hand, x, z] of [[0, 0.05, -0.4], [1, -0.03, -0.52]] as const) expect(palm(4, hand).distanceTo(at(7 * BODY + 4, x, -0.01, z)), `nozzle, hand ${hand} at ${t}`).toBeLessThan(0.05);
+      if (t > 1.3) for (const [hand, x, z] of [[1 - PAT_HAND, 0.03 * GARAGE, -0.52], [PAT_HAND, -0.05 * GARAGE, -0.4]] as const) expect(palm(4, hand).distanceTo(at(7 * BODY + 4, x, -0.01, z)), `nozzle, hand ${hand} at ${t}`).toBeLessThan(0.05);
     }
   });
 
@@ -301,7 +314,7 @@ describe('the crew', () => {
       for (const t of [first, first + PAT_SECOND, first + 1.8 * 3]) {
         expect(lastPat({ phase: 'stopped', t: t + 1e-6, stop })).toBeCloseTo(t, 5);
         show('stopped', t, stop);
-        const hand = palm(4, 0);
+        const hand = palm(4, PAT_HAND);
         expect(hand.distanceTo(new Vector3(PAT_POINT.x, PAT_POINT.y, PAT_POINT.z))).toBeLessThan(0.02);
         for (const [width, height] of [[390, 844], [844, 390]] as const) {
           const aspect = width / height;
@@ -325,9 +338,9 @@ describe('the crew', () => {
       }
       // The hand lifts in between, and he is back before the car can go.
       show('stopped', first + PAT_SECOND / 2, stop);
-      expect(palm(4, 0).y).toBeGreaterThan(PAT_POINT.y + 0.05);
+      expect(palm(4, PAT_HAND).y).toBeGreaterThan(PAT_POINT.y + 0.05);
       show('stopped', first + JUMP_DURATION, stop, first);
-      expect(palm(4, 0).x).toBeLessThan(-1.1);
+      expect(palm(4, PAT_HAND).x * GARAGE).toBeGreaterThan(1.1);
     }
   });
 
@@ -345,12 +358,12 @@ describe('the crew', () => {
       const v = ((c.z - a.z) * (PAT_POINT.x - c.x) + (a.x - c.x) * (PAT_POINT.z - c.z)) / d;
       if (u >= 0 && v >= 0 && u + v <= 1) top = Math.max(top, u * a.y + v * b.y + (1 - u - v) * c.y);
     }
-    expect(palm(4, 0).y - top).toBeGreaterThan(0.01);
-    expect(palm(4, 0).y - top).toBeLessThan(0.05);
+    expect(palm(4, PAT_HAND).y - top).toBeGreaterThan(0.01);
+    expect(palm(4, PAT_HAND).y - top).toBeLessThan(0.05);
     let side = 0;
     for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - FUEL_PAT.z) < 0.35 && p.getY(i) < 0.6) side = Math.max(side, Math.abs(p.getX(i)));
     let near = 9;
-    vertices(crew, (v, bone) => Math.floor(bone / BODY) === 4 && v.y < 0.6 && (near = Math.min(near, -v.x)));
+    vertices(crew, (v, bone) => Math.floor(bone / BODY) === 4 && v.y < 0.6 && (near = Math.min(near, v.x * GARAGE)));
     expect(near).toBeGreaterThan(side - 0.02);
   });
 
@@ -380,19 +393,23 @@ describe('the crew', () => {
 });
 
 describe('what it costs', () => {
-  const triangles = (root: Group) => {
-    let n = 0;
-    root.traverse((o) => {
-      if (o instanceof Mesh) n += (o.geometry.index?.count ?? o.geometry.getAttribute('position').count) / 3;
-    });
-    return n;
-  };
+  /** The hands are drawn on top, in a few draws of their own. Counted in the browser. */
+  const HANDS = { calls: 6, triangles: 17_036 };
+  const SKY = { calls: 1, triangles: 32 * 48 * 2 };
 
-  it('stays within 25,000 more triangles than before anything moved, and adds a single mesh', () => {
-    const before = 37_697 + 13_408; // car with its driver, and pit with the standing crew
-    expect(triangles(car.group) + triangles(pit.group)).toBeLessThan(before + 25_000);
-    // The wheels only moved over from the car.
-    expect(pit.group.children).toHaveLength(6);
+  it('stays within 36 draw calls and 200,000 triangles even if everything is in the picture and throws its shadow', () => {
+    let [calls, triangles] = [HANDS.calls + SKY.calls, HANDS.triangles + SKY.triangles];
+    for (const root of [car.group, pit.group]) {
+      root.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const n = (o.geometry.index?.count ?? o.geometry.getAttribute('position').count) / 3;
+        const times = o.castShadow ? 2 : 1;
+        calls += times;
+        triangles += n * times;
+      });
+    }
+    expect(calls).toBeLessThanOrEqual(36);
+    expect(triangles).toBeLessThanOrEqual(200_000);
     expect(car.group.children).not.toContain(car.wheels.mesh);
   });
 

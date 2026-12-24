@@ -1,12 +1,13 @@
 /*
- * The constant bed: the crowd in the grandstand across the main straight (+x), work and murmur from the
- * garages (-x), and single events from both, after the schedule.
+ * The constant bed: the crowd in the grandstand across the main straight, work and murmur from the
+ * garages, and single events from both, after the schedule.
  */
 import { mulberry32 } from '../dirt/random.ts';
 import { buffer, filter, gain, loop, panner, release } from './nodes.ts';
 import { clank, gun, putDown } from './samples.ts';
 import { eventSchedule } from './schedule.ts';
 import type { PitEvent } from './schedule.ts';
+import { GARAGE, TRACK } from '../sides.ts';
 import { sidePan } from './stereo.ts';
 
 /** Events and wandering are planned this far ahead (s). */
@@ -41,7 +42,7 @@ export class Background {
       return p.input;
     };
     // The crowd, muffled by its distance.
-    const stand = filter(ctx, 'lowpass', 2500, 0.7, side(1));
+    const stand = filter(ctx, 'lowpass', 2500, 0.7, side(TRACK));
     this.crowd = CROWD.map(([hz, q, rate, base], i) => {
       const level = gain(ctx, base, stand);
       // A crowd is never even: each band surges on its own.
@@ -53,7 +54,7 @@ export class Background {
     });
 
     // The garages: a low hum, and murmur that rises and falls like talk without words.
-    const garage = side(-1);
+    const garage = side(GARAGE);
     loop(ctx, noise, filter(ctx, 'lowpass', 260, 0.7, gain(ctx, 0.3, garage)), 0.77, 5, start);
     for (const [hz, base, pace, offset] of [[560, 0.2, 0.00016, 3], [1350, 0.09, 0.00021, 7]] as const) {
       const talk = gain(ctx, base, garage);
@@ -62,7 +63,7 @@ export class Background {
     }
 
     // Events come muffled, with a short echo off the garage walls.
-    const thrown = side(-1);
+    const thrown = side(GARAGE);
     const muffle = filter(ctx, 'lowpass', 2400, 0.7, thrown);
     const echo = ctx.createDelay(0.5);
     echo.delayTime.value = 0.13;

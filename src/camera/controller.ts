@@ -161,7 +161,8 @@ export class CameraController {
    */
   watch(z: number, t: number): void {
     const { x, z: from } = this.standing.position;
-    const towards = (at: number) => Math.atan2(STAND_TARGET.x - x, at - from);
+    /** Direction of the middle of the lane it comes along. */
+    const towards = (at: number) => Math.atan2(-x, at - from);
     const narrow = Math.min(1, Math.max(0, 1 - this.aspect) / 0.5);
     this.lead = z > 0 && narrow > 0 ? (towards(STAND_TARGET.z) - towards(STAND_TARGET.z + z)) * WATCH * narrow * smoothstep(Math.min(1, t / WATCH_TIME)) : 0;
   }

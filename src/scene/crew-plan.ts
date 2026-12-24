@@ -2,6 +2,7 @@ import { WHEEL_DOWN, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { CHANNELS, HAND, HIP, LEAN, LOOK, SIDE, STEP, TWIST } from './crew-body.ts';
 import { CORNERS, facing } from './wheels.ts';
+import { TRACK } from '../sides.ts';
 
 /*
  * What each crew member does when: a list of keys per figure, made from the timetable of the stop. Between two
@@ -90,10 +91,12 @@ const ASIDE = 0.12;
 export const REACH = 0.62;
 /**
  * Along the car, against the wheel's place: while they wait, and at work. The one on the player's side keeps to
- * the rear, so that the nose and the windscreen can be seen past him.
+ * the rear, so that the nose and the windscreen can be seen past him. In the order: front and rear on the far
+ * side, then on the player's.
  */
-const WAIT_Z = [0.1, 0.85, -0.05, 0.25];
-const WORK_Z = [0.03, 0.2, -0.04, 0.05];
+const WAIT_Z = [0.1, -0.05, 0.72, 0.25];
+const WORK_Z = [0.03, -0.04, 0.1, 0.05];
+const seat = (corner: number) => (corner >> 1) + (CORNERS[corner]!.side === TRACK ? 2 : 0);
 
 /** Where a figure stands that turns to a wheel on the ground; `end`: 1 towards the rear of the car. */
 export const besideWheel = (corner: number, end: 1 | -1) => {
@@ -124,9 +127,9 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   const { axle, side } = CORNERS[corner]!;
   const w = plan.wheels[corner]!;
   const base = facing(side);
-  const waiting = { x: side * WAIT_X, z: axle.z + WAIT_Z[corner]!, yaw: base };
-  const aim = side * Math.atan2(-WORK_Z[corner]!, WORK_X - axle.x);
-  const working = { x: side * WORK_X, z: axle.z + WORK_Z[corner]!, yaw: base + aim };
+  const waiting = { x: side * WAIT_X, z: axle.z + WAIT_Z[seat(corner)]!, yaw: base };
+  const aim = side * Math.atan2(-WORK_Z[seat(corner)]!, WORK_X - axle.x);
+  const working = { x: side * WORK_X, z: axle.z + WORK_Z[seat(corner)]!, yaw: base + aim };
   const { keys, add } = track({ t: 0, ...waiting, pose: 'stand', left: 'gun', right: 'gun', gun: 'carry', old: 'car', new: 'flat', nozzle: 'carry', rub: 0 });
 
   /** One small job after the other from one time to another, each at a pace of his own. */
@@ -182,11 +185,14 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   return keys;
 }
 
-/** The fuel man, to the left of the car beside its door. What he does once all is done follows from the round. */
+/*
+ * The fuel man, beside the door of the car. Written as if the garages were on the left of the car (-x); `crew.ts`
+ * turns him over if they are not. What he does once all is done follows from the round.
+ */
 export const FUEL_WAIT = { x: -1.75, z: 0.05, yaw: Math.PI / 2 };
 const FUEL_WORK = { x: -1.2, z: 0.01, yaw: Math.PI / 2 - 0.25 };
 /** Where he pats the car: he stands beside the windscreen, and his palm meets the edge of the roof. */
-export const FUEL_PAT = { x: -1.15, z: -0.36, yaw: Math.PI / 2 };
+export const FUEL_PAT = { x: -1.16, z: -0.36, yaw: Math.PI / 2 };
 export const PAT_POINT = { x: -0.34, y: 0.82, z: -0.58 };
 
 export function fuelKeys(plan: StopPlan): Key[] {

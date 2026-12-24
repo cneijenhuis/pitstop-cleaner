@@ -9,6 +9,7 @@ import { PressTracker, classifyPress } from './pointer.ts';
 import { hoodPoseFor } from './controller.ts';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HEIGHT, HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
 import { stumbled } from './stumble.ts';
+import { TRACK } from '../sides.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 
 describe('standing pose', () => {
@@ -25,7 +26,7 @@ describe('standing pose', () => {
 
   it.each(sizes)('stays half a metre clear of the car’s path at %ix%i, stumbling included', (w, h) => {
     // The car drives straight along z, so only the distance to the side counts.
-    for (let i = 0; i <= 20; i++) expect(stumbled(standingPose(w / h), i / 20).position.x - CAR_HALF_WIDTH).toBeGreaterThan(0.5);
+    for (let i = 0; i <= 20; i++) expect(TRACK * stumbled(standingPose(w / h), i / 20).position.x - CAR_HALF_WIDTH).toBeGreaterThan(0.5);
   });
 
   it('stands further back on narrow screens at the same eye height', () => {

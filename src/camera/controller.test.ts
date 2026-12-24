@@ -3,11 +3,12 @@ import { CameraController, fovFor, hoodPoseFor } from './controller.ts';
 import { spanOf } from './framing.ts';
 import { JUMP_DURATION } from './jump.ts';
 import { MAX_YAW } from './look.ts';
-import { DEG } from './math.ts';
+import { DEG, directionOf } from './math.ts';
 import { standingPose } from './pose.ts';
 import { hoodSection } from '../scene/hood.ts';
 import { topAt } from '../scene/loft.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
+import { GARAGE } from '../sides.ts';
 
 const glass = { outline: glassOutline(), center: glassCenter() };
 const STEP = 1 / 60;
@@ -131,18 +132,20 @@ describe('CameraController', () => {
     const rest = standingPose();
     c.update(STEP);
     let low = 1.7;
-    let near = Infinity;
+    let forward = 0;
+    const ahead = directionOf(rest.yaw, 0);
     for (let i = 0; i <= 60; i++) {
       c.follow({ at: 'standing', stumble: i < 60 ? i / 60 : null });
       c.update(STEP);
       const { position, yaw } = c.view;
       expect(yaw).toBe(rest.yaw);
       low = Math.min(low, position.y);
-      near = Math.min(near, Math.abs(position.x));
+      forward = Math.max(forward, (position.x - rest.position.x) * ahead.x + (position.z - rest.position.z) * ahead.z);
     }
     expect(rest.position.y - low).toBeGreaterThan(0.15);
     expect(rest.position.y - low).toBeLessThan(0.3);
-    expect(rest.position.x - near).toBeGreaterThan(0.1);
+    expect(forward).toBeGreaterThan(0.25);
+    expect(ahead.x * GARAGE).toBeGreaterThan(0.2); // towards the car
     expect(c.view.position.y).toBeCloseTo(rest.position.y, 1);
     expect(c.view.pitch).toBeCloseTo(rest.pitch, 6);
   });

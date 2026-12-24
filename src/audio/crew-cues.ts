@@ -4,6 +4,7 @@
  */
 import { touchdown, WHEEL_DOWN, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
+import { GARAGE } from '../sides.ts';
 
 export type Shot = 'clunk' | 'thud' | 'knock' | 'starter';
 export type Lasting = 'liftUp' | 'liftDown' | 'gun' | 'fuel';
@@ -41,10 +42,10 @@ export const WHEEL_PLACES: readonly Place[] = [
 export const GUN_RATES = [1, 1.09, 0.91, 1.17];
 
 const MIDDLE: Place = { x: 0, z: 0 };
-const FUEL_AT: Place = { x: -0.9, z: 0.6 };
+const FUEL_AT: Place = { x: GARAGE * 0.9, z: 0.6 };
 
 /** The fuel man's hand on the car, dull; when, only the round knows (see `lastPat`). */
-export const PAT_CUE: ShotCue = { at: 0, sound: 'thud', level: 0.55, place: { x: -0.4, z: -0.5 }, rate: 1.7 };
+export const PAT_CUE: ShotCue = { at: 0, sound: 'thud', level: 0.55, place: { x: GARAGE * 0.4, z: -0.5 }, rate: 1.7 };
 
 export function crewCues(plan: StopPlan): { shots: ShotCue[]; lasting: LastingCue[] } {
   const shots: ShotCue[] = [];

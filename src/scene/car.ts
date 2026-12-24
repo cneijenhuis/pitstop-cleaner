@@ -24,6 +24,7 @@ import type { LoftStation, P2, Section } from './loft.ts';
 import { PANELS, createLiveryTexture, createRoughnessTexture, panelUv, swatchUv } from './textures.ts';
 import type { Panel, PanelName, SideGirth, Swatch } from './textures.ts';
 import { FRONT_AXLE, REAR_AXLE, buildWheels, hub } from './wheels.ts';
+import { GARAGE } from '../sides.ts';
 import type { Wheels } from './wheels.ts';
 import {
   GLASS,
@@ -44,8 +45,8 @@ import {
 const LAMP_BOOST = 2.4;
 
 /** Where the fuel nozzle meets the car: its left flank behind the door, and the outward direction there. */
-export const FUEL_PORT: [number, number, number] = [-0.337, 0.78, 0.3];
-const FUEL_PORT_NORMAL: [number, number, number] = [-0.86, 0.49, 0.13];
+export const FUEL_PORT: [number, number, number] = [GARAGE * 0.337, 0.78, 0.3];
+const FUEL_PORT_NORMAL: [number, number, number] = [GARAGE * 0.86, 0.49, 0.13];
 
 const CARBON = 0x15181a;
 const TEAL_DARK = 0x0a4a52;
@@ -747,7 +748,7 @@ function trimParts(): BufferGeometry[] {
     parts.push(trim(box(0.07, 0.3, 0.05, at(0.9), 0.4, TAIL_Z - 0.03), CARBON));
     parts.push(...hub(FRONT_AXLE, s), ...hub(REAR_AXLE, s));
   }
-  // Fuel filler: a dark ring in the left flank.
+  // Fuel filler: a dark ring in the flank towards the garages.
   const port = (d: number) => FUEL_PORT.map((v, i) => v + (FUEL_PORT_NORMAL[i] as number) * d) as [number, number, number];
   parts.push(trim(limb(port(-0.015), port(0.014), 0.06, 16), WELL));
   // Scoop opening: a dark rounded slot.

@@ -1,7 +1,9 @@
 /*
- * Where a sound is heard between left (-1) and right (1). World: the pit wall and behind it the main straight
- * towards +x, the garages towards -x. Yaw as in camera/math.ts: forward is (-sin yaw, cos yaw). Pure.
+ * Where a sound is heard between left (-1) and right (1). World as in sides.ts: the pit wall
+ * and behind it the main straight on one side of the car, the garages on the other. Yaw as in camera/math.ts:
+ * forward is (-sin yaw, cos yaw). Pure.
  */
+import { TRACK } from '../sides.ts';
 
 const clamp = (v: number) => Math.min(1, Math.max(-1, v));
 
@@ -14,7 +16,7 @@ export function panAt(dx: number, dz: number, yaw: number, near = 0.5): number {
   return clamp((0.9 * (rightX(yaw) * dx + rightZ(yaw) * dz)) / Math.hypot(dx, dz, near));
 }
 
-/** The side of something far off towards +x (1) or -x (-1). */
+/** The side of something far off towards +x (1) or -x (-1): `TRACK` or `GARAGE`. */
 export function sidePan(side: number, yaw: number): number {
   return clamp(0.55 * rightX(yaw) * side);
 }
@@ -26,5 +28,5 @@ export function sidePan(side: number, yaw: number): number {
  * left. `abeam` (0 to 1) is how much it is level with the player: then it leans towards the straight.
  */
 export function straightPan(along: number, abeam: number, yaw: number): number {
-  return clamp(-Math.sin(yaw + Math.PI / 3) * along + 0.3 * rightX(yaw) * abeam);
+  return clamp(-Math.sin(yaw + Math.PI / 3) * along + 0.45 * rightX(yaw) * TRACK * abeam);
 }

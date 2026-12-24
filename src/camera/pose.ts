@@ -1,4 +1,5 @@
 import type { Vec3 } from './math.ts';
+import { TRACK } from '../sides.ts';
 import { DEG, directionOf } from './math.ts';
 
 export interface Pose {
@@ -14,10 +15,10 @@ export const CAR_HALF_WIDTH = 0.95;
 export const CAR_HALF_LENGTH = 2.39;
 export const CAR_HEIGHT = 1.1;
 
-/** Where the standing player looks at: the car, a little towards the way it comes from. */
-export const STAND_TARGET: Vec3 = { x: 0, y: 0.3, z: -0.9 };
+/** Where the standing player looks at: past the car on the side of the lane, so that both sides of the pit show. */
+export const STAND_TARGET: Vec3 = { x: TRACK * 0.3, y: 0.95, z: -0.9 };
 /** Beside the car's path, ahead of where the nose stops. */
-export const STAND_POSITION: Vec3 = { x: 2.3, y: EYE_HEIGHT, z: -4.5 };
+export const STAND_POSITION: Vec3 = { x: TRACK * 1.6, y: EYE_HEIGHT, z: -4.8 };
 
 /**
  * The resting standing pose: eye height, well clear of the lane the car drives in, facing where it stops. On
@@ -25,7 +26,7 @@ export const STAND_POSITION: Vec3 = { x: 2.3, y: EYE_HEIGHT, z: -4.5 };
  * whole car still fits the width.
  */
 export function standingPose(aspect = 1): Pose {
-  const position = { ...STAND_POSITION, z: STAND_POSITION.z - Math.max(0, 1 - aspect) * 2 };
+  const position = { ...STAND_POSITION, z: STAND_POSITION.z - Math.max(0, 1 - aspect) * 2.6 };
   const dx = STAND_TARGET.x - position.x;
   const dy = STAND_TARGET.y - position.y;
   const dz = STAND_TARGET.z - position.z;

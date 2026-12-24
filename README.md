@@ -86,10 +86,17 @@ for the departure. All of it steps back a little while a tool is used.
   (named imports only, so it tree-shakes). Reports draw calls for the `?debug` readout.
 - `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
   vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
-  UVs: u left to right and v bottom to top as seen from the hood), `pit.ts` (ground, pit wall, garage front,
-  masts, gantry, fuel rig, and the lane on to both sides), `lighting.ts` (light rig, sky dome, PMREM reflection map),
+  UVs: u left to right and v bottom to top as seen from the hood), `lighting.ts` (light rig, sky dome, PMREM reflection map),
   `time-of-day.ts` (pure `lightingFor(hours)`; only dusk, 20.5 h, is used), `textures.ts` (canvas
-  livery and ground markings), `geo.ts` (loft and merge helpers).
+  livery), `geo.ts` (loft and merge helpers).
+- `src/sides.ts`: which side the garages are on (`GARAGE`, on the car's right) and which the lane, the pit wall and the main
+  straight (`TRACK`). The fuel port, the fuel man, the player's place, lights and the direction of sounds follow it.
+- `src/scene/pit.ts` and `src/scene/pit/`: the pit lane at dusk, modelled on photographs of a famous one, with invented names only.
+  `layout.ts` (lines and edges), `ground.ts` and `ground-picture.ts` (concrete, painted band and lane: one picture per 15 m, and
+  the light of the lamps as a light map), `garages.ts` (garages, gallery, grandstand roof), `workplace.ts` (trusses, booms,
+  boards, neighbouring crews), `track.ts` (wall, stands, straight), `signs.ts` (one picture with all signs, windows and
+  spectators) and `paint.ts`, which works out the light on everything beforehand: apart from the ground, nothing around the
+  box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: the way of the car), `headlights.ts`, `wheels.ts`
   (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop),
   `crew.ts` (figures, guns, wheels in their hands, hose), `crew-body.ts` (figure and joints) and `bones.ts` (many moving parts in

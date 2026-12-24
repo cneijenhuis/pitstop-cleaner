@@ -1,0 +1,372 @@
+import type { CanvasTexture } from 'three';
+import { mulberry32 } from '../../dirt/random.ts';
+import { canvas, finish } from '../textures.ts';
+
+/*
+ * One picture with everything in the pit lane that is flat and has writing, windows or people on it. All names are
+ * invented. Lines that would shimmer from afar are left out or drawn soft.
+ */
+
+export const SIGN_SIZE = 2048;
+
+/** Where each picture lies: x, y, width and height in pixels from the upper left corner. */
+export const SIGNS = {
+  /** 20 m of the gallery front: windows, the green band with its name, windows. */
+  upper: [0, 0, 2048, 124],
+  banner: [0, 132, 2048, 136],
+  lower: [0, 276, 2048, 124],
+  /** 10 m of boards along the pit wall and the track. */
+  wallGreen: [0, 408, 1024, 104],
+  wallWhite: [1024, 408, 1024, 104],
+  /** 12 m of the edge of a grandstand roof. */
+  edgeWhite: [0, 520, 1024, 64],
+  edgeBlue: [1024, 520, 1024, 64],
+  team0: [0, 592, 504, 96],
+  team1: [512, 592, 504, 96],
+  team2: [1024, 592, 504, 96],
+  team3: [1536, 592, 504, 96],
+  board0: [0, 696, 248, 80],
+  board1: [256, 696, 248, 80],
+  board2: [512, 696, 248, 80],
+  board3: [768, 696, 248, 80],
+  board4: [1024, 696, 248, 80],
+  board5: [1280, 696, 248, 80],
+  board6: [1536, 696, 248, 80],
+  board7: [1792, 696, 248, 80],
+  /** 20 m of seats with people: over the garages, and on the far side. */
+  crowd: [0, 784, 1016, 500],
+  farCrowd: [0, 1292, 1016, 380],
+  /** 12 m of the roof over the garages from below; its front edge is at the bottom. */
+  soffit: [1024, 784, 1016, 760],
+  room0: [1024, 1552, 248, 248],
+  room1: [1280, 1552, 248, 248],
+  room2: [1536, 1552, 248, 248],
+  room3: [1792, 1552, 248, 248],
+  screens: [0, 1680, 504, 120],
+  /** Other backs of garages: shelves with tyres, and a workshop. */
+  racks: [0, 1808, 336, 232],
+  bench: [344, 1808, 336, 232],
+  exit: [640, 1680, 120, 120],
+  /** Plain white, for all that has a single colour. */
+  plain: [512, 1680, 120, 120],
+} as const satisfies Record<string, readonly [number, number, number, number]>;
+export type Sign = keyof typeof SIGNS;
+
+/** The teams along the lane: our own first, then the neighbours. */
+export const TEAMS = [
+  { number: '27', name: 'TEAM TIDEWAY', panel: '#0c6a72', ink: '#f4e6b8', board: '#f0b020', mark: '#14282c' },
+  { number: '14', name: 'NORDLICHT RACING', panel: '#16305e', ink: '#e8ecf0', board: '#e9ecec', mark: '#1a2230' },
+  { number: '61', name: 'ORIOLE SPORT', panel: '#2b3037', ink: '#e2ea2c', board: '#e2ea2c', mark: '#17190c' },
+  { number: '8', name: 'ECURIE VALMONT', panel: '#dfe2e2', ink: '#1d3a78', board: '#23272c', mark: '#f0f0ea' },
+] as const;
+
+const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+
+/** Writes `text` centred at (x, y), `h` pixels high and no wider than `w`. */
+export function write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, h: number, w: number, colour: string, style = '800'): void {
+  ctx.save();
+  ctx.font = `${style} ${h / 0.72}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = colour;
+  ctx.translate(x, y + h / 2);
+  ctx.scale(Math.min(1, w / ctx.measureText(text).width), 1);
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+
+/** The mark of the watchmaker: a ring with twelve strokes and two hands. */
+function clock(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = r * 0.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.86, 0.5, Math.PI * 2 - 0.2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.62);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(r * 0.45, r * 0.25);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function createSignTexture(): CanvasTexture {
+  const [c, ctx] = canvas(SIGN_SIZE, SIGN_SIZE);
+  const rnd = mulberry32(24);
+  ctx.fillStyle = '#4a463e';
+  ctx.fillRect(0, 0, SIGN_SIZE, SIGN_SIZE);
+
+  /** Draws into one of the pictures, in pixels from its own corner; the edge is drawn on a little beyond it. */
+  const into = (sign: Sign, draw: (w: number, h: number) => void) => {
+    const [x, y, w, h] = SIGNS[sign];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - 4, y - 4, w + 8, h + 8);
+    ctx.clip();
+    ctx.translate(x, y);
+    draw(w, h);
+    ctx.restore();
+  };
+  const rect = (colour: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = colour;
+    ctx.fillRect(x, y, w, h);
+  };
+  const fill = (colour: string) => rect(colour, -8, -8, SIGN_SIZE, SIGN_SIZE);
+
+  into('plain', () => fill('#ffffff'));
+
+  // The gallery: a room behind every few panes, some lit, with people as dark shapes at the glass.
+  const windows = (sign: Sign, dark: string[], warm: string[], share: number) =>
+    into(sign, (w, h) => {
+      const pane = w / 16;
+      let room = '';
+      for (let k = 0; k < 16; k++) {
+        if (k % 2 === 0 || rnd() < 0.3) room = rnd() < share ? warm[Math.floor(rnd() * warm.length)]! : dark[Math.floor(rnd() * dark.length)]!;
+        rect(room, k * pane - 1, -8, pane + 2, h + 16);
+        // Ceiling lights low in the glass, and a reflection of the bright ground.
+        if (rnd() < 0.5) rect('rgba(255,236,190,0.75)', k * pane + rnd() * pane * 0.5, h * (0.12 + 0.15 * rnd()), pane * 0.4, h * 0.05);
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, 'rgba(20,22,26,0.35)');
+        g.addColorStop(1, 'rgba(190,150,90,0.22)');
+        ctx.fillStyle = g;
+        ctx.fillRect(k * pane, 0, pane, h);
+        if (rnd() < 0.45) {
+          const x = k * pane + pane * (0.25 + 0.5 * rnd());
+          ctx.fillStyle = 'rgba(18,16,16,0.85)';
+          ctx.beginPath();
+          ctx.ellipse(x, h * 0.86, 17, h * 0.33, 0, 0, 7);
+          ctx.ellipse(x, h * 0.45, 8, 10, 0, 0, 7);
+          ctx.fill();
+        }
+        rect('#1c1a18', k * pane - 3, -8, 7, h + 16);
+      }
+      rect('#26231e', 0, h - 5, w, 13);
+      rect('#26231e', 0, -8, w, 12);
+    });
+  windows('upper', ['#383026', '#2e2a26', '#41382a'], ['#a07c44', '#7c5e34'], 0.3);
+  windows('lower', ['#5a4628', '#6a5030'], ['#d8ac60', '#f0cc80', '#b08444'], 0.62);
+
+  const GOLD = '#d8b84a';
+  into('banner', (w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#26452d');
+    g.addColorStop(1, '#3d5c38');
+    ctx.fillStyle = g;
+    ctx.fillRect(-8, -8, w + 16, h + 16);
+    for (let k = 0; k <= 16; k++) rect('rgba(14,26,16,0.55)', (k * w) / 16 - 2, -8, 4, h + 16);
+    for (let k = 0; k < 4; k++) {
+      const x = ((k + 0.5) * w) / 4;
+      clock(ctx, x, h * 0.3, h * 0.2, GOLD);
+      write(ctx, 'CHRONOVA', x, h * 0.74, h * 0.3, w * 0.17, GOLD, '700');
+    }
+  });
+
+  into('wallGreen', (w, h) => {
+    fill('#1f4527');
+    rect('#d9d6c8', -8, -8, w + 16, 15);
+    for (let k = 0; k < 2; k++) {
+      const x = ((k + 0.5) * w) / 2;
+      clock(ctx, x - w * 0.17, h * 0.56, h * 0.25, GOLD);
+      write(ctx, 'CHRONOVA', x + w * 0.04, h * 0.56, h * 0.4, w * 0.3, GOLD, '700');
+    }
+  });
+  const energy = (x: number, y: number, h: number, w: number, ink: string) => {
+    // A rising wave in two colours, and the name.
+    for (const [dy, colour] of [[-0.18, '#e07a1c'], [0.16, '#2c62b4']] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = h * 0.24;
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, y + h * (dy + 0.24));
+      ctx.quadraticCurveTo(x - w / 2 + h * 0.6, y + h * (dy + 0.3), x - w / 2 + h * 1.15, y + h * (dy - 0.3));
+      ctx.stroke();
+    }
+    write(ctx, 'solventis', x + h * 0.75, y, h * 0.72, w - h * 1.7, ink, '700');
+  };
+  into('wallWhite', (w, h) => {
+    fill('#dedcd6');
+    rect('#b9b6ae', -8, h - 8, w + 16, 16);
+    for (let k = 0; k < 2; k++) energy(((k + 0.5) * w) / 2, h * 0.5, h * 0.62, w * 0.36, '#23427c');
+  });
+  into('edgeWhite', (w, h) => {
+    fill('#f2efe8');
+    for (let k = 0; k < 3; k++) energy(((k + 0.5) * w) / 3, h * 0.5, h * 0.66, w * 0.25, '#23427c');
+    for (let k = 0; k <= 3; k++) rect('#7d7a74', (k * w) / 3 - 2, -8, 4, h + 16);
+  });
+  into('edgeBlue', (w, h) => {
+    fill('#1f56a8');
+    for (let k = 0; k < 4; k++) {
+      if (k % 2) rect('#f0c21a', (k * w) / 4, -8, w / 4, h + 16);
+      write(ctx, 'ADERVA', ((k + 0.5) * w) / 4, h * 0.5, h * 0.5, w * 0.19, k % 2 ? '#1f4a94' : '#f4f4ee');
+    }
+  });
+
+  TEAMS.forEach((team, i) => {
+    into(`team${i as 0 | 1 | 2 | 3}`, (w, h) => {
+      fill(team.panel);
+      rect('rgba(255,255,255,0.14)', 0, 0, h * 1.35, h);
+      write(ctx, team.number, h * 0.68, h * 0.5, h * 0.62, h * 1.1, team.ink);
+      write(ctx, team.name, h * 1.35 + (w - h * 1.35) / 2, h * 0.42, h * 0.3, (w - h * 1.35) * 0.86, team.ink);
+      write(ctx, 'ENDURANCE  ·  LMP', h * 1.35 + (w - h * 1.35) / 2, h * 0.79, h * 0.13, w * 0.5, team.ink, '500');
+    });
+    // Each number twice: in the colours of the board and turned round, for two cars of a team.
+    for (const second of [0, 1]) {
+      into(`board${(i * 2 + second) as 0}`, (w, h) => {
+        const [paper, ink] = second ? [team.mark, team.board] : [team.board, team.mark];
+        fill(paper);
+        ctx.fillStyle = ink;
+        for (const s of [0, 1]) {
+          for (let k = 0; k < 4; k++) {
+            const x = s ? w * 0.72 + k * w * 0.075 : w * 0.02 + k * w * 0.075;
+            ctx.beginPath();
+            ctx.moveTo(x, h + 8);
+            ctx.lineTo(x + h * 0.5, -8);
+            ctx.lineTo(x + h * 0.5 + w * 0.035, -8);
+            ctx.lineTo(x + w * 0.035, h + 8);
+            ctx.fill();
+          }
+        }
+        const no = second ? String(Number(team.number) + 1) : team.number;
+        rect(paper, w * 0.3, -8, w * 0.4, h + 16);
+        write(ctx, no, w * 0.5, h * 0.5, h * 0.7, w * 0.36, ink);
+      });
+    }
+  });
+
+  // Rows of seats, seen as bright steps, with people as small shapes: head, shoulders, legs.
+  const people = (sign: Sign, rows: number, share: number, step: string, shade: string, coats: string[], seat: string | null) =>
+    into(sign, (w, h) => {
+      fill(shade);
+      const row = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const y = r * row;
+        rect(step, -8, y + row * 0.72, w + 16, row * 0.3);
+        if (seat) for (let x = 0; x < w; x += 13) rect(seat, x, y + row * 0.4, 10, row * 0.36);
+        for (let x = 4; x < w - 8; x += 11 + rnd() * 9) {
+          // Groups with gaps between them.
+          if (rnd() > share * (0.6 + 0.8 * Math.abs(Math.sin(x * 0.012 + r * 1.7)))) continue;
+          const s = row * (0.85 + 0.3 * rnd());
+          rect(coats[Math.floor(rnd() * coats.length)]!, x - s * 0.17, y + row * 0.98 - s * 0.72, s * 0.36, s * 0.6);
+          ctx.fillStyle = rnd() < 0.3 ? '#4a3528' : '#a98468';
+          ctx.beginPath();
+          ctx.arc(x + s * 0.01, y + row * 0.98 - s * 0.84, s * 0.13, 0, 7);
+          ctx.fill();
+        }
+      }
+    });
+  const COATS = ['#1c2230', '#2a2826', '#d8d4ca', '#33507e', '#6d6a66', '#15171a', '#b5602a', '#4c5a48', '#8b8578'];
+  people('crowd', 15, 0.72, '#a39c8e', '#4a433b', COATS, null);
+  people('farCrowd', 12, 0.66, '#5c574f', '#2a2723', COATS, null);
+
+  // Sheets on steel beams; lamps at the back light them from below.
+  into('soffit', (w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#8a5218');
+    g.addColorStop(0.35, '#8c551b');
+    g.addColorStop(0.7, '#75491f');
+    g.addColorStop(1, '#5e4a30');
+    ctx.fillStyle = g;
+    ctx.fillRect(-8, -8, w + 16, h + 16);
+    for (const k of [0.25, 0.75]) {
+      ctx.save();
+      ctx.translate(k * w, h * 0.24);
+      ctx.scale(1, 0.95);
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 0.25);
+      glow.addColorStop(0, '#ffd05a');
+      glow.addColorStop(0.25, '#f0a52e');
+      glow.addColorStop(0.6, 'rgba(206,124,28,0.7)');
+      glow.addColorStop(1, 'rgba(190,110,24,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(-w * 0.25, -w * 0.25, w * 0.5, w * 0.5);
+      ctx.restore();
+    }
+    for (let y = 0; y < h; y += 9) rect('rgba(40,22,8,0.12)', -8, y, w + 16, 4);
+    const STEEL = '#2a1c10';
+    ctx.strokeStyle = STEEL;
+    const line = (x0: number, y0: number, x1: number, y1: number, width: number) => {
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    };
+    for (let k = 0; k <= 6; k++) line(-8, (k * h) / 6, w + 8, (k * h) / 6, k % 2 ? 7 : 11);
+    for (let k = 0; k <= 2; k++) line((k * w) / 2, -8, (k * w) / 2, h + 8, 15);
+    for (let k = 0; k < 4; k++) for (let r = 0; r < 6; r++) line((k * w) / 4, ((r + (k % 2)) * h) / 6, ((k + 1) * w) / 4, ((r + 1 - (k % 2)) * h) / 6, 5);
+  });
+
+  // The back of a garage: a wall of the team with its colours and some shelves.
+  TEAMS.forEach((team, i) =>
+    into(`room${i as 0 | 1 | 2 | 3}`, (w, h) => {
+      fill('#cfcabd');
+      ctx.fillStyle = team.panel;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.35, h);
+      ctx.lineTo(w * 0.62, 0);
+      ctx.lineTo(w * 1.1, 0);
+      ctx.lineTo(w * 1.1, h);
+      ctx.fill();
+      rect('#fff3d6', 0, 0, w, h * 0.06);
+      write(ctx, team.number, w * 0.78, h * 0.32, h * 0.2, w * 0.34, team.ink);
+      write(ctx, team.name, w * 0.27, h * 0.3, h * 0.05, w * 0.42, '#30343a');
+      for (let k = 0; k < 4; k++) rect(['#33383d', '#8a8f92', '#22262a', '#5d6468'][k]!, w * (0.04 + 0.235 * k), h * (0.62 + 0.05 * (k % 2)), w * 0.2, h * 0.4);
+      for (let k = 0; k < 5; k++) rect('#dfe9ee', w * (0.08 + 0.18 * k), h * 0.7, w * 0.05, h * 0.03);
+    }),
+  );
+
+  into('racks', (w, h) => {
+    fill('#5d5a54');
+    rect('#ffeac0', 0, 0, w, h * 0.05);
+    for (let r = 0; r < 3; r++) {
+      const y = h * (0.16 + 0.29 * r);
+      for (let x = 6; x < w - 20; x += 34) {
+        rect('#17181a', x, y, 30, h * 0.21);
+        rect('#2c2e31', x + 3, y + 3, 7, h * 0.21 - 6);
+        if (rnd() < 0.7) rect('#c99a28', x + 26, y + 8, 2, h * 0.14);
+      }
+      rect('#b4b7b8', 0, y + h * 0.215, w, h * 0.022);
+    }
+    for (const x of [0, 0.33, 0.66, 0.985]) rect('#a4a8aa', x * w, h * 0.1, 5, h * 0.9);
+  });
+  into('bench', (w, h) => {
+    fill('#8c897f');
+    rect('#ffeac0', 0, 0, w, h * 0.05);
+    rect('#3a4046', 0, h * 0.14, w, h * 0.3);
+    for (let k = 0; k < 5; k++) {
+      rect('#10151a', w * (0.04 + 0.19 * k), h * 0.18, w * 0.16, h * 0.2);
+      rect(k % 2 ? '#6fa2d4' : '#d6e4ea', w * (0.05 + 0.19 * k), h * 0.2, w * 0.14, h * 0.15);
+    }
+    rect('#c8cbcb', 0, h * 0.6, w, h * 0.03);
+    for (let k = 0; k < 4; k++) {
+      rect(k % 2 ? '#1c4b7c' : '#2a2e32', w * (0.02 + 0.245 * k), h * 0.65, w * 0.22, h * 0.35);
+      for (let r = 0; r < 4; r++) rect('#8f979c', w * (0.04 + 0.245 * k), h * (0.7 + 0.075 * r), w * 0.18, 3);
+    }
+    for (let k = 0; k < 9; k++) rect(['#d8d4c8', '#30353a', '#c99a28', '#4d6f9a'][k % 4]!, w * (0.03 + 0.105 * k), h * (0.52 - 0.03 * (k % 3)), w * 0.05, h * (0.08 + 0.03 * (k % 3)));
+  });
+  into('exit', (w, h) => {
+    fill('#e6e4dc');
+    ctx.fillStyle = '#23693a';
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w * 0.4, 0, 7);
+    ctx.fill();
+    // A white arrow: the way out.
+    rect('#f0efe8', w * 0.45, h * 0.45, w * 0.1, h * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(w * 0.3, h * 0.48);
+    ctx.lineTo(w * 0.5, h * 0.24);
+    ctx.lineTo(w * 0.7, h * 0.48);
+    ctx.fill();
+  });
+
+  into('screens', (w, h) => {
+    fill('#16191d');
+    for (let k = 0; k < 6; k++) {
+      const x = w * (0.02 + 0.163 * k);
+      rect(k % 3 ? '#4a86c8' : '#cfe2ee', x, h * 0.18, w * 0.14, h * 0.6);
+      for (let r = 0; r < 5; r++) rect(k % 3 ? '#dceaf6' : '#3c5a78', x + 5, h * (0.25 + r * 0.1), w * (0.04 + 0.07 * rnd()), 4);
+    }
+  });
+
+  return finish(c, 8);
+}

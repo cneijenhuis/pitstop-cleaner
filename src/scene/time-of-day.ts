@@ -11,6 +11,9 @@ export interface LightingParams {
   /** Sun strength in unitless light units; compare with `floodStrength`. */
   sunIntensity: number;
   skyTop: number;
+  /** About 30 and 10 degrees up, and right at the horizon. */
+  skyMiddle: number;
+  skyLow: number;
   skyHorizon: number;
   groundColor: number;
   fogColor: number;
@@ -29,6 +32,8 @@ const DAY: LightingParams = {
   sunColor: 0xfff1d6,
   sunIntensity: 3.2,
   skyTop: 0x4f8fd6,
+  skyMiddle: 0x86b2e2,
+  skyLow: 0xa9cbec,
   skyHorizon: 0xbcd8f0,
   groundColor: 0x6b6f72,
   fogColor: 0xa9c6e0,
@@ -44,11 +49,13 @@ const DUSK_PRESET: LightingParams = {
   sunDirection: [-0.9, 0.06, -0.4],
   sunColor: 0xff8a50,
   sunIntensity: 0.4,
-  skyTop: 0x0b1436,
-  skyHorizon: 0xa8664f,
+  skyTop: 0x234c86,
+  skyMiddle: 0x7296c0,
+  skyLow: 0xc3c3c4,
+  skyHorizon: 0xdca488,
   groundColor: 0x14161c,
-  fogColor: 0x3a2b3e,
-  fogDensity: 0.014,
+  fogColor: 0x9a8c84,
+  fogDensity: 0.005,
   ambientIntensity: 0.3,
   floodStrength: 1.6,
   floodColor: 0xfff0d6,
@@ -61,6 +68,8 @@ const NIGHT: LightingParams = {
   sunColor: 0x6f86c8,
   sunIntensity: 0.12,
   skyTop: 0x05070f,
+  skyMiddle: 0x090d1a,
+  skyLow: 0x0d1223,
   skyHorizon: 0x10162b,
   groundColor: 0x0b0d12,
   fogColor: 0x0a0e1c,
@@ -90,6 +99,8 @@ function mix(a: LightingParams, b: LightingParams, t: number, time: number): Lig
     sunColor: lerpHex(a.sunColor, b.sunColor, t),
     sunIntensity: lerp(a.sunIntensity, b.sunIntensity, t),
     skyTop: lerpHex(a.skyTop, b.skyTop, t),
+    skyMiddle: lerpHex(a.skyMiddle, b.skyMiddle, t),
+    skyLow: lerpHex(a.skyLow, b.skyLow, t),
     skyHorizon: lerpHex(a.skyHorizon, b.skyHorizon, t),
     groundColor: lerpHex(a.groundColor, b.groundColor, t),
     fogColor: lerpHex(a.fogColor, b.fogColor, t),

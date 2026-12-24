@@ -1,4 +1,4 @@
-import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, SRGBColorSpace } from 'three';
 
 /** Livery colours: deep teal and warm yellow on dark grey. No red anywhere. */
 export const LIVERY = {
@@ -10,7 +10,7 @@ export const LIVERY = {
   number: '27',
 };
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -19,7 +19,7 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   return [c, ctx];
 }
 
-function finish(c: HTMLCanvasElement, anisotropy = 4): CanvasTexture {
+export function finish(c: HTMLCanvasElement, anisotropy = 4): CanvasTexture {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = anisotropy;
@@ -271,51 +271,4 @@ export function createLiveryTexture(sides: Partial<Record<PanelName, SideGirth>>
     ctx.restore();
   }
   return finish(c, 8);
-}
-
-/** Asphalt with the pit box markings; covers `size` metres square centred on the origin. */
-export function createGroundTexture(size: number): CanvasTexture {
-  const S = 1024;
-  const [c, ctx] = canvas(S, S);
-  const k = S / size;
-  const X = (x: number) => S / 2 + x * k;
-  const Z = (z: number) => S / 2 + z * k;
-  ctx.fillStyle = '#2b2f33';
-  ctx.fillRect(0, 0, S, S);
-  // Asphalt grain and worn patches.
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 9000; i++) {
-    const v = 36 + Math.floor(rnd() * 34);
-    ctx.fillStyle = `rgba(${v},${v + 2},${v + 5},${0.25 + rnd() * 0.4})`;
-    ctx.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1 + rnd() * 2);
-  }
-  ctx.fillStyle = 'rgba(15,17,20,0.35)';
-  for (const [x, z, w, h] of [[-0.5, -3, 1.2, 9], [0.9, 0, 0.9, 7], [-1.6, 1, 0.8, 6]] as const) {
-    ctx.fillRect(X(x), Z(z), w * k, h * k);
-  }
-  // Pit lane edge (white) running along z on the pit wall side and a yellow line on the garage side.
-  ctx.fillStyle = '#d7dbdc';
-  ctx.fillRect(X(4.6), 0, 0.22 * k, S);
-  ctx.fillStyle = LIVERY.yellow;
-  ctx.fillRect(X(-5.0), 0, 0.18 * k, S);
-  // The pit box: white outline with yellow corner ticks and a stop line for the nose.
-  ctx.strokeStyle = '#e4e8ea';
-  ctx.lineWidth = 0.12 * k;
-  ctx.strokeRect(X(-2.0), Z(-4.2), 4.0 * k, 8.6 * k);
-  ctx.fillStyle = LIVERY.yellow;
-  for (const [x, z] of [[-2.0, -4.2], [2.0, -4.2], [-2.0, 4.4], [2.0, 4.4]] as const) {
-    ctx.fillRect(X(x) - 0.35 * k, Z(z) - 0.06 * k, 0.7 * k, 0.12 * k);
-    ctx.fillRect(X(x) - 0.06 * k, Z(z) - 0.35 * k, 0.12 * k, 0.7 * k);
-  }
-  ctx.fillStyle = '#e4e8ea';
-  ctx.fillRect(X(-0.9), Z(-3.35), 1.8 * k, 0.1 * k);
-  // Centre guide line and tyre marks.
-  ctx.fillStyle = 'rgba(228,232,234,0.55)';
-  for (let z = -4; z < 4.4; z += 0.9) ctx.fillRect(X(-0.03), Z(z), 0.06 * k, 0.45 * k);
-  ctx.fillStyle = 'rgba(10,11,13,0.45)';
-  for (const x of [-0.82, 0.82]) ctx.fillRect(X(x) - 0.15 * k, Z(-8), 0.3 * k, 6 * k);
-  const t = finish(c, 8);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  return t;
 }

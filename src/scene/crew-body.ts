@@ -267,6 +267,18 @@ function bend(upper: number[], lower: number[], ax: number, ay: number, az: numb
   along(lower, mx, my, mz, ax + dx * d, ay + dy * d, az + dz * d, hx, hy, hz);
 }
 
+/** Turns a pose over: left becomes right. */
+export function mirrorPose(p: Float64Array): void {
+  for (const c of [HIP, TWIST, LOOK, SIDE]) p[c] = -p[c]!;
+  for (const [left, right, n] of [[HAND, HAND + 3, 3], [STEP, STEP + 4, 4]] as const) {
+    for (let k = 0; k < n; k++) {
+      const v = p[left + k]!;
+      p[left + k] = k ? p[right + k]! : -p[right + k]!;
+      p[right + k] = k ? v : -v;
+    }
+  }
+}
+
 /** Bends the body with bones from `base` into a pose at (x, z) with heading `yaw`. */
 export function poseBody(bones: ArrayLike<number[]>, base: number, p: Float64Array, x: number, z: number, yaw: number): void {
   const sy = Math.sin(yaw);

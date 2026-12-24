@@ -5,24 +5,24 @@ import { patHeight, through } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { BODY_BONES, BODY_ORIGINS, CHANNELS, HAND, HIP, LEAN, LOOK, STEP, TWIST, bodyGeometry, onBone, poseBody } from './crew-body.ts';
+import { BODY_BONES, BODY_ORIGINS, CHANNELS, HAND, HIP, LEAN, LOOK, STEP, TWIST, bodyGeometry, mirrorPose, onBone, poseBody } from './crew-body.ts';
 import { FUEL_PAT, FUEL_WAIT, NEW_END, OLD_END, PAT_POINT, POSES, REACH, besideWheel, fuelKeys, mechanicKeys } from './crew-plan.ts';
 import type { Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { box, colored, limb, merge } from './geo.ts';
 import { CORNERS, facing } from './wheels.ts';
+import { GARAGE } from '../sides.ts';
 import type { WheelPlace, Wheels } from './wheels.ts';
 
 /*
- * The crew as one mesh: four wheel mechanics, the fuel man, an engineer at the pit wall and a helper at the
- * garage, with their air guns, the fuel nozzle and its hose. `show` draws any moment of a stop directly.
+ * The crew as one mesh: four wheel mechanics, the fuel man, an engineer and a helper before the garage, with their air guns, the fuel nozzle and its hose. `show` draws any moment of a stop directly.
  */
 
 const MECHANICS = 4;
 const FUEL_MAN = 4;
 /** Those who only watch: place, heading and pose. */
 const WATCHERS = [
-  { x: 5.5, z: -2.6, yaw: -0.9, pose: POSES.watch },
-  { x: -4.1, z: 3.4, yaw: 1.2, pose: POSES.wait },
+  { x: GARAGE * 3.1, z: -2.3, yaw: GARAGE * -1.15, pose: POSES.watch },
+  { x: GARAGE * 3.9, z: 3.6, yaw: GARAGE * -1.9, pose: POSES.wait },
 ];
 const FIGURES = MECHANICS + 1 + WATCHERS.length;
 const GUN = FIGURES * BODY_BONES;
@@ -32,8 +32,14 @@ const HOSE_BONES = 14;
 /** The chest of the first watcher, who holds a clipboard. */
 const ENGINEER_CHEST = (FUEL_MAN + 1) * BODY_BONES + 1;
 
+/**
+ * The fuel man, his nozzle and the hose are worked out as if the garages were on the left of the car (-x), and
+ * turned over (1) or not (-1) when they are drawn.
+ */
+const OVER = GARAGE as number;
 /** The hose hangs from the arm of the fuel rig. */
-export const HOSE_TOP: readonly [number, number, number] = [-2.0, 2.4, 0.3];
+const HOSE_FROM = [-2.0, 2.4, 0.3] as const;
+export const HOSE_TOP: readonly [number, number, number] = [-OVER * HOSE_FROM[0], HOSE_FROM[1], HOSE_FROM[2]];
 
 const DARK = 0x20262b;
 const STEEL = 0x858e93;
@@ -165,7 +171,7 @@ export function createCrew(wheels: Wheels) {
     const back = where === 'near' ? 0.16 : 0;
     o.yaw = Math.PI / 2 - 0.06;
     o.pitch = 0.3;
-    o.x = car.port.x - Math.sin(o.yaw) * Math.cos(o.pitch) * back;
+    o.x = -OVER * car.port.x - Math.sin(o.yaw) * Math.cos(o.pitch) * back;
     o.y = car.port.y + Math.sin(o.pitch) * back;
     o.z = car.port.z - Math.cos(o.yaw) * Math.cos(o.pitch) * back;
   }
@@ -252,13 +258,14 @@ export function createCrew(wheels: Wheels) {
   }
 
   function placeTool(bone: number, o: Tool, roll: number): void {
-    const s = Math.sin(o.yaw);
+    const turn = bone === NOZZLE ? -OVER : 1;
+    const s = turn * Math.sin(o.yaw);
     const c = Math.cos(o.yaw);
     const sp = Math.sin(o.pitch);
     const cp = Math.cos(o.pitch);
     const sr = Math.sin(roll);
     const cr = Math.cos(roll);
-    setBone(bones[bone]!, o.x, o.y, o.z, c * cr + s * sp * sr, cp * sr, -s * cr + c * sp * sr, s * sp * cr - c * sr, cp * cr, c * sp * cr + s * sr, s * cp, -sp, c * cp);
+    setBone(bones[bone]!, turn * o.x, o.y, o.z, c * cr + s * sp * sr, cp * sr, -s * cr + c * sp * sr, s * sp * cr - c * sr, cp * cr, c * sp * cr + s * sr, s * cp, -sp, c * cp);
   }
 
   /** Steps: each foot stays where it is for half of the time, and swings ahead in the other half. */
@@ -404,7 +411,9 @@ export function createCrew(wheels: Wheels) {
       channels[HAND + 2] = channels[HAND + 2]! + 1.2 * raise * (1 - raise);
     }
     if (watch > 0) lookAt(car.z - 0.6, watch);
-    poseBody(bones, i * BODY_BONES, channels, root.x, root.z, root.yaw);
+    const over = i === FUEL_MAN && OVER > 0;
+    if (over) mirrorPose(channels);
+    poseBody(bones, i * BODY_BONES, channels, over ? -root.x : root.x, root.z, over ? -root.yaw : root.yaw);
   }
 
   /** The hose hangs from the rig's arm and ends at the back of the nozzle. */
@@ -412,9 +421,7 @@ export function createCrew(wheels: Wheels) {
     const s = Math.sin(nozzle.yaw) * Math.cos(nozzle.pitch);
     const c = Math.cos(nozzle.yaw) * Math.cos(nozzle.pitch);
     const sp = Math.sin(nozzle.pitch);
-    const ax = HOSE_TOP[0];
-    const ay = HOSE_TOP[1];
-    const az = HOSE_TOP[2];
+    const [ax, ay, az] = HOSE_FROM;
     const ex = nozzle.x - s * 0.6;
     const ey = nozzle.y + sp * 0.6;
     const ez = nozzle.z - c * 0.6;
@@ -429,7 +436,7 @@ export function createCrew(wheels: Wheels) {
       const w0 = q * q * q + 3 * q * q * t;
       const w2 = 3 * q * t * t;
       const w3 = t * t * t;
-      let tx = 2 * q * t * (dx - ax) + t * t * (ex - dx);
+      let tx = -OVER * (2 * q * t * (dx - ax) + t * t * (ex - dx));
       let ty = q * q * (by - ay) + 2 * q * t * (dy - by) + t * t * (ey - dy);
       let tz = 2 * q * t * (dz - az) + t * t * (ez - dz);
       const l = Math.hypot(tx, ty, tz) || 1;
@@ -443,7 +450,7 @@ export function createCrew(wheels: Wheels) {
       const zz = (1 - tz * tz) / n;
       setBone(
         bones[HOSE + k]!,
-        w0 * ax + w2 * dx + w3 * ex, q * q * q * ay + 3 * q * q * t * by + w2 * dy + w3 * ey, w0 * az + w2 * dz + w3 * ez,
+        -OVER * (w0 * ax + w2 * dx + w3 * ex), q * q * q * ay + 3 * q * q * t * by + w2 * dy + w3 * ey, w0 * az + w2 * dz + w3 * ez,
         ty * zz - tz * zy, tz * zx - tx * zz, tx * zy - ty * zx, tx, ty, tz, zx, zy, zz,
       );
     }
