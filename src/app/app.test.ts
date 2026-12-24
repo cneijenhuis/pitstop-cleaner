@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RoundRecord } from '../round/round.ts';
 import { STORAGE_KEY } from '../storage.ts';
 import { createApp } from './app.ts';
 
@@ -42,7 +43,7 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
   vi.stubGlobal('window', win);
   const overlay = new Fake();
   const sound = { on: true, paused: false };
-  const game = { begin: vi.fn(), idle: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' } };
+  const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
   const load = vi.fn();
   let offer = () => {};
   const app = createApp({
@@ -58,8 +59,12 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
   });
   app.attach(game);
 
-  const [menu, corner, pauseScreen, howto] = overlay.children as [Fake, Fake, Fake, Fake];
-  const find = (within: Fake, words: string) => within.all().find((e) => e.textContent === words)!;
+  const [menu, corner, pauseScreen, howto, card, total] = overlay.children as [Fake, Fake, Fake, Fake, Fake, Fake];
+  /** The button with these words on it, or else the element that says them. */
+  const find = (within: Fake, words: string) => {
+    const says = (e: Fake) => e.all().some((c) => c.textContent === words);
+    return within.all().find((e) => e.type === 'button' && says(e)) ?? within.all().find((e) => e.textContent === words)!;
+  };
   /** A click as from the keyboard. */
   const press = (e: Fake) => e.dispatchEvent(Object.assign(new Event('click'), { detail: 0 }));
   const key = (code: string) => win.dispatchEvent(Object.assign(new Event('keydown'), { code, repeat: false }));
@@ -68,7 +73,7 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
     page.dispatchEvent(new Event('visibilitychange'));
   };
   const play = () => {
-    press(find(menu, 'Play'));
+    press(find(menu, 'Quick Stop'));
     if (!howto.hidden) press(howto);
     game.round.phase = 'stopped';
   };
@@ -77,7 +82,26 @@ function setup({ search = '', stored = undefined as object | undefined } = {}) {
     expect([game.paused, sound.paused]).toEqual([app.frozen, app.frozen]);
     return app.frozen;
   };
-  return { app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
+  /** The whole card is its button. */
+  const tap = () => press(card.children[0]!);
+  /** From the card to the car gone, with the glass cleaned to `coverage`. */
+  const finish = (coverage = 1) => {
+    app.follow(0.5);
+    tap();
+    game.round.phase = 'leaving';
+    game.record = { coverage, quality: 1, zoneCoverage: coverage, restCoverage: coverage, overrun: 0, stumbles: 0, hoodTime: 1 };
+    app.follow();
+    game.round.phase = 'over';
+    app.follow();
+  };
+  /** The card has made the box ready again. */
+  const onward = () => {
+    app.race()!.onward();
+    game.round.phase = 'ready';
+    game.record = null;
+  };
+  const read = () => JSON.parse(kept.get(STORAGE_KEY)!) as { best: Record<string, { points: number }>; race?: { points: number[]; counts: boolean } };
+  return { card, total, tap, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
 }
 
 const seen = { seen: true };
@@ -87,7 +111,7 @@ describe('the screens and the game', () => {
 
   it('starts a round from the menu, after the instructions the first time', () => {
     const s = setup();
-    s.press(s.find(s.menu, 'Play'));
+    s.press(s.find(s.menu, 'Quick Stop'));
     expect([s.howto.hidden, s.game.begin.mock.calls]).toEqual([false, []]);
     s.press(s.howto);
     expect([s.howto.hidden, s.menu.hidden, s.game.begin.mock.calls]).toEqual([true, true, [[9, 'normal']]]);
@@ -113,7 +137,7 @@ describe('the screens and the game', () => {
 
   it('marks the overlay while a screen is open, and focuses its main button', () => {
     const s = setup({ stored: seen });
-    expect([s.overlay.classes.has('covered'), s.find(s.menu, 'Play').focused]).toEqual([true, 1]);
+    expect([s.overlay.classes.has('covered'), s.find(s.menu, 'Quick Stop').focused]).toEqual([true, 1]);
     s.play();
     expect(s.overlay.classes.has('covered')).toBe(false);
     s.key('Escape');
@@ -151,5 +175,99 @@ describe('the screens and the game', () => {
     expect(update.hidden).toBe(false);
     s.press(update);
     expect(s.load).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a race', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lights the hour behind the card, and sends the car after it or at a tap', () => {
+    const s = setup({ stored: seen });
+    s.press(s.find(s.menu, 'Race'));
+    expect([s.card.hidden, s.menu.hidden, s.game.setTime.mock.lastCall, s.game.begin.mock.calls.length]).toEqual([false, true, [18], 0]);
+    expect(s.card.all().map((e) => e.textContent)).toEqual(expect.arrayContaining(['Stop 1 of 5', '18:00', 'Afternoon']));
+    // The tap that asked for the race does not skip the card.
+    s.tap();
+    expect(s.card.hidden).toBe(false);
+    s.app.follow(1.7);
+    expect(s.card.hidden).toBe(false);
+    s.app.follow(0.2);
+    expect([s.card.hidden, s.game.begin.mock.calls.length]).toEqual([true, 1]);
+  });
+
+  it('runs five stops at their hours, each with its windscreen, to the average', () => {
+    const s = setup({ stored: seen });
+    s.press(s.find(s.menu, 'Race'));
+    const titles = [];
+    for (let i = 0; i < 5; i++) {
+      s.finish(i === 4 ? 0 : 1);
+      expect(s.app.best(100)).toBe(false);
+      titles.push(s.app.race()!.title);
+      expect(s.app.race()!.last).toBe(i === 4);
+      if (i < 4) {
+        expect(s.read().race!.points).toHaveLength(i + 1);
+        s.onward();
+      }
+    }
+    expect(titles).toEqual(['Stop 1 of 5 \u00b7 18:00', 'Stop 2 of 5 \u00b7 21:45', 'Stop 3 of 5 \u00b7 1:30', 'Stop 4 of 5 \u00b7 6:20', 'Stop 5 of 5 \u00b7 12:30']);
+    expect(s.game.setTime.mock.calls.map(([h]) => h)).toEqual([18, 21.75, 1.5, 6 + 1 / 3, 12.5]);
+    expect(new Set(s.game.begin.mock.calls.map(([seed]) => seed)).size).toBe(5);
+    expect(s.game.begin.mock.calls.every(([, level]) => level === 'normal')).toBe(true);
+    expect(s.read()).toMatchObject({ best: { race: { points: 80 } } });
+    expect(s.read().race).toBeUndefined();
+    s.app.race()!.onward();
+    const words = s.total.all().filter((e) => !e.hidden).map((e) => e.textContent);
+    expect([s.total.hidden, words]).toEqual([false, expect.arrayContaining(['80', 'New best', '100', '0', '6:20', 'Dawn', 'Menu', 'New race'])]);
+    s.app.follow(1);
+    s.press(s.find(s.total, 'Menu'));
+    expect([s.total.hidden, s.menu.hidden, s.game.setTime.mock.lastCall]).toEqual([true, false, [20.5]]);
+    expect(s.find(s.menu, 'Best 80')).toBeDefined();
+  });
+
+  it('is continued with the stop not yet finished, and the same windscreen', () => {
+    const first = setup({ stored: seen });
+    first.press(first.find(first.menu, 'Race'));
+    first.finish();
+    first.onward();
+    first.tap();
+    first.app.follow(1);
+    first.tap();
+    // Broken off in the middle of the second stop.
+    first.press(first.corner);
+    expect(first.find(first.pauseScreen, 'Start again').hidden).toBe(true);
+    const [broken] = first.game.begin.mock.lastCall as [number];
+    const stored = first.read();
+    vi.unstubAllGlobals();
+
+    const s = setup({ stored: { seen: true, ...stored } });
+    expect(s.find(s.menu, 'Stop 2 of 5')).toBeDefined();
+    expect(s.find(s.menu, 'New race').hidden).toBe(false);
+    s.press(s.find(s.menu, 'Continue race'));
+    s.app.follow(2);
+    expect(s.game.begin.mock.lastCall).toEqual([broken, 'normal']);
+    s.key('Escape');
+    s.press(s.find(s.pauseScreen, 'Menu'));
+    s.press(s.find(s.menu, 'New race'));
+    expect(s.read().race!.points).toEqual([]);
+  });
+
+  it('sets no best once the address has changed one of its stops', () => {
+    const s = setup({ search: '?stop=20', stored: { seen: true, race: { seed: 1, points: [100, 100, 100, 100], counts: true } } });
+    s.press(s.find(s.menu, 'Continue race'));
+    s.finish();
+    expect(s.read().best.race).toBeUndefined();
+    s.app.race()!.onward();
+    expect(s.total.all().find((e) => e.textContent === 'New best')!.hidden).toBe(true);
+  });
+
+  it('offers no choice of difficulty, and has Hard for tests by the address', () => {
+    const s = setup({ stored: { seen: true, level: 'hard' } });
+    expect(s.menu.all().some((e) => /Hard|Normal/.test(e.textContent))).toBe(false);
+    s.play();
+    expect(s.game.begin.mock.lastCall).toEqual([9, 'normal']);
+    vi.unstubAllGlobals();
+    const hard = setup({ search: '?hard', stored: seen });
+    hard.play();
+    expect(hard.game.begin.mock.lastCall).toEqual([9, 'hard']);
   });
 });

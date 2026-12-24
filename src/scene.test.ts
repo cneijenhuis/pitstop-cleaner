@@ -428,3 +428,22 @@ describe('the tool at the start of a stop', () => {
     }
   });
 });
+
+describe('a stop of a race', () => {
+  it('leaves what follows it to the race, by the button and by the key, and starts nothing again', () => {
+    const made = { ui: null as unknown as { next(): void; same(): void } };
+    seen.results = (results) => (made.ui = results as typeof made.ui);
+    const onward = vi.fn();
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, {} as HTMLElement, { stop: 20, race: () => ({ title: '', last: false, onward }) });
+    const player = seen.player as InputTarget;
+    game.begin(7, 'normal');
+    for (let i = 0; i < 60 * 45; i++) game.update(1 / 60);
+    expect(game.round.phase).toBe('over');
+    made.ui.same();
+    expect([game.round.phase, onward.mock.calls.length]).toEqual(['over', 0]);
+    made.ui.next();
+    player.confirm();
+    expect([game.round.phase, onward.mock.calls.length]).toEqual(['over', 2]);
+    seen.results = () => {};
+  });
+});

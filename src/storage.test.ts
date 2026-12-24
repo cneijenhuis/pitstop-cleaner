@@ -11,8 +11,8 @@ describe('what is kept on the device', () => {
     const store = memory();
     const storage = createStorage(() => store);
     expect(storage.load()).toEqual(defaults());
-    const saved = { level: 'hard', sound: false, seen: true, best: { hard: { points: 71 } } } as const;
-    storage.save({ ...saved, best: { ...saved.best } });
+    const saved = { sound: false, seen: true, best: { hard: { points: 71 }, race: { points: 64 } }, race: { seed: 5, points: [70, 80], counts: true } };
+    storage.save(saved);
     expect(createStorage(() => store).load()).toEqual(saved);
   });
 
@@ -27,6 +27,20 @@ describe('what is kept on the device', () => {
     }
   });
 
+  it('keeps a Normal best of an older version as Quick Stop\'s, and a Hard one unseen', () => {
+    const store = memory('{"level":"hard","sound":true,"seen":true,"best":{"normal":{"points":88},"hard":{"points":51}}}');
+    const storage = createStorage(() => store);
+    const saved = storage.load();
+    expect(saved).toEqual({ sound: true, seen: true, best: { normal: { points: 88 }, hard: { points: 51 } } });
+    storage.save(saved);
+    expect(storage.load()).toEqual(saved);
+  });
+
+  it('drops a damaged race and keeps the rest', () => {
+    const text = '{"seen":true,"best":{"normal":{"points":88}},"race":{"seed":"x","points":[1]}}';
+    expect(createStorage(() => memory(text)).load()).toEqual({ sound: true, seen: true, best: { normal: { points: 88 } } });
+  });
+
   it('goes on where storage is refused', () => {
     const refused = createStorage(() => {
       throw new Error('SecurityError');
@@ -37,7 +51,7 @@ describe('what is kept on the device', () => {
     expect(() => full.save(defaults())).not.toThrow();
   });
 
-  it('takes a new best per difficulty, only when there are more points', () => {
+  it('takes a new best per way to play, only when there are more points', () => {
     const saved = defaults();
     expect(improve(saved, 'normal', 0)).toBe(false);
     expect(improve(saved, 'normal', 60)).toBe(true);

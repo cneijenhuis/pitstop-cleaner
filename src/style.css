@@ -169,11 +169,28 @@ body {
 
 .results .head {
   position: relative;
+  display: flex;
+  flex-direction: column;
   text-align: center;
+}
+
+.results .stop {
+  order: -1;
 }
 
 .results .total {
   font: 800 60px/1 system-ui, -apple-system, sans-serif;
+}
+
+.results .stop {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.results .stop[hidden] {
+  display: none;
 }
 
 .results .radio {
@@ -289,6 +306,17 @@ body {
   grid-column: 1 / -1;
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 22px;
+}
+
+#overlay .results .actions .same[hidden] + .next {
+  grid-column: span 2;
+}
+
+/* A very low screen upright: a little closer, so that nothing scrolls. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .results .panel {
+    gap: 8px;
+  }
 }
 
 /* The replay in full view: the whole screen leads back. */
@@ -488,29 +516,145 @@ body {
   color: #ffd23f;
 }
 
-.menu .levels {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+/* The two ways to play: name and what it is on the left, the best of it on the right. */
+#overlay .menu .mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px 20px;
+  border-radius: 32px;
+  text-align: left;
 }
 
-#overlay .menu .level {
+.mode .words {
   display: grid;
   gap: 2px;
-  padding: 8px 4px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 12px;
 }
 
-#overlay .menu .level[aria-pressed='true'] {
-  border: 2px solid #ffd23f;
-  background: rgba(255, 210, 63, 0.16);
+.mode .name {
+  font-size: 19px;
 }
 
-.menu .level .best {
-  color: rgba(255, 255, 255, 0.7);
+.mode .about,
+.mode .best {
   font-weight: 600;
   font-size: 13px;
+  opacity: 0.75;
+}
+
+.mode .best {
+  white-space: nowrap;
+}
+
+#overlay .menu .new-race {
+  min-height: 44px;
+  border-color: rgba(255, 255, 255, 0.35);
+  font-size: 15px;
+}
+
+/* The card before a race's stop: opaque, so that the light changes unseen behind it. */
+#overlay .card {
+  padding: 0;
+  background: #0a0e12;
+}
+
+#overlay .card .face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.card .stop {
+  color: rgba(255, 255, 255, 0.75);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.card .sign {
+  width: 56px;
+  height: 56px;
+  color: #ffd23f;
+}
+
+.card .time {
+  font: italic 900 72px/1 system-ui, -apple-system, sans-serif;
+}
+
+.card .word {
+  font-size: 22px;
+}
+
+.sign svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The result of a race. */
+.total .head {
+  text-align: center;
+}
+
+.screen.total h2 {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.total .average {
+  font: 800 72px/1 system-ui, -apple-system, sans-serif;
+}
+
+.total .fresh {
+  color: #ffd23f;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.total ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.total li {
+  display: grid;
+  grid-template-columns: 24px 3.2em 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.total .sign {
+  width: 24px;
+  height: 24px;
+  color: #ffd23f;
+}
+
+.total .time {
+  text-align: right;
+}
+
+.total .word {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.total .points {
+  font-size: 20px;
+}
+
+#overlay .total .row .primary {
+  flex: 1.6;
 }
 
 #overlay .menu .update {
@@ -558,6 +702,39 @@ body {
     width: min(320px, 50%);
     padding: 12px;
     gap: 8px;
+  }
+
+  #overlay .menu .mode {
+    min-height: 56px;
+  }
+
+  /* The average and the ways on beside the stops. */
+  .total .panel {
+    width: min(640px, 100%);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 20px;
+  }
+
+  .total ol {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .total .head {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+  }
+
+  .total .row {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+  }
+
+  .card .time {
+    font-size: 64px;
   }
 }
 

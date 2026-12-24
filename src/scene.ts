@@ -31,7 +31,7 @@ import { applyLighting, createEnvironment, createLightRig } from './scene/lighti
 import { buildPit } from './scene/pit.ts';
 import { carPlace, newPlace } from './scene/drive.ts';
 import { createPlay } from './scene/play.ts';
-import { duskLighting } from './scene/time-of-day.ts';
+import { DUSK, lightingFor } from './scene/time-of-day.ts';
 import { addDirt } from './scene/windscreen-material.ts';
 import { Controls } from './tools/controls.ts';
 import { glassSegments, screenToGlass } from './tools/glass-hit.ts';
@@ -56,8 +56,15 @@ export function createScene(
   dirt: DirtParams,
   overlay?: HTMLElement,
   /** `stop`: seconds the crew works. `nextSeed`: the windscreen of the following stop. `best` and `menu`: the
-   * results' new best and their way back. */
-  options: { stop?: number; nextSeed?: () => number; best?: (points: number) => boolean; menu?: () => void } = {},
+   * results' new best and their way back. `race`: not null while the stop is one of a race, which then decides
+   * what follows it. */
+  options: {
+    stop?: number;
+    nextSeed?: () => number;
+    best?: (points: number) => boolean;
+    menu?: () => void;
+    race?: () => { title: string; last: boolean; onward(): void } | null;
+  } = {},
 ) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -76,12 +83,23 @@ export function createScene(
   scene.add(pit.group, car.group);
   const play = createPlay(car, pit);
 
-  const params = duskLighting();
   const rig = createLightRig(scene, pit.lampMaterial);
-  applyLighting(params, rig, scene, renderer);
-  const env = createEnvironment(renderer, params);
-  scene.environment = env;
-  car.reflect(env);
+  /** One map of reflections for each time of day that has been shown. */
+  const environments = new Map<number, ReturnType<typeof createEnvironment>>();
+  let hour = NaN;
+  /** Lights the box for a time of day and gives back the reflections of that hour. */
+  function light(hours: number): ReturnType<typeof createEnvironment> {
+    const params = lightingFor(hours);
+    applyLighting(params, rig, scene, renderer);
+    let env = environments.get(hours);
+    if (env === undefined) environments.set(hours, (env = createEnvironment(renderer, params)));
+    scene.environment = env;
+    car.reflect(env);
+    renderer.shadowMap.needsUpdate = true;
+    hour = hours;
+    return env;
+  }
+  const env = light(DUSK);
 
   const grid = generate(dirt.seed, dirt.dirtiness);
   /** The windscreen as it came in, for the results. */
@@ -167,7 +185,10 @@ export function createScene(
   /** The results' buttons, refused until the screen has been up for a moment. */
   const leave = () => round.phase === 'over' && round.moment.t >= CARD_GUARD;
   const nextStop = () => {
-    if (leave()) begin((options.nextSeed ?? (() => dirt.seed))(), current());
+    if (!leave()) return;
+    const race = options.race?.();
+    if (race) race.onward();
+    else begin((options.nextSeed ?? (() => dirt.seed))(), current());
   };
   const player: InputTarget = {
     get currentPhase() {
@@ -203,8 +224,9 @@ export function createScene(
       after: left,
       zone,
       next: nextStop,
+      race: () => options.race?.() ?? null,
       same: () => {
-        if (leave()) begin(round.settings.seed, current());
+        if (leave() && !options.race?.()) begin(round.settings.seed, current());
       },
       menu: () => {
         if (leave()) options.menu?.();
@@ -295,6 +317,11 @@ export function createScene(
     /** The player's inputs, as the screen and the keys give them. */
     player,
     begin,
+    /** The light of a time of day (hours, 0 to 24). To be called while the picture is covered: it takes a moment. */
+    setTime(hours: number): void {
+      if (hours === hour) return;
+      hands.scene.environment = light(hours);
+    },
     /** The empty box, as behind the menu. */
     idle(): void {
       prepare(round.settings.seed, current());
