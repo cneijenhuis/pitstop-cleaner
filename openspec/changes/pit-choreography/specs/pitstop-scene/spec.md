@@ -30,6 +30,10 @@ The car SHALL come along the driving lane, turn into the box within 3 to 5 secon
 - **WHEN** the car drives in on an upright phone
 - **THEN** it is in the picture from the way in on, and a drag by the player still turns the view as usual
 
+#### Scenario: Seen leaving
+- **WHEN** the car turns out and drives away
+- **THEN** the resting view turns after it, so that it is in the picture until it is gone
+
 #### Scenario: Turning in and out
 - **WHEN** the car arrives and later leaves
 - **THEN** it is seen in the driving lane first, crosses the painted band into the box, and crosses the band again into the lane when it leaves, without sliding sideways

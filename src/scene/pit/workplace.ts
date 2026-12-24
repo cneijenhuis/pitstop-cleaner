@@ -181,7 +181,8 @@ function place(paint: Paint, z: number, random: () => number): void {
       paint.spots.push([POST_X, z + dz, 0.3, 0.3]);
     }
     boom(paint, z + dz, 3.02, bend, reach, dz < 0 ? 0xc89a1c : 0x2b5aa8, detail);
-    boom(paint, z + dz + 0.12, 2.76, -bend * 0.8, reach + 0.5, null, detail);
+    // Ours before the nose turn away from the player, over whom they would hang.
+    boom(paint, z + dz + 0.12, 2.76, own && dz < 0 ? 1.3 : -bend * 0.8, reach + 0.5, null, detail);
   }
   cabinet(paint, z - 5, team, detail);
   if (!own) cabinet(paint, z, null, detail);
@@ -199,7 +200,10 @@ function place(paint: Paint, z: number, random: () => number): void {
   tyres(paint, 4.05, z + 3.5, 3, detail);
   if (own) return;
   for (const dz of [-1.7, 1.4]) tyres(paint, 2.5, z + dz + 0.3 * random(), 1, detail);
-  for (const [dz, x] of detail ? GROUPS : [GROUPS[0], GROUPS[2]]) crowd(paint, x, z + dz + 0.3 * random(), team, detail, random);
+  for (const [dz, x] of detail ? GROUPS : [GROUPS[0], GROUPS[2]]) {
+    // The group nearest to us on the way out is seen when the car leaves.
+    crowd(paint, x, z + dz + 0.3 * random(), team, z === -PLACE && dz > 0 ? 1 : detail, random);
+  }
 }
 
 export function buildWorkplaces(paint: Paint, lamps: Paint): void {

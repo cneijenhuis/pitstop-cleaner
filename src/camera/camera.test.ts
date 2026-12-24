@@ -7,26 +7,51 @@ import { MAX_PITCH, MAX_YAW, applyDrag } from './look.ts';
 import { DEG, directionOf } from './math.ts';
 import { PressTracker, classifyPress } from './pointer.ts';
 import { hoodPoseFor } from './controller.ts';
-import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HEIGHT, HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, HOOD_PITCH, hoodPoseAt, standingPose } from './pose.ts';
 import { stumbled } from './stumble.ts';
-import { TRACK } from '../sides.ts';
+import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
+import { stopPlan } from '../round/stop-plan.ts';
+import { carPlace, newPlace } from '../scene/drive.ts';
+import { GARAGE } from '../sides.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 
 describe('standing pose', () => {
-  // The car's extents, checked against the built model in `scene/car.test.ts`.
   const sizes = [[390, 844], [844, 390], [1280, 800]] as const;
+  /** The front tyre on the side of the garages: its outer face, front and top. */
+  const tyre = { x: GARAGE * 0.92, y: 0.34, z: -1.375 };
 
-  it.each(sizes)('has the whole car in the picture at %ix%i', (w, h) => {
-    const corners = [-CAR_HALF_WIDTH, CAR_HALF_WIDTH].flatMap((x) =>
-      [0, CAR_HEIGHT].flatMap((y) => [-CAR_HALF_LENGTH, CAR_HALF_LENGTH].map((z) => ({ x, y, z }))),
-    );
-    const span = spanOf({ ...standingPose(w / h), fovY: fovFor(w / h), aspect: w / h }, corners);
-    expect(span.visible).toBe(true);
+  it.each(sizes)('has the front tyre, the windscreen, the way onto the hood and the board before it in the picture at %ix%i', (w, h) => {
+    const view = { ...standingPose(w / h), fovY: fovFor(w / h), aspect: w / h };
+    const points = [
+      ...[-0.34, 0.34].flatMap((d) => [{ ...tyre, z: tyre.z + d }, { ...tyre, y: 0.34 + d }]),
+      ...glassOutline(),
+      ...[-0.3, 0, 0.3].map((x) => ({ x, y: 0.7, z: -1.7 })),
+      { x: 0.4, y: 1, z: -2.8 },
+    ];
+    expect(spanOf(view, points).visible).toBe(true);
   });
 
-  it.each(sizes)('stays half a metre clear of the car’s path at %ix%i, stumbling included', (w, h) => {
-    // The car drives straight along z, so only the distance to the side counts.
-    for (let i = 0; i <= 20; i++) expect(TRACK * stumbled(standingPose(w / h), i / 20).position.x - CAR_HALF_WIDTH).toBeGreaterThan(0.5);
+  it.each(sizes)('stands within 2.5 m of the front tyre on the side of the garages at %ix%i', (w, h) => {
+    const { x, z } = standingPose(w / h).position;
+    expect(x * GARAGE).toBeGreaterThan(CAR_HALF_WIDTH);
+    expect(Math.hypot(x - tyre.x, z - (tyre.z - 0.34))).toBeLessThan(2.5);
+  });
+
+  it.each(sizes)('stays half a metre clear of the car on its way in and out at %ix%i, stumbling included', (w, h) => {
+    const plan = stopPlan(30);
+    const place = newPlace();
+    for (const [phase, end] of [['arriving', ARRIVE_TIME], ['leaving', LEAVE_TIME]] as const) {
+      for (let t = 0; t <= end; t += 0.02) {
+        const { x, z, yaw } = carPlace({ phase, t, stop: 30 }, plan, place);
+        for (let i = 0; i <= 10; i++) {
+          const p = stumbled(standingPose(w / h), i / 10).position;
+          const [dx, dz] = [p.x - x, p.z - z];
+          const [across, along] = [dx * Math.cos(yaw) - dz * Math.sin(yaw), dx * Math.sin(yaw) + dz * Math.cos(yaw)];
+          const far = Math.hypot(Math.max(0, Math.abs(across) - CAR_HALF_WIDTH), Math.max(0, Math.abs(along) - CAR_HALF_LENGTH));
+          expect(far, `${phase} ${t.toFixed(2)}`).toBeGreaterThan(0.5);
+        }
+      }
+    }
   });
 
   it('stands further back on narrow screens at the same eye height', () => {

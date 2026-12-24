@@ -20,4 +20,6 @@ export interface RoundMoment {
   stop: number;
   /** When the player began to hop off for the last time (s of 'stopped'), once they have. */
   off?: number;
+  /** The player is on the car, or on the way onto it. */
+  aboard?: boolean;
 }

@@ -1,5 +1,5 @@
 import type { Vec3 } from './math.ts';
-import { TRACK } from '../sides.ts';
+import { GARAGE } from '../sides.ts';
 import { DEG, directionOf } from './math.ts';
 
 export interface Pose {
@@ -15,18 +15,18 @@ export const CAR_HALF_WIDTH = 0.95;
 export const CAR_HALF_LENGTH = 2.39;
 export const CAR_HEIGHT = 1.1;
 
-/** Where the standing player looks at: past the car on the side of the lane, so that both sides of the pit show. */
-export const STAND_TARGET: Vec3 = { x: TRACK * 0.3, y: 0.95, z: -0.9 };
-/** Beside the car's path, ahead of where the nose stops. */
-export const STAND_POSITION: Vec3 = { x: TRACK * 1.6, y: EYE_HEIGHT, z: -4.8 };
+/** Where the standing player looks at: the foot of the windscreen, with the front tyre on one side and the way onto the hood on the other. */
+export const STAND_TARGET: Vec3 = { x: GARAGE * 0.52, y: 0.95, z: -1.1 };
+/** On the side of the garages, beside the way of the car and a step ahead of the front tyre there. */
+export const STAND_POSITION: Vec3 = { x: GARAGE * 1.65, y: EYE_HEIGHT, z: -3.75 };
 
 /**
  * The resting standing pose: eye height, well clear of the lane the car drives in, facing where it stops. On
- * narrow (portrait) screens the player stands further back along the lane, not further out, so that the
- * whole car still fits the width.
+ * narrow (portrait) screens the player stands a little further back along the lane, not further out: the tyre,
+ * the windscreen and the way onto the hood then fit the width.
  */
 export function standingPose(aspect = 1): Pose {
-  const position = { ...STAND_POSITION, z: STAND_POSITION.z - Math.max(0, 1 - aspect) * 2.6 };
+  const position = { ...STAND_POSITION, z: STAND_POSITION.z - Math.max(0, 1 - aspect) * 0.56 };
   const dx = STAND_TARGET.x - position.x;
   const dy = STAND_TARGET.y - position.y;
   const dz = STAND_TARGET.z - position.z;
