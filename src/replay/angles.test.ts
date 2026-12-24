@@ -1,9 +1,12 @@
 /* The cameras against the real box: what each may show is seen from it, and nothing is at its lens. */
-import { Mesh, PerspectiveCamera, SkinnedMesh, Texture, Vector3 } from 'three';
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, SkinnedMesh, Texture, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { STEP } from '../engine/loop.ts';
 import { buildCar } from '../scene/car.ts';
+import { createCleaner } from '../scene/cleaner.ts';
+import { cleanerMoves } from '../scene/cleaner-moves.ts';
+import { cleanerTrack } from '../scene/cleaner-track.ts';
 import { buildPit } from '../scene/pit.ts';
 import { createPlay } from '../scene/play.ts';
 import { CAMERAS, createAngles, newView } from './angles.ts';
@@ -29,44 +32,69 @@ vi.mock('../scene/pit/ground-picture.ts', () => ({ createLaneTexture: () => new 
 vi.setConfig({ testTimeout: 240_000 });
 
 /** Who a triangle belongs to: a subject does not hide itself. */
-type Owner = 'car' | 'crew' | 'thing';
-interface World {
+type Owner = 'car' | 'crew' | 'cleaner' | 'thing';
+
+/** Triangles of one mesh, boxed in runs of neighbours, so that a ray does not have to try them all. */
+interface Soup {
   /** Nine numbers a triangle. */
   at: Float32Array;
-  owner: Owner[];
-  see: boolean[];
+  /** Low and high corner of each run of `RUN` triangles. */
+  boxes: Float32Array;
+  owner: Owner;
+  see: boolean;
+  /** Where the mesh stood when this was made: what has not moved is not made again. */
+  stood: string;
 }
+type World = Soup[];
+const RUN = 48;
 
 const skinned = new Vector3();
+function soup(mesh: Mesh, owner: Owner, stood: string): Soup {
+  const p = mesh.geometry.getAttribute('position');
+  const world = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    skinned.fromBufferAttribute(p, i);
+    if (mesh instanceof SkinnedMesh) mesh.applyBoneTransform(i, skinned);
+    skinned.applyMatrix4(mesh.matrixWorld);
+    world[i * 3] = skinned.x;
+    world[i * 3 + 1] = skinned.y;
+    world[i * 3 + 2] = skinned.z;
+  }
+  const index = mesh.geometry.index;
+  const n = Math.floor((index ? index.count : p.count) / 3) * 3;
+  const at = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = (index ? index.getX(i) : i) * 3;
+    at[i * 3] = world[v]!;
+    at[i * 3 + 1] = world[v + 1]!;
+    at[i * 3 + 2] = world[v + 2]!;
+  }
+  const boxes = new Float32Array(Math.ceil(at.length / (9 * RUN)) * 6);
+  for (let b = 0; b * 6 < boxes.length; b++) {
+    boxes.set([1e9, 1e9, 1e9, -1e9, -1e9, -1e9], b * 6);
+    for (let i = b * 9 * RUN; i < Math.min(at.length, (b + 1) * 9 * RUN); i++) {
+      const k = i % 3;
+      boxes[b * 6 + k] = Math.min(boxes[b * 6 + k]!, at[i]!);
+      boxes[b * 6 + 3 + k] = Math.max(boxes[b * 6 + 3 + k]!, at[i]!);
+    }
+  }
+  return { at, boxes, owner, see: (mesh.material as { transparent?: boolean }).transparent === true, stood };
+}
+
+const made = new WeakMap<Mesh, Soup>();
 function collect(roots: Object3D[], car: Object3D): World {
-  const at: number[] = [];
-  const owner: Owner[] = [];
-  const see: boolean[] = [];
+  const out: World = [];
   const walk = (o: Object3D, who: Owner) => {
     if (!o.visible || o.name === 'glow' || o.name === 'shade') return;
     if (o === car) who = 'car';
-    if (o.name === 'crew') who = 'crew';
+    if (o.name === 'crew' || o.name === 'cleaner') who = o.name;
     if (o instanceof Mesh) {
       const mesh = o as Mesh;
-      const p = mesh.geometry.getAttribute('position');
-      const world = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) {
-        skinned.fromBufferAttribute(p, i);
-        if (mesh instanceof SkinnedMesh) mesh.applyBoneTransform(i, skinned);
-        skinned.applyMatrix4(mesh.matrixWorld);
-        world.set([skinned.x, skinned.y, skinned.z], i * 3);
-      }
-      const index = mesh.geometry.index;
-      const n = index ? index.count : p.count;
-      const clear = (mesh.material as { transparent?: boolean }).transparent === true;
-      for (let i = 0; i + 2 < n; i += 3) {
-        for (let k = 0; k < 3; k++) {
-          const v = index ? index.getX(i + k) : i + k;
-          at.push(world[v * 3]!, world[v * 3 + 1]!, world[v * 3 + 2]!);
-        }
-        owner.push(who);
-        see.push(clear);
-      }
+      const moves = mesh instanceof SkinnedMesh || (mesh as { isInstancedMesh?: boolean }).isInstancedMesh === true;
+      const stood = moves ? '' : mesh.matrixWorld.elements.join();
+      let mine = made.get(mesh);
+      if (!mine || moves || mine.stood !== stood) made.set(mesh, (mine = soup(mesh, who, stood)));
+      out.push(mine);
     }
     for (const child of o.children) walk(child, who);
   };
@@ -74,7 +102,30 @@ function collect(roots: Object3D[], car: Object3D): World {
     root.updateMatrixWorld(true);
     walk(root, 'thing');
   }
-  return { at: Float32Array.from(at), owner, see };
+  return out;
+}
+
+/** Calls `test` for the triangles of the runs that reach into the box, until it says yes. */
+function some(world: World, low: number[], high: number[], skip: (s: Soup) => boolean, test: (at: Float32Array, i: number) => boolean): boolean {
+  for (const s of world) {
+    if (skip(s)) continue;
+    const { at, boxes } = s;
+    for (let b = 0; b * 6 < boxes.length; b++) {
+      const j = b * 6;
+      if (boxes[j]! > high[0]! || boxes[j + 1]! > high[1]! || boxes[j + 2]! > high[2]! || boxes[j + 3]! < low[0]! || boxes[j + 4]! < low[1]! || boxes[j + 5]! < low[2]!) continue;
+      const end = Math.min(at.length, (b + 1) * 9 * RUN);
+      next: for (let i = b * 9 * RUN; i < end; i += 9) {
+        for (let k = 0; k < 3; k++) {
+          const p = at[i + k]!;
+          const q = at[i + 3 + k]!;
+          const r = at[i + 6 + k]!;
+          if ((p < low[k]! && q < low[k]! && r < low[k]!) || (p > high[k]! && q > high[k]! && r > high[k]!)) continue next;
+        }
+        if (test(at, i)) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** Whether anything solid lies between the two points, a hand's breadth short of the second one. */
@@ -87,42 +138,29 @@ function hidden(world: World, from: Vector3, to: Vector3, ignore: Owner | null):
   const [dx, dy, dz] = [dir.x, dir.y, dir.z];
   const low = [Math.min(ox, ox + dx * end), Math.min(oy, oy + dy * end), Math.min(oz, oz + dz * end)];
   const high = [Math.max(ox, ox + dx * end), Math.max(oy, oy + dy * end), Math.max(oz, oz + dz * end)];
-  const a = world.at;
-  next: for (let t = 0, i = 0; i < a.length; t++, i += 9) {
-    if (world.see[t] || world.owner[t] === ignore) continue;
-    for (let k = 0; k < 3; k++) {
-      const [p, q, r] = [a[i + k]!, a[i + 3 + k]!, a[i + 6 + k]!];
-      if ((p < low[k]! && q < low[k]! && r < low[k]!) || (p > high[k]! && q > high[k]! && r > high[k]!)) continue next;
-    }
+  return some(world, low, high, (s) => s.see || s.owner === ignore, (a, i) => {
     const [ax, ay, az] = [a[i]!, a[i + 1]!, a[i + 2]!];
     const [e1x, e1y, e1z] = [a[i + 3]! - ax, a[i + 4]! - ay, a[i + 5]! - az];
     const [e2x, e2y, e2z] = [a[i + 6]! - ax, a[i + 7]! - ay, a[i + 8]! - az];
     const [px, py, pz] = [dy * e2z - dz * e2y, dz * e2x - dx * e2z, dx * e2y - dy * e2x];
     const det = e1x * px + e1y * py + e1z * pz;
-    if (Math.abs(det) < 1e-12) continue;
+    if (Math.abs(det) < 1e-12) return false;
     const [sx, sy, sz] = [ox - ax, oy - ay, oz - az];
     const u = (sx * px + sy * py + sz * pz) / det;
-    if (u < 0 || u > 1) continue;
+    if (u < 0 || u > 1) return false;
     const [qx, qy, qz] = [sy * e1z - sz * e1y, sz * e1x - sx * e1z, sx * e1y - sy * e1x];
     const v = (dx * qx + dy * qy + dz * qz) / det;
-    if (v < 0 || u + v > 1) continue;
-    const s = (e2x * qx + e2y * qy + e2z * qz) / det;
-    if (s > 0.02 && s < end) return true;
-  }
-  return false;
+    if (v < 0 || u + v > 1) return false;
+    const t = (e2x * qx + e2y * qy + e2z * qz) / det;
+    return t > 0.02 && t < end;
+  });
 }
 
 /** Whether a triangle comes within `reach` of the point (to the spacing of the points tried on it). */
 function touches(world: World, p: Vector3, reach: number): boolean {
-  const a = world.at;
   const q = new Vector3();
   const [u, v, w] = [new Vector3(), new Vector3(), new Vector3()];
-  next: for (let i = 0; i < a.length; i += 9) {
-    for (let k = 0; k < 3; k++) {
-      const [x, y, z] = [a[i + k]!, a[i + 3 + k]!, a[i + 6 + k]!];
-      const c = p.getComponent(k);
-      if (Math.min(x, y, z) > c + reach || Math.max(x, y, z) < c - reach) continue next;
-    }
+  return some(world, [p.x - reach, p.y - reach, p.z - reach], [p.x + reach, p.y + reach, p.z + reach], () => false, (a, i) => {
     u.fromArray(a, i);
     v.fromArray(a, i + 3);
     w.fromArray(a, i + 6);
@@ -133,8 +171,8 @@ function touches(world: World, p: Vector3, reach: number): boolean {
         if (q.distanceTo(p) < reach) return true;
       }
     }
-  }
-  return false;
+    return false;
+  });
 }
 
 /** The times at which a shot of `kind` can be running. */
@@ -151,6 +189,7 @@ function moments(s: Summary, kind: ShotKind): [number, number][] {
     case 'wait': return [[s.arrived, jump]];
     case 'clean': return s.hood.map((h) => [h.from, h.to]);
     case 'tyres': return s.wheels.map((h) => [h.from, h.to]);
+    case 'signal': return s.moments.filter((m) => m.kind === 'signal').map((m) => [m.from, m.to]);
   }
 }
 
@@ -160,6 +199,8 @@ interface Sample {
   aspect: number;
   /** Share of the points of the subject that are in the picture and not hidden. */
   seen: number;
+  /** The cleaner's helmet (or, up close, a hand and the cloth) is in the picture. */
+  whole: boolean;
   near: boolean;
 }
 
@@ -167,7 +208,10 @@ interface Sample {
 function survey(name: string, every: number): Sample[] {
   const live = playStop({ ...STOPS[name]!, hands: 'busy' });
   const summary = summarize(live.recording);
-  const angles = createAngles(summary);
+  const moves = cleanerMoves(cleanerTrack(live.recording));
+  const angles = createAngles(summary, moves);
+  const cleaner = createCleaner(new MeshStandardMaterial());
+  cleaner.prepare(live.recording);
   const car = buildCar();
   const pit = buildPit();
   pit.backs.visible = true;
@@ -182,38 +226,44 @@ function survey(name: string, every: number): Sample[] {
     const time = j * every + 0.05;
     for (; done * STEP <= time && player.step(); done++) {
       play.step(STEP, player.moment);
+      cleaner.step(STEP, player);
     }
     const due = CAMERAS.filter((c) => views.get(c)!.some(([a, b]) => time >= a && time <= b) && angles.angles.find((a) => a.id === c.id)!.usable(time));
     if (!due.length) continue;
     play.apply(1);
-    const world = collect([car.group, pit.group], car.group);
+    cleaner.apply(1);
+    const world = collect([car.group, pit.group, cleaner.group], car.group);
     for (const c of due) {
       const span = views.get(c)!.find(([a, b]) => time >= a && time <= b)!;
       for (const aspect of [390 / 844, 844 / 390]) {
         const progress = Math.min(1, (time - span[0]) / 3);
-        angles.view(c, span[0], time, progress, aspect, view);
+        const from = Math.max(span[0], time - 1.5);
+        angles.view(c, from, Math.min(span[1], from + 3), time, progress, aspect, view);
         camera.position.set(view.x, view.y, view.z);
         camera.lookAt(view.tx, view.ty, view.tz);
         camera.fov = view.fov;
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld();
-        const on = angles.boarding(time);
         let points: [number, number, number][];
+        /** What must be in the picture, hidden or not. */
+        let needed: [number, number, number][] = [];
         let ignore: Owner | null = null;
         if (c.subject === 'car') {
           const at = angles.carAt(time);
           points = [-1.6, 0, 1.6].map((dz) => [at.x, 0.95, at.z + dz]);
           ignore = 'car';
         } else if (c.subject === 'cleaner') {
-          const mix = (a: number, b: number) => a + (b - a) * on;
-          points = [
-            [mix(1.65, 0), mix(1.65, 1.6), mix(-3.75, -1.55)],
-            [mix(1.65, 0), mix(1.2, 1.3), mix(-3.75, -1.7)],
-            [mix(1.65, 0), mix(1, 0.95), mix(-3.75, -1.1)],
-          ];
-          if (c.look === 'hands') points = [points[0]!, points[2]!, [0.2, 0.95, -1.05], [-0.2, 0.95, -1.05]];
-          if (c.id === 'screen') points = [[0, 1.6, -1.55], [0, 1.3, -1.7], [0.1, 0.95, -1.1]];
+          const who = angles.cleanerAt(time);
+          const near = c.look === 'cloth';
+          // From inside one sees him, and the cloth where the dashboard is not before it.
+          points = near && !c.inside ? [who.cloth, who.left, who.right] : [who.head, who.chest, who.cloth, who.right];
+          // His waist, as it were: between chest and cloth.
+          const middle = who.chest.map((v, i) => (v + who.cloth[i]!) / 2) as [number, number, number];
+          // From inside the roof hides his head, and upright the frame is too narrow for both hands.
+          if (c.inside) points = [middle, who.chest];
+          needed = c.inside ? [middle] : near ? [who.cloth] : [who.head, who.chest];
+          ignore = 'cleaner';
         } else {
           // The wheel and the man at it.
           points = [
@@ -222,16 +272,17 @@ function survey(name: string, every: number): Sample[] {
             [view.tx, 0.75, view.tz],
           ];
           if (c.id === 'over-box') points = [[1.2, 0.7, -1.4], [1.2, 0.7, 1.6], [-1.2, 0.7, -1.4], [-1.2, 0.7, 1.6]];
+          if (c.look === 'hand') points = [[view.tx, 1.0, view.tz], [view.tx, view.ty, view.tz], [view.tx, 1.8, view.tz]];
           ignore = 'crew';
         }
         const eye = camera.position.clone();
-        const good = points.filter((p) => {
-          const to = new Vector3(...p);
-          const ndc = to.clone().project(camera);
-          return ndc.z < 1 && Math.abs(ndc.x) <= 0.95 && Math.abs(ndc.y) <= 0.95 && !hidden(world, eye, to, ignore);
-        });
+        const inPicture = (p: [number, number, number]) => {
+          const ndc = new Vector3(...p).project(camera);
+          return ndc.z < 1 && Math.abs(ndc.x) <= 0.95 && Math.abs(ndc.y) <= 0.95;
+        };
+        const good = points.filter((p) => inPicture(p) && !hidden(world, eye, new Vector3(...p), ignore));
         // Inside the car it is tight: there nothing may come nearer than 0.15 m (the near plane is at 0.1 m).
-        out.push({ id: c.id, time, aspect, seen: good.length / points.length, near: touches(world, eye, c.inside ? 0.15 : 0.25) });
+        out.push({ id: c.id, time, aspect, seen: good.length / points.length, whole: needed.every(inPicture), near: touches(world, eye, c.inside ? 0.15 : 0.25) });
       }
     }
   }
@@ -241,7 +292,7 @@ function survey(name: string, every: number): Sample[] {
 describe('the cameras of the replay', () => {
   it('are at least ten, among them those asked for', () => {
     expect(CAMERAS.length).toBeGreaterThanOrEqual(10);
-    for (const id of ['low', 'side', 'shoulder', 'screen', 'gantry', 'front', 'rear']) expect(CAMERAS.map((c) => c.id)).toContain(id);
+    for (const id of ['low', 'side', 'shoulder', 'screen', 'gantry', 'front', 'rear', 'walk']) expect(CAMERAS.map((c) => c.id)).toContain(id);
   });
 
   it('are only chosen for the moments they are made and checked for', () => {
@@ -249,7 +300,7 @@ describe('the cameras of the replay', () => {
     for (const name of Object.keys(STOPS)) {
       const { recording } = playStop({ ...STOPS[name]!, hands: 'busy' });
       const summary = summarize(recording);
-      const { angles } = createAngles(summary);
+      const { angles } = createAngles(summary, cleanerMoves(cleanerTrack(recording)));
       for (let seed = 1; seed <= 100; seed++) {
         for (const shot of planReplay(summary, angles, seed)) {
           if (!CAMERAS.find((c) => c.id === shot.angle)!.kinds.includes(shot.kind)) astray.add(`${name}: ${shot.angle} for ${shot.kind} at ${shot.from.toFixed(1)}`);
@@ -269,13 +320,15 @@ describe('the cameras of the replay', () => {
       };
       const near = mine.filter((s) => s.near);
       const lost = mine.filter((s) => s.seen < 0.5);
-      return { id: c.id, samples: mine.length, portrait: share(0.5), landscape: share(2), near: near.length, nearAt: near.slice(0, 4).map((s) => s.time.toFixed(1)).join(' '), lostAt: [...new Set(lost.map((s) => s.time.toFixed(1)))].slice(0, 8).join(' ') };
+      const whole = Math.round((100 * mine.filter((s) => s.whole).length) / Math.max(1, mine.length));
+      return { whole, id: c.id, samples: mine.length, portrait: share(0.5), landscape: share(2), near: near.length, nearAt: near.slice(0, 4).map((s) => s.time.toFixed(1)).join(' '), lostAt: [...new Set(lost.map((s) => s.time.toFixed(1)))].slice(0, 8).join(' ') };
     });
     console.log(report.map((r) => JSON.stringify(r)).join('\n'));
     for (const r of report) {
       expect(r.samples, r.id).toBeGreaterThan(0);
       expect(r.portrait, `${r.id} portrait`).toBeGreaterThanOrEqual(80);
       expect(r.landscape, `${r.id} landscape`).toBeGreaterThanOrEqual(80);
+      expect(r.whole, `${r.id} shows him`).toBeGreaterThanOrEqual(90);
       expect(r.near, `${r.id} at the lens at ${r.nearAt}`).toBe(0);
     }
   });

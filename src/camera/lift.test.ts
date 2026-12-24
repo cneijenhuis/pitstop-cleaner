@@ -7,6 +7,7 @@ import type { GlassFrame } from '../scene/glass-surface.ts';
 import { GLASS_UV_SIZE, glassCenter, glassOutline } from '../scene/windscreen.ts';
 import { screenToGlass } from '../tools/glass-hit.ts';
 import { fovFor } from './controller.ts';
+import { JUMP_TIME } from './jump.ts';
 import { CameraRig } from './rig.ts';
 
 const DT = 1 / 60;
@@ -17,7 +18,7 @@ function setup(width = 390, height = 844) {
   const round = new Round({ stop: STOP, dirtiness: 0.6, seed: 1 }, () => ({ coverage: 0, quality: 1, zoneCoverage: 0, restCoverage: 0 }));
   const rig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
   rig.setAspect(width / height);
-  const plan = stopPlan(STOP);
+  const plan = stopPlan(STOP, 1);
   const heights: number[] = [];
   const lifts: number[] = [];
   const step = () => {
@@ -41,15 +42,16 @@ function setup(width = 390, height = 844) {
 const jolt = (heights: number[]) => Math.max(...heights.slice(1).map((h, i) => Math.abs(h - heights[i]!)));
 
 describe('the car on its air jacks', () => {
-  it('takes a jump that lands while the car rises without a jolt', () => {
+  it('takes a jump while the car rises without a jolt', () => {
     const { round, run, heights, lifts } = setup();
     round.jump();
     run(1.5);
     expect(round.stance.at).toBe('hood');
-    // At the landing the car is still going up, and the view is with it.
-    const landing = heights.length - Math.round(1.5 / DT) + Math.round(0.65 / DT) - 1;
-    expect(lifts[landing]).toBeGreaterThan(0.02);
-    expect(lifts[landing]).toBeLessThan(LIFT);
+    // The hop begins while the car is still going up, and at the landing the view is with it.
+    const landing = heights.length - Math.round(1.5 / DT) + Math.round(JUMP_TIME.hood / DT) - 1;
+    const hop = heights.findIndex((h) => h > 0.001);
+    expect(lifts[hop]).toBeGreaterThan(0.02);
+    expect(lifts[hop]).toBeLessThan(LIFT);
     expect(heights[landing]).toBeCloseTo(lifts[landing]!, 6);
     expect(heights.at(-1)).toBeCloseTo(LIFT, 6);
     expect(jolt(heights)).toBeLessThan(0.008);

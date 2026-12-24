@@ -22,6 +22,8 @@ const ANGLES: Angle[] = [
   angle('frontWheels', 'crew', ['tyres']),
   angle('rearWheels', 'crew', ['tyres']),
   angle('crewHigh', 'crew', ['tyres']),
+  angle('handFront', 'crew', ['signal'], { pair: 0 }),
+  angle('handRear', 'crew', ['signal'], { pair: 1 }),
 ];
 
 const total = (shots: readonly Shot[]) => shots.reduce((sum, s) => sum + s.to - s.from, 0);
@@ -75,7 +77,8 @@ describe('the cut', () => {
 
   it('shows the waiting cleaner and the crew to who never jumped on', () => {
     for (const seed of SEEDS) {
-      const kinds = new Set(cutShots(summaries.never!, seed).map((a) => a.kind));
+      // A mechanic's raised hand may come on top.
+      const kinds = new Set(cutShots(summaries.never!, seed).map((a) => a.kind).filter((k) => k !== 'signal'));
       expect([...kinds].sort()).toEqual(['arrival', 'departure', 'tyres', 'wait']);
     }
   });

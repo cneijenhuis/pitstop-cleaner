@@ -12,6 +12,7 @@ import { clank, gun, putDown } from './audio/samples.ts';
 import { straightPan } from './audio/stereo.ts';
 import { StopSounds } from './audio/stop-sounds.ts';
 import { passBy } from './audio/traffic.ts';
+import { stopPlan } from './round/stop-plan.ts';
 import type { RoundPhase } from './round/phase.ts';
 import type { ToolState } from './tools/tools.ts';
 
@@ -35,14 +36,17 @@ const pass = (motor: Motor): Sound => ({ ctx, parts }, out) => {
   };
 };
 
-/** A stretch of a 30 s stop. */
+/** A stretch of a 30 s stop, one in which a gun does not catch at the wheel nearest to the player. */
+const SEED = 4;
+const { wheels, fuel } = stopPlan(30, SEED);
+const near = wheels[1]!;
 const stop = (...parts: [phase: RoundPhase, from: number, to: number][]): Sound => ({ ctx, parts: motors }, out) => {
   const sounds = new StopSounds(ctx, motors, gain(ctx, GROUPS.own, out));
   return (time) => {
     let t = time;
     for (const [phase, from, to] of parts) {
       if (t < to - from) {
-        sounds.update(ctx.currentTime, { phase, t: from + t, stop: 30 }, 0);
+        sounds.update(ctx.currentTime, { phase, t: from + t, stop: 30, seed: SEED }, 0);
         return true;
       }
       t -= to - from;
@@ -106,9 +110,9 @@ const SOUNDS: [title: string, sounds: [name: string, sound: Sound][]][] = [
   ['Our own car and crew', [
     ['Car drives in and stops', stop(['arriving', 0, 4], ['stopped', 0, 0.2])],
     ['Air jacks lift the car', stop(['stopped', 0.2, 0.95])],
-    ['Wheels: guns loosen, wheels off', stop(['stopped', 1.05, 2.9])],
-    ['Fuel flowing', stop(['stopped', 5, 10])],
-    ['One wheel on and tightened', stop(['stopped', 13, 16])],
+    ['Gun does not catch, then does, wheel off', stop(['stopped', (near.slips.loosen ?? near.loosen).from - 0.1, near.off.to + 0.3])],
+    ['Fuel flowing', stop(['stopped', fuel.to - 5, fuel.to])],
+    ['Wheel on and tightened', stop(['stopped', near.on.from - 0.1, near.tighten.to + 0.3])],
     ['Car let down, engine starts', stop(['stopped', 27.5, 32])],
     ['Car drives away', stop(['stopped', 31, 31.4], ['leaving', 0, 3], ['over', 0, 1.5])],
   ]],

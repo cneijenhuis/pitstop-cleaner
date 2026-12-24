@@ -3,7 +3,7 @@
  * at them through its own camera. While it plays, `play` is fed from it instead of from the round.
  */
 import { PerspectiveCamera } from 'three';
-import type { Material, Mesh, Scene } from 'three';
+import type { Mesh, MeshStandardMaterial, Scene } from 'three';
 import type { DirtGrid } from '../dirt/grid.ts';
 import { STEP } from '../engine/loop.ts';
 import type { PitScene } from '../scene/pit.ts';
@@ -11,13 +11,15 @@ import type { Play } from '../scene/play.ts';
 import type { Recording } from './recording.ts';
 import { createShow } from './show.ts';
 import type { Show } from './show.ts';
-import { createCleaner } from './stand-in.ts';
-import type { Figure } from './stand-in.ts';
+import { createCleaner } from '../scene/cleaner.ts';
+import type { Cleaner } from '../scene/cleaner.ts';
 
 export function createStage(scene: Scene, pit: PitScene, play: Play, grid: DirtGrid, now: () => number = () => performance.now()) {
   const camera = new PerspectiveCamera(60, 1, 0.1, 400);
   let show: Show | null = null;
-  let figure: Figure | null = null;
+  let figure: Cleaner | null = null;
+  /** A replay that is asked for and not yet made: working it out is spread over two steps. */
+  let wanted: { recording: Recording; seed: number; prepared: boolean } | null = null;
   /** The windscreen that is in `grid`: whose, and how it stood. */
   let drawn: unknown = null;
   let version = -1;
@@ -47,7 +49,7 @@ export function createStage(scene: Scene, pit: PitScene, play: Play, grid: DirtG
     },
     /** Started and not stopped; its picture may still be on the way. */
     get running() {
-      return show !== null;
+      return show !== null || wanted !== null;
     },
     /** The picture and the sound are the replay's. */
     get playing() {
@@ -61,20 +63,34 @@ export function createStage(scene: Scene, pit: PitScene, play: Play, grid: DirtG
     start(recording: Recording, seed: number): void {
       if (!figure) {
         const crew = pit.group.getObjectByName('crew') as Mesh | undefined;
-        figure = createCleaner(crew?.material as Material | undefined);
+        figure = createCleaner(crew?.material as MeshStandardMaterial);
         scene.add(figure.group);
       }
-      show = createShow(recording, seed, now);
+      wanted = { recording, seed, prepared: false };
+      show = null;
       drawn = null;
     },
     /** Nothing of it is left: the next step of the round places all anew. */
     stop(): void {
       show = null;
+      wanted = null;
       if (figure) figure.visible = false;
       if (pit.backs) pit.backs.visible = false;
     },
     /** One fixed step. True if it has moved car and crew. */
     step(dt: number): boolean {
+      if (wanted) {
+        const { recording, seed, prepared } = wanted;
+        if (!recording.current) wanted = null;
+        else if (!prepared) {
+          // All the cleaner's moves at once (tens of milliseconds), while nothing on the screen depends on it.
+          figure!.prepare(recording);
+          wanted.prepared = true;
+        } else {
+          show = createShow(recording, seed, now, figure!.moves!);
+          wanted = null;
+        }
+      }
       if (!show) return false;
       show.step();
       if (!show.playing) return false;

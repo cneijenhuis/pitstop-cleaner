@@ -14,11 +14,15 @@ Every stop SHALL be recorded from the car's arrival until it has left: what the 
 - **THEN** the pause is not part of the replay
 
 ### Requirement: Cut
-A replay SHALL last 20 to 30 seconds. It SHALL always show the car pulling in and stopping, the jump onto the hood, at least three parts of the cleaning where the time on the car allows it, at least one part of the tyre change, the hop off and the car leaving. Time SHALL run at its real speed within a shot and SHALL only jump forward, and only at a cut. Moments that tell more SHALL be preferred: a stumble, an overrun, much spraying or wiping.
+A replay SHALL last 20 to 30 seconds. It SHALL always show the car pulling in and stopping, the jump onto the hood, at least three parts of the cleaning where the time on the car allows it, at least one part of the tyre change, the hop off and the car leaving. Time SHALL run at its real speed within a shot and SHALL only jump forward, and only at a cut. Moments that tell more SHALL be preferred.
 
 #### Scenario: Usual stop
 - **WHEN** a stop of 30 seconds is replayed
 - **THEN** those parts are shown in their order within 20 to 30 seconds
+
+#### Scenario: What tells more
+- **WHEN** there is a stumble, an overrun, much spraying or wiping, a wheel going wrong or a raised hand
+- **THEN** a shot of it is preferred to one of nothing much
 
 #### Scenario: Never on the car
 - **WHEN** the player never jumped on
@@ -40,7 +44,7 @@ In every shot its subject SHALL be in the picture and not hidden for most of the
 
 #### Scenario: All angles
 - **WHEN** each angle is tried at all moments it may be chosen for, on both formats
-- **THEN** its subject is visible, and nothing comes closer to the camera than 25 cm
+- **THEN** its subject is visible, and nothing comes closer to the camera than 25 cm, or 15 cm for the view from inside the car
 
 ### Requirement: Behind the results and in full
 The replay SHALL start by itself behind the results once the car has left, and SHALL start again with newly chosen angles when it is over. "Watch replay" SHALL hide the results and start it from the beginning in full view, with only a small label "Replay" and a button "Results"; no numbers, no gauge. A tap anywhere, the button or Escape SHALL bring the results back at once, while the replay goes on behind them.

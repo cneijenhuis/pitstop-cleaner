@@ -192,6 +192,27 @@ describe('cues of the crew', () => {
     });
     for (const c of lasting) expect(c.to).toBeLessThanOrEqual(stop);
   });
+
+  it('tell each mishap: a gun that rattles without catching, and dull knocks of a wheel that sticks or will not go on', () => {
+    for (let seed = 0; seed < 60; seed++) {
+      const plan = stopPlan(30, seed);
+      const { shots, lasting } = crewCues(plan);
+      const slips = lasting.filter((c) => c.sound === 'slip');
+      expect(slips).toHaveLength(plan.mishaps.filter(({ kind }) => kind === 'loosen' || kind === 'tighten').length);
+      const dull = (from: number, to: number) => shots.filter((c) => c.sound === 'knock' && c.rate < 0.75 && c.level < 0.7 && c.at > from && c.at < to).length;
+      plan.wheels.forEach((w, i) => {
+        const has = (kind: string) => plan.mishaps.some((m) => m.wheel === i && m.kind === kind);
+        const place = CORNERS[i]!.side;
+        for (const kind of ['loosen', 'tighten'] as const) {
+          const slip = w.slips[kind];
+          expect(slip !== null, `${kind} of ${i}`).toBe(has(kind));
+          if (slip) expect(slips.some((c) => c.from === slip.from && c.to === slip.to && c.place.x * place > 0)).toBe(true);
+        }
+        if (has('off')) expect(dull(w.off.from, w.free)).toBeGreaterThan(0);
+        if (has('on')) expect(dull(w.on.from, w.seated)).toBeGreaterThan(1);
+      });
+    }
+  });
 });
 
 /** Just enough of Web Audio to see which sources play when. */
@@ -312,9 +333,11 @@ describe('sounds of the stop', () => {
     const loosen = stopPlan(30).wheels[1]!.loosen;
     s.run('stopped', 0, loosen.from + 0.1);
     const from = s.ctx.currentTime;
-    for (const source of s.playing()) expect(source.to - from).toBeLessThan(1.5);
+    const { fuel } = stopPlan(30);
+    for (const source of s.playing()) expect(source.to - from).toBeLessThan(from > fuel.from ? Math.max(1.5, fuel.to) : 1.5);
     s.advance(from + 2);
-    expect(s.playing()).toEqual([]);
+    // Only the fuel flows on.
+    expect(s.playing().length).toBeLessThanOrEqual(1);
   });
 
   it('plays nothing late after a page hidden for a minute', () => {
@@ -331,14 +354,16 @@ describe('sounds of the stop', () => {
 
   it('drops what runs when the moment jumps, and plays no missed sound', () => {
     const s = setup();
-    s.run('stopped', 0, 1.3);
+    const { loosen, free, off } = stopPlan(30).wheels[3]!;
+    s.run('stopped', 0, loosen.from + 0.2);
     expect(s.stop.count).toBeGreaterThan(0);
     // A jump past the loosening and the knocks.
-    expect(s.step(moment('stopped', 2.64)).filter((x) => x.to - x.from < 0.5)).toEqual([]);
+    expect(free).toBeLessThan(off.to + 0.14);
+    expect(s.step(moment('stopped', off.to + 0.14)).filter((x) => x.to - x.from < 0.5)).toEqual([]);
     s.advance(s.ctx.currentTime + 0.1);
     for (const source of s.playing()) expect(source.to - s.ctx.currentTime).toBeGreaterThan(1);
     // A slow frame: the moment falls behind the audio clock.
-    s.step(moment('stopped', 2.66), 0.5);
+    s.step(moment('stopped', off.to + 0.16), 0.5);
     expect(s.stop.count).toBeGreaterThan(0);
   });
 

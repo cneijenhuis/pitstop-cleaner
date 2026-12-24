@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CameraController, fovFor, hoodPoseFor } from './controller.ts';
 import { project, spanOf } from './framing.ts';
-import { JUMP_DURATION } from './jump.ts';
+import { JUMP_TIME } from './jump.ts';
 import { MAX_YAW } from './look.ts';
 import { DEG, directionOf } from './math.ts';
 import { standingPose } from './pose.ts';
@@ -23,7 +23,7 @@ function run(c: CameraController, seconds: number): void {
     const jump = jumps.get(c);
     if (jump) {
       jump.t += STEP;
-      if (jump.t < JUMP_DURATION) c.follow({ at: 'jumping', to: jump.to, progress: jump.t / JUMP_DURATION });
+      if (jump.t < JUMP_TIME[jump.to]) c.follow({ at: 'jumping', to: jump.to, progress: jump.t / JUMP_TIME[jump.to] });
       else {
         jumps.delete(c);
         c.follow(jump.to === 'hood' ? { at: 'hood' } : { at: 'standing', stumble: null });
@@ -95,16 +95,15 @@ describe('CameraController', () => {
     expect(c.sample(1).position.y).toBeCloseTo(1.7, 1);
   });
 
-  it('jumps onto the hood within 0.8 s and back', () => {
+  it('jumps onto the hood within 1.1 s and back', () => {
     const c = new CameraController(glass);
     c.setAspect(390 / 844);
     leap(c);
     expect(c.currentPhase).toBe('jumping');
-    run(c, 0.8);
+    run(c, 1.11);
     expect(c.currentPhase).toBe('hood');
-    expect(JUMP_DURATION).toBeLessThanOrEqual(0.8);
     leap(c, 'standing');
-    run(c, 0.8);
+    run(c, 0.91);
     expect(c.currentPhase).toBe('standing');
   });
 
@@ -164,7 +163,7 @@ describe('CameraController', () => {
   it('does not turn the view on the hood', () => {
     const c = new CameraController(glass);
     leap(c);
-    run(c, 1);
+    run(c, 1.2);
     const before = c.sample(1);
     c.drag(200, 100, 390);
     run(c, 0.1);
@@ -177,7 +176,7 @@ describe('CameraController', () => {
     const c = new CameraController(glass);
     c.drag(150, 0, 390);
     leap(c);
-    run(c, 1);
+    run(c, 1.2);
     leap(c, 'standing');
     run(c, 1);
     expect(c.sample(1).yaw).toBeCloseTo(standingPose().yaw, 6);
@@ -187,7 +186,7 @@ describe('CameraController', () => {
     const c = new CameraController(glass);
     c.setAspect(844 / 390);
     leap(c);
-    run(c, 1);
+    run(c, 1.2);
     const base = hoodPoseFor(glass, 844 / 390).position;
     let max = 0;
     let moved = 0;
@@ -354,7 +353,7 @@ describe('the arriving car', () => {
     leap(c);
     c.update(STEP);
     expect(c.view.yaw).toBeCloseTo(rest, 6);
-    run(c, JUMP_DURATION + 0.05);
+    run(c, JUMP_TIME.hood + 0.05);
     expect(c.currentPhase).toBe('hood');
     expect(c.view.yaw).toBe(0);
   });

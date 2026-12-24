@@ -7,7 +7,7 @@ import type { Span } from '../round/stop-plan.ts';
 import type { Summary } from './summary.ts';
 
 export type Subject = 'car' | 'cleaner' | 'crew';
-export type ShotKind = 'arrival' | 'stumble' | 'jump' | 'clean' | 'tyres' | 'wait' | 'overrun' | 'hopOff' | 'departure';
+export type ShotKind = 'arrival' | 'stumble' | 'jump' | 'clean' | 'tyres' | 'signal' | 'wait' | 'overrun' | 'hopOff' | 'departure';
 
 export interface Shot {
   /** Seconds since the car began to drive in. */
@@ -15,11 +15,15 @@ export interface Shot {
   to: number;
   subject: Subject;
   kind: ShotKind;
+  /** The pair of mechanics it is about, front or rear, where it is about one. */
+  pair?: 0 | 1;
 }
 
 export interface Angle {
   id: string;
   subject: Subject;
+  /** It only shows this pair. */
+  pair?: 0 | 1;
   /** The kinds of shot it suits. */
   kinds: readonly ShotKind[];
   /** Whether its subject is to be seen from it at this time, in the format it is played in. */
@@ -40,7 +44,7 @@ const OTHERS = 0.35;
 const PARTS = 3;
 
 const SUBJECT: Record<ShotKind, Subject> = {
-  arrival: 'car', stumble: 'cleaner', jump: 'cleaner', clean: 'cleaner', tyres: 'crew', wait: 'cleaner', overrun: 'cleaner', hopOff: 'cleaner', departure: 'car',
+  arrival: 'car', stumble: 'cleaner', jump: 'cleaner', clean: 'cleaner', tyres: 'crew', signal: 'crew', wait: 'cleaner', overrun: 'cleaner', hopOff: 'cleaner', departure: 'car',
 };
 
 const overlap = (a: Span, b: Span) => Math.max(0, Math.min(a.to, b.to) - Math.max(a.from, b.from));
@@ -126,7 +130,7 @@ export function cutShots(summary: Summary, seed: number): Shot[] {
    * Adds the best window of `want` seconds (less where only less is free) that `value` gives a score, with a bit of
    * chance. False if none does.
    */
-  const place = (want: number, value: (w: Span) => { kind: ShotKind; score: number } | null): boolean => {
+  const place = (want: number, value: (w: Span) => { kind: ShotKind; score: number; pair?: 0 | 1 } | null): boolean => {
     let best: Shot | null = null;
     let most = -Infinity;
     for (const gap of gaps()) {
@@ -139,7 +143,7 @@ export function cutShots(summary: Summary, seed: number): Shot[] {
         const found = before < 1e-6 || after < 1e-6 || (before >= SHOT_MIN && after >= SHOT_MIN) ? value(w) : null;
         if (found) {
           const score = found.score + 0.6 * random();
-          if (score > most) [most, best] = [score, { ...w, kind: found.kind, subject: SUBJECT[found.kind] }];
+          if (score > most) [most, best] = [score, { ...w, kind: found.kind, subject: SUBJECT[found.kind], pair: found.pair }];
         }
         if (from >= last) break;
       }
@@ -164,10 +168,21 @@ export function cutShots(summary: Summary, seed: number): Shot[] {
     return summary.hood.at(-1)?.to ?? 0;
   };
   // The crew at the wheels first, where it takes the cleaner's place and the liveliest cleaning as little as can be.
+  /** A moment of `kind` that a window shows: all of a short one, a good second of a long one. */
+  const shows = (w: Span, kind: 'mishap') => summary.moments.find((m) => m.kind === kind && overlap(w, m) >= Math.min(1.2, 0.8 * (m.to - m.from)));
+  // What goes wrong is worth more than another wheel change.
   const tyres = (w: Span) => {
     const work = within(summary.wheels, w);
-    return work >= 0.8 ? { kind: 'tyres' as const, score: work / 4 - (others(w) > OTHERS ? 5 : 0) - 0.3 * busy(w) } : null;
+    const wrong = shows(w, 'mishap');
+    return work >= 0.8 ? { kind: 'tyres' as const, pair: wrong?.pair, score: work / 4 + (wrong ? 3 : 0) - (others(w) > OTHERS ? 5 : 0) - 0.3 * busy(w) } : null;
   };
+  const signal = (w: Span) => {
+    // The hand must be up for all of it.
+    const hand = summary.moments.find((m) => m.kind === 'signal' && overlap(w, m) >= w.to - w.from - 0.2);
+    return hand ? { kind: 'signal' as const, pair: hand.pair, score: 1 - 0.3 * busy(w) } : null;
+  };
+  // Short, and there is little of it: before the others take its time.
+  place(SHOT_MIN, signal);
   place(short(), tyres);
   const waiting = (w: Span) => (within([standing], w) >= 0.8 * (w.to - w.from) && within([onCar], w) === 0 ? { kind: 'wait' as const, score: 0 } : null);
   if (!summary.jumps.length) place(short(), waiting);
@@ -190,7 +205,7 @@ export function cutShots(summary: Summary, seed: number): Shot[] {
       const wheels = tyres(w);
       // Never on the car, crew and waiting cleaner take turns.
       const turn = !summary.jumps.length && shots.filter((a) => a.kind === 'tyres').length > shots.filter((a) => a.kind === 'wait').length;
-      if (wheels && !turn && others(w) <= OTHERS) return { kind: 'tyres', score: 1 };
+      if (wheels && !turn && others(w) <= OTHERS) return { kind: 'tyres', pair: wheels.pair, score: 1 };
       // Beside the car, waiting; on it and nothing else to show, the cleaner still.
       if (within([standing], w) >= 0.8 * (w.to - w.from)) return { kind: within([onCar], w) > 0 ? 'clean' : 'wait', score: 0.3 };
       return null;
@@ -200,10 +215,15 @@ export function cutShots(summary: Summary, seed: number): Shot[] {
   // Short of it still: the shots go on into free time.
   for (let i = 0; i < shots.length && length() < REPLAY_MIN + 0.5; i++) {
     const a = shots[i]!;
+    // Longer, the hand would be down again.
+    if (a.kind === 'signal') continue;
+    const was = { from: a.from, to: a.to };
     const limit = shots[i + 1]?.from ?? summary.duration;
     a.to = Math.min(limit, a.from + SHOT_MAX, a.to + (REPLAY_MIN + 0.5 - length()));
     const back = shots[i - 1]?.to ?? 0;
     a.from = Math.max(back, a.to - SHOT_MAX, a.from - Math.max(0, REPLAY_MIN + 0.5 - length()));
+    // A shot of the wheels stays on the work at them.
+    if (a.kind === 'tyres' && within(summary.wheels, a) < 0.8 * (a.to - a.from)) Object.assign(a, was);
   }
   return shots;
 }
@@ -222,7 +242,8 @@ function seen(angle: Angle, { from, to }: Shot): boolean {
 export function chooseAngles(shots: readonly Shot[], angles: readonly Angle[], seed: number): PlannedShot[] {
   const random = mulberry32(seed ^ 0x5eed);
   const uses = new Map<string, number>();
-  const suits = (a: Angle, shot: Shot) => a.kinds.includes(shot.kind) && a.subject === shot.subject && seen(a, shot);
+  const ofPair = (a: Angle, shot: Shot) => a.pair === undefined || shot.pair === undefined || a.pair === shot.pair;
+  const suits = (a: Angle, shot: Shot) => a.kinds.includes(shot.kind) && a.subject === shot.subject && ofPair(a, shot) && seen(a, shot);
   // The preferred view gets one of the shots it suits, chosen at random.
   const given = new Map<number, Angle>();
   for (const angle of angles.filter((a) => a.preferred)) {
@@ -239,7 +260,7 @@ export function chooseAngles(shots: readonly Shot[], angles: readonly Angle[], s
       const pool =
         [
           usual.filter((a) => suits(a, shot)),
-          usual.filter((a) => a.kinds.includes(shot.kind) && seen(a, shot)),
+          usual.filter((a) => a.kinds.includes(shot.kind) && ofPair(a, shot) && seen(a, shot)),
           usual.filter((a) => a.subject === shot.subject && seen(a, shot)),
           others.filter((a) => seen(a, shot)),
           others,

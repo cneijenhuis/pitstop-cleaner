@@ -24,6 +24,7 @@ export const AREA = {
   shoe: [804, 600, 216, 156],
   plain: [1320, 604, 60, 60],
   black: [1400, 604, 60, 60],
+  cape: [1320, 672, 208, 84],
   board: [1828, 600, 216, 156],
   shell0: [0, 764, 508, 256],
   shell1: [512, 764, 508, 256],
@@ -33,6 +34,7 @@ export const AREA = {
 /** Heights on the body between which the pictures reach (m). */
 export const TORSO_Y = [1.57, 0.8] as const;
 export const LIMB_Y = { leg: [1.0, 0.09], arm: [1.49, 0.895] } as const;
+export const CAPE_Y = [1.51, 1.27] as const;
 export const HEAD_Y = [1.834, 1.545] as const;
 
 interface Colours {
@@ -288,6 +290,19 @@ function paintRest(ctx: Ctx): void {
   };
   into(AREA.plain, () => rect('#ffffff', -9, -9, 99, 99));
   into(AREA.black, () => rect('#14181a', -9, -9, 99, 99));
+  into(AREA.cape, (w, h) => {
+    // Light cloth with a few folds, a seam over the shoulder, and a band in the colours of the team at its hem.
+    rect('#dfe0d6', -9, -9, w + 18, h + 18);
+    const at = (y: number) => ((CAPE_Y[0] - y) / (CAPE_Y[0] - CAPE_Y[1])) * h;
+    for (const [y, tall] of [[1.36, 0.022], [1.298, 0.022]] as const) rect('#1fa6a8', -9, at(y), w + 18, (tall / 0.24) * h);
+    rect('#f0b020', -9, at(1.336), w + 18, 1.5);
+    for (let k = 0; k < 9; k++) soft(ctx, '30,40,42', 0.16, 7, () => {
+      const x = w * (0.04 + 0.115 * k);
+      ctx.moveTo(x, h * (0.08 + 0.1 * (k % 3)));
+      ctx.quadraticCurveTo(x + 9 * (k % 2 ? 1 : -1), h * 0.4, x + 5, h * (0.55 + 0.1 * (k % 2)));
+    });
+    for (const u of [0.25, 0.75]) rect('rgba(20,28,30,0.35)', w * u, -9, 1.4, h + 18);
+  });
   into(AREA.board, (w, h) => {
     // The board of the car controller: the name in one corner, and the number as large as it goes.
     rect('#0b0d0e', -4, -4, w + 8, h + 8);

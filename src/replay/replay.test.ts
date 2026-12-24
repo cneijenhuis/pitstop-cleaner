@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FIELDS } from '../dirt/grid.ts';
 import { STEP } from '../engine/loop.ts';
+import { stopPlan } from '../round/stop-plan.ts';
 import { createAhead } from './ahead.ts';
 import { createPlayer, stepsOf } from './player.ts';
 import { CAPACITY, STROKE_POINTS, createRecorder } from './recording.ts';
@@ -44,6 +45,30 @@ describe('recording and playing back', () => {
       expect(player.index).toBe(stepsOf(live.recording));
       expect(player.moment.phase).toBe('over');
       same(player.grid, live.grid);
+    }
+  });
+
+  it('is the same with every kind of thing that can go wrong at the wheels', () => {
+    // Seeds that between them have all four kinds.
+    const wanted = new Set(['loosen', 'tighten', 'off', 'on']);
+    const seeds: number[] = [];
+    for (let seed = 1; wanted.size; seed++) {
+      const mine = stopPlan(30, seed).mishaps.map((m) => m.kind).filter((kind) => wanted.has(kind));
+      if (mine.length) seeds.push(seed);
+      for (const kind of mine) wanted.delete(kind);
+    }
+    for (const seed of seeds) {
+      const live = playStop({ ...STOPS.usual!, seed, hands: 'busy' });
+      const player = createPlayer(live.recording);
+      for (let i = 0; i < live.steps; i++) {
+        player.step();
+        // The moment, with its seed, is all that crew and sounds are made from.
+        const shown = JSON.stringify([player.moment, player.stance, player.tools]);
+        if (shown !== live.seen[i]) expect(shown, `seed ${seed} step ${i}`).toBe(live.seen[i]);
+      }
+      same(player.grid, live.grid);
+      expect(player.moment.seed).toBe(seed);
+      expect(summarize(live.recording).plan).toEqual(stopPlan(30, seed));
     }
   });
 

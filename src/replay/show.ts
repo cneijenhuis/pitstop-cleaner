@@ -7,6 +7,7 @@ import { createAngles, CAMERAS, newView } from './angles.ts';
 import type { View } from './angles.ts';
 import { planReplay } from './cut.ts';
 import type { PlannedShot } from './cut.ts';
+import type { CleanerMoves } from '../scene/cleaner-moves.ts';
 import { createPlayer } from './player.ts';
 import type { Player } from './player.ts';
 import type { Recording } from './recording.ts';
@@ -17,9 +18,10 @@ export const BUDGET = 3;
 /** Steps tried at once before the clock is asked again. */
 const CHUNK = 4;
 
-export function createShow(recording: Recording, seed: number, now: () => number) {
+/** `moves`: the cleaner's, in this recording. */
+export function createShow(recording: Recording, seed: number, now: () => number, moves: CleanerMoves) {
   const summary = summarize(recording);
-  const angles = createAngles(summary);
+  const angles = createAngles(summary, moves);
   const cut = (n: number) => planReplay(summary, angles.angles, seed + n * 7919);
   let shown = createPlayer(recording);
   let ahead = createPlayer(recording);
@@ -109,7 +111,7 @@ export function createShow(recording: Recording, seed: number, now: () => number
       const time = Math.max(shot.from, shown.time - (1 - alpha) * STEP);
       const middle = (shot.from + shot.to) / 2;
       const progress = Math.min(1, (time - shot.from) / (shot.to - shot.from));
-      return angles.view(camera, shot.from, still ? middle : time, still ? 0.5 : progress, aspect, view);
+      return angles.view(camera, shot.from, shot.to, still ? middle : time, still ? 0.5 : progress, aspect, view);
     },
   };
 }

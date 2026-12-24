@@ -1,18 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import { STEP } from '../engine/loop.ts';
+import { cleanerMoves } from '../scene/cleaner-moves.ts';
+import { cleanerTrack } from '../scene/cleaner-track.ts';
+import type { Recording } from './recording.ts';
 import { BUDGET, createShow } from './show.ts';
 import { STOPS, playStop } from './stops.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
 const live = () => playStop({ ...STOPS.usual!, hands: 'busy' });
+const movesOf = (recording: Recording) => cleanerMoves(cleanerTrack(recording));
 
 describe('the replay as it runs', () => {
   it('shows one shot after the other, jumps forward only, and starts anew with another cut', () => {
     const { recording } = live();
     let time = 0;
     // Each look at the clock costs a millisecond: the running ahead has its budget and no more.
-    const show = createShow(recording, 3, () => (time += 1));
+    const show = createShow(recording, 3, () => (time += 1), movesOf(recording));
     const cuts: string[][] = [[], []];
     let seconds = 0;
     for (let i = 0; i < 90 * 60 && show.runs < 2; i++) {
@@ -41,7 +45,7 @@ describe('the replay as it runs', () => {
 
   it('stands still once the next stop has taken the recording', () => {
     const stop = live();
-    const show = createShow(stop.recording, 3, () => 0);
+    const show = createShow(stop.recording, 3, () => 0, movesOf(stop.recording));
     while (!show.playing) show.step();
     stop.recorder.start(stop.recording.settings, stop.recording.start);
     const at = show.player.index;

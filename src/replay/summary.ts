@@ -22,18 +22,49 @@ export interface Summary {
   hops: number[];
   /** On the hood, from landing to jumping off. */
   hood: Span[];
+  /** The crew's timetable. */
+  plan: StopPlan;
   /** The crew's work on the wheels. */
   wheels: Span[];
+  /** What is worth a shot of its own: something that goes wrong at a wheel, and a mechanic's raised hand. */
+  moments: Moment[];
   /** How much the player did with the tools between two times: squirts, and metres wiped. */
   activity(from: number, to: number): number;
 }
 
+export interface Moment extends Span {
+  kind: 'mishap' | 'signal';
+  /** The pair concerned: front or rear. */
+  pair: 0 | 1;
+}
+
+/** Seconds until a hand that is being raised is seen up. */
+const UP = 0.6;
 const NOTHING = { coverage: 0, quality: 1, zoneCoverage: 0, restCoverage: 0 };
 
 export const wheelWork = (plan: StopPlan, arrived: number): Span[] => plan.wheels.flatMap((w) => [
   { from: arrived + w.loosen.from, to: arrived + w.off.to },
   { from: arrived + w.on.from, to: arrived + w.tighten.to },
 ]);
+
+export function momentsOf(plan: StopPlan, arrived: number): Moment[] {
+  const out: Moment[] = [];
+  const add = (kind: Moment['kind'], pair: 0 | 1, from: number, to: number) => out.push({ kind, pair, from: arrived + from, to: arrived + to });
+  for (const { wheel, kind } of plan.mishaps) {
+    const w = plan.wheels[wheel]!;
+    const pair = wheel < 2 ? 0 : 1;
+    if (kind === 'loosen') add('mishap', pair, w.slips.loosen!.from, w.loosen.to);
+    else if (kind === 'tighten') add('mishap', pair, w.slips.tighten!.from, w.tighten.to);
+    else if (kind === 'off') add('mishap', pair, w.off.from, w.free + 0.3);
+    else add('mishap', pair, w.on.from, w.seated);
+  }
+  // A hand is up from when it is raised until it comes down again, and nodding falls in that time.
+  plan.pairs.forEach(({ hand, rest }, pair) => {
+    add('signal', pair as 0 | 1, hand.from + UP, rest ? rest.lower.from : hand.to + 1.5);
+    if (rest) add('signal', pair as 0 | 1, rest.raise.from + UP, rest.raise.to + 1.5);
+  });
+  return out;
+}
 
 export function summarize(recording: Recording): Summary {
   const { settings } = recording;
@@ -85,6 +116,7 @@ export function summarize(recording: Recording): Summary {
     sum[i + 1] = sum[i]! + done;
   }
   if (landed !== null) hood.push({ from: landed, to: release });
+  const plan = stopPlan(settings.stop, settings.seed);
   const index = (t: number) => Math.min(recording.steps, Math.max(0, Math.round(t / STEP)));
   return {
     duration: Math.max(stepsOf(recording) * STEP, release + LEAVE_TIME + RUN_ON),
@@ -95,7 +127,9 @@ export function summarize(recording: Recording): Summary {
     jumps,
     hops,
     hood,
-    wheels: wheelWork(stopPlan(settings.stop), ARRIVE_TIME),
+    plan,
+    wheels: wheelWork(plan, ARRIVE_TIME),
+    moments: momentsOf(plan, ARRIVE_TIME),
     activity: (from, to) => sum[index(to)]! - sum[index(from)]!,
   };
 }
