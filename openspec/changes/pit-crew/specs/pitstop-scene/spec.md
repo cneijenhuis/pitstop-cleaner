@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Look of the crew
-Crew members SHALL look like people in loose fire suits: tapered limbs without visible balls at the joints, folds where cloth bunches, belt, cuffs, knee pads, long shoes, and gloved fingers around what they hold. Suits SHALL be clearly darker than the car, with few bright accents, helmets with a wide visor and no visible skin. At least two kinds of helmet and visibly different heights SHALL occur. Badges and names SHALL be invented, and red SHALL NOT be a fill.
+Crew members SHALL look like people in loose fire suits: tapered limbs without visible balls at the joints, folds where cloth bunches, belt, cuffs, knee pads, long shoes, and gloved fingers around what they hold. Suits SHALL be clearly darker than the car, with few bright accents, helmets with a wide visor and no visible skin on those at the car. At least two kinds of helmet and visibly different heights SHALL occur. Badges and names SHALL be invented, and red SHALL NOT be a fill.
 
 #### Scenario: Beside a photograph
 - **WHEN** a picture of a mechanic at the wheel is laid beside a photograph of the same work

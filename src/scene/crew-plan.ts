@@ -67,20 +67,20 @@ function kneeling(y: number, z: number, ahead: number, apart = 0.19, toes = 1.2)
 
 const KNEE = kneeling(0.52, 0, 0.36);
 /** Jobs at the wheel, which all share a stance; what the hands do is the same for everybody. */
-function jobs(legs: Legs, lean: number, turn: number) {
+function jobs(legs: Legs, lean: number, turn: number, own: Partial<Record<'kneel' | 'brake' | 'check' | 'polish' | 'rest', Partial<Shape>>> = {}) {
   const at = (o: Omit<Shape, 'legs' | 'lean'> & { more?: number }): Float64Array => pose({ legs, curl: 0.42, ...o, lean: lean + (o.more ?? 0), twist: turn + (o.twist ?? 0) });
   return {
     /** Leaning in, both hands at the wheel or at the gun. */
-    kneel: at({ look: [0, 0.42], left: [0.26, 0.62, 0.5], right: [-0.16, 0.45, 0.6], flare: [0.15, 0.25] }),
+    kneel: at({ look: [0, 0.42], left: [0.26, 0.62, 0.5], right: [-0.16, 0.45, 0.6], flare: [0.15, 0.25], ...own.kneel }),
     /** Looking at the brake: one arm on the knee, the other hand near the disc. */
-    brake: at({ more: -0.05, look: [-0.1, 0.42], left: [0.17, 0.62, 0.36], right: [-0.08, 0.5, 0.66], twist: 0.16, closed: [0.3, 0.35], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null] }),
+    brake: at({ more: -0.05, look: [-0.1, 0.42], left: [0.17, 0.62, 0.36], right: [-0.08, 0.5, 0.66], twist: 0.16, closed: [0.3, 0.35], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null], ...own.brake }),
     /** Bent down to the right, where the gun stands. */
     drop: at({ more: 0.2, side: -1.05, look: [-0.7, 0.6], left: [0.2, 0.55, 0.42], right: [-0.34, 0.12, 0], curl: 0.5 }),
     /** Close to the hub with a hand on the caliper. */
-    check: at({ more: 0.16, look: [0.1, 0.3], left: [0.2, 0.6, 0.42], right: [-0.16, 0.42, 0.72], twist: 0.22, flare: [0, 0.4], closed: [0.3, 0.6], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null] }),
-    polish: at({ look: [0.05, 0.4], left: [0.13, 0.48, 0.68], right: [0.06, 0.64, 0.4], twist: -0.16, closed: [0.2, 0.4] }),
+    check: at({ more: 0.16, look: [0.1, 0.3], left: [0.2, 0.6, 0.42], right: [-0.16, 0.42, 0.72], twist: 0.22, flare: [0, 0.4], closed: [0.3, 0.6], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null], ...own.check }),
+    polish: at({ look: [0.05, 0.4], left: [0.13, 0.48, 0.68], right: [0.06, 0.64, 0.4], twist: -0.16, closed: [0.2, 0.4], ...own.polish }),
     /** Sitting back, one arm on the knee. */
-    rest: at({ more: -0.28, look: [0.05, 0.2], left: [0.17, 0.64, 0.38], right: [-0.16, 0.6, 0.34], closed: [0.35, 0.5], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null] }),
+    rest: at({ more: -0.28, look: [0.05, 0.2], left: [0.17, 0.64, 0.38], right: [-0.16, 0.6, 0.34], closed: [0.35, 0.5], grasp: [[[-0.2, -0.45, 0.8], [0, -1, -0.2]], null], ...own.rest }),
   };
 }
 
@@ -117,7 +117,14 @@ export const POSES = [
   mechanic(standing({ legs: onLeft(0.2), lean: 0.14, left: [0.12, 1.02, 0.3], right: [-0.14, 1, 0.24], look: [0, 0.1] }), jobs(KNEE, 0.9, 0.24), low(BENT, 1.22)),
   mechanic(
     standing({ legs: onRight(0.24, 0.1), lean: 0.06, curl: 0.16, left: [0.29, 1.0, -0.02], right: [-0.24, 0.8, 0.1], flare: [0.7, 0], closed: [0.7, 0.8], grasp: [[[-0.7, -0.5, 0.2], [-0.6, 0, -0.8]], null] }, [0.36, 1.92, 0.16]),
-    jobs(swapped(kneeling(0.5, 0.02, 0.36)), 0.88, 0.12), low(swapped(DEEP), 1.0),
+    jobs(swapped(kneeling(0.5, 0.02, 0.36)), 0.88, 0.12, {
+      // His right knee is the one in front: that elbow goes out and over it.
+      kneel: { right: [-0.2, 0.45, 0.65], flare: [0.15, 1] },
+      brake: { right: [-0.1, 0.5, 0.7], flare: [0, 1] },
+      check: { right: [-0.15, 0.4, 0.7], flare: [0, 1] },
+      polish: { flare: [0, 1] },
+      rest: { flare: [0, 1] },
+    }), low(swapped(DEEP), 1.0),
   ),
   mechanic(standing({ legs: onRight(0.2, -0.08), lean: 0.2, left: [0.12, 1.02, 0.3], right: [-0.14, 1, 0.24], twist: 0.15 }, [0.27, 2.0, 0.05]), jobs(deepAtWork(), 0.9, 0.05), low(DEEP, 1.05)),
   mechanic(
@@ -148,7 +155,7 @@ export const PEOPLE: readonly Person[] = [
   { kit: 0, large: 0.965, broad: 1.07, helmet: 'full', shell: 0, tint: 0xb8d0d4 },
   { kit: 0, large: 1.02, broad: 1, helmet: 'peak', shell: 1, tint: 0xa8b4b8 },
   { kit: 0, large: 1.01, broad: 1.03, helmet: 'full', shell: 0 },
-  { kit: 1, large: 1.0, broad: 1, helmet: 'full', shell: 2 },
+  { kit: 1, large: 1.0, broad: 1, helmet: 'full', shell: 0 },
   { kit: 2, large: 0.98, broad: 1.06, helmet: 'full', shell: 0 },
   { kit: 3, large: 0.975, broad: 0.98, helmet: 'headset', shell: 0 },
   { kit: 3, large: 1.04, broad: 1.06, helmet: 'headset', shell: 0 },

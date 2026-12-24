@@ -396,7 +396,7 @@ function paintRest(ctx: Ctx): void {
   );
   into(AREA.hood, (w, h) => {
     // Cap, hair behind, face with sunglasses.
-    rect('#a97b5e', -9, -9, w + 18, h + 18);
+    rect('#94745f', -9, -9, w + 18, h + 18);
     rect('#2c211b', w * 0.24, -9, w * 0.52, at(h, 1.64) + 9);
     rect('#1b6167', -9, -9, w + 18, at(h, 1.762) + 9);
     rect('#0f2023', -9, at(h, 1.772), w + 18, at(h, 1.76) - at(h, 1.772));
@@ -409,7 +409,7 @@ function paintRest(ctx: Ctx): void {
       rect('rgba(50,34,26,0.55)', from(0, 0.24), at(h, 1.664), w * 0.24, at(h, 1.612) - at(h, 1.664));
       rect('#7c4d3f', from(0, 0.045), at(h, 1.655), w * 0.045, 6);
     }
-    rect('#8d6650', -9, at(h, 1.608), w + 18, h);
+    rect('#7d6353', -9, at(h, 1.608), w + 18, h);
   });
 }
 
