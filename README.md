@@ -145,6 +145,8 @@ for the departure. All of it steps back a little while a tool is used.
   the rear axle runs along a line, heading and steering follow, so that nothing slides). `src/score/`: points (`score.ts`) and the
   radio line (`radio.ts`). `src/ui/`: the hint and the results (`round-ui.ts`) with the picture of the glass
   (`glass-picture.ts`); the time left is not shown, only heard and seen in the box.
+- `src/replay/` (pure, no screen yet): the last stop kept as inputs (`recording.ts`), run again on a windscreen of
+  its own (`player.ts`, `ahead.ts`), and cut into shots with an angle each (`summary.ts`, `cut.ts`).
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),
   `spray.ts`, `soak.ts`, `wipe.ts` and `tools.ts` (effect on the dirt, stepped with the game, and what the tools
   are doing for look, sound and hands), `controls.ts` (fingers, mouse and keys to tools),
