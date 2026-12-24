@@ -4,8 +4,8 @@
 
 - **Plan from stop length and seed**: `stopPlan(stop, seed)` stays pure and the one source for picture, sound and replay.
 - **The end stays where it was.** The fuel hose is the reliable sign for the player; raised hands now come earlier and at varying times.
-- **What is left of a longer stop** goes to before the first loosening and to after the last wheel, up to the 9 seconds; for still longer stops the pairs begin the second side later, the gun mechanic standing by at a finished wheel, never at a bare hub.
-- **Hands up** may last some seconds; a person shifts weight and may change the arm. At the release they are up.
+- **No artificial pauses**: the pairs work through at their own pace and are done after about 16 to 20 s. What is left of a stop they wait beside the car, as in real stops while fuel flows.
+- **Hands up twice**: when done, to report it, and when the hose is off, as the sign for the release. An arm held up for ten seconds would look wrong, and the second time tells the player clearly that the end is near.
 - **The player's way**: eyes go along with two steps (a slight bob, none with reduced motion), then a flat arc. Input counts from the tap. For a perfect start nobody is in the way.
 - **Letting pass**: the player's way is delayed or slowed before the point where it crosses a mechanic's, known from the plan, so the round stays a pure function of settings and inputs.
 
