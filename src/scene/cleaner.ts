@@ -60,10 +60,10 @@ function clothGeometry(n: number): BufferGeometry[] {
       // Rounded corners and an edge that is not straight.
       const pull = 1 - 0.09 * (x * z) ** 2 + 0.03 * Math.sin(7 * x + 2 * z) * edge ** 3 - 0.025 * Math.sin(6 * z - 3 * x) * edge ** 3;
       const fold = 0.0035 * Math.sin(5 * x + 3.5 * z) + 0.003 * Math.sin(8 * z - 4 * x + 1);
-      p.setXYZ(i, x * pull * half, top ? (edge > 0.99 ? 0 : 0.013 + fold) : edge > 0.99 ? 0 : -0.001, z * pull * half);
+      p.setXYZ(i, x * pull * half, top ? (edge > 0.99 ? 0 : 0.013 + fold) : edge > 0.99 ? 0  : -0.004, z * pull * half);
     }
     g.computeVertexNormals();
-    return colored(g, top ? ACCENT : 0xd9a016);
+    return colored(g, top ? ACCENT : 0xffd070);
   };
   return [sheet(true), sheet(false)];
 }
@@ -93,7 +93,7 @@ export function createCleaner(material: MeshStandardMaterial) {
   };
   for (const g of clothGeometry(10)) shape.sheet(g, follow);
   // Its shadow: a small lid.
-  shape.part(colored(new CylinderGeometry(0.07, 0.07, 0.004, 8), ACCENT), CLOTH + 4);
+  shape.part(colored(new CylinderGeometry(0.07, 0.07, 0.004, 8).translate(0, 0.006, 0), ACCENT), CLOTH + 4);
   const origins = [...BODY_ORIGINS, [0, 0, 0], [0, 0, 0], ...Array.from({ length: CLOTH_BONES }, (_, k) => [((k % 3) - 1) * CLOTH_REACH, 0, (Math.floor(k / 3) - 1) * CLOTH_REACH])] as (readonly [number, number, number])[];
   const { geometry, seen } = shape.build();
   const { mesh, bones } = boneMesh('cleaner', geometry, material, origins);

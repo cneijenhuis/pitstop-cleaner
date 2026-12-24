@@ -47,7 +47,9 @@ export interface Camera {
   inside?: boolean;
 }
 
-const ON_CAR: readonly ShotKind[] = ['jump', 'clean', 'overrun', 'hopOff'];
+const ON_CAR: readonly ShotKind[] = ['clean', 'overrun'];
+/** On his way: the camera goes with him. */
+const ON_WAY: readonly ShotKind[] = ['jump', 'hopOff'];
 const ALL: readonly ShotKind[] = ['stumble', 'jump', 'clean', 'wait', 'overrun', 'hopOff'];
 const AT_WHEELS: readonly ShotKind[] = ['tyres'];
 
@@ -55,25 +57,29 @@ export const CAMERAS: readonly Camera[] = [
   // The car.
   { id: 'low', subject: 'car', kinds: ['arrival'], from: [-4.2, 0.8, -4.6], to: [-4, 0.85, -4.3], look: 'car', frame: [5, 2.6] },
   { id: 'long', subject: 'car', kinds: ['arrival', 'departure'], from: [1.2, 1.5, -19], to: [1.2, 1.55, -18], look: 'car', frame: [3.6, 2.6] },
-  { id: 'high', subject: 'car', kinds: ['arrival'], from: [3.6, 2.7, 6.5], to: [3.3, 2.75, 5.9], look: 'car', frame: [6, 3.4] },
+  { id: 'high', subject: 'car', kinds: ['arrival'], from: [3.6, 2.7, 6.5], to: [3.3, 2.75, 5.9], look: 'car', frame: [4.8, 3.2] },
   // By the pit wall, after the car as it drives off down the lane.
-  { id: 'wall', subject: 'car', kinds: ['departure'], from: [-9.6, 3.6, -6], to: [-9.6, 3.6, -6.6], look: 'car', frame: [6, 3.4] },
+  { id: 'wall', subject: 'car', kinds: ['arrival', 'departure'], from: [-9.6, 3.6, -6], to: [-9.6, 3.6, -6.6], look: 'car', frame: [4.8, 3] },
+  // From the garages' side, in the sun: it drives past and away.
+  { id: 'exit', subject: 'car', kinds: ['departure'], from: [2, 1.6, -9], to: [1.9, 1.65, -9.3], look: 'car', frame: [4.8, 2.8] },
   // The cleaner.
   { id: 'side', subject: 'cleaner', kinds: ON_CAR, from: [-2.7, 2.45, -0.9], to: [-2.6, 2.5, -0.5], look: 'work', frame: [1.7, 1.6] },
-  { id: 'near', subject: 'cleaner', kinds: ALL, from: [2.7, 2.35, -0.7], to: [2.6, 2.4, -0.3], look: 'cleaner', frame: [1.8, 1.8] },
+  { id: 'near', subject: 'cleaner', kinds: ON_CAR, from: [2.7, 2.35, -0.7], to: [2.6, 2.4, -0.3], look: 'cleaner', frame: [1.8, 1.8] },
   { id: 'quarter', subject: 'cleaner', kinds: ALL, from: [-1.9, 2.1, 0.1], to: [-1.6, 2.15, 0.3], look: 'cleaner', frame: [1.8, 1.5] },
   { id: 'gantry', subject: 'cleaner', kinds: ON_CAR, from: [1, 2.8, -0.2], to: [0.3, 2.85, -0.15], look: 'work', frame: [1.7, 1.7] },
+  { id: 'side-way', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-2.7, 2.45, -0.9], to: [-2.6, 2.5, -0.6], look: 'cleaner', frame: [2, 2] },
+  { id: 'gantry-way', subject: 'cleaner', kinds: ON_WAY, from: [0.6, 2.8, -0.2], to: [0.3, 2.85, -0.1], look: 'cleaner', frame: [2, 2] },
   { id: 'shoulder', subject: 'cleaner', kinds: ['clean', 'overrun'], from: [1.3, 2.3, -1.7], to: [1.2, 2.35, -1.6], look: 'cloth', frame: [1.3, 1.2], needs: 'cloth' },
   { id: 'hands', subject: 'cleaner', kinds: ['clean'], from: [1.15, 2.05, -0.3], to: [1.05, 2.05, -0.4], look: 'cloth', frame: [1, 0.9], needs: 'cloth', early: true },
-  { id: 'screen', subject: 'cleaner', kinds: ['clean'], from: [0.2, 0.74, -0.47], to: [0.18, 0.75, -0.51], look: 'work', frame: [0.95, 1.1], needs: 'cloth', preferred: true, inside: true, early: true },
+  { id: 'screen', subject: 'cleaner', kinds: ['clean'], from: [0.17, 0.73, -0.66], to: [0.17, 0.725, -0.685], look: 'work', frame: [0.95, 1.1], needs: 'cloth', preferred: true, inside: true, early: true },
   // His way to the car, the jump and the way back.
-  { id: 'walk', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-1.5, 1.5, -4.7], to: [-1.3, 1.55, -4.6], look: 'cleaner', frame: [2.2, 2.1] },
+  { id: 'walk', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-0.9, 2.2, -2.3], to: [-0.7, 2.25, -2.2], look: 'cleaner', frame: [2.2, 2.1] },
   // The crew at the wheels.
   { id: 'front', subject: 'crew', pair: 0, kinds: AT_WHEELS, from: [2.7, 1.35, -3.2], to: [2.6, 1.45, -2.9], look: 'front', frame: [2, 1.7] },
   { id: 'rear', subject: 'crew', pair: 1, kinds: AT_WHEELS, from: [2.2, 2, 4.6], to: [2.1, 2.05, 4.4], look: 'rear', frame: [2, 1.7] },
-  { id: 'over-box', subject: 'crew', kinds: AT_WHEELS, from: [3.1, 2.85, -3.6], to: [3.1, 2.85, -2.4], look: [0, 0.6, 0], frame: [4.6, 3] },
+  { id: 'over-box', subject: 'crew', kinds: AT_WHEELS, from: [3.1, 2.75, -3.8], to: [3.1, 2.75, -3.2], look: [0, 0.6, 0], frame: [4.6, 3] },
   // A gun mechanic's hand in the air. Its place is given from where he stands and faces: ahead, up, to his left.
-  { id: 'hand-front', subject: 'crew', pair: 0, kinds: ['signal'], from: [2.2, 1.85, 0.7], to: [2, 1.9, 0.6], look: 'hand', frame: [1.5, 1.8] },
+  { id: 'hand-front', subject: 'crew', pair: 0, kinds: ['signal'], from: [2.2, 2.3, 0.7], to: [2, 2.3, 0.6], look: 'hand', frame: [1.5, 1.8] },
   { id: 'hand-rear', subject: 'crew', pair: 1, kinds: ['signal'], from: [2.2, 1.85, -0.7], to: [2, 1.9, -0.6], look: 'hand', frame: [1.5, 1.8] },
 ];
 
@@ -183,7 +189,7 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
       if (!car.visible) return false;
       // Far enough to be whole, near enough to be seen.
       const far = Math.hypot(car.x - camera.from[0], car.z - camera.from[2]);
-      return camera.id === 'long' ? far > 9 && far < 35 : camera.id === 'high' ? far < 22 : camera.id === 'wall' ? far < 60 : far > 3 && far < 16;
+      return camera.id === 'long' ? far > 9 && far < 35 : camera.id === 'high' ? far < 22 : camera.id === 'wall' ? far < 60 && (time > ARRIVE_TIME || time <= 2.2) : camera.id === 'exit' ? far < 40 : far > 3 && far < 16;
     }
     if (camera.subject === 'crew') {
       const since = time - summary.arrived;

@@ -2,6 +2,8 @@ import { aimBottle, bottleFrame, clothFrames, handOnBottle, handOnCloth, kneel, 
 import type { HandGoal } from './cleaner-pose.ts';
 import { STAND, WAY, newNow } from './cleaner-track.ts';
 import type { CleanerTrack, Now } from './cleaner-track.ts';
+import { carrierKeys, gunnerKeys } from './crew-plan.ts';
+import type { Key } from './crew-plan.ts';
 import { CHANNELS, CURL, GRASP, HAND, HIP, JOINT, LEAN, PALM, SIDE, SPREAD, STEP, STEP_SIZE, TWIST } from './crew-body.ts';
 import { planWalk, walkBody, walkRoot } from './crew-walk.ts';
 import type { Spot, Walk } from './crew-walk.ts';
@@ -33,6 +35,10 @@ export const PLACE: Spot = { x: STAND_POSITION.x, z: STAND_POSITION.z, yaw: -0.4
 const BACK: Spot = { x: 2.15, z: -3.35, yaw: -1.55 };
 const BACK_TIME = 1.7;
 const BACK_AFTER = 0.3;
+/** On his way he draws his arms in when somebody of the front pair is nearer than this, and fully at the second (m). */
+const NEAR = [1.15, 0.7] as const;
+/** And leans this far out of the way while he is in the air (m). */
+const ASIDE = 0.12;
 
 /** Feet as he waits, in his own frame: x, z, tilt, heading outwards. */
 const FEET = [[0.13, -0.04, 0, 0.2], [-0.15, 0.08, 0, 0.3]] as const;
@@ -111,6 +117,25 @@ export function cleanerMoves(track: CleanerTrack) {
   const look = newSurface();
   const line = new Float64Array(COLUMNS);
   const at = { x: 0, y: 0 };
+  const front = [gunnerKeys(0, plan), carrierKeys(0, plan)];
+  const other: Spot = { ...PLACE };
+  /** How close somebody is (0 to 1) at `t` s of the stop to him at `x`, `z`, and in `aside` the way away. */
+  const aside = { x: 0, z: 0 };
+  function crowd(t: number, x: number, z: number): number {
+    let most = 0;
+    aside.x = aside.z = 0;
+    for (let i = 0; i < front.length; i++) {
+      placeAt(front[i]!, t, other);
+      const d = Math.hypot(x - other.x, z - other.z);
+      const k = smooth(0, 1, (NEAR[0] - d) / (NEAR[0] - NEAR[1]));
+      if (k <= 0) continue;
+      aside.x += (k * (x - other.x)) / (d || 1);
+      aside.z += (k * (z - other.z)) / (d || 1);
+      most = Math.max(most, k);
+    }
+    return most;
+  }
+
   /** Seconds a stumble may take before he jumps after all. */
   const room = track.stumbled < 0 ? 1 : clamp((track.leapt - track.stumbled) * DT, 0.5, STUMBLE_TIME);
 
@@ -260,6 +285,15 @@ export function cleanerMoves(track: CleanerTrack) {
       for (const f of [STEP, STEP + STEP_SIZE]) p[f + 1] = p[f + 1]! - figure.floor;
     }
     const fall = stumble(p, step);
+    // On the way somebody may be going round the nose: he makes himself small.
+    const onWay = smooth(STAND, STAND + 0.12, way) * (1 - smooth(0.82, 0.97, way));
+    let tuck = 0;
+    if (onWay > 0 && moment.phase === 'stopped') {
+      const [sa, ca] = [Math.sin(figure.yaw), Math.cos(figure.yaw)];
+      tuck = onWay * crowd(moment.t, figure.x + p[HIP]! * ca + p[HIP + 2]! * sa, figure.z - p[HIP]! * sa + p[HIP + 2]! * ca);
+      figure.x += ASIDE * onWay * aside.x;
+      figure.z += ASIDE * onWay * aside.z;
+    }
 
     // Hands at rest: before the hip, a little higher in the air.
     const [sy, cy] = [Math.sin(figure.yaw), Math.cos(figure.yaw)];
@@ -270,9 +304,10 @@ export function cleanerMoves(track: CleanerTrack) {
     const breath = 0.004 * Math.sin(time * 1.9) + idleSway * 0.006 * Math.sin(time * 0.83 + 1);
     const lean = p[LEAN]!;
     const put = (x: number, y: number, z: number, o: { tx: number; ty: number; tz: number }) => {
-      o.tx = hx + x * cy + z * sy;
+      const [wide, ahead] = [x * (1 - 0.4 * tuck), z * (1 - 0.3 * tuck)];
+      o.tx = hx + wide * cy + ahead * sy;
       o.ty = hy + y + breath;
-      o.tz = hz - x * sy + z * cy;
+      o.tz = hz - wide * sy + ahead * cy;
     };
     put(mix(0.27, 0.31, up) + 0.16 * fall, mix(0.14, -0.03, up) + 0.16 * air + 0.24 * fall, mix(0.4, 0.44, up) + 0.12 * fall, bottle);
     const [ax, ay, az] = [mix(-0.12, -0.1, up), mix(-0.3, -0.25, up) + 0.3 * fall, 1];
@@ -315,8 +350,8 @@ export function cleanerMoves(track: CleanerTrack) {
     bottleFrame(bottle, figure.bottle);
     handOnBottle(figure.bottle, left);
     const wide = mix(0.15, 0.2, up);
-    setHand(p, 0, left, figure.floor, mix(wide, 0.85, spraying) + 0.5 * fall);
-    setHand(p, 1, right, figure.floor, wide + 0.6 * fall);
+    setHand(p, 0, left, figure.floor, mix(mix(wide, 0.85, spraying) + 0.5 * fall, -0.15, tuck));
+    setHand(p, 1, right, figure.floor, mix(wide + 0.6 * fall, -0.15, tuck));
     hands(p, left);
     hands(p, right);
     figure.pull = now.pull;
@@ -421,6 +456,18 @@ export function settle(figure: Figure, bones: ArrayLike<ArrayLike<number>>): voi
 const GRIP = JOINT.wrist - JOINT.palm;
 const HAND_PARTS = ['x', 'y', 'z', 'dx', 'dy', 'dz', 'mx', 'my', 'mz', 'closed'] as const;
 const BOTTLE_PARTS = ['tx', 'ty', 'tz', 'ax', 'ay', 'az'] as const;
+
+/** Where somebody of the crew is at `t` s of the stop, into `out`. */
+function placeAt(keys: readonly Key[], t: number, out: Spot): void {
+  let i = 0;
+  while (i < keys.length - 2 && keys[i + 1]!.t <= t) i++;
+  const [a, b] = [keys[i]!, keys[i + 1]!];
+  if (b.walk) return walkRoot(b.walk, clamp(t - a.t, 0, b.walk.time), out);
+  const k = smooth(0, 1, (t - a.t) / (b.t - a.t || 1));
+  out.x = mix(a.x, b.x, k);
+  out.z = mix(a.z, b.z, k);
+  out.yaw = mix(a.yaw, b.yaw, k);
+}
 
 function feetAt({ x, z, yaw }: Spot): readonly [Spot, Spot] {
   const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
