@@ -234,6 +234,9 @@ function survey(name: string, every: number): Sample[] {
     cleaner.apply(1);
     const world = collect([car.group, pit.group, cleaner.group], car.group);
     for (const c of due) {
+      // Eye and points are mostly the same in both formats: each ray once.
+      const known = new Map<string, boolean>();
+      let near: boolean | undefined;
       const span = views.get(c)!.find(([a, b]) => time >= a && time <= b)!;
       for (const aspect of [390 / 844, 844 / 390]) {
         const progress = Math.min(1, (time - span[0]) / 3);
@@ -280,9 +283,15 @@ function survey(name: string, every: number): Sample[] {
           const ndc = new Vector3(...p).project(camera);
           return ndc.z < 1 && Math.abs(ndc.x) <= 0.95 && Math.abs(ndc.y) <= 0.95;
         };
-        const good = points.filter((p) => inPicture(p) && !hidden(world, eye, new Vector3(...p), ignore));
+        const blocked = (p: [number, number, number]) => {
+          const key = `${p} ${eye.toArray()}`;
+          let was = known.get(key);
+          if (was === undefined) known.set(key, (was = hidden(world, eye, new Vector3(...p), ignore)));
+          return was;
+        };
+        const good = points.filter((p) => inPicture(p) && !blocked(p));
         // Inside the car it is tight: there nothing may come nearer than 0.15 m (the near plane is at 0.1 m).
-        out.push({ id: c.id, time, aspect, seen: good.length / points.length, whole: needed.every(inPicture), near: touches(world, eye, c.inside ? 0.15 : 0.25) });
+        out.push({ id: c.id, time, aspect, seen: good.length / points.length, whole: needed.every(inPicture), near: (near ??= touches(world, eye, c.inside ? 0.15 : 0.25)) });
       }
     }
   }
@@ -297,12 +306,12 @@ describe('the cameras of the replay', () => {
 
   it('are only chosen for the moments they are made and checked for', () => {
     const astray = new Set<string>();
-    // The longest stop says nothing that the usual one does not, and takes as long as the rest together.
-    for (const name of Object.keys(STOPS).filter((name) => name !== 'long')) {
-      const { recording } = playStop({ ...STOPS[name]!, hands: 'busy' });
+    for (const name of Object.keys(STOPS)) {
+      // The cut's choice does not hang on what was cleaned.
+      const { recording } = playStop({ ...STOPS[name]!, hands: 'none' });
       const summary = summarize(recording);
       const { angles } = createAngles(summary, cleanerMoves(cleanerTrack(recording)));
-      for (let seed = 1; seed <= 40; seed++) {
+      for (let seed = 1; seed <= 100; seed++) {
         for (const shot of planReplay(summary, angles, seed)) {
           if (!CAMERAS.find((c) => c.id === shot.angle)!.kinds.includes(shot.kind)) astray.add(`${name}: ${shot.angle} for ${shot.kind} at ${shot.from.toFixed(1)}`);
         }
@@ -312,7 +321,7 @@ describe('the cameras of the replay', () => {
   });
 
   it('see their subject for most of the time, in both formats, with nothing at the lens', () => {
-    const all = ['usual', 'stumbleEarly', 'overrun', 'onAndOff'].flatMap((name) => survey(name, name === 'usual' ? 1 : 2.2));
+    const all = ['usual', 'stumbleEarly', 'overrun', 'onAndOff'].flatMap((name) => survey(name, name === 'usual' ? 0.8 : 1.6));
     const report = CAMERAS.map((c) => {
       const mine = all.filter((s) => s.id === c.id);
       const share = (aspect: number) => {

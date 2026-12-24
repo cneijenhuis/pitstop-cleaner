@@ -87,6 +87,8 @@ function behind(mesh: Mesh): Mesh {
   const g = new BufferGeometry();
   for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) g.setAttribute(name, attribute);
   g.setIndex(mesh.geometry.userData.backs as number[]);
+  // The index holds them now.
+  delete mesh.geometry.userData.backs;
   const back = new Mesh(g, mesh.material);
   back.name = `${mesh.name}-backs`;
   back.matrixAutoUpdate = false;

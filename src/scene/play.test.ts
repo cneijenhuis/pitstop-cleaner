@@ -626,6 +626,8 @@ describe('the crew', () => {
   it('takes the player through nobody and no wheel on the way onto the car and off it, at any moment of any stop', () => {
     const at = new Vector3();
     let nearest = 9;
+    // Worked out once: they are the same at every moment.
+    const poses = [390 / 844, 844 / 390].map((aspect) => [standingPose(aspect), hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect)] as const);
     for (const [stop, seed] of [[20, 5], [30, 0], [30, 9], [120, 6]] as const) {
       const plan = stopPlan(stop, seed);
       const pass = passing(plan);
@@ -635,8 +637,7 @@ describe('the crew', () => {
         const time = pass(to, start);
         for (let t = 0; t <= time; t += 0.14) {
           show('stopped', start + t, stop, undefined, seed);
-          for (const aspect of [390 / 844, 844 / 390]) {
-            const [ground, hood] = [standingPose(aspect), hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect)];
+          for (const [ground, hood] of poses) {
             const p = jumpProgress(to, t, time);
             const { x, y, z } = (to === 'hood' ? jumpPose(ground, hood, p) : jumpPose(hood, ground, p)).position;
             const what = `${to} at ${start.toFixed(1)} + ${t.toFixed(1)}, stop ${stop}, seed ${seed}`;

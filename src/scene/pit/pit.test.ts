@@ -180,6 +180,14 @@ describe('room to move', () => {
   });
 });
 
+it('keeps every face it leaves out, for the cameras of the replay', () => {
+  const [seen, backs] = [pit.getObjectByName('surroundings') as Mesh, pit.getObjectByName('surroundings-backs') as Mesh];
+  expect(backs.geometry.getAttribute('position')).toBe(seen.geometry.getAttribute('position'));
+  expect(backs.material).toBe(seen.material);
+  // Very many face away from the player; what neither list holds would be a hole.
+  expect(backs.geometry.index!.count).toBeGreaterThan(30_000);
+});
+
 it('costs no work while it stands still', () => {
   // The backs, a group of their own, are drawn only in a replay.
   const playing = pit.children.filter((child) => child.name !== 'backs');

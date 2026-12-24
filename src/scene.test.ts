@@ -2,6 +2,7 @@ import { BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, P
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InputTarget } from './camera/input.ts';
 import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './round/phase.ts';
+import { CARD_GUARD } from './round/round.ts';
 import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
@@ -290,6 +291,23 @@ describe('scene wiring of the round', () => {
     scene.steps(ARRIVE_TIME * 60 + 1);
     play(scene);
     expect({ record: scene.game.record, smear: [...scene.game.grid.smear], fluid: [...scene.game.grid.fluid], dust: [...scene.game.grid.dust] }).toEqual(first);
+  });
+});
+
+describe('watching the replay', () => {
+  it('is refused while the results are new, and shows it in full after that', () => {
+    const made = { ui: null as unknown as { watch(): void; watching(): boolean } };
+    seen.results = (results) => {
+      made.ui = results as typeof made.ui;
+    };
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, {} as HTMLElement, { stop: 10 });
+    game.begin(7, 'normal');
+    while (game.round.phase !== 'over') game.update(1 / 60);
+    made.ui.watch();
+    expect([game.round.t < CARD_GUARD, made.ui.watching()]).toEqual([true, false]);
+    while (game.round.t < CARD_GUARD) game.update(1 / 60);
+    made.ui.watch();
+    expect(made.ui.watching()).toBe(true);
   });
 });
 

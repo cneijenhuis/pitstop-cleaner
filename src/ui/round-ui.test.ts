@@ -158,7 +158,13 @@ describe('the round on screen', () => {
     release(watching, 'touch');
     ui.update();
     expect([screen.hidden, watching.hidden, actions.back.mock.calls.length]).toEqual([false, true, 1]);
-    window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Escape', repeat: false }));
+    const escape = (repeat: boolean) => window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Escape', repeat }));
+    escape(false);
+    expect(actions.back).toHaveBeenCalledTimes(2);
+    // Held down it counts once, and after the screens are gone not at all.
+    escape(true);
+    ui.dispose();
+    escape(false);
     expect(actions.back).toHaveBeenCalledTimes(2);
     expect(actions.next).not.toHaveBeenCalled();
   });

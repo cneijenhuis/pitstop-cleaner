@@ -47,7 +47,8 @@ export class StopSounds {
   private readonly gunSample: AudioBuffer;
   private readonly fuelSample: AudioBuffer;
   private readonly running: Running[] = [];
-  private readonly short = new Set<AudioBufferSourceNode>();
+  /** The one-off sounds under way, with their loudness. */
+  private readonly short = new Map<AudioBufferSourceNode, GainNode>();
   private plan: StopPlan = stopPlan(30);
   private cues = crewCues(this.plan);
   private stop = 30;
@@ -86,7 +87,12 @@ export class StopSounds {
   hush(now: number): void {
     for (const r of this.running) this.end(r, now);
     this.running.length = 0;
-    for (const source of this.short) source.stop(now);
+    for (const [source, level] of this.short) {
+      // Let go over 20 ms: a cut clicks.
+      level.gain.setValueAtTime(level.gain.value, now);
+      level.gain.linearRampToValueAtTime(0, now + 0.02);
+      source.stop(now + 0.02);
+    }
     this.short.clear();
     this.motor?.level.cancelScheduledValues(0);
     // Let go, not cut: a cut clicks.
@@ -162,7 +168,7 @@ export class StopSounds {
     const level = gain(this.ctx, SHOT_GAIN[cue.sound] * cue.level, to.input);
     source.connect(level);
     source.start(now);
-    this.short.add(source);
+    this.short.set(source, level);
     release(source, level, to.input);
     const done = source.onended!;
     source.onended = (e) => {

@@ -12,8 +12,15 @@ import type { DirtGrid } from '../dirt/grid.ts';
 // Whole stops are cleaned cell by cell, more than once each.
 vi.setConfig({ testTimeout: 60_000 });
 
-let shared: ReturnType<typeof playStop> | undefined;
-const usual = () => (shared ??= playStop({ ...STOPS.usual!, hands: 'busy' }));
+/** Stops that several tests look at, each played once: a player only reads its recording. */
+const stops = new Map<string, ReturnType<typeof playStop>>();
+function played(name: string, hands: 'busy' | 'wild'): ReturnType<typeof playStop> {
+  const key = `${name} ${hands}`;
+  const kept = stops.get(key) ?? playStop({ ...STOPS[name]!, hands, level: hands === 'wild' ? 'hard' : 'normal' });
+  stops.set(key, kept);
+  return kept;
+}
+const usual = () => played('usual', 'busy');
 
 const all = [...FIELDS, 'strokeX', 'strokeY'] as const;
 /** Byte for byte. */
@@ -30,7 +37,7 @@ describe('recording and playing back', () => {
   it.each(Object.keys(STOPS).filter((name) => name !== 'long'))('ends with the same windscreen and record, and shows the same at every step (%s)', (name) => {
     // The hectic hands for some: they take long to work off.
     for (const hands of ['usual', 'overrun', 'onAndOff'].includes(name) ? (['busy', 'wild'] as const) : (['busy'] as const)) {
-      const live = playStop({ ...STOPS[name]!, hands, level: hands === 'wild' ? 'hard' : 'normal' });
+      const live = played(name, hands);
       const player = createPlayer(live.recording);
       expect(live.recording.steps).toBe(live.steps);
       for (let i = 0; i < live.steps; i++) {
@@ -79,7 +86,7 @@ describe('recording and playing back', () => {
   });
 
   it('gets there by any way: in pieces, backwards and again, beside another one', () => {
-    const live = playStop({ ...STOPS.onAndOff!, hands: 'busy' });
+    const live = played('onAndOff', 'busy');
     const kept = copy(live.grid);
     const [a, b] = [createPlayer(live.recording), createPlayer(live.recording)];
     expect(a.seek(900, 100)).toBe(false);
@@ -171,7 +178,7 @@ describe('recording and playing back', () => {
 
   it('keeps only the last stop, and none that was broken off', () => {
     const recorder = createRecorder();
-    const first = playStop({ ...STOPS.never! }, recorder).recording;
+    const first = playStop({ ...STOPS.never!, hands: 'none' }, recorder).recording;
     const player = createPlayer(first);
     expect(player.step()).toBe(true);
     recorder.start(first.settings, first.start);
@@ -179,25 +186,26 @@ describe('recording and playing back', () => {
     expect(first.current).toBe(false);
     expect(player.step()).toBe(false);
     recorder.drop();
-    const second = playStop({ ...STOPS.usual! }, recorder).recording;
+    const second = playStop({ ...STOPS.usual!, hands: 'none' }, recorder).recording;
     expect(second.current).toBe(true);
     recorder.drop();
     expect(recorder.recording).toBeNull();
   });
 
   it('sums up what happened', () => {
-    const many = summarize(playStop({ ...STOPS.onAndOff!, hands: 'busy' }).recording);
+    const many = summarize(played('onAndOff', 'busy').recording);
     expect(many.jumps.map((t) => Math.round(t))).toEqual([5, 14, 24]);
     expect(many.hops.map((t) => Math.round(t))).toEqual([10, 20, 32]);
     expect(many.hood).toHaveLength(3);
     expect(many.stumble).toBeNull();
     expect(many.activity(0, 4)).toBe(0);
     expect(many.activity(many.hood[0]!.from, many.hood[0]!.to)).toBeGreaterThan(2);
-    const stumbled = summarize(playStop(STOPS.stumbleEarly!).recording);
+    // What the player did with body alone needs no cleaning.
+    const stumbled = summarize(playStop({ ...STOPS.stumbleEarly!, hands: 'none' }).recording);
     expect(stumbled.stumble).toBeCloseTo(0.6, 1);
     // The car stands at 4, and the stumble puts the jump off by a second.
     expect(stumbled.jumps[0]).toBeCloseTo(5, 1);
-    const late = summarize(playStop(STOPS.overrun!).recording);
+    const late = summarize(playStop({ ...STOPS.overrun!, hands: 'none' }).recording);
     expect(late.release - late.done).toBeGreaterThan(14.9);
     expect(summarize(playStop(STOPS.never!).recording)).toMatchObject({ jumps: [], hops: [], hood: [], release: 34 - STEP });
   });
