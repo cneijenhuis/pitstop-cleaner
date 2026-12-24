@@ -1,7 +1,9 @@
 /*
  * The course of a 24-hour race: five stops at their times of day, a windscreen for each, their points and the
- * result. Pure: a race is its seed and the points so far, so it can be kept and continued anywhere.
+ * result. Pure: a race is its track, its seed and the points so far, so it can be kept and continued.
  */
+import { isTrack } from '../track/list.ts';
+import type { TrackId } from '../track/list.ts';
 
 /** What stands beside a stop's time: the sun high, the sun at the horizon, or the moon. */
 export type Sign = 'sun' | 'low' | 'moon';
@@ -23,6 +25,8 @@ export const STOPS: readonly RaceStop[] = [
 ];
 
 export interface Race {
+  /** All its stops are driven there. */
+  track: TrackId;
   seed: number;
   /** Of the stops finished, in order. */
   points: readonly number[];
@@ -30,7 +34,7 @@ export interface Race {
   counts: boolean;
 }
 
-export const startRace = (seed: number, counts = true): Race => ({ seed: seed >>> 0, points: [], counts });
+export const startRace = (seed: number, counts = true, track: TrackId = 'lons'): Race => ({ track, seed: seed >>> 0, points: [], counts });
 
 export const finished = (race: Race): boolean => race.points.length >= STOPS.length;
 
@@ -69,9 +73,11 @@ export const stopName = (index: number): string => `Stop ${index + 1} of ${STOPS
 /** An unfinished race out of what was kept, or null if it is none. */
 export function parseRace(data: unknown): Race | null {
   if (typeof data !== 'object' || data === null) return null;
-  const { seed, points, counts } = data as Partial<Record<keyof Race, unknown>>;
+  const { track, seed, points, counts } = data as Partial<Record<keyof Race, unknown>>;
   if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return null;
   if (!Array.isArray(points) || points.length >= STOPS.length) return null;
   if (!points.every((p): p is number => typeof p === 'number' && p >= 0 && p <= 100)) return null;
-  return { seed, points, counts: counts === true };
+  // Without a track it is from the time with one. A track that is not there leaves a race that sets no best.
+  const known = track === undefined || isTrack(track);
+  return { track: isTrack(track) ? track : 'lons', seed, points, counts: known && counts === true };
 }

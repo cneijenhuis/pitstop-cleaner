@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STORAGE_KEY, createStorage, defaults, improve } from './storage.ts';
+import { STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
 
 function memory(text?: string) {
   const kept = new Map<string, string>(text === undefined ? [] : [[STORAGE_KEY, text]]);
@@ -11,7 +11,7 @@ describe('what is kept on the device', () => {
     const store = memory();
     const storage = createStorage(() => store);
     expect(storage.load()).toEqual(defaults());
-    const saved = { sound: false, seen: true, best: { hard: { points: 71 }, race: { points: 64 } }, race: { seed: 5, points: [70, 80], counts: true } };
+    const saved = { sound: false, seen: true, track: 'spank' as const, best: { hard: { points: 71 }, race: { points: 64 } }, away: { spank: { normal: { points: 55 } } }, race: { track: 'spank' as const, seed: 5, points: [70, 80], counts: true } };
     storage.save(saved);
     expect(createStorage(() => store).load()).toEqual(saved);
   });
@@ -31,14 +31,27 @@ describe('what is kept on the device', () => {
     const store = memory('{"level":"hard","sound":true,"seen":true,"best":{"normal":{"points":88},"hard":{"points":51}}}');
     const storage = createStorage(() => store);
     const saved = storage.load();
-    expect(saved).toEqual({ sound: true, seen: true, best: { normal: { points: 88 }, hard: { points: 51 } } });
+    expect(saved).toEqual({ sound: true, seen: true, track: 'lons', best: { normal: { points: 88 }, hard: { points: 51 } }, away: {} });
     storage.save(saved);
     expect(storage.load()).toEqual(saved);
   });
 
   it('drops a damaged race and keeps the rest', () => {
     const text = '{"seen":true,"best":{"normal":{"points":88}},"race":{"seed":"x","points":[1]}}';
-    expect(createStorage(() => memory(text)).load()).toEqual({ sound: true, seen: true, best: { normal: { points: 88 } } });
+    expect(createStorage(() => memory(text)).load()).toEqual({ ...defaults(), seen: true, best: { normal: { points: 88 } } });
+  });
+
+  it('gives what was kept while there was one track to Me Lons, the other tracks none', () => {
+    const text = '{"seen":true,"best":{"normal":{"points":88},"race":{"points":61}},"race":{"seed":4,"points":[70],"counts":true}}';
+    const saved = createStorage(() => memory(text)).load();
+    expect(bestsOf(saved, 'lons')).toEqual({ normal: { points: 88 }, race: { points: 61 } });
+    expect([bestsOf(saved, 'spank'), saved.track, saved.race!.track]).toEqual([{}, 'lons', 'lons']);
+  });
+
+  it('is not disturbed by damaged tracks', () => {
+    for (const more of ['"track":"monza","away":7', '"track":3,"away":null', '"track":"nightona","away":{"spank":"x","monza":{"normal":{"points":5}},"nightona":{"normal":{"points":101}}}']) {
+      expect(createStorage(() => memory(`{"seen":true,${more}}`)).load()).toEqual({ ...defaults(), seen: true });
+    }
   });
 
   it('goes on where storage is refused', () => {
@@ -51,12 +64,15 @@ describe('what is kept on the device', () => {
     expect(() => full.save(defaults())).not.toThrow();
   });
 
-  it('takes a new best per way to play, only when there are more points', () => {
+  it('takes a new best per track and way to play, only when there are more points', () => {
     const saved = defaults();
-    expect(improve(saved, 'normal', 0)).toBe(false);
-    expect(improve(saved, 'normal', 60)).toBe(true);
-    expect(improve(saved, 'normal', 60)).toBe(false);
-    expect(improve(saved, 'hard', 40)).toBe(true);
+    expect(improve(saved, 'lons', 'normal', 0)).toBe(false);
+    expect(improve(saved, 'lons', 'normal', 60)).toBe(true);
+    expect(improve(saved, 'lons', 'normal', 60)).toBe(false);
+    expect(improve(saved, 'lons', 'hard', 40)).toBe(true);
+    expect(improve(saved, 'spank', 'normal', 30)).toBe(true);
+    expect(improve(saved, 'spank', 'race', 20)).toBe(true);
     expect(saved.best).toEqual({ normal: { points: 60 }, hard: { points: 40 } });
+    expect(saved.away).toEqual({ spank: { normal: { points: 30 }, race: { points: 20 } } });
   });
 });

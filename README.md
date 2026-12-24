@@ -18,12 +18,14 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 
 ## Menu, pause and offline
 
-- The menu lies over the empty pit box: "Quick Stop" (one pit stop) and "Race", each with its best points, the sound
+- The menu lies over the empty pit box: the track (arrows, arrow keys or a swipe; only tracks that are built are
+  offered, `src/track/list.ts`), "Quick Stop" (one pit stop) and "Race", each with its best points there, the sound
   switch and "How to play". Before the first stop the instructions come by themselves, once.
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
   does the same. The pause offers going on, in Quick Stop starting the stop again, the menu, the sound switch and the
   instructions.
-- Kept on the device: the best points of Quick Stop and of a race, an unfinished race, the sound switch and whether
+- Kept on the device: for each track the best points of Quick Stop and of a race (older ones are Me Lons'), the
+  track chosen, an unfinished race with its track, the sound switch and whether
   the instructions were seen. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
   `dirt`, `stop`, `debug` or `hard` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
@@ -214,6 +216,7 @@ for the departure. All of it steps back a little while a tool is used.
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
+- `?track=spank`: chooses the track (`lons`, `spank`); by itself it changes no best.
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).
