@@ -102,4 +102,8 @@ describe('stop plan', () => {
     expect(patting({ phase: 'stopped', t: 32 + PAT_AWAY, stop: 30, off: 32 })).toBeCloseTo(0, 9);
     expect(patting({ phase: 'leaving', t: 0, stop: 30, off: 32 })).toBe(0);
   });
+
+  it('leaves no hub of the usual stop bare for longer than it takes to fetch the wheel at leisure', () => {
+    for (const { off, on } of stopPlan(30).wheels) expect(on.from - off.to).toBeLessThan(4.2);
+  });
 });

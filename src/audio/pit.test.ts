@@ -15,6 +15,7 @@ import { LATE, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
 import { GARAGE, TRACK } from '../sides.ts';
 import { GUNNERS, carrierKeys, gunnerKeys } from '../scene/crew-plan.ts';
+import { CORNERS } from '../scene/wheels.ts';
 import { goneAfter } from '../round/way.ts';
 import { carPlace, newPlace } from '../scene/drive.ts';
 import { standingPose } from '../camera/pose.ts';
@@ -387,11 +388,32 @@ describe('where the stop is heard from', () => {
     const beside = fuel.value;
     s.step({ ...moment('stopped', from + 0.12), aboard: true });
     expect(Math.abs(fuel.value - beside)).toBeGreaterThan(0.1);
+    // The ear on the hood: half a metre before the middle of the car.
+    const hose = lasting.find((c) => c.sound === 'fuel')!.place;
+    expect(fuel.value).toBeCloseTo(panAt(hose.x, hose.z + 0.5, 0), 3);
     s.step(moment('stopped', from + 0.14));
     expect(fuel.value).toBeCloseTo(beside, 6);
     const t = setup();
     for (let i = 0; i < 6; i++) t.step({ ...moment('stopped', ignited + i / 60), aboard: true });
     expect(last(t)).toBeCloseTo(0, 6);
+  });
+
+  it('hears the leaving car from where the player stands, on its way out of the box', () => {
+    const t = setup();
+    for (let i = 0; i <= 125; i++) t.step(moment('leaving', i / 60));
+    const car = carPlace(moment('leaving', 125 / 60), stopPlan(30), newPlace());
+    expect(Math.abs(last(t) - panAt(car.x - 1.65, car.z + 3.75, 0, 1.5))).toBeLessThan(0.05);
+    expect(Math.abs(car.x)).toBeGreaterThan(0.5);
+  });
+
+  it('hears each gun and wheel on the side where the wheel is', () => {
+    const { shots, lasting } = crewCues(stopPlan(30));
+    stopPlan(30).wheels.forEach((w, i) => {
+      const { axle, side } = CORNERS[i]!;
+      const cues = [...lasting.filter((c) => c.sound === 'gun' && (c.from === w.loosen.from || c.from === w.tighten.from)), ...shots.filter((c) => c.at === w.off.to)];
+      expect(cues).toHaveLength(3);
+      for (const { place } of cues) expect(Math.hypot(place.x - side * axle.x, place.z - axle.z)).toBeLessThan(0.3);
+    });
   });
 
   it('runs the same way for eye and ear', () => {

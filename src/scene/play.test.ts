@@ -569,6 +569,16 @@ describe('the crew', () => {
     }
   });
 
+  it('lets the player jump over whoever passes before the car, at any moment', () => {
+    const near = new Vector3();
+    const [ground, hood] = [standingPose(390 / 844), hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, 390 / 844)];
+    for (const [from, to] of [[ground, hood], [hood, ground]] as const) for (let start = 11; start < 28.5; start += 0.2) for (let k = 0.05; k < 1; k += 0.1) {
+      show('stopped', start + k * JUMP_DURATION);
+      const { x, y, z } = jumpPose(from, to, k).position;
+      for (const i of [0, 1]) expect(near.setFromMatrixPosition(crew.skeleton.bones[i * BODY + HEAD]!.matrixWorld).setY(near.y + 0.13).distanceTo(new Vector3(x, y, z)), `head of ${i}, jump at ${start.toFixed(1)}`).toBeGreaterThan(0.85);
+    }
+  });
+
   it('keeps the air hoses to the car and off the ground before it when it goes', () => {
     const at = (which: number, k: number) => new Vector3().setFromMatrixPosition(crew.skeleton.bones[AIR + which * AIR_BONES + k]!.matrixWorld);
     for (const stop of STOPS) {
