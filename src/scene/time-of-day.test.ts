@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOURS } from '../race/course.ts';
+import { STOPS } from '../race/course.ts';
 import { isSunny } from './daylight.ts';
 import { DUSK, duskLighting, lightingFor, towardsSun } from './time-of-day.ts';
 
@@ -34,7 +34,7 @@ describe('lightingFor', () => {
 });
 
 describe('the hours of a race', () => {
-  const [afternoon, dusk, night, dawn, noon] = HOURS.map(lightingFor);
+  const [afternoon, dusk, night, dawn, noon] = STOPS.map((stop) => lightingFor(stop.time));
 
   it('has the sun where it stands at that place in June', () => {
     const near = (hours: number, height: number, compass: number) => {

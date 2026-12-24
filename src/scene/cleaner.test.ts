@@ -23,7 +23,7 @@ import { KNEE_PAD, aimBottle, bottleFrame, handOnBottle, handOnCloth, hoodTop, k
 import { calm, hectic, recordStop } from './cleaner-stops.ts';
 import type { Hands } from './cleaner-stops.ts';
 import { KNEEL, STAND, cleanerTrack } from './cleaner-track.ts';
-import { BODY_BONES, CHANNELS, CHEST, FOOT, FOREARM, HEAD, JOINT, PALM, PELVIS, SHIN, THIGH, TOES, UPPER_ARM, poseBody } from './crew-body.ts';
+import { BODY_BONES, CHANNELS, CHEST, FINGERS, FOOT, FOREARM, HEAD, JOINT, PALM, PELVIS, SHIN, THIGH, TIPS, TOES, UPPER_ARM, poseBody } from './crew-body.ts';
 import { FIGURES } from './crew.ts';
 import { newSurface, surfaceAt } from './glass-surface.ts';
 import { buildPit } from './pit.ts';

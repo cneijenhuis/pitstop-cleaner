@@ -60,6 +60,11 @@ export interface LightingParams {
   };
 }
 
+const unit = (x: number, y: number, z: number): [number, number, number] => {
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l];
+};
+
 /** Unit vector to a sun `height` degrees up in the compass `direction`: north is -z, east, the garages' side, is +x. */
 export function towardsSun(height: number, direction: number): [number, number, number] {
   const [h, a] = [(height * Math.PI) / 180, (direction * Math.PI) / 180];
@@ -68,7 +73,7 @@ export function towardsSun(height: number, direction: number): [number, number, 
 
 const DUSK_KEY: LightingParams = {
   time: DUSK,
-  sunDirection: [-0.9121, 0.0608, -0.4054],
+  sunDirection: unit(-0.9, 0.06, -0.4),
   sunColor: 0xff8a50,
   sunIntensity: 0.4,
   skyTop: 0x234c86,
@@ -118,7 +123,7 @@ const KEYS: readonly LightingParams[] = [
     ground: 1,
     headlights: 1.35,
     dust: 1,
-    cloth: 0.5,
+    cloth: 0.3,
     hands: [2.5, 1.05],
     paint: { sky: [0.13, 0.155, 0.23], sun: [0, 0, 0], bounce: 0, lamps: 1.02, glow: 0.72, windows: 1.05, night: 1, day: 0, shade: 13.4 },
   },
@@ -142,10 +147,10 @@ const KEYS: readonly LightingParams[] = [
     floodStrength: 0.72,
     floodColor: 0xfff0d6,
     exposure: 1.0,
-    ground: 1.25,
+    ground: 1.7,
     headlights: 0.9,
     dust: 1.4,
-    cloth: 0.75,
+    cloth: 0.6,
     hands: [1.7, 2.4],
     paint: { sky: [0.46, 0.56, 0.74], sun: [2.6, 1.15, 0.42], bounce: 0.08, lamps: 0.26, glow: 0.3, windows: 0.8, night: 0, day: 0.55, shade: 13.4 },
   },
@@ -227,7 +232,7 @@ const KEYS: readonly LightingParams[] = [
     ground: 1,
     headlights: 1.2,
     dust: 1,
-    cloth: 0.75,
+    cloth: 0.6,
     hands: [2.6, 1.25],
     paint: { sky: [0.19, 0.19, 0.27], sun: [0.9, 0.3, 0.1], bounce: 0, lamps: 1.02, glow: 0.8, windows: 1.05, night: 0.45, day: 0, shade: 13.4 },
   },
@@ -257,9 +262,7 @@ export function lightingFor(hours: number): LightingParams {
   const a = KEYS.at(next < 1 ? -1 : next - 1)!;
   const span = (b.time - a.time + 24) % 24;
   const p = mix(a, b, ((time - a.time + 24) % 24) / span);
-  const [x, y, z] = p.sunDirection;
-  const length = Math.hypot(x, y, z) || 1;
-  p.sunDirection = [x / length, y / length, z / length];
+  p.sunDirection = unit(...p.sunDirection);
   p.time = time;
   return p;
 }

@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { mulberry32 } from '../../dirt/random.ts';
 import { CORNER, ENTRY, EXIT } from '../../round/bends.ts';
 import { box, prism } from '../geo.ts';
@@ -75,7 +75,7 @@ function strip(x0: Edge, x1: Edge, y: number, from: number, to: number, step: nu
 }
 
 /** Upright faces along the lane, `face` 1: seen from the side of the garages, -1: from the other side. */
-function upright(paint: Paint, x: Edge, y0: number, y1: number, from: number, to: number, step: number, hex: number, face: 1 | -1, sign: Sign = 'plain', part = 1, calm?: number): void {
+function upright(paint: Paint, x: Edge, y0: number, y1: number, from: number, to: number, step: number, hex: number, face: 1 | -1, signs: Sign | readonly Sign[] = 'plain', part = 1, calm?: number): void {
   const places = steps(from, to, step, calm);
   for (const [k, b] of places.entries()) {
     if (!k) continue;
@@ -83,7 +83,7 @@ function upright(paint: Paint, x: Edge, y0: number, y1: number, from: number, to
     // From the lower left on, as one looks at it.
     const [l, r] = face > 0 ? [b, a] : [a, b];
     const corners: [V3, V3, V3, V3] = [[at(x, l), y0, l], [at(x, r), y0, r], [at(x, r), y1, r], [at(x, l), y1, l]];
-    paint.sign(sign, corners, undefined, hex, [0, part, 0, 1]);
+    paint.sign(typeof signs === 'string' ? signs : signs[k % signs.length]!, corners, undefined, hex, [0, part, 0, 1]);
   }
 }
 
@@ -106,10 +106,18 @@ function fence(paint: Paint, x: Edge, base: number, height: number, from: number
   }
 }
 
-/** A long white tent with a ridge along the lane. */
+/** Colours of the tents' roofs, by their place. */
+const ROOFS = [0xf2f0ea, 0x4a78a8, 0xf2f0ea, 0xd2ab52, 0xf2f0ea, 0x4f8a78] as const;
+
+/** A long tent with a ridge along the lane: pale grey walls, and a roof of its own colour. */
 function tent(paint: Paint, x: number, z: number, wide: number, long: number, high: number): void {
   const [l, r] = [x - wide / 2, x + wide / 2];
-  paint.solid(prism([[l, -0.4], [r, -0.4], [r, high], [x, high + wide * 0.22], [l, high]], 'z', z - long / 2, z + long / 2), CANVAS);
+  const g = prism([[l, -0.4], [r, -0.4], [r, high], [x, high + wide * 0.22], [l, high]], 'z', z - long / 2, z + long / 2);
+  const normal = g.getAttribute('normal');
+  const roof = Array.from({ length: normal.count }, (_, i) => normal.getY(i) > 0.3);
+  paint.solid(g, 0xbfc2c0);
+  const c = new Color(ROOFS[Math.abs(Math.round((x + z) / 5)) % ROOFS.length]);
+  roof.forEach((yes, i) => yes && g.getAttribute('color').setXYZ(i, c.r, c.g, c.b));
 }
 
 /** The tall sign at the end of the pit wall: a column that leans over the lane, and a screen that reaches out over the track. */
@@ -185,7 +193,7 @@ function north(paint: Paint): void {
   paint.solid(strip(far - 2.9, far - 1.3, 0.02, end, from - 40, 10), MARGIN);
   const outer = (z: number) => back - 1 - 34 * smooth(from - 10, from - 150, z);
   paint.solid(strip((z) => outer(z), far - 0.1, -0.04, end, from, 10), GRAVEL);
-  upright(paint, outer, 0, 1.3, -180, from, 10, 0xffffff, 1, 'wallGreen');
+  upright(paint, outer, 0, 1.3, -180, from, 10, 0xffffff, 1, ['wallGreen', 'edgeBlue', 'wallGreen', 'wallWhite']);
   upright(paint, outer, 0, 1.3, end, -180, 14, 0xcbc9c6, 1);
   fence(paint, (z) => outer(z) - 0.4, 0, 3.8, -250, from, 13);
   terrace(paint, outer, -250, from - 6, 14);

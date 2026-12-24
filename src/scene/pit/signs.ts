@@ -419,7 +419,7 @@ export function createSignTexture(): CanvasTexture {
     for (let k = 0; k < 16; k++) rect('#8d9296', w * (0.03 + 0.04 * k), h * 0.3, 3, h * 0.26);
     write(ctx, 'CIRCUIT CENTRE', w * 0.24, h * 0.15, h * 0.1, w * 0.4, '#2b3a55');
     // Bands that sweep up along one side.
-    ['#e8b70a', '#dd7a1e', '#2f7d4a', '#2f9ad0', '#23408a'].forEach((colour, k) => {
+    ['#b9bfc2', '#a3adb3', '#8b99a4', '#728595', '#5b7086'].forEach((colour, k) => {
       ctx.strokeStyle = colour;
       ctx.lineWidth = h * 0.075;
       ctx.beginPath();

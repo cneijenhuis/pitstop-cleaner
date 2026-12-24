@@ -134,16 +134,19 @@ for the departure. All of it steps back a little while a tool is used.
 - `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
   vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
   UVs: u left to right and v bottom to top as seen from the hood), `lighting.ts` (light rig, sky dome, PMREM reflection map),
-  `time-of-day.ts` (pure `lightingFor(hours)`; only dusk, 20.5 h, is used), `textures.ts` (canvas
+  `time-of-day.ts` (pure `lightingFor(hours)`: the light of six hours, mixed in between; Quick Stop and menu use dusk, 20.5 h, a race five others),
+  `daylight.ts` (the hour in the shaders of all that has no real lights: surroundings, shadow of the garages on the lane, glow, sky with
+  clouds; one shared set of values, so another hour paints and compiles nothing). The one light that throws shadows is the sun by day and
+  the lamp over the box otherwise. At noon the garages are counted lower than they are (`paint.shade`), or the box would lie in their shade, `textures.ts` (canvas
   livery), `geo.ts` (loft and merge helpers).
 - `src/sides.ts`: which side the garages are on (`GARAGE`, on the car's right) and which the lane, the pit wall and the main
   straight (`TRACK`). The fuel port, the fuel man, the player's place, lights and the direction of sounds follow it.
-- `src/scene/pit.ts` and `src/scene/pit/`: the pit lane at dusk, modelled on photographs of a famous one, with invented names only.
+- `src/scene/pit.ts` and `src/scene/pit/`: the pit lane, modelled on photographs of a famous one, with invented names only.
   `layout.ts` (lines and edges), `ground.ts` and `ground-picture.ts` (concrete, painted band and lane: one picture per 15 m, and
   the light of the lamps as a light map), `garages.ts` (garages, gallery, grandstand roof), `workplace.ts` (trusses, booms,
   boards, neighbouring crews), `track.ts` (wall, stands, straight), `ends.ts` (both ends, after photographs and satellite
   pictures: exit turn with gravel, terraces, leaning sign and arches; pit entry and corner; around it all a wood before low hills), `signs.ts` (one picture with all signs, windows and
-  spectators) and `paint.ts`, which leaves out faces the player can never see (`EYES`) and works out the light on everything beforehand: apart from the ground, nothing around the
+  spectators) and `paint.ts`, which leaves out faces the player can never see (`EYES`) and keeps material, lamplight and direction of every corner for `daylight.ts`: apart from the ground, nothing around the
   box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds both, with the coarser body that throws the crew's shadow.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: where the car is on its way, dive and lift), `headlights.ts`, `wheels.ts`
   (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop; the rear pair is planned like the
