@@ -118,9 +118,6 @@ export function kneel(p: Float64Array, trunk: Trunk): number {
       const y = ball + RISE;
       az0 = kz - Math.sqrt(Math.max(0.0001, SHIN ** 2 - (fx - k.x) ** 2 - (ky - y) ** 2));
     }
-    knees[s * 3] = k.x;
-    knees[s * 3 + 1] = ky;
-    knees[s * 3 + 2] = kz;
     const f = STEP + s * STEP_SIZE;
     p[f] = fx;
     p[f + 1] = ball - JOINT.ballY;
@@ -135,8 +132,6 @@ export function kneel(p: Float64Array, trunk: Trunk): number {
   for (const s of [0, 1]) p[STEP + s * STEP_SIZE + 1] = p[STEP + s * STEP_SIZE + 1]! - floor;
   return floor;
 }
-/** Scratch: the joints of the knees. */
-const knees = new Float64Array(6);
 
 /** How far a knee at k has to point outwards (to +x) between a hip at h and an ankle at a: see the pole of a leg in `poseBody`. */
 function bow(hx: number, hy: number, hz: number, ax: number, ay: number, az: number, kx: number, ky: number, kz: number): number {
@@ -195,6 +190,11 @@ export function handOnCloth(at: GlassPoint, lift: number, o: HandGoal): Surface 
   o.x = s.px + s.nx * (PALM_UP + lift);
   o.y = s.py + s.ny * (PALM_UP + lift);
   o.z = s.pz + s.nz * (PALM_UP + lift);
+  // Fingers over the edge of the glass, or the heel: above the hood.
+  for (const far of [0.1, -0.06]) {
+    const under = hoodTop(o.x + o.dx * far, o.z + o.dz * far) + 0.03 - (o.y + o.dy * far);
+    if (under > 0) o.y += under;
+  }
   o.closed = -0.4;
   return s;
 }
@@ -288,7 +288,8 @@ export function clothFrames(at: GlassPoint, lift: number, hang: number, h: HandG
     surfaceAt(at.x + across * c - up * s, at.y + across * s + up * c, 5 + lift * 1000, spot);
     const { ux, uy, uz, nx, ny, nz } = spot;
     const [rx, ry, rz] = [uy * nz - uz * ny, uz * nx - ux * nz, ux * ny - uy * nx];
-    axes[0] = spot.px; axes[1] = spot.py; axes[2] = spot.pz;
+    // Over the edge of the glass it lies on the hood, which rises from there.
+    axes[0] = spot.px; axes[1] = Math.max(spot.py, hoodTop(spot.px, spot.pz) + 0.005 + lift); axes[2] = spot.pz;
     axes[3] = rx * c + ux * s; axes[4] = ry * c + uy * s; axes[5] = rz * c + uz * s;
     axes[6] = nx; axes[7] = ny; axes[8] = nz;
     axes[9] = -ux * c + rx * s; axes[10] = -uy * c + ry * s; axes[11] = -uz * c + rz * s;

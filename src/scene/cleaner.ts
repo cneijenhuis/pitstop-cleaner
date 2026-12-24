@@ -2,8 +2,10 @@ import { CylinderGeometry, Group, PlaneGeometry } from 'three';
 import type { BufferGeometry, MeshStandardMaterial } from 'three';
 import { boneMesh, setBone } from './bones.ts';
 import { CLOTH_BONES, CLOTH_REACH } from './cleaner-pose.ts';
+import type { Recording } from '../replay/recording.ts';
+import { cleanerTrack } from './cleaner-track.ts';
 import type { CleanerMoves } from './cleaner-moves.ts';
-import { newFigure, settle } from './cleaner-moves.ts';
+import { cleanerMoves, newFigure, settle } from './cleaner-moves.ts';
 import { BODY_BONES, BODY_ORIGINS, poseBody } from './crew-body.ts';
 import { Shape, addBody } from './crew-shape.ts';
 import type { Person } from './crew-shape.ts';
@@ -66,6 +68,13 @@ function clothGeometry(n: number): BufferGeometry[] {
   return [sheet(true), sheet(false)];
 }
 
+/** What he needs of the player of a recorded stop. */
+export interface Playing {
+  /** Steps played. */
+  readonly index: number;
+  readonly recording: Recording;
+}
+
 /** `material`: that of the crew. */
 export function createCleaner(material: MeshStandardMaterial) {
   const shape = new Shape();
@@ -125,7 +134,8 @@ export function createCleaner(material: MeshStandardMaterial) {
     surfaceAt(figure.wet.x, figure.wet.y, 0, wet);
     const u = mist.uniforms;
     const r = SPRAY_RADIUS / 1000;
-    u.strength.value = 1;
+    // Seen from further off than by the player.
+    u.strength.value = 2.4;
     u.age.value = squirt;
     u.time.value = time % 100;
     u.nozzle.value.set(nozzle.x, nozzle.y + lift, nozzle.z);
@@ -134,25 +144,58 @@ export function createCleaner(material: MeshStandardMaterial) {
     u.right.value.set(wet.uy * wet.nz - wet.uz * wet.ny, wet.uz * wet.nx - wet.ux * wet.nz, wet.ux * wet.ny - wet.uy * wet.nx).multiplyScalar(r);
   }
 
+  /** Poses him `step` fixed steps into a replay, whole or between two. */
+  function pose(m: CleanerMoves, step: number): void {
+    m.poseAt(step, figure);
+    poseBody(bones, 0, figure.channels, figure.x, figure.z, figure.yaw, CLEANER.large);
+    settle(figure, bones);
+    const up = figure.floor + figure.lift;
+    for (let i = 0; i < BODY_BONES; i++) bones[i]![13] = bones[i]![13]! + up;
+    tools();
+    puff(step * STEP);
+  }
+
+  let recording: Recording | null = null;
+  let moves: CleanerMoves | null = null;
+  let [before, now] = [0, 0];
+
+  /** Works out all his moves in a recorded stop. `step` does it if need be; ahead of time it holds up no picture. */
+  function prepare(next: Recording): void {
+    if (next === recording) return;
+    recording = next;
+    moves = cleanerMoves(cleanerTrack(next));
+  }
+
   return {
-    /** For the scene; not visible, and without a shadow, until `show`. */
+    /** For the scene; not visible, and without a shadow, until the replay. */
     group,
     mesh,
     bones,
     figure,
-    /** Draws him `step` fixed steps into the replay of `moves`, whole or between two. */
-    show(moves: CleanerMoves, step: number): void {
-      group.visible = true;
-      moves.poseAt(step, figure);
-      poseBody(bones, 0, figure.channels, figure.x, figure.z, figure.yaw, CLEANER.large);
-      settle(figure, bones);
-      const up = figure.floor + figure.lift;
-      for (let i = 0; i < BODY_BONES; i++) bones[i]![13] = bones[i]![13]! + up;
-      tools();
-      puff(step * STEP);
+    pose,
+    get visible() {
+      return group.visible;
     },
-    hide(): void {
-      group.visible = false;
+    set visible(on: boolean) {
+      group.visible = on;
+    },
+    prepare,
+    /** After each step of the player, or a leap of it. */
+    step(_dt: number, player: Playing): void {
+      if (player.recording !== recording) {
+        prepare(player.recording);
+        now = player.index;
+      }
+      before = now;
+      now = player.index;
+    },
+    /** Draws him `alpha` of the way from the step before to the last one. */
+    apply(alpha: number): void {
+      if (moves) pose(moves, before + (now - before) * alpha);
+    },
+    /** After a cut: from the present moment on, with nothing left of the one before. */
+    cut(): void {
+      before = now;
     },
   };
 }

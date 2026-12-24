@@ -1,0 +1,429 @@
+import { Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
+import type { MeshStandardMaterial } from 'three';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { createPlayer } from '../replay/player.ts';
+import { STOPS } from '../replay/stops.ts';
+import type { Script } from '../replay/stops.ts';
+import type { Recording } from '../replay/recording.ts';
+import { SPRAY_RADIUS } from '../tools/values.ts';
+import type { RoundMoment } from '../round/phase.ts';
+import { buildCar } from './car.ts';
+import type { Car } from './car.ts';
+import { createCleaner } from './cleaner.ts';
+import type { Cleaner } from './cleaner.ts';
+import { PLACE, cleanerMoves, newFigure, settle } from './cleaner-moves.ts';
+import type { CleanerMoves } from './cleaner-moves.ts';
+import { KNEE_PAD, aimBottle, bottleFrame, handOnBottle, handOnCloth, hoodTop, kneel, newBottle, newHand, newTrunk, reachFor, setHand } from './cleaner-pose.ts';
+import { calm, hectic, recordStop } from './cleaner-stops.ts';
+import type { Hands } from './cleaner-stops.ts';
+import { KNEEL, STAND, cleanerTrack } from './cleaner-track.ts';
+import { BODY_BONES, CHANNELS, CHEST, FOOT, FOREARM, HEAD, JOINT, PALM, PELVIS, SHIN, THIGH, TOES, UPPER_ARM, poseBody } from './crew-body.ts';
+import { FIGURES } from './crew.ts';
+import { newSurface, surfaceAt } from './glass-surface.ts';
+import { buildPit } from './pit.ts';
+import type { PitScene } from './pit.ts';
+import { GLASS_UV_SIZE, isOnVisibleGlass } from './windscreen.ts';
+import { createPlay } from './play.ts';
+import type { Play } from './play.ts';
+
+// Drawn on a canvas, which does not exist here.
+vi.mock('./hand-textures.ts', () => ({ clothTextures: () => ({}), gloveTextures: () => ({}) }));
+vi.mock('./textures.ts', async (original) => ({
+  ...(await original<typeof import('./textures.ts')>()),
+  createLiveryTexture: () => new Texture(),
+  createRoughnessTexture: () => new Texture(),
+}));
+vi.mock('./pit/signs.ts', async (original) => ({ ...(await original<typeof import('./pit/signs.ts')>()), createSignTexture: () => new Texture() }));
+vi.mock('./crew-kit.ts', async (original) => ({ ...(await original<typeof import('./crew-kit.ts')>()), createCrewSheet: () => ({}) }));
+vi.mock('./pit/ground-picture.ts', () => ({ createLaneTexture: () => new Texture() }));
+
+type V = [number, number, number];
+const apart = (a: V, b: V) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const GRIP = JOINT.wrist - JOINT.palm;
+
+/** To play a stop takes most of the time here: each only once. */
+const kept = new Map<string, Recording>();
+function played(script: Script, hands: Hands) {
+  const key = JSON.stringify(script) + hands.name;
+  if (!kept.has(key)) kept.set(key, recordStop(script, hands)!);
+  const recording = kept.get(key)!;
+  return { recording, moves: cleanerMoves(cleanerTrack(recording)) };
+}
+const newBones = () => Array.from({ length: BODY_BONES }, () => new Array<number>(16).fill(0));
+
+/** Bones alone, without a mesh: whatever the figure does at a step. */
+function skeleton(moves: CleanerMoves) {
+  const figure = newFigure();
+  const bones = newBones();
+  const at = (b: number): V => [bones[b]![12]!, bones[b]![13]!, bones[b]![14]!];
+  return {
+    figure,
+    bones,
+    at,
+    palm: (s: 0 | 1): V => {
+      const w = bones[PALM + s]!;
+      return [w[12]! - w[4]! * GRIP, w[13]! - w[5]! * GRIP, w[14]! - w[6]! * GRIP];
+    },
+    show(step: number) {
+      moves.poseAt(step, figure);
+      poseBody(bones, 0, figure.channels, figure.x, figure.z, figure.yaw, 1);
+      settle(figure, bones);
+      for (const b of bones) b[13] = b[13]! + figure.floor;
+    },
+  };
+}
+
+/** Two minutes are covered by the others. */
+const KINDS = Object.entries(STOPS).filter(([name]) => name !== 'long');
+const spot = newSurface();
+
+describe('the cleaner on the hood', () => {
+  it('reaches the whole glass with both hands, knees on the hood', () => {
+    const p = new Float64Array(CHANNELS);
+    const trunk = newTrunk();
+    const bones = newBones();
+    const hand = newHand();
+    const bottle = newBottle();
+    const frame = new Float64Array(12);
+    for (let x = 60; x <= 820; x += 40) for (let y = 40; y <= 500; y += 40) for (const spray of [0, 1]) {
+      if (!isOnVisibleGlass(x / (GLASS_UV_SIZE.u * 1000), y / (GLASS_UV_SIZE.v * 1000))) continue;
+      reachFor({ x, y }, spray, trunk);
+      const floor = kneel(p, trunk);
+      if (spray) {
+        aimBottle({ x, y }, bottle);
+        bottleFrame(bottle, frame);
+        handOnBottle(frame, hand);
+      } else handOnCloth({ x, y }, 0, hand);
+      setHand(p, spray ? 0 : 1, hand, floor, spray ? 0.85 : 0.2);
+      poseBody(bones, 0, p, 0, 0, 0, 1);
+      const w = bones[PALM + (spray ? 0 : 1)]!;
+      const far = Math.hypot(w[12]! - w[4]! * GRIP - hand.x, w[13]! - w[5]! * GRIP + floor - hand.y, w[14]! - w[6]! * GRIP - hand.z);
+      expect(far, `${spray ? 'spray' : 'wipe'} at ${x}, ${y}`).toBeLessThan(0.02);
+      for (const s of [0, 1]) {
+        const k = bones[SHIN + s]!;
+        expect(Math.abs(k[13]! + floor - hoodTop(k[12]!, k[14]!) - KNEE_PAD), `knee at ${x}, ${y}`).toBeLessThan(0.006);
+      }
+    }
+  });
+
+  it('has the cloth where the player wiped, and the bottle pointing where he sprayed', { timeout: 40000 }, () => {
+    for (const [hands, level, usual, most] of [[calm, 'normal', 0.004, 0.04], [hectic, 'hard', 0.035, 0.4]] as const) for (const [name, script] of KINDS) {
+      if (name === 'never') continue;
+      const { recording, moves } = played({ ...script, level }, hands);
+      const s = skeleton(moves);
+      const aim = { x: 0, y: 0 };
+      let [sum, count, near] = [0, 0, 0];
+      for (let i = 1; i <= recording.steps; i++) {
+        const action = recording.action(i - 1);
+        if (!action || !recording.aim(i - 1, aim)) continue;
+        s.show(i);
+        const { now, nozzle, bottle } = s.figure;
+        // The first strokes and the last may fall into the end of a jump.
+        if (now.way < KNEEL - 0.001 || now[action === 'wipe' ? 'cloth' : 'bottle'] < 0.999) continue;
+        if (action === 'wipe') {
+          surfaceAt(aim.x, aim.y, 43, spot);
+          const miss = apart(s.palm(1), [spot.px, spot.py, spot.pz]);
+          sum += miss;
+          count++;
+          if (miss < 0.06) near++;
+          expect(miss, `${name} ${level} wipe at ${i}`).toBeLessThan(most);
+        } else {
+          surfaceAt(now.wetX, now.wetY, 0, spot);
+          const [dx, dy, dz] = [spot.px - nozzle.x, spot.py - nozzle.y, spot.pz - nozzle.z];
+          const far = Math.hypot(dx, dy, dz);
+          const off = Math.acos(Math.min(1, (dx * bottle[3]! + dy * bottle[4]! + dz * bottle[5]!) / far));
+          expect(Math.tan(off) * far, `${name} ${level} squirt at ${i}`).toBeLessThan(SPRAY_RADIUS / 1000);
+          expect(far).toBeGreaterThan(0.18);
+          expect(far).toBeLessThan(0.36);
+        }
+      }
+      if (!count) continue;
+      expect(sum / count, `${name} ${level}`).toBeLessThan(usual);
+      expect(near / count, `${name} ${level}`).toBeGreaterThan(0.8);
+    }
+  });
+
+  it('pulls the lever with every squirt', () => {
+    const { recording, moves } = played(STOPS.usual!, calm);
+    const figure = newFigure();
+    let squirts = 0;
+    let last = 99;
+    for (let i = 1; i <= recording.steps; i++) {
+      const { squirt } = moves.poseAt(i, figure);
+      if (squirt < last) {
+        squirts++;
+        expect(moves.poseAt(i + 3, figure).pull).toBeGreaterThan(0.9);
+        expect(moves.poseAt(i - 12, figure).pull).toBeLessThan(0.1);
+      }
+      last = squirt;
+    }
+    expect(squirts).toBeGreaterThan(6);
+  });
+
+  it('moves no faster than a person, calm or hectic, in every kind of stop', { timeout: 40000 }, () => {
+    const PARTS = new Map([[HEAD, 3.2], [CHEST, 2.2], [PELVIS, 1.6], [SHIN, 2.2], [SHIN + 1, 2.2], [FOOT, 2.2], [FOOT + 1, 2.2], [FOREARM, 8], [FOREARM + 1, 8]]);
+    const LEAP = new Map([[SHIN, 12.5], [SHIN + 1, 12.5], [FOREARM, 12.5], [FOREARM + 1, 12.5]]);
+    for (const [hands, level] of [[calm, 'normal'], [hectic, 'hard']] as const) for (const [name, script] of KINDS) {
+      const { moves } = played({ ...script, level }, hands);
+      const s = skeleton(moves);
+      const before = new Map<number, V>();
+      const check = (part: number, p: V, most: number, i: number) => {
+        const from = before.get(part);
+        if (from) expect(apart(p, from) * 60, `${name} ${level} part ${part} at ${i}`).toBeLessThan(most);
+        before.set(part, p);
+      };
+      for (let i = 1; i <= moves.track.steps; i++) {
+        s.show(i);
+        // A leap is quicker than any work.
+        const aboard = s.figure.now.way > KNEEL - 0.001;
+        for (const [b, most] of PARTS) check(b, s.at(b), aboard ? most : LEAP.get(b) ?? 9.5, i);
+        for (const side of [0, 1] as const) check(100 + side, s.palm(side), aboard ? 7.5 : 10, i);
+      }
+    }
+  });
+
+  it('kneels on the hood, neither in it nor above it, and lifts one knee at a time', () => {
+    for (const hands of [calm, hectic]) {
+      const { moves } = played(STOPS.usual!, hands);
+      const s = skeleton(moves);
+      let shifts = 0;
+      for (let i = 1; i < moves.track.steps; i++) {
+        s.show(i);
+        const { now } = s.figure;
+        if (now.way < KNEEL - 0.001) continue;
+        expect(Math.min(now.liftL, now.liftR)).toBe(0);
+        if (Math.max(now.liftL, now.liftR) > 0.021) shifts++;
+        for (const side of [0, 1]) {
+          const [x, y, z] = s.at(SHIN + side);
+          const gap = y - hoodTop(x, z) - KNEE_PAD;
+          expect(gap, `knee ${side} at ${i}`).toBeGreaterThan(-0.004);
+          expect(gap, `knee ${side} at ${i}`).toBeLessThan(0.03);
+          const toes = s.at(TOES + side);
+          expect(toes[1] - hoodTop(toes[0], toes[2]), `toes ${side} at ${i}`).toBeGreaterThan(-0.01);
+          expect(toes[1] - hoodTop(toes[0], toes[2]), `toes ${side} at ${i}`).toBeLessThan(0.08);
+        }
+      }
+      expect(shifts).toBeGreaterThan(5);
+    }
+  });
+
+  it('bends its knees the right way and stretches nothing', () => {
+    const { moves } = played({ ...STOPS.onAndOff!, level: 'hard' }, hectic);
+    const s = skeleton(moves);
+    for (let i = 1; i < moves.track.steps; i++) {
+      s.show(i);
+      for (const side of [0, 1]) {
+        expect(apart(s.at(UPPER_ARM + side), s.at(FOREARM + side))).toBeCloseTo(JOINT.shoulder[1] - JOINT.elbow, 2);
+        expect(apart(s.at(THIGH + side), s.at(SHIN + side))).toBeCloseTo(JOINT.hip - JOINT.knee, 2);
+        // The knee lies ahead of the line from hip to ankle, as he faces.
+        const [hip, knee, ankle] = [s.at(THIGH + side), s.at(SHIN + side), s.at(FOOT + side)];
+        const [sin, cos] = [Math.sin(s.figure.yaw), Math.cos(s.figure.yaw)];
+        const u = (hip[1] - knee[1]) / Math.max(0.05, hip[1] - ankle[1]);
+        const ahead = (knee[0] - hip[0] - (ankle[0] - hip[0]) * u) * sin + (knee[2] - hip[2] - (ankle[2] - hip[2]) * u) * cos;
+        expect(ahead, `knee ${side} at ${i}`).toBeGreaterThan(-0.03);
+      }
+    }
+  });
+});
+
+describe('the cleaner on his way', () => {
+  it('waits beside the car, is on the hood soon after the jump and off it when the car goes, then steps back', { timeout: 40000 }, () => {
+    for (const [name, script] of KINDS) {
+      const { moves } = played(script, calm);
+      const { track } = moves;
+      const s = skeleton(moves);
+      s.show(1);
+      expect(Math.hypot(s.figure.x - PLACE.x, s.figure.z - PLACE.z)).toBeLessThan(0.01);
+      if (name === 'never') expect(track.leapt).toBeGreaterThan(track.steps);
+      else {
+        s.show(track.leapt + 0.85 * 60);
+        expect(s.figure.now.way, name).toBeCloseTo(KNEEL, 3);
+      }
+      for (let i = track.left + 60; i < track.steps; i += 5) {
+        s.show(i);
+        expect(s.figure.now.way, name).toBeCloseTo(STAND, 3);
+      }
+      expect(s.figure.x).toBeGreaterThan(PLACE.x + 0.3);
+      expect(Math.sin(s.figure.yaw)).toBeLessThan(-0.8);
+    }
+  });
+
+  it('stumbles towards the car, catches himself, and does nothing like that otherwise', () => {
+    const at = (script: Script) => {
+      const { moves } = played(script, calm);
+      const s = skeleton(moves);
+      const from = moves.track.stumbled < 0 ? 30 : moves.track.stumbled;
+      let [low, far] = [9, 0];
+      s.show(from);
+      const start = s.at(HEAD);
+      for (let i = from; i < from + 36; i++) {
+        s.show(i);
+        const head = s.at(HEAD);
+        low = Math.min(low, head[1]);
+        far = Math.max(far, Math.hypot(head[0] - start[0], head[2] - start[2]));
+      }
+      return { drop: start[1] - low, far };
+    };
+    for (const name of ['stumbleEarly', 'stumbleLate']) {
+      const { drop, far } = at(STOPS[name]!);
+      expect(drop, name).toBeGreaterThan(0.25);
+      expect(far, name).toBeGreaterThan(0.4);
+    }
+    expect(at(STOPS.usual!).drop).toBeLessThan(0.02);
+  });
+
+  it('shows the same at a moment, whatever was shown before', () => {
+    const { moves } = played(STOPS.onAndOff!, hectic);
+    const [a, b] = [skeleton(moves), skeleton(moves)];
+    const steps = [700, 60.5, 1500, 320.25, 1201, 2100];
+    const first = steps.map((i) => (a.show(i), JSON.stringify(a.bones)));
+    [...steps].reverse().forEach((i, k) => {
+      b.show(i);
+      expect(JSON.stringify(b.bones)).toBe(first[steps.length - 1 - k]);
+    });
+  });
+});
+
+describe('the cleaner beside car and crew', () => {
+  let car: Car;
+  let pit: PitScene;
+  let play: Play;
+  let crew: SkinnedMesh;
+  let cleaner: Cleaner;
+  beforeAll(() => {
+    car = buildCar();
+    pit = buildPit();
+    play = createPlay(car, pit);
+    crew = pit.group.getObjectByName('crew') as SkinnedMesh;
+    cleaner = createCleaner(crew.material as MeshStandardMaterial);
+  });
+
+  /** Vertices that are drawn, as shown now, with the number of their bone. */
+  function vertices(mesh: SkinnedMesh, every: number): [Vector3, number][] {
+    mesh.updateMatrixWorld(true);
+    mesh.skeleton.update();
+    const position = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.index!;
+    const { count } = mesh.geometry.drawRange;
+    const seen = new Set<number>();
+    for (let k = 0; k < Math.min(count, index.count); k++) seen.add(index.getX(k));
+    return [...seen].filter((_, k) => k % every === 0).map((i) => {
+      const v = new Vector3().fromBufferAttribute(position, i);
+      mesh.applyBoneTransform(i, v);
+      return [v, mesh.geometry.getAttribute('skinIndex').getX(i)];
+    });
+  }
+
+  it('is not there while playing, and costs one draw call and about 6,000 triangles in the replay', () => {
+    expect(cleaner.visible).toBe(false);
+    expect(cleaner.group.visible).toBe(false);
+    cleaner.visible = true;
+    cleaner.pose(played(STOPS.usual!, calm).moves, 100);
+    let drawn = 0;
+    cleaner.group.traverseVisible((o) => {
+      if (o instanceof Mesh) drawn++;
+    });
+    expect(drawn).toBe(1);
+    const { drawRange, index } = cleaner.mesh.geometry;
+    expect(drawRange.count / 3).toBeLessThan(6500);
+    expect((index!.count - drawRange.count) / 3).toBeLessThan(1500);
+    cleaner.visible = false;
+  });
+
+  it('follows a player, moves evenly between two steps, and is at once where a cut leads', () => {
+    const { recording, moves } = played(STOPS.usual!, calm);
+    const player = createPlayer(recording);
+    const palm = () => cleaner.bones[PALM + 1]!.slice(12, 15).map((v) => v.toFixed(6)).join();
+    const expected = (step: number) => (cleaner.pose(moves, step), palm());
+    const shown = (alpha: number) => (cleaner.apply(alpha), palm());
+    cleaner.prepare(recording);
+    for (let i = 0; i < 720; i++) {
+      player.step();
+      cleaner.step(1 / 60, player);
+    }
+    expect(shown(0.5)).toBe(expected(719.5));
+    expect(shown(1)).toBe(expected(720));
+    player.seek(1500);
+    cleaner.step(1 / 60, player);
+    cleaner.cut();
+    expect(shown(0.2)).toBe(expected(1500));
+  });
+
+  it('puts nothing into the car: hood, glass, sides and roof', { timeout: 30000 }, () => {
+    // The top of the car on a grid of 1.5 cm.
+    const CELL = 0.015;
+    const [w, h] = [140, 180];
+    const top = new Float32Array(w * h).fill(-9);
+    const cell = (x: number, z: number) => [Math.floor((x + 1.05) / CELL), Math.floor((z + 2.45) / CELL)] as const;
+    const corners = [new Vector3(), new Vector3(), new Vector3()] as const;
+    const [a, b, c] = corners;
+    for (const name of ['car-body', 'windscreen']) {
+      const { geometry } = car.group.getObjectByName(name) as Mesh;
+      const position = geometry.getAttribute('position');
+      const { index } = geometry;
+      for (let k = 0; k < (index ?? position).count; k += 3) {
+        corners.forEach((v, n) => v.fromBufferAttribute(position, index ? index.getX(k + n) : k + n));
+        const [i0, j0] = cell(Math.min(a.x, b.x, c.x), Math.min(a.z, b.z, c.z));
+        const [i1, j1] = cell(Math.max(a.x, b.x, c.x), Math.max(a.z, b.z, c.z));
+        const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+        if (Math.abs(area) < 1e-9) continue;
+        for (let j = Math.max(0, j0); j <= Math.min(h - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(w - 1, i1); i++) {
+          const [x, z] = [(i + 0.5) * CELL - 1.05, (j + 0.5) * CELL - 2.45];
+          const u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area;
+          const v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
+          if (u >= 0 && v >= 0 && u + v <= 1) top[j * w + i] = Math.max(top[j * w + i]!, a.y + u * (b.y - a.y) + v * (c.y - a.y));
+        }
+      }
+    }
+    // Fingers press into the cloth and over the edge of the glass; in a rush a hand that is late cuts a corner, a few centimetres deep.
+    const worst = new Map<string, [number, string]>();
+    for (const hands of [calm, hectic]) {
+      const { moves } = played({ ...STOPS.onAndOff!, level: 'hard' }, hands);
+      for (let step = Math.floor(moves.track.leapt) - 20; step < moves.track.steps; step += 7) {
+        cleaner.pose(moves, step);
+        if (cleaner.figure.now.way <= STAND + 0.001) continue;
+        for (const [p, bone] of vertices(cleaner.mesh, 3)) {
+          const [i, j] = cell(p.x, p.z);
+          if (i < 0 || j < 0 || i >= w || j >= h) continue;
+          const y = top[j * w + i]!;
+          // Beside the car, and under its flanks, is no matter of its top.
+          if (y < 0 || p.y < y - 0.25) continue;
+          const over = p.y - cleaner.figure.lift - y;
+          const key = `${hands.name} bone ${bone}${cleaner.figure.now.way > KNEEL - 0.001 ? '' : ' on the way'}`;
+          if (over < (worst.get(key)?.[0] ?? (hands === calm ? (bone === PALM + 1 ? -0.032 : -0.022) : -0.04))) worst.set(key, [over, `at ${step}: ${p.toArray().map((n) => n.toFixed(2)).join(' ')}`]);
+        }
+      }
+    }
+    expect([...worst]).toEqual([]);
+  });
+
+  it('keeps clear of the crew and what they carry, and lets them pass', { timeout: 60000 }, () => {
+    const moment: RoundMoment = { phase: 'arriving', t: 0, stop: 30 };
+    for (const name of ['usual', 'short', 'onAndOff', 'stumbleLate', 'stumbleEarly']) {
+      const { moves } = played(STOPS[name]!, calm);
+      for (let step = 200; step < moves.track.steps; step += 6) {
+        cleaner.pose(moves, step);
+        const { way } = cleaner.figure.now;
+        // On the hood and beside the car little changes from one moment to the next.
+        if ((way > KNEEL - 0.001 || way < STAND + 0.001) && step % 60 !== 20) continue;
+        play.step(1 / 60, moves.track.moment(step, moment));
+        play.apply(1);
+        const mine = vertices(cleaner.mesh, 9);
+        const [low, high] = [new Vector3(9, 9, 9), new Vector3(-9, -9, -9)];
+        for (const [p] of mine) (low.min(p), high.max(p));
+        low.addScalar(-0.05);
+        high.addScalar(0.05);
+        for (const mesh of [crew, car.wheels.mesh]) for (const [q, bone] of vertices(mesh, 5)) {
+          if (q.x < low.x || q.x > high.x || q.z < low.z || q.z > high.z || q.y < low.y || q.y > high.y) continue;
+          let least = 9;
+          let who = 0;
+          for (const [p, own] of mine) {
+            const d = p.distanceToSquared(q);
+            if (d < least) [least, who] = [d, own];
+          }
+          expect(Math.sqrt(least), `${name}: bone ${who} and ${mesh === crew ? 'crew' : 'wheel'} ${bone} at ${step}`).toBeGreaterThan(mesh === crew && bone < FIGURES * BODY_BONES ? 0.03 : 0.012);
+        }
+      }
+    }
+  });
+});

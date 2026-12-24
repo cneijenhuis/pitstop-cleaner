@@ -7,6 +7,10 @@ import { JUMP_DURATION } from '../camera/jump.ts';
 import { Round } from '../round/round.ts';
 import { LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
+import { stopPlan } from '../round/stop-plan.ts';
+import { STAND_POSITION } from '../camera/pose.ts';
+import { carrierKeys, gunnerKeys } from './crew-plan.ts';
+import { walkRoot } from './crew-walk.ts';
 import { SQUIRT_TIME } from '../tools/values.ts';
 
 /*
@@ -18,8 +22,24 @@ import { SQUIRT_TIME } from '../tools/values.ts';
 /** The way onto the hood in seconds of the jump: he stands until `STAND` and kneels from `KNEEL` on. */
 export const STAND = -0.5;
 export const KNEEL = 0.75;
-/** He slides off this much faster than he came. */
-const OFF_PACE = 1.22;
+/** He goes off this much faster than he came. */
+const OFF_PACE = 1.05;
+
+/** Where his hip is on the way, at these seconds: the ends are where he stands and where he kneels. */
+export const WAY = [
+  [STAND, STAND_POSITION.x, STAND_POSITION.z],
+  [-0.24, 1.58, -3.6],
+  [0.08, 1.3, -3.0],
+  [0.3, 0.99, -2.44],
+  [0.45, 0.56, -2.14],
+  [0.6, 0.15, -1.88],
+  [KNEEL, 0, -1.66],
+] as const;
+/** He may go this much earlier or later than the player did, to let one of the crew pass before the nose (s). */
+const GIVE = 0.6;
+/** So far from his hip whoever passes should be, and what he carries before him (m). */
+const ROOM = 0.95;
+const AHEAD = 0.42;
 
 /** Hands, over the glass (mm in a step), and to and from it (s). */
 const HAND_STEP = 60;
@@ -165,6 +185,55 @@ export interface CleanerTrack {
 
 export const newNow = (): Now => ({ ...(Object.fromEntries(NAMES.map((n) => [n, 0])) as Record<Name, number>), squirt: 99, wetX: 0, wetY: 0 });
 
+/** How far he is on his way, `t` seconds after a jump or a hop began. */
+const wayAt = (on: boolean, t: number) => (on ? Math.min(KNEEL, Math.max(STAND, t)) : Math.max(STAND, KNEEL - Math.max(0, t + 0.08) * OFF_PACE));
+
+/** Moves each jump and hop a little if the front pair would run into him: they cross his way with a wheel in hand. */
+function yieldWay(recording: Recording, leaps: { at: number; on: boolean }[], stopped: number, left: number): void {
+  if (!leaps.length) return;
+  const plan = stopPlan(recording.settings.stop);
+  const walks = [gunnerKeys(0, plan), carrierKeys(0, plan)].flatMap((keys) => keys.flatMap(({ t, walk }) => (walk ? [{ from: t - walk.time, to: t, walk }] : [])));
+  const root = { x: 0, z: 0, yaw: 0 };
+  const works = (i: number) => recording.action(i) !== null;
+  const room = (at: number, on: boolean) => {
+    let least = ROOM;
+    for (let t = on ? STAND : 0; t < 1; t += 0.05) {
+      const way = wayAt(on, t);
+      let k = 0;
+      while (k < WAY.length - 2 && way > WAY[k + 1]![0]) k++;
+      const [[a, ax, az], [b, bx, bz]] = [WAY[k]!, WAY[k + 1]!];
+      const u = (way - a) / (b - a);
+      const time = (at - stopped) * STEP + t;
+      for (const w of walks) {
+        if (time < w.from || time > w.to) continue;
+        walkRoot(w.walk, time - w.from, root);
+        const [dx, dz] = [ax + (bx - ax) * u - root.x, az + (bz - az) * u - root.z];
+        // To the line from him to the wheel before him.
+        const [fx, fz] = [Math.sin(root.yaw), Math.cos(root.yaw)];
+        const along = Math.min(AHEAD, Math.max(0, dx * fx + dz * fz));
+        least = Math.min(least, Math.hypot(dx - along * fx, dz - along * fz));
+      }
+    }
+    return least;
+  };
+  leaps.forEach((leap, k) => {
+    const { at, on } = leap;
+    let [early, late] = [Math.max(at - GIVE / STEP, on ? stopped : 0), Math.min(at + GIVE / STEP, left - 0.5 / STEP)];
+    if (k) early = Math.max(early, leaps[k - 1]!.at + 1 / STEP);
+    if (leaps[k + 1]) late = Math.min(late, leaps[k + 1]!.at - 1 / STEP);
+    // The hands are at work until just before, or just after.
+    for (let i = Math.floor(at); !on && i > early; i--) if (i < recording.steps && works(i)) early = i;
+    for (let i = Math.ceil(at); on && i < late + KNEEL / STEP; i++) if (i < recording.steps && works(i)) late = i - KNEEL / STEP;
+    let best = { at, room: room(at, on) };
+    for (let by = 3; by * STEP <= GIVE; by += 3) for (const to of [at - by, at + by]) {
+      if (best.room >= ROOM || to < early || to > late) continue;
+      const free = room(to, on);
+      if (free > best.room + 0.02) best = { at: to, room: free };
+    }
+    leap.at = best.at;
+  });
+}
+
 export function cleanerTrack(recording: Recording): CleanerTrack {
   const n = stepsOf(recording);
   const v = Object.fromEntries(NAMES.map((name) => [name, new Float32Array(n)])) as Record<Name, Float32Array>;
@@ -174,7 +243,6 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
   round.start();
   let [stopped, stumbled, left] = [-1, -1, n];
   const leaps: { at: number; on: boolean }[] = [];
-  const hood = new Uint8Array(n);
   let was = 'standing';
   for (let i = 0; i < n; i++) {
     const events = i < recording.steps ? recording.events(i) : 0;
@@ -188,9 +256,9 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
     const now = s.at === 'jumping' ? `to ${s.to}` : s.at;
     if (s.at === 'jumping' && now !== was) leaps.push({ at: i - (s.progress * JUMP_DURATION) / STEP, on: s.to === 'hood' });
     was = now;
-    hood[i] = s.at === 'hood' ? 1 : 0;
   }
 
+  yieldWay(recording, leaps, stopped, left);
   // The way onto the hood and back.
   v.way.fill(STAND);
   leaps.forEach(({ at, on }, k) => {
@@ -198,7 +266,7 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
     const begin = Math.max(0, Math.floor(at + (on ? STAND : -0.08) / STEP));
     for (let i = begin; i < Math.max(end, begin); i++) {
       const t = (i - at) * STEP;
-      v.way[i] = on ? Math.min(KNEEL, Math.max(STAND, t)) : Math.max(STAND, KNEEL - (t + 0.08) * OFF_PACE);
+      v.way[i] = wayAt(on, t);
       v.off[i] = on ? 0 : 1;
     }
   });
@@ -299,7 +367,7 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
   const knee = [wants(0, 0), wants(0, 1)];
   let moving: { side: 0 | 1; from: number; to: number; since: number } | null = null;
   for (let i = 0; i < n; i++) {
-    const down = v.way[i]! > KNEEL - 0.02 && hood[i];
+    const down = v.way[i]! > KNEEL - 0.02;
     if (!down) {
       moving = null;
       knee[0] = wants(i, 0);

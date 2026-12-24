@@ -90,6 +90,7 @@ export function createPlayer(recording: Recording) {
 
   restart();
   return {
+    recording,
     grid,
     tools: tools.state,
     hands,

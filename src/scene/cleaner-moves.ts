@@ -1,6 +1,6 @@
 import { aimBottle, bottleFrame, clothFrames, handOnBottle, handOnCloth, kneel, newBottle, newHand, newTrunk, setHand, setLook } from './cleaner-pose.ts';
 import type { HandGoal } from './cleaner-pose.ts';
-import { KNEEL, STAND, newNow } from './cleaner-track.ts';
+import { STAND, WAY, newNow } from './cleaner-track.ts';
 import type { CleanerTrack, Now } from './cleaner-track.ts';
 import { CHANNELS, CURL, GRASP, HAND, HIP, JOINT, LEAN, PALM, SIDE, SPREAD, STEP, STEP_SIZE, TWIST } from './crew-body.ts';
 import { planWalk, walkBody, walkRoot } from './crew-walk.ts';
@@ -37,17 +37,18 @@ const BACK_AFTER = 0.3;
 /** Feet as he waits, in his own frame: x, z, tilt, heading outwards. */
 const FEET = [[0.13, -0.04, 0, 0.2], [-0.15, 0.08, 0, 0.3]] as const;
 
-/** The jump: hip in the world, lean, heading; between `STAND` and `KNEEL`, whose values are the live ones. */
-const KEYS = [
-  // way, x, y, z, lean, curl, twist, yaw
-  [STAND, PLACE.x, 0.925, PLACE.z, 0.1, 0.1, 0, PLACE.yaw],
-  [-0.24, 1.58, 0.84, -3.6, 0.44, 0.2, 0, -0.42],
-  [0.08, 1.3, 0.86, -3.0, 0.42, 0.2, 0.15, -0.5],
-  [0.3, 0.97, 1.06, -2.42, 0.4, 0.2, -0.1, -0.68],
-  [0.47, 0.5, 1.27, -2.08, 0.6, 0.3, -0.1, -0.42],
-  [0.61, 0.13, 1.21, -1.85, 0.85, 0.42, 0.1, -0.05],
-  [KNEEL, 0, 1.07, -1.66, 1.05, 0.485, 0.4, 0],
+/** The jump, at the times of `WAY`: height of the hip, lean, curl, twist, heading; on the hood the live ones count. */
+const BODY = [
+  [0.925, 0.1, 0.1, 0, PLACE.yaw],
+  [0.84, 0.44, 0.2, 0, -0.42],
+  [0.84, 0.42, 0.2, 0.15, -0.5],
+  [1.12, 0.3, 0.15, -0.1, -0.68],
+  [1.45, 0.48, 0.25, -0.1, -0.42],
+  [1.4, 0.8, 0.4, 0.1, -0.08],
+  [1.07, 1.05, 0.485, 0.4, 0],
 ] as const;
+/** time, x, y, z, lean, curl, twist, yaw */
+const KEYS: readonly (readonly number[])[] = WAY.map(([t, x, z], i) => [t, x, BODY[i]![0], z, ...BODY[i]!.slice(1)]);
 const COLUMNS = 7;
 
 /** Where a foot is set down on the way: from `down` until `off` of the jump, on the ground (x, z, heading). */
@@ -117,14 +118,14 @@ export function cleanerMoves(track: CleanerTrack) {
   function keys(way: number): void {
     const last = KEYS.length - 1;
     let k = 0;
-    while (k < last - 1 && way > KEYS[k + 1]![0]) k++;
+    while (k < last - 1 && way > KEYS[k + 1]![0]!) k++;
     const live = (i: number, c: number) => (i < last ? KEYS[i]![c + 1]! : c === 0 ? kneeling[HIP]! : c === 1 ? kneeling[HIP + 1]! : c === 2 ? kneeling[HIP + 2]! : c === 3 ? kneeling[LEAN]! : c === 4 ? kneeling[CURL]! : c === 5 ? kneeling[TWIST]! : 0);
-    const [t0, t1] = [KEYS[k]![0], KEYS[k + 1]![0]];
+    const [t0, t1] = [KEYS[k]![0]!, KEYS[k + 1]![0]!];
     const h = t1 - t0;
     const u = clamp((way - t0) / h, 0, 1);
     for (let c = 0; c < COLUMNS; c++) {
       const [a, b] = [live(k, c), live(k + 1, c)];
-      const slope = (i: number) => (i <= 0 || i >= last ? 0 : (live(i + 1, c) - live(i - 1, c)) / (KEYS[i + 1]![0] - KEYS[i - 1]![0]));
+      const slope = (i: number) => (i <= 0 || i >= last ? 0 : (live(i + 1, c) - live(i - 1, c)) / (KEYS[i + 1]![0]! - KEYS[i - 1]![0]!));
       const [m0, m1] = [slope(k) * h, slope(k + 1) * h];
       const [u2, u3] = [u * u, u * u * u];
       line[c] = (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b + (u3 - u2) * m1;
@@ -155,9 +156,11 @@ export function cleanerMoves(track: CleanerTrack) {
     const rise = onto ? smooth(0, 0.8, u) : go;
     const target = to ?? from;
     p[f] = mix(end(from, 0), end(target, 0), go);
-    p[f + 1] = mix(end(from, 1), end(target, 1), rise) + (onto ? 0.34 : 0.09) * Math.sin(Math.PI * u) ** 2;
+    p[f + 1] = mix(end(from, 1), end(target, 1), rise) + (onto ? 0.42 : 0.09) * Math.sin(Math.PI * u) ** 2;
     p[f + 2] = mix(end(from, 2), end(target, 2), go);
     p[f + 4] = mix(end(from, 3), end(target, 3), go);
+    // A flat sole needs a little more room on the bent hood than toes do.
+    if (s) p[f + 1] = p[f + 1]! + 0.035 * smooth(0.4, 0.5, way) * (1 - smooth(0.6, 0.73, way));
     const kneels = kneeling[f + 3]!;
     // The foot that lands first stands flat until the knee goes down, the other one comes with its toes ahead.
     const landed = s ? kneels * smooth(0.55, 0.73, way) : kneels;
@@ -294,7 +297,7 @@ export function cleanerMoves(track: CleanerTrack) {
     const wiping = now.cloth;
     at.x = now.clothX;
     at.y = now.clothY;
-    const lift = now.hover + 0.11 * (1 - smooth(0.55, 1, wiping));
+    const lift = now.hover + 0.16 * (1 - smooth(0.55, 1, wiping));
     if (wiping > 0) {
       handOnCloth(at, lift, flat);
       const k = smooth(0, 0.9, wiping);
@@ -398,7 +401,15 @@ export function settle(figure: Figure, bones: ArrayLike<ArrayLike<number>>): voi
     const w = bones[PALM + s]!;
     const goal = figure.palms[s];
     const held = s ? figure.cloth : figure.bottle;
-    const [dx, dy, dz] = [w[12]! - w[4]! * GRIP - goal.x, w[13]! + figure.floor - w[5]! * GRIP - goal.y, w[14]! - w[6]! * GRIP - goal.z];
+    let [dx, dy, dz] = [w[12]! - w[4]! * GRIP - goal.x, w[13]! + figure.floor - w[5]! * GRIP - goal.y, w[14]! - w[6]! * GRIP - goal.z];
+    if (s && figure.now.cloth > 0.9) {
+      // Along the glass, not into it.
+      const [nx, ny, nz] = [held[54]!, held[55]!, held[56]!];
+      const into = Math.min(0, dx * nx + dy * ny + dz * nz);
+      dx -= into * nx;
+      dy -= into * ny;
+      dz -= into * nz;
+    }
     for (let i = 0; i < held.length; i += 12) {
       held[i] = held[i]! + dx;
       held[i + 1] = held[i + 1]! + dy;
