@@ -914,10 +914,10 @@ describe('the crew', () => {
 describe('what it costs', () => {
   const SKY = { calls: 1, triangles: 32 * 48 * 2 };
 
-  it('stays within 36 draw calls and 200,000 triangles even if everything is in the picture and throws its shadow', () => {
+  /** All of `roots` drawn, as if it were all in the picture and threw its shadow. */
+  const cost = (roots: { traverse(f: (o: object) => void): void }[]) => {
     let { calls, triangles } = SKY;
-    // The hands are drawn on top, in a few draws of their own.
-    for (const root of [car.group, pit.group, createHands(null).scene]) {
+    for (const root of roots) {
       root.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const { index, drawRange, userData } = o.geometry;
@@ -927,9 +927,22 @@ describe('what it costs', () => {
         triangles += n + (o.castShadow ? ((userData.shadowTriangles as number | undefined) ?? n) : 0);
       });
     }
+    return { calls, triangles };
+  };
+
+  it('stays within 36 draw calls and 200,000 triangles even if everything is in the picture and throws its shadow', () => {
+    // The hands are drawn on top, in a few draws of their own. The backs are not drawn while playing.
+    const playing = pit.group.children.filter((child) => child.name !== 'backs');
+    const { calls, triangles } = cost([car.group, ...playing, createHands(null).scene]);
     expect(calls).toBeLessThanOrEqual(36);
     expect(triangles).toBeLessThanOrEqual(200_000);
     expect(car.group.children).not.toContain(car.wheels.mesh);
+  });
+
+  it('stays within 36 draw calls and 210,000 triangles in a replay, with the backs and without the hands', () => {
+    const { calls, triangles } = cost([car.group, pit.group]);
+    expect(calls).toBeLessThanOrEqual(36);
+    expect(triangles).toBeLessThanOrEqual(210_000);
   });
 
   it('has the new tyres lying ready, and the old ones left behind, while the car is away', () => {

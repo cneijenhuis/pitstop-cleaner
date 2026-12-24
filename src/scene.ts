@@ -18,6 +18,8 @@ import { LEVELS } from './dirt/levels.ts';
 import type { Level } from './dirt/levels.ts';
 import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
 import { RUN_ON } from './round/phase.ts';
+import type { RoundMoment } from './round/phase.ts';
+import { createStage } from './replay/stage.ts';
 import { createRecorder } from './replay/recording.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
@@ -36,6 +38,9 @@ import { glassSegments, screenToGlass } from './tools/glass-hit.ts';
 import type { ScreenPoint, ScreenView } from './tools/glass-hit.ts';
 import { Tools } from './tools/tools.ts';
 import { glassCenter, glassOutline } from './scene/windscreen.ts';
+
+/** How loud the replay is behind the results, beside a stop. */
+const BEHIND = 0.33;
 
 export interface RenderStats {
   calls: number;
@@ -89,6 +94,32 @@ export function createScene(
   const controls = new Controls();
   const tools = new Tools(grid);
   const recorder = createRecorder();
+  const stage = createStage(scene, pit, play, grid);
+  /** The windscreen as the stop left it, for the results: the replay draws on the real one. */
+  const left = copyDirt(grid);
+  let kept = false;
+  /** The replay is watched without the results. */
+  let full = false;
+  let fullRun = 0;
+  let calm = false;
+  let cuts = Math.floor(Math.random() * 2 ** 31);
+  /** A new replay of the stop just over, if there is one. */
+  const replay = (): boolean => {
+    const { recording } = recorder;
+    if (!recording?.current) return false;
+    stage.start(recording, (cuts += 101));
+    return true;
+  };
+  const endReplay = () => {
+    stage.stop();
+    renderer.shadowMap.needsUpdate = true;
+  };
+  /** Back from the full view: the replay goes on behind the results, except where motion is unwanted. */
+  const back = () => {
+    if (!full) return;
+    full = false;
+    if (calm) endReplay();
+  };
   const round = new Round({ stop: options.stop ?? DEFAULT_STOP, dirtiness: dirt.dirtiness, seed: dirt.seed }, () => ({
     coverage: coverage(grid),
     quality: quality(grid),
@@ -106,6 +137,8 @@ export function createScene(
   let paused = false;
   /** The same pit box, ready again: a windscreen in the same grid and textures, the player beside the car. */
   function prepare(seed: number, level: Level): void {
+    stage.stop();
+    full = kept = false;
     // The crew and wheels first see the last stop over, which clears away what a broken-off one left.
     recorder.drop();
     play.step(0, { phase: 'over', t: RUN_ON, stop: round.settings.stop });
@@ -151,7 +184,7 @@ export function createScene(
       round.hopOff();
     },
     confirm: () => {
-      if (!paused) nextStop();
+      if (!paused && !full) nextStop();
     },
     drag: (dx, dy, width) => {
       if (!paused) camRig.controller.drag(dx, dy, width);
@@ -166,7 +199,7 @@ export function createScene(
     overlay &&
     createRoundUi(overlay, round, {
       before,
-      after: grid,
+      after: left,
       zone,
       next: nextStop,
       same: () => {
@@ -176,6 +209,14 @@ export function createScene(
         if (leave()) options.menu?.();
       },
       best: options.best ?? (() => false),
+      watch: () => {
+        if (!leave() || !replay()) return;
+        full = true;
+        fullRun = 0;
+        ui?.flash();
+      },
+      watching: () => full,
+      back,
     });
 
   /** Hands the tools what the player did since the last step, on the glass. */
@@ -195,6 +236,14 @@ export function createScene(
     const { currentPhase } = camRig.controller;
     recorder.step(tools, input, currentPhase === 'hood' ? (controls.bottleHeld ? 'spray' : controls.active) : null, round.phase, dt);
   }
+
+  /** What is heard: the stop from where the player is, or the replay from where its camera is. */
+  const heard: { tools: Tools['state']; moment: RoundMoment; yaw: number; ear?: { x: number; z: number }; level: number } = {
+    tools: tools.state,
+    moment: round.moment,
+    yaw: 0,
+    level: 1,
+  };
 
   let time = 0;
   let stats: RenderStats = { calls: 0, triangles: 0 };
@@ -221,9 +270,26 @@ export function createScene(
     get recording() {
       return recorder.recording;
     },
+    /** For browser checks: the shot of the replay that is shown, and the time in it. */
+    get replay() {
+      return stage.playing ? { ...stage.show!.shot, time: stage.time, runs: stage.show!.runs, full } : null;
+    },
+    /** For the sounds, after each step. */
+    get heard() {
+      const shown = stage.playing ? stage.show!.player : null;
+      heard.tools = shown ? shown.tools : tools.state;
+      heard.moment = shown ? shown.moment : round.moment;
+      heard.yaw = shown ? stage.yaw : camRig.controller.view.yaw;
+      heard.ear = shown ? stage.ear : undefined;
+      // Behind the results it keeps in the background.
+      heard.level = shown && !full ? BEHIND : 1;
+      return heard;
+    },
     /** Whether the view stays where it is when the car leaves (reduced motion). */
     set calm(value: boolean) {
       camRig.controller.calm = value;
+      calm = value;
+      if (value && !full && stage.running) endReplay();
     },
     /** The player's inputs, as the screen and the keys give them. */
     player,
@@ -254,8 +320,26 @@ export function createScene(
       camRig.controller.follow(round.stance);
       prevLift = lift;
       lift = carLift(moment, plan);
-      play.step(dt, moment);
+      if (moment.phase === 'over' && !kept) {
+        kept = true;
+        copyDirt(grid, left);
+      }
+      // Once the car is gone the replay begins by itself, behind the results.
+      if (ui && !stage.running && !calm && moment.phase === 'over' && moment.t >= RUN_ON) replay();
+      const playing = stage.playing;
+      const replaying = stage.step(dt);
+      if (replaying && !playing) ui?.flash();
+      if (!replaying) play.step(dt, moment);
       camRig.update(dt);
+      if (replaying) {
+        stage.apply(1, size.width / size.height, calm);
+        if (full) {
+          fullRun ||= stage.show!.runs + 1;
+          // Watched to the end.
+          if (stage.show!.runs >= fullRun) back();
+        }
+        return;
+      }
       useTools(dt);
       const { view, currentPhase } = camRig.controller;
       hands.update(time, dt, view.yaw, view.pitch, currentPhase === 'jumping');
@@ -270,13 +354,17 @@ export function createScene(
       carView.copy(camRig.camera.matrixWorldInverse).multiply(raised.makeTranslation(0, height, 0));
       hands.apply(alpha, carView);
       drawnDirt.update();
+      if (stage.playing) stage.apply(alpha, size.width / size.height, calm);
       hud?.update(size.width, size.height, size.fovY);
       ui?.update();
       renderer.info.reset();
       renderer.clear();
-      renderer.render(scene, camRig.camera);
-      renderer.clearDepth();
-      renderer.render(hands.scene, hands.camera);
+      if (stage.playing) renderer.render(scene, stage.camera);
+      else {
+        renderer.render(scene, camRig.camera);
+        renderer.clearDepth();
+        renderer.render(hands.scene, hands.camera);
+      }
       stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     },
     resize(next: CanvasSize) {

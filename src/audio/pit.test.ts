@@ -398,6 +398,28 @@ describe('where the stop is heard from', () => {
     expect(last(t)).toBeCloseTo(0, 6);
   });
 
+  it('hears from where a camera is, and moves what runs over at a cut', () => {
+    const s = setup();
+    const hose = crewCues(stopPlan(30)).lasting.find((c) => c.sound === 'fuel')!.place;
+    const from = stopPlan(30).fuel.from + 0.1;
+    let now = 1;
+    /** As `step`, heard from a place of its own. */
+    const hear = (t: number, ear: { x: number; z: number }, yaw: number) => {
+      s.advance((now += 1 / 60));
+      s.stop.update(now, moment('stopped', t), yaw, ear);
+    };
+    hear(from, { x: 0, z: -6 }, 0);
+    const fuel = s.panners.at(-1)!;
+    expect(fuel.value).toBeCloseTo(panAt(hose.x, hose.z + 6, 0), 3);
+    // The same camera object, now on the other side of the car and turned round.
+    const ear = { x: -3, z: 2 };
+    hear(from + 1 / 60, ear, 0);
+    expect(fuel.value).toBeCloseTo(panAt(hose.x + 3, hose.z - 2, 0), 3);
+    ear.z = -6;
+    hear(from + 2 / 60, ear, Math.PI);
+    expect(fuel.value).toBeCloseTo(panAt(hose.x + 3, hose.z + 6, Math.PI), 3);
+  });
+
   it('hears the leaving car from where the player stands, on its way out of the box', () => {
     const t = setup();
     for (let i = 0; i <= 125; i++) t.step(moment('leaving', i / 60));

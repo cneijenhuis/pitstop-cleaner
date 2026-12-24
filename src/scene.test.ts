@@ -25,7 +25,7 @@ vi.mock('./camera/hud.ts', () => ({ createHud: () => ({ update() {}, dispose() {
 vi.mock('./ui/round-ui.ts', () => ({
   createRoundUi: (_: unknown, __: unknown, results: unknown) => {
     seen.results(results);
-    return { update() {}, cover() {}, dispose() {} };
+    return { update() {}, cover() {}, flash() {}, dispose() {} };
   },
 }));
 vi.mock('./scene/car.ts', () => ({
@@ -311,8 +311,10 @@ describe('same again and next stop', () => {
       expect(game.round.phase).toBe('over');
     };
     const first = [...game.grid.dust];
-    expect(made.ui.after).toBe(game.grid);
     toResults();
+    // The results have their own copy of the glass as it was left: a replay draws on the real one.
+    expect(made.ui.after).not.toBe(game.grid);
+    expect([...(made.ui.after as { dust: Float32Array }).dust]).toEqual([...game.grid.dust]);
     game.grid.set('dust', 0, 0);
     made.ui.same();
     expect(game.round.phase).toBe('arriving');

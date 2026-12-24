@@ -181,8 +181,11 @@ describe('room to move', () => {
 });
 
 it('costs no work while it stands still', () => {
-  expect(pit.children.length).toBeLessThanOrEqual(5);
-  for (const mesh of pit.children) {
+  // The backs, a group of their own, are drawn only in a replay.
+  const playing = pit.children.filter((child) => child.name !== 'backs');
+  expect(playing.length).toBeLessThanOrEqual(5);
+  expect(pit.getObjectByName('backs')!.visible).toBe(false);
+  for (const mesh of [...playing, ...pit.getObjectByName('backs')!.children]) {
     expect(mesh.matrixAutoUpdate).toBe(false);
     // Its light is worked out beforehand: only the ground takes part in the shadows of the box.
     expect(mesh.castShadow).toBe(false);

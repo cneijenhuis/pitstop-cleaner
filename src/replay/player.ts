@@ -92,6 +92,8 @@ export function createPlayer(recording: Recording) {
   return {
     grid,
     tools: tools.state,
+    /** What it plays. */
+    recording,
     hands,
     step,
     restart,

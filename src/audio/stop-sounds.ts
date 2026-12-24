@@ -56,6 +56,7 @@ export class StopSounds {
   /** Audio clock less the moment's time, when they were last in step. */
   private offset = 0;
   private ear: Ear = STAND_POSITION;
+  private readonly heard = { x: 0, z: 0 };
   private motor: MotorVoice | null = null;
   private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, x: 0, z: 0 };
   private readonly sent = { rpm: 0, level: -1, bright: 0, rush: -1, pan: 2 };
@@ -92,15 +93,20 @@ export class StopSounds {
     this.phase = null;
   }
 
-  update(now: number, moment: RoundMoment | undefined, yaw: number): void {
+  /** `from`: where it is heard from, if not from where the player is. */
+  update(now: number, moment: RoundMoment | undefined, yaw: number, from?: Readonly<Ear>): void {
     if (!moment) {
       if (this.phase) this.hush(now);
       return;
     }
     const { phase, t, stop } = moment;
-    const ear = moment.aboard ? ON_HOOD : STAND_POSITION;
-    // What already runs moves over with the player.
-    if (ear !== this.ear) for (const r of this.running) r.pan?.setTargetAtTime(this.side(r.cue.place, yaw, ear), now, 0.05);
+    const ear = from ?? (moment.aboard ? ON_HOOD : STAND_POSITION);
+    // What already runs moves over with the listener, who may be a camera that jumps.
+    if (Math.hypot(ear.x - this.heard.x, ear.z - this.heard.z) > 0.2) {
+      this.heard.x = ear.x;
+      this.heard.z = ear.z;
+      for (const r of this.running) r.pan?.setTargetAtTime(this.side(r.cue.place, yaw, ear), now, 0.05);
+    }
     this.ear = ear;
     if (stop !== this.stop) {
       this.stop = stop;

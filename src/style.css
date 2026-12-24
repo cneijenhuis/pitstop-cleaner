@@ -127,6 +127,12 @@ body {
   background: #05070a;
   opacity: 0;
   pointer-events: none;
+  z-index: 2;
+}
+
+/* This one stays below the results. */
+#overlay .dark.under {
+  z-index: 0;
 }
 
 /* The results: one panel in the middle of the safe area. Taps beside it reach the canvas, where they do nothing. */
@@ -140,6 +146,7 @@ body {
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  z-index: 1;
 }
 
 .results .panel {
@@ -276,6 +283,76 @@ body {
 
 #overlay .results .actions button[aria-disabled='true'] {
   opacity: 0.5;
+}
+
+#overlay .results .watch {
+  grid-column: 1 / -1;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 22px;
+}
+
+/* The replay in full view: the whole screen leads back. */
+#overlay .watching {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  color: #fff;
+  font: 700 16px/1 system-ui, -apple-system, sans-serif;
+}
+
+#overlay .watching[hidden] {
+  display: none;
+}
+
+.watching .label {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 14px);
+  left: calc(env(safe-area-inset-left) + 16px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px #000;
+}
+
+#overlay .watching .results-back {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--below) + 16px);
+  transform: translateX(-50%);
+  min-width: 120px;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 22px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font: inherit;
+}
+
+/* Upright, thin dark bars frame the picture, as on a broadcast. */
+@media (orientation: portrait) {
+  .watching::before,
+  .watching::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: calc(env(safe-area-inset-top) + 44px);
+    background: #000;
+  }
+
+  .watching::before {
+    top: 0;
+  }
+
+  .watching::after {
+    bottom: 0;
+    height: calc(var(--below) + 76px);
+  }
+
+  .watching .label,
+  #overlay .watching .results-back {
+    z-index: 1;
+  }
 }
 
 /* On its side: the picture left, the rest beside it. */
