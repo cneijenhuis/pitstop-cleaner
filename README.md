@@ -115,10 +115,11 @@ for the departure. All of it steps back a little while a tool is used.
   the light of the lamps as a light map), `garages.ts` (garages, gallery, grandstand roof), `workplace.ts` (trusses, booms,
   boards, neighbouring crews), `track.ts` (wall, stands, straight), `signs.ts` (one picture with all signs, windows and
   spectators) and `paint.ts`, which works out the light on everything beforehand: apart from the ground, nothing around the
-  box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds it at 178,000 to leave room for the crew.
+  box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds both, with the coarser body that throws the crew's shadow.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: the way of the car), `headlights.ts`, `wheels.ts`
   (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop),
-  `crew.ts` (figures, guns, wheels in their hands, hose), `crew-body.ts` (figure and joints) and `bones.ts` (many moving parts in
+  `crew.ts` (nine figures, their tools, wheels in their hands, hose), `crew-body.ts` (pure: skeleton, and how a pose bends it),
+  `crew-shape.ts` (bodies and helmets), `crew-kit.ts` (their clothes, drawn with folds; all badges invented) and `bones.ts` (many moving parts in
   one draw call). `play.shadowsChanged` tells when the shadow map has to be drawn again.
 - `src/scene/cockpit.ts`: what is behind the glass (dark tub, dashboard, `steering.ts`, seat, cage) and `driver.ts` with
   `driver-helmet.ts`: the strapped-in driver, a node `driver` with the child node `driver-head`. `driver-eye.ts` holds the one

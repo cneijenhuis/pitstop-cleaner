@@ -8,8 +8,7 @@ import { standingPose } from '../../camera/pose.ts';
 import { GARAGE, TRACK } from '../../sides.ts';
 import { FUEL_PORT } from '../car.ts';
 import { stopPlan } from '../../round/stop-plan.ts';
-import { fuelKeys, mechanicKeys } from '../crew-plan.ts';
-import { WATCHERS } from '../crew.ts';
+import { WATCHERS, controlKeys, fuelKeys, mechanicKeys } from '../crew-plan.ts';
 import { ARRIVE_WAY, LEAVE_WAY } from '../drive.ts';
 import { buildPit } from '../pit.ts';
 import { glassCenter, glassOutline } from '../windscreen.ts';
@@ -119,6 +118,7 @@ describe('room to move', () => {
     const places = [
       ...WATCHERS.map(({ x, z }) => [x, z]),
       ...[0, 1, 2, 3].flatMap((i) => mechanicKeys(i, plan).map(({ x, z }) => [x, z])),
+      ...controlKeys(plan).map(({ x, z }) => [x, z]),
       // The fuel man is planned for garages on the other side.
       ...fuelKeys(plan).map(({ x, z }) => [-GARAGE * x, z]),
     ] as [number, number][];
