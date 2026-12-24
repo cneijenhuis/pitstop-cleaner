@@ -1,8 +1,7 @@
 import { mulberry32 } from '../../dirt/random.ts';
 import { HOSE_TOP, airTop } from '../crew.ts';
 import { box, cylinderY } from '../geo.ts';
-import { teamAt } from './garages.ts';
-import { LANE_TO, PLACE } from './layout.ts';
+import { PLACE, teamAt } from './layout.ts';
 import { bar, bow, disc, hose, mechanic, openCone, person } from './paint.ts';
 import type { Clothes, Paint, V3 } from './paint.ts';
 import type { Sign } from './signs.ts';
@@ -211,12 +210,13 @@ function place(paint: Paint, z: number, random: () => number): void {
   }
 }
 
-export function buildWorkplaces(paint: Paint, lamps: Paint): void {
+/** The places of the teams, and the trusses over them, as far as `to` along the lane. */
+export function buildWorkplaces(paint: Paint, lamps: Paint, to: number): void {
   const random = mulberry32(91);
-  for (let z = -30; z < LANE_TO - PLACE / 2; z += PLACE) place(paint, z, random);
-  for (let z = TRUSS_FROM; z < LANE_TO; z += CROSS) {
+  for (let z = -30; z < to - PLACE / 2; z += PLACE) place(paint, z, random);
+  for (let z = TRUSS_FROM; z < to; z += CROSS) {
     const detail = z > -9 && z < 20 ? 2 : z > 0 && z < 52 ? 1 : 0;
-    for (const x of RUNS) truss(paint, [x, TRUSS_Y, z], [x, TRUSS_Y, Math.min(LANE_TO, z + CROSS)], detail);
+    for (const x of RUNS) truss(paint, [x, TRUSS_Y, z], [x, TRUSS_Y, Math.min(to, z + CROSS)], detail);
     truss(paint, [4.5, TRUSS_Y, z], [RUNS[1] + 0.15, TRUSS_Y, z], detail);
     // Two flat lamps on either run, turned to the middle.
     for (const x of [3.45, -0.8]) {

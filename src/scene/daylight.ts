@@ -2,6 +2,8 @@ import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChun
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
 import { mulberry32 } from '../dirt/random.ts';
 import type { LightingParams } from './time-of-day.ts';
+import type { Block, Track } from './tracks/track.ts';
+import { GARAGE } from '../sides.ts';
 
 /*
  * The hour in the shaders of what is drawn without real lights: the surroundings, whose corners hold their material, their
@@ -10,6 +12,8 @@ import type { LightingParams } from './time-of-day.ts';
  */
 
 const value = <V>(v: V) => ({ value: v });
+
+const corners = () => value([new Vector3(), new Vector3()] as const);
 
 export const hour = {
   hourSun: value(new Vector3(0, 1, 0)),
@@ -34,9 +38,24 @@ export const hour = {
   /** Light that comes through cloth. */
   hourCloth: value(1),
   hourSkyGlow: value(new Color(0, 0, 0)),
+  /** The large buildings of the track: two corners each. */
+  sunGarages: corners(),
+  sunRoof: corners(),
+  sunStands: corners(),
   hourClouds: value(0),
   hourCloud: value(new Color(1, 1, 1)),
 };
+
+/** Below the ground, where it is in nobody's way. */
+const NOWHERE: Block = [[0, -9, 0], [0, -9, 0]];
+/** The buildings of a track, which keep the sun off all that is painted. */
+export function keepSunOff({ garages, roof, stands }: Track['sun']): void {
+  for (const [corner, block] of [[hour.sunGarages, garages], [hour.sunRoof, roof ?? NOWHERE], [hour.sunStands, stands]] as const) {
+    const [low, high] = block;
+    corner.value[0].set(Math.min(GARAGE * low[0], GARAGE * high[0]), low[1], low[2]);
+    corner.value[1].set(Math.max(GARAGE * low[0], GARAGE * high[0]), high[1], high[2]);
+  }
+}
 
 /** The sun is the light that throws the shadows if it is stronger than the lamps. */
 export const isSunny = (p: LightingParams) => p.sunIntensity > p.floodStrength;
@@ -98,6 +117,7 @@ function withHour(material: Material, change: (shader: Shader) => void): void {
 const SUNLIGHT = `
 uniform vec3 hourSun;
 uniform float hourShade;
+uniform vec3 sunGarages[ 2 ], sunRoof[ 2 ], sunStands[ 2 ];
 varying vec3 vPlace;
 float past( vec3 p, vec3 low, vec3 high ) {
 	vec3 a = ( low - p ) / hourSun;
@@ -108,9 +128,9 @@ float past( vec3 p, vec3 low, vec3 high ) {
 	return 1.0 - step( max( near.x, max( near.y, near.z ) ), out_ ) * step( 0.05, out_ );
 }
 float sunlight( vec3 p ) {
-	return past( p, vec3( 4.9, -1.0, -45.0 ), vec3( 16.0, hourShade, 100.0 ) )
-		* ( hourShade > 9.0 ? past( p, vec3( -1.5, 12.5, -45.0 ), vec3( 16.0, 13.3, 100.0 ) ) : 1.0 )
-		* past( p, vec3( -53.0, -1.0, -58.0 ), vec3( -36.0, 10.1, 150.0 ) );
+	return past( p, sunGarages[ 0 ], vec3( sunGarages[ 1 ].x, min( hourShade, sunGarages[ 1 ].y ), sunGarages[ 1 ].z ) )
+		* ( hourShade > 9.0 ? past( p, sunRoof[ 0 ], sunRoof[ 1 ] ) : 1.0 )
+		* past( p, sunStands[ 0 ], sunStands[ 1 ] );
 }
 `;
 

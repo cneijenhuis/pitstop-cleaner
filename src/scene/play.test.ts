@@ -12,6 +12,7 @@ import { FUEL_PORT, buildCar } from './car.ts';
 import type { Car } from './car.ts';
 import { carPlace, newPlace } from './drive.ts';
 import { buildPit } from './pit.ts';
+import { lons } from './tracks/lons/index.ts';
 import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
@@ -32,7 +33,7 @@ vi.mock('./textures.ts', async (original) => ({
 }));
 vi.mock('./pit/signs.ts', async (original) => ({ ...(await original<typeof import('./pit/signs.ts')>()), createSignTexture: () => new Texture() }));
 vi.mock('./crew-kit.ts', async (original) => ({ ...(await original<typeof import('./crew-kit.ts')>()), createCrewSheet: () => ({}) }));
-vi.mock('./pit/ground-picture.ts', () => ({ createLaneTexture: () => new Texture() }));
+vi.mock('./tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 /** The fuel man works on the side of the garages: the plan is written for the car's left, with its left hand on the car. */
 const PAT_POINT = { ...PAT_PLAN, x: -GARAGE * PAT_PLAN.x };
@@ -48,7 +49,7 @@ let play: Play;
 let crew: SkinnedMesh;
 function setUp(): void {
   car = buildCar();
-  pit = buildPit();
+  pit = buildPit(lons);
   play = createPlay(car, pit);
   crew = pit.group.getObjectByName('crew') as SkinnedMesh;
 }

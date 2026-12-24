@@ -1,29 +1,32 @@
 import { Box3, Mesh, Ray, Texture, Vector3 } from 'three';
 import type { Group } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { fovFor, hoodPoseFor } from '../../camera/controller.ts';
-import { project } from '../../camera/framing.ts';
-import { jumpPose } from '../../camera/jump.ts';
-import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, standingPose } from '../../camera/pose.ts';
-import { GARAGE, TRACK } from '../../sides.ts';
-import { FUEL_PORT } from '../car.ts';
-import { ARRIVE_TIME, LEAVE_TIME } from '../../round/phase.ts';
-import { stopPlan } from '../../round/stop-plan.ts';
-import { CONTROL_OUT, WATCHERS, controlKeys, fuelKeys, carrierKeys, gunnerKeys } from '../crew-plan.ts';
-import { carPlace, newPlace } from '../drive.ts';
-import { buildPit } from '../pit.ts';
-import { glassCenter, glassOutline } from '../windscreen.ts';
-import { EDGE, EXIT_TO, LANE_FROM, LANE_TO } from './layout.ts';
-import { CORNER, EXIT, around as aroundBend } from '../../round/bends.ts';
-import { wayAt, wayPoint } from '../../round/way.ts';
-import { CAMERAS } from '../../replay/angles.ts';
-import { EYES } from './paint.ts';
-import { stumbled } from '../../camera/stumble.ts';
-import { LIFT } from '../../round/stop-plan.ts';
+import { fovFor, hoodPoseFor } from '../../../camera/controller.ts';
+import { project } from '../../../camera/framing.ts';
+import { jumpPose } from '../../../camera/jump.ts';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, standingPose } from '../../../camera/pose.ts';
+import { GARAGE, TRACK } from '../../../sides.ts';
+import { FUEL_PORT } from '../../car.ts';
+import { ARRIVE_TIME, LEAVE_TIME } from '../../../round/phase.ts';
+import { stopPlan } from '../../../round/stop-plan.ts';
+import { CONTROL_OUT, WATCHERS, controlKeys, fuelKeys, carrierKeys, gunnerKeys } from '../../crew-plan.ts';
+import { carPlace, newPlace } from '../../drive.ts';
+import { buildPit } from '../../pit.ts';
+import { glassCenter, glassOutline } from '../../windscreen.ts';
+import { EDGE } from '../../pit/layout.ts';
+import { EXIT_TO, LANE_FROM, LANE_TO } from './layout.ts';
+import { lons } from './index.ts';
+import { around as aroundBend } from '../../../round/bends.ts';
+import { CORNER, EXIT } from '../../../track/lons.ts';
+import { wayAt, wayPoint } from '../../../round/way.ts';
+import { CAMERAS } from '../../../replay/angles.ts';
+import { EYES } from '../../pit/paint.ts';
+import { stumbled } from '../../../camera/stumble.ts';
+import { LIFT } from '../../../round/stop-plan.ts';
 
 // Drawn on canvases, which do not exist here.
-vi.mock('./signs.ts', async (original) => ({ ...(await original<typeof import('./signs.ts')>()), createSignTexture: () => new Texture() }));
-vi.mock('./ground-picture.ts', () => ({ createLaneTexture: () => new Texture() }));
+vi.mock('../../pit/signs.ts', async (original) => ({ ...(await original<typeof import('../../pit/signs.ts')>()), createSignTexture: () => new Texture() }));
+vi.mock('./ground.ts', async (original) => ({ ...(await original<typeof import('./ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 let pit: Group;
 /** Corners of all that stands around, in the world. */
@@ -31,7 +34,7 @@ let around: Vector3[];
 /** Its triangles, as three corners each. */
 let faces: Vector3[][];
 beforeAll(() => {
-  pit = buildPit().group;
+  pit = buildPit(lons).group;
   const p = (pit.getObjectByName('surroundings') as Mesh).geometry.getAttribute('position');
   around = Array.from({ length: p.count }, (_, i) => new Vector3().fromBufferAttribute(p, i));
   const index = (pit.getObjectByName('surroundings') as Mesh).geometry.index!;

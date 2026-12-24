@@ -1,0 +1,36 @@
+import type { Texture } from 'three';
+import type { Lane } from '../../track/lane.ts';
+import type { TrackId } from '../../track/list.ts';
+import type { Piece } from '../pit/ground.ts';
+import type { Paint } from '../pit/paint.ts';
+
+/** Two opposite corners of a block, with +x towards the garages. */
+export type Block = readonly [low: readonly [number, number, number], high: readonly [number, number, number]];
+
+/** Soft light around a lamp, as an upright disc across the lane: its middle, half its size, its strength. */
+export type Halo = (x: number, y: number, z: number, rx: number, ry: number, strength: number) => void;
+/** A point of light that is there at night only: its middle, half its size, its strength; `random` makes some of them warm. */
+export type Spark = (x: number, y: number, z: number, r: number, bright: number, random: () => number) => void;
+
+/**
+ * A track, as far as the scene is concerned: the course of its pit lane, and what lies and stands along it. Car, crew,
+ * player, timetable, dirt and score know nothing of it; they need the edges in `pit/layout.ts` and the things of our own
+ * box in `pit/workplace.ts`, which are the same everywhere. All places are given with +x towards the garages and as if the
+ * lane went straight on.
+ */
+export interface Track {
+  readonly id: TrackId;
+  readonly lane: Lane;
+  /** The lane is built from here to there, and garages with lamps stand between these two places (m along the lane). */
+  readonly reach: readonly [from: number, to: number];
+  readonly garages: readonly [from: number, to: number];
+  /** Large buildings, which keep the sun off all that is painted. The hour can make the garages lower than they are. */
+  readonly sun: { readonly garages: Block; readonly roof: Block | null; readonly stands: Block };
+  /** The sheet with all signs (`pit/signs.ts`), and the picture of one team's place on the ground. */
+  signs(): Texture;
+  lanePicture(): Texture;
+  layGround(piece: Piece): void;
+  /** Everything that stands around, and the lamps that shine. */
+  build(paint: Paint, lamps: Paint): void;
+  glow(halo: Halo, spark: Spark): void;
+}

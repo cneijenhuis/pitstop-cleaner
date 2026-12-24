@@ -29,6 +29,7 @@ import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
+import { trackOf } from './scene/tracks/index.ts';
 import { carPlace, newPlace } from './scene/drive.ts';
 import { createPlay } from './scene/play.ts';
 import { DUSK, lightingFor } from './scene/time-of-day.ts';
@@ -81,7 +82,7 @@ export function createScene(
   renderer.info.autoReset = false;
 
   const scene = new Scene();
-  const pit = buildPit();
+  const pit = buildPit(trackOf('lons'));
   const car = buildCar();
   scene.add(pit.group, car.group);
   const play = createPlay(car, pit);

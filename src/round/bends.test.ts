@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CORNER, ENTRY, EXIT, around, bendPoint, middleAt } from './bends.ts';
+import { CORNER, ENTRY, EXIT } from '../track/lons.ts';
+import { around, bendPoint, middleAt } from './bends.ts';
 
 describe('the turns at the ends of the lane', () => {
   it.each([['entry', ENTRY], ['exit', EXIT], ['corner', CORNER]] as const)('%s: begins without a kink and keeps its radius', (_, bend) => {

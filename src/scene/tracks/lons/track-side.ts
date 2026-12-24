@@ -1,8 +1,9 @@
-import { box, prism } from '../geo.ts';
-import { EDGE, LANE_FROM, LANE_TO } from './layout.ts';
+import { box, prism } from '../../geo.ts';
+import { EDGE } from '../../pit/layout.ts';
+import { LANE_FROM, LANE_TO } from './layout.ts';
 import { STRAIGHT } from './ends.ts';
-import { bar, person } from './paint.ts';
-import type { Clothes, Paint, V3 } from './paint.ts';
+import { bar, person } from '../../pit/paint.ts';
+import type { Clothes, Paint, V3 } from '../../pit/paint.ts';
 
 /*
  * The other side of the lane: the pit wall with the stands of the teams, the fence, the main straight, and the

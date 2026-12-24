@@ -1,5 +1,5 @@
 /*
- * The turns at both ends of the pit lane, both to the right for who drives through them. Everything near the lane is
+ * The turns at both ends of a pit lane (`track/`). Everything near the lane is
  * planned as if it went straight on, along z, and is then laid around the bend: ground, walls and the car's way alike.
  * Pure.
  */
@@ -15,11 +15,6 @@ export interface Bend {
   /** It goes straight on once it has turned by this (rad). */
   readonly until: number;
 }
-
-/** The pit entry; the very wide turn after the exit, which lane and track share; and where the track comes onto the straight. */
-export const ENTRY: Bend = { way: 1, from: 104, radius: 60, ramp: 14, until: 0.95 };
-export const EXIT: Bend = { way: -1, from: 45, radius: 300, ramp: 15, until: 2 };
-export const CORNER: Bend = { way: 1, from: 192, radius: 46, ramp: 12, until: 1.45 };
 
 /** A place on the middle line: where it is, how far the line has turned, and how fast it turns there (1/m). */
 export interface BendPoint {

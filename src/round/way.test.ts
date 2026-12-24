@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TRACK } from '../sides.ts';
 import { carPlace, newPlace } from '../scene/drive.ts';
-import { ENTRY, EXIT, around } from './bends.ts';
+import { ENTRY, EXIT } from '../track/lons.ts';
+import { around } from './bends.ts';
 import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './phase.ts';
 import { stopPlan } from './stop-plan.ts';
 import { DRIVING_LANE, wayAt, wayPoint } from './way.ts';

@@ -8,6 +8,7 @@ import { createCleaner } from '../scene/cleaner.ts';
 import { cleanerMoves } from '../scene/cleaner-moves.ts';
 import { cleanerTrack } from '../scene/cleaner-track.ts';
 import { buildPit } from '../scene/pit.ts';
+import { lons } from '../scene/tracks/lons/index.ts';
 import { createPlay } from '../scene/play.ts';
 import { CAMERAS, createAngles, newView } from './angles.ts';
 import type { Camera } from './angles.ts';
@@ -27,7 +28,7 @@ vi.mock('../scene/textures.ts', async (original) => ({
 }));
 vi.mock('../scene/pit/signs.ts', async (original) => ({ ...(await original<typeof import('../scene/pit/signs.ts')>()), createSignTexture: () => new Texture() }));
 vi.mock('../scene/crew-kit.ts', async (original) => ({ ...(await original<typeof import('../scene/crew-kit.ts')>()), createCrewSheet: () => ({}) }));
-vi.mock('../scene/pit/ground-picture.ts', () => ({ createLaneTexture: () => new Texture() }));
+vi.mock('../scene/tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -213,7 +214,7 @@ function survey(name: string, every: number): Sample[] {
   const cleaner = createCleaner(new MeshStandardMaterial());
   cleaner.prepare(live.recording);
   const car = buildCar();
-  const pit = buildPit();
+  const pit = buildPit(lons);
   pit.backs.visible = true;
   const play = createPlay(car, pit);
   const player = createPlayer(live.recording);
