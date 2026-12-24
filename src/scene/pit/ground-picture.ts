@@ -10,7 +10,7 @@ const ORANGE = '#e59a1c';
 const WHITE = '#dcdbd4';
 
 /** How far fine stones differ from each other, either way. */
-const FINE = 0.08;
+const FINE = 0.11;
 
 /** Light and dark stones around a middle grey, to be laid over a colour: one tile of about 4 m, which repeats. */
 function createStones(): HTMLCanvasElement {
@@ -33,7 +33,7 @@ function createStones(): HTMLCanvasElement {
       const stone = soft(x + 0.5, y + 0.5, 256);
       // Some stones are dark.
       const dark = Math.min(1, Math.max(0, (-0.2 - stone) * 9));
-      const v = 128 * (1 + 2 * FINE * noise[y * N + x]! - 0.24 * dark + 0.14 * stone + 0.14 * soft(x, y, 64));
+      const v = 128 * (1 + 2 * FINE * noise[y * N + x]! - 0.13 * dark + 0.1 * stone + 0.14 * soft(x, y, 64));
       const at = (y * N + x) * 4;
       image.data[at] = image.data[at + 1] = image.data[at + 2] = v;
       image.data[at + 3] = 255;
@@ -145,11 +145,11 @@ export function createLaneTexture(): CanvasTexture {
   for (const side of [-0.78, 0.78]) {
     for (let k = 0; k < 7; k++) {
       const x = side + (rnd() - 0.5) * 0.24;
-      const from = 5 + rnd() * 3;
-      const to = from + 5 + rnd() * 5;
+      const from = 2 + rnd() * 3;
+      const to = from + 9 + rnd() * 3;
       // It begins and ends softly.
       const fade = ctx.createLinearGradient(0, from * kz, 0, to * kz);
-      const dark = 0.18 + 0.14 * rnd();
+      const dark = 0.1 + 0.1 * rnd();
       for (const [at, part] of [[0, 0], [0.25, 1], [0.75, 1], [1, 0]] as const) fade.addColorStop(at, `rgba(26,24,23,${dark * part})`);
       ctx.fillStyle = fade;
       ctx.fillRect(Math.min(X(x - 0.12), X(x + 0.12)), from * kz, 0.24 * kx, (to - from) * kz);
@@ -193,7 +193,7 @@ export function createLaneTexture(): CanvasTexture {
   rect(ORANGE, 1.18, 1.3, nose + 3.2, nose + 5.3);
   rect(ORANGE, -1.55, -1.43, nose - 1.6, nose + 5.3);
   rect(WHITE, -0.07, 0.07, nose - 0.75, nose - 0.12);
-  rect('#26356e', 0.62, 0.72, nose - 3.1, nose - 0.9);
+  rect('#1a4a9c', 0.62, 0.72, nose - 3.1, nose - 0.9);
   rect(ORANGE, 0.6, 1.3, nose + 5.2, nose + 5.3);
   // The paint is worn as well.
   grain(-1.7, 1.5, 0.3, nose - 0.2, PLACE);
