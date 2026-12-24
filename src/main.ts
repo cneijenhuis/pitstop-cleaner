@@ -64,7 +64,8 @@ const loop = new GameLoop({
   update: (dt) => {
     if (app.frozen) return;
     game.update(dt);
-    sound.update(dt, game.tools, game.round, game.yaw);
+    const heard = game.heard;
+    sound.update(dt, heard.tools, heard.moment, heard.yaw, heard.ear, heard.level);
     app.follow();
   },
   // A paused picture stands still.

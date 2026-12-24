@@ -53,6 +53,8 @@ export function createSound(host: SoundHost = browser()) {
   let engine: SoundEngine | null = null;
   let pit: PitSounds | null = null;
   let volume = 1;
+  /** How loud against the master volume: less for what goes on behind a screen. */
+  let level = 1;
   let failed = false;
   let on = true;
   let paused = false;
@@ -77,7 +79,7 @@ export function createSound(host: SoundHost = browser()) {
     ctx = fresh;
     made = true;
     // Made while paused, it is unlocked but not heard.
-    engine = new SoundEngine(fresh, paused ? 0 : volume, kept);
+    engine = new SoundEngine(fresh, paused ? 0 : volume * level, kept);
     try {
       pit = new PitSounds(fresh, engine.master, Math.floor(Math.random() * 2 ** 32), kept);
     } catch {
@@ -139,9 +141,16 @@ export function createSound(host: SoundHost = browser()) {
   host.page.addEventListener('visibilitychange', visibility);
 
   return {
-    /** Call after each game step with what the tools are doing, the round's moment and where the player looks. */
-    update(dt: number, tools: Readonly<ToolState>, moment?: RoundMoment, yaw = 0): void {
-      if (tools.action && tools.action !== action && (tools.action === 'spray' || rested >= QUIET)) {
+    /**
+     * Call after each game step with what the tools are doing, the round's moment and where the player looks. `ear`:
+     * heard from there instead of where the player is (a replay, which does not vibrate); `against`: how loud.
+     */
+    update(dt: number, tools: Readonly<ToolState>, moment?: RoundMoment, yaw = 0, ear?: Readonly<{ x: number; z: number }>, against = 1): void {
+      if (against !== level) {
+        level = against;
+        if (ctx && !paused) engine?.setVolume(volume * level, ctx.currentTime);
+      }
+      if (!ear && tools.action && tools.action !== action && (tools.action === 'spray' || rested >= QUIET)) {
         try {
           host.vibrate?.(PULSE);
         } catch {
@@ -154,7 +163,7 @@ export function createSound(host: SoundHost = browser()) {
       if (!engine || ctx?.state !== 'running' || paused || !on) return;
       engine.apply(levels, ctx.currentTime);
       try {
-        pit?.update(tools.action !== null, moment, yaw);
+        pit?.update(tools.action !== null, moment, yaw, ear);
       } catch {
         pit = null;
       }
@@ -166,7 +175,7 @@ export function createSound(host: SoundHost = browser()) {
     /** Master volume, 0 (mute) to 1. */
     set volume(value: number) {
       volume = Math.min(1, Math.max(0, value));
-      if (ctx) engine?.setVolume(volume, ctx.currentTime);
+      if (ctx) engine?.setVolume(volume * level, ctx.currentTime);
     },
     get volume() {
       return volume;
@@ -187,7 +196,7 @@ export function createSound(host: SoundHost = browser()) {
         return;
       }
       // One made during the pause is still mute.
-      if (ctx) engine?.setVolume(volume, ctx.currentTime);
+      if (ctx) engine?.setVolume(volume * level, ctx.currentTime);
       wake();
     },
     dispose(): void {

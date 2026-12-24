@@ -134,11 +134,15 @@ export class Paint {
 /** All places of the player's eyes, with room around them: before the car, on it, and on the way there and back. */
 export const EYES = { x: [-0.5, 2.0], y: [1.05, 3.1], z: [-4.6, -0.8] } as const;
 
-/** Leaves out the faces that are seen from behind, or not at all, from everywhere in `EYES`. */
+/**
+ * Leaves out the faces that are seen from behind, or not at all, from everywhere in `EYES`. They are kept beside, in
+ * `userData.backs`: cameras of the replay stand elsewhere.
+ */
 function facing(g: BufferGeometry): BufferGeometry {
   const p = g.getAttribute('position').array;
   const index = g.index!.array;
   const seen: number[] = [];
+  const backs: number[] = [];
   for (let i = 0; i < index.length; i += 3) {
     const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
     const [ax, ay, az] = [p[a]!, p[a + 1]!, p[a + 2]!];
@@ -147,9 +151,10 @@ function facing(g: BufferGeometry): BufferGeometry {
     const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     // The place in the box that is furthest in front of the face decides.
     const best = nx * (EYES.x[nx > 0 ? 1 : 0] - ax) + ny * (EYES.y[ny > 0 ? 1 : 0] - ay) + nz * (EYES.z[nz > 0 ? 1 : 0] - az);
-    if (best > 0) seen.push(index[i]!, index[i + 1]!, index[i + 2]!);
+    (best > 0 ? seen : backs).push(index[i]!, index[i + 1]!, index[i + 2]!);
   }
   g.setIndex(seen);
+  g.userData.backs = backs;
   return g;
 }
 

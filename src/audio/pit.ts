@@ -45,7 +45,7 @@ export class PitSounds {
     return this.traffic.count + this.stop.count;
   }
 
-  update(toolInUse: boolean, moment: RoundMoment | undefined, yaw: number): void {
+  update(toolInUse: boolean, moment: RoundMoment | undefined, yaw: number, ear?: Readonly<{ x: number; z: number }>): void {
     const now = this.ctx.currentTime;
     if (toolInUse) this.toolAt = now;
     const ducking = now - this.toolAt < DUCK_HOLD;
@@ -55,7 +55,7 @@ export class PitSounds {
     }
     this.background.update(now, yaw);
     this.traffic.update(now, yaw);
-    this.stop.update(now, moment, yaw);
+    this.stop.update(now, moment, yaw, ear);
   }
 
   /** The page is going away: the own stop must not carry on from here later. */

@@ -180,9 +180,20 @@ describe('room to move', () => {
   });
 });
 
+it('keeps every face it leaves out, for the cameras of the replay', () => {
+  const [seen, backs] = [pit.getObjectByName('surroundings') as Mesh, pit.getObjectByName('surroundings-backs') as Mesh];
+  expect(backs.geometry.getAttribute('position')).toBe(seen.geometry.getAttribute('position'));
+  expect(backs.material).toBe(seen.material);
+  // Very many face away from the player; what neither list holds would be a hole.
+  expect(backs.geometry.index!.count).toBeGreaterThan(30_000);
+});
+
 it('costs no work while it stands still', () => {
-  expect(pit.children.length).toBeLessThanOrEqual(5);
-  for (const mesh of pit.children) {
+  // The backs, a group of their own, are drawn only in a replay.
+  const playing = pit.children.filter((child) => child.name !== 'backs');
+  expect(playing.length).toBeLessThanOrEqual(5);
+  expect(pit.getObjectByName('backs')!.visible).toBe(false);
+  for (const mesh of [...playing, ...pit.getObjectByName('backs')!.children]) {
     expect(mesh.matrixAutoUpdate).toBe(false);
     // Its light is worked out beforehand: only the ground takes part in the shadows of the box.
     expect(mesh.castShadow).toBe(false);

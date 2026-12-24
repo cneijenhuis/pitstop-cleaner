@@ -10,6 +10,8 @@ import { buildWorkplaces } from './pit/workplace.ts';
 
 export interface PitScene {
   group: Group;
+  /** The faces the player cannot see: shown only while the replay's cameras look. */
+  backs: Group;
   lampMaterial: MeshBasicMaterial;
 }
 
@@ -80,6 +82,19 @@ function glow(): Mesh {
   return mesh;
 }
 
+/** What `mesh` leaves out, from the same corners and with the same material: no copy and no new shader. */
+function behind(mesh: Mesh): Mesh {
+  const g = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) g.setAttribute(name, attribute);
+  g.setIndex(mesh.geometry.userData.backs as number[]);
+  // The index holds them now.
+  delete mesh.geometry.userData.backs;
+  const back = new Mesh(g, mesh.material);
+  back.name = `${mesh.name}-backs`;
+  back.matrixAutoUpdate = false;
+  return back;
+}
+
 /**
  * The pit lane: the ground, which takes the real light and shadows of our box; everything around it in one mesh whose
  * light is worked out beforehand; the lamps; and their glow. Nothing in it moves.
@@ -100,5 +115,10 @@ export function buildPit(): PitScene {
   lampMesh.name = 'lamps';
   group.add(buildGround(), surroundings, lampMesh, shade(around.spots), glow());
   for (const mesh of group.children) mesh.matrixAutoUpdate = false;
-  return { group, lampMaterial };
+  const backs = new Group();
+  backs.name = 'backs';
+  backs.visible = false;
+  backs.add(behind(surroundings), behind(lampMesh));
+  group.add(backs);
+  return { group, backs, lampMaterial };
 }

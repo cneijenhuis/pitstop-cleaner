@@ -452,6 +452,14 @@ describe('what the tools report', () => {
 });
 
 describe('achievable in a stop', () => {
+  /** The good stop of each windscreen, played once for the tests that ask. */
+  const goods = new Map<number, ReturnType<typeof play>>();
+  const good = (seed: number) => {
+    const kept = goods.get(seed) ?? play(generate(seed, 0.6), GOOD_STOP);
+    goods.set(seed, kept);
+    return kept;
+  };
+
   it('pumps at most twice a second, and about 15 squirts cover the glass', () => {
     const [{ path }] = GOOD_STOP as [(typeof GOOD_STOP)[number]];
     expect(PUMP_PERIOD).toBeGreaterThanOrEqual(SQUIRT_TIME + SQUIRT_GAP);
@@ -465,7 +473,7 @@ describe('achievable in a stop', () => {
 
   it('a good stop reaches coverage 0.9 and quality 0.95 in 25 seconds', () => {
     for (const seed of SEEDS) {
-      const result = play(generate(seed, 0.6), GOOD_STOP);
+      const result = good(seed);
       expect(result.coverage).toBeGreaterThanOrEqual(0.9);
       expect(result.quality).toBeGreaterThanOrEqual(0.95);
     }
@@ -473,9 +481,8 @@ describe('achievable in a stop', () => {
 
   it('wiping without spraying for as long costs at least 0.3 of quality', () => {
     for (const seed of SEEDS) {
-      const good = play(generate(seed, 0.6), GOOD_STOP);
       const careless = play(generate(seed, 0.6), CARELESS_STOP);
-      expect(good.quality - careless.quality).toBeGreaterThanOrEqual(0.3);
+      expect(good(seed).quality - careless.quality).toBeGreaterThanOrEqual(0.3);
     }
   });
 });

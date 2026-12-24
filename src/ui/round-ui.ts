@@ -6,6 +6,7 @@ import { CARD_GUARD } from '../round/round.ts';
 import type { Round, RoundRecord } from '../round/round.ts';
 import { radioLine } from '../score/radio.ts';
 import { score } from '../score/score.ts';
+import { button, element, onPress } from './press.ts';
 import type { Score } from '../score/score.ts';
 import { PICTURE_H, PICTURE_W, glassPixels } from './glass-picture.ts';
 import type { PictureCells } from './glass-picture.ts';
@@ -20,6 +21,10 @@ export interface Results {
   /** The same stop again. */
   same(): void;
   menu(): void;
+  /** The replay: watched without the results, whether it is, and back to them. */
+  watch?(): void;
+  watching?(): boolean;
+  back?(): void;
   /** Takes the points of a finished stop; true if they are a new best. */
   best(points: number): boolean;
 }
@@ -76,27 +81,6 @@ function drawZones(context: CanvasRenderingContext2D, { u, v, radiusU, radiusV, 
 }
 
 export function createRoundUi(overlay: HTMLElement, round: Round, results: Results) {
-  const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement, text = '') => {
-    const e = document.createElement(tag);
-    e.className = className;
-    if (text) e.textContent = text;
-    parent.append(e);
-    return e;
-  };
-  /** A button that a finger or pen presses on its release, since no click comes while another finger is down
-   * (as for hop off); keyboard and mouse click. */
-  const button = (className: string, parent: HTMLElement, text: string, press: () => void) => {
-    const b = element('button', className, parent, text);
-    b.type = 'button';
-    b.addEventListener('click', press);
-    b.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'mouse') return;
-      const r = b.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) press();
-    });
-    return b;
-  };
-
   const hint = element('div', 'hint', overlay);
   // Without words there is no empty pill.
   hint.hidden = true;
@@ -124,7 +108,9 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
   const next = button('next', actions, 'Next stop', () => results.next());
   // Last here, first on the screen.
   const menu = button('menu-button', actions, 'Menu', () => results.menu());
-  const all = [same, next, menu];
+  const watch = button('watch', actions, 'Watch replay', () => results.watch?.());
+  watch.hidden = !results.watch;
+  const all = [same, next, menu, watch];
   for (const b of all) b.setAttribute('aria-disabled', 'true');
 
   let view: 'before' | 'after' = 'after';
@@ -162,11 +148,30 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
     show('after');
   }
 
+  // The replay in full view: a tap anywhere, the button in it or Escape bring the results back.
+  const watching = element('div', 'watching', overlay);
+  watching.hidden = true;
+  element('div', 'label', watching, 'Replay');
+  const toResults = element('button', 'results-back', watching, 'Results');
+  toResults.type = 'button';
+  onPress(watching, () => results.back?.());
+  const escape = (e: KeyboardEvent) => {
+    if (e.code === 'Escape' && !e.repeat) results.back?.();
+  };
+  if (results.watch) window.addEventListener('keydown', escape);
+
+  // Under the results: the short dark moment at the replay's first cut.
+  const blink = element('div', 'dark under', overlay);
+  blink.setAttribute('aria-hidden', 'true');
+
   // Over everything, but no tap ever meets it.
   const dark = element('div', 'dark', overlay);
   dark.setAttribute('aria-hidden', 'true');
 
-  const shown = { hint: '', results: false, ready: false };
+  const fade = (over: HTMLElement, ms: number) => {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) over.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' });
+  };
+  const shown = { hint: '', results: false, watching: false, ready: false };
   return {
     /** Call once per frame; the DOM is only written when something changed. */
     update(): void {
@@ -187,6 +192,14 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
           next.focus?.({ preventScroll: true });
         }
       }
+      const full = !!record && (results.watching?.() ?? false);
+      if (full !== shown.watching) {
+        shown.watching = full;
+        watching.hidden = !full;
+        screen.hidden = !record || full;
+        // For keys: the way back, and afterwards the way on.
+        if (record) (full ? toResults : next).focus?.({ preventScroll: true });
+      }
       // Greyed until they take a press.
       const ready = !!record && moment.t >= CARD_GUARD;
       if (ready !== shown.ready) {
@@ -196,10 +209,15 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
     },
     /** The box is made ready for the next stop: a short dark moment, in which old wheels and dirt change. */
     cover(): void {
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) dark.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 240, easing: 'ease-out' });
+      fade(dark, 240);
+    },
+    /** A shorter one, under the results. */
+    flash(): void {
+      fade(shown.watching ? dark : blink, 150);
     },
     dispose(): void {
-      for (const e of [hint, screen, dark]) e.remove();
+      window.removeEventListener('keydown', escape);
+      for (const e of [blink, hint, screen, watching, dark]) e.remove();
     },
   };
 }

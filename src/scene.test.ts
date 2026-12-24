@@ -2,6 +2,8 @@ import { BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, P
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InputTarget } from './camera/input.ts';
 import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './round/phase.ts';
+import { CARD_GUARD } from './round/round.ts';
+import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
@@ -24,7 +26,7 @@ vi.mock('./camera/hud.ts', () => ({ createHud: () => ({ update() {}, dispose() {
 vi.mock('./ui/round-ui.ts', () => ({
   createRoundUi: (_: unknown, __: unknown, results: unknown) => {
     seen.results(results);
-    return { update() {}, cover() {}, dispose() {} };
+    return { update() {}, cover() {}, flash() {}, dispose() {} };
   },
 }));
 vi.mock('./scene/car.ts', () => ({
@@ -191,6 +193,21 @@ describe('scene wiring of the round', () => {
     steps(11 * 60);
   }
 
+  it('records the stop as it is played, so that a replay ends with the same windscreen and record', () => {
+    const scene = arrived(10);
+    expect(scene.game.recording).toBeNull();
+    play(scene);
+    const { game } = scene;
+    expect(game.record!.coverage).toBeGreaterThan(0);
+    const player = createPlayer(game.recording!);
+    player.seek(Infinity);
+    for (const field of ['dust', 'bugs', 'rubber', 'smear', 'fluid'] as const) expect(player.grid[field], field).toEqual(game.grid[field]);
+    expect(player.record).toEqual(game.record);
+    // The next stop takes the room.
+    game.idle();
+    expect(game.recording).toBeNull();
+  });
+
   it('shows the car and the crew the moment of every step', () => {
     seen.play.mockClear();
     const { steps } = arrived(10);
@@ -277,6 +294,23 @@ describe('scene wiring of the round', () => {
   });
 });
 
+describe('watching the replay', () => {
+  it('is refused while the results are new, and shows it in full after that', () => {
+    const made = { ui: null as unknown as { watch(): void; watching(): boolean } };
+    seen.results = (results) => {
+      made.ui = results as typeof made.ui;
+    };
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, {} as HTMLElement, { stop: 10 });
+    game.begin(7, 'normal');
+    while (game.round.phase !== 'over') game.update(1 / 60);
+    made.ui.watch();
+    expect([game.round.t < CARD_GUARD, made.ui.watching()]).toEqual([true, false]);
+    while (game.round.t < CARD_GUARD) game.update(1 / 60);
+    made.ui.watch();
+    expect(made.ui.watching()).toBe(true);
+  });
+});
+
 describe('same again and next stop', () => {
   it('keeps the windscreen for one and takes a new one for the other', () => {
     const made = { ui: null as unknown as { next(): void; same(): void; before: { dust: Float32Array }; after: unknown } };
@@ -295,8 +329,10 @@ describe('same again and next stop', () => {
       expect(game.round.phase).toBe('over');
     };
     const first = [...game.grid.dust];
-    expect(made.ui.after).toBe(game.grid);
     toResults();
+    // The results have their own copy of the glass as it was left: a replay draws on the real one.
+    expect(made.ui.after).not.toBe(game.grid);
+    expect([...(made.ui.after as { dust: Float32Array }).dust]).toEqual([...game.grid.dust]);
     game.grid.set('dust', 0, 0);
     made.ui.same();
     expect(game.round.phase).toBe('arriving');

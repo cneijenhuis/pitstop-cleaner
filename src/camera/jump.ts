@@ -63,11 +63,14 @@ export function jumpProgress(to: JumpTo, elapsed: number, duration = JUMP_TIME[t
   return high;
 }
 
-/** How much of the way is behind the feet's leaving the ground, seen from beside the car: 0 on the ground, 1 on the hood. */
-export function onCar(to: JumpTo, progress: number): number {
+/** Share of the length of the way between the standing place (0) and the hood (1), whichever way it is gone. */
+export function wayAlong(to: JumpTo, progress: number): number {
   const way = evenly(clamp(progress, 0, 1));
-  return smoothstep(((to === 'hood' ? way : 1 - way) - WALKED) / (1 - WALKED));
+  return to === 'hood' ? way : 1 - way;
 }
+
+/** How much of the way is behind the feet's leaving the ground, seen from beside the car: 0 on the ground, 1 on the hood. */
+export const onCar = (to: JumpTo, progress: number): number => smoothstep((wayAlong(to, progress) - WALKED) / (1 - WALKED));
 
 /** Pose along the jump for progress 0 to 1. `calm`: without the nod of the steps. */
 export function jumpPose(from: Pose, to: Pose, progress: number, calm = false): Pose {

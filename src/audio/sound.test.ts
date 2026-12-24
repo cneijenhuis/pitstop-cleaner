@@ -519,3 +519,27 @@ describe('the sound switch and the pause', () => {
     expect(s.ctx.state).toBe('running');
   });
 });
+
+describe('a replay', () => {
+  const ear = { x: 2, z: -3 };
+
+  it('is as loud as asked against the master volume, does not vibrate, and stays so in a new context', () => {
+    const s = setup();
+    s.gesture();
+    s.sound.update(1 / 60, state('spray'), undefined, 0, ear, 0.33);
+    expect(s.gains[0]!.target).toBeCloseTo(0.33);
+    expect(s.vibrate).not.toHaveBeenCalled();
+    s.sound.update(1 / 60, state(null));
+    expect(s.gains[0]!.target).toBe(1);
+  });
+
+  it('is as quiet in the context made after leaving the page', () => {
+    const s = phone();
+    s.tap();
+    s.sound.update(1 / 60, spray, undefined, 0, ear, 0.33);
+    s.hide(true);
+    s.hide(false);
+    s.tap();
+    expect(s.last().gains[0]!.value).toBeCloseTo(0.33);
+  });
+});

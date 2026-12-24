@@ -626,6 +626,8 @@ describe('the crew', () => {
   it('takes the player through nobody and no wheel on the way onto the car and off it, at any moment of any stop', () => {
     const at = new Vector3();
     let nearest = 9;
+    // Worked out once: they are the same at every moment.
+    const poses = [390 / 844, 844 / 390].map((aspect) => [standingPose(aspect), hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect)] as const);
     for (const [stop, seed] of [[20, 5], [30, 0], [30, 9], [120, 6]] as const) {
       const plan = stopPlan(stop, seed);
       const pass = passing(plan);
@@ -635,8 +637,7 @@ describe('the crew', () => {
         const time = pass(to, start);
         for (let t = 0; t <= time; t += 0.14) {
           show('stopped', start + t, stop, undefined, seed);
-          for (const aspect of [390 / 844, 844 / 390]) {
-            const [ground, hood] = [standingPose(aspect), hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect)];
+          for (const [ground, hood] of poses) {
             const p = jumpProgress(to, t, time);
             const { x, y, z } = (to === 'hood' ? jumpPose(ground, hood, p) : jumpPose(hood, ground, p)).position;
             const what = `${to} at ${start.toFixed(1)} + ${t.toFixed(1)}, stop ${stop}, seed ${seed}`;
@@ -1163,10 +1164,10 @@ describe('the crew', () => {
 describe('what it costs', () => {
   const SKY = { calls: 1, triangles: 32 * 48 * 2 };
 
-  it('stays within 36 draw calls and 200,000 triangles even if everything is in the picture and throws its shadow', () => {
+  /** All of `roots` drawn, as if it were all in the picture and threw its shadow. */
+  const cost = (roots: { traverse(f: (o: object) => void): void }[]) => {
     let { calls, triangles } = SKY;
-    // The hands are drawn on top, in a few draws of their own.
-    for (const root of [car.group, pit.group, createHands(null).scene]) {
+    for (const root of roots) {
       root.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const { index, drawRange, userData } = o.geometry;
@@ -1176,9 +1177,22 @@ describe('what it costs', () => {
         triangles += n + (o.castShadow ? ((userData.shadowTriangles as number | undefined) ?? n) : 0);
       });
     }
+    return { calls, triangles };
+  };
+
+  it('stays within 36 draw calls and 200,000 triangles even if everything is in the picture and throws its shadow', () => {
+    // The hands are drawn on top, in a few draws of their own. The backs are not drawn while playing.
+    const playing = pit.group.children.filter((child) => child.name !== 'backs');
+    const { calls, triangles } = cost([car.group, ...playing, createHands(null).scene]);
     expect(calls).toBeLessThanOrEqual(36);
     expect(triangles).toBeLessThanOrEqual(200_000);
     expect(car.group.children).not.toContain(car.wheels.mesh);
+  });
+
+  it('stays within 36 draw calls and 210,000 triangles in a replay, with the backs and without the hands', () => {
+    const { calls, triangles } = cost([car.group, pit.group]);
+    expect(calls).toBeLessThanOrEqual(36);
+    expect(triangles).toBeLessThanOrEqual(210_000);
   });
 
   it('has the new tyres lying ready, and the old ones left behind, while the car is away', () => {
