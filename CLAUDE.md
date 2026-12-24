@@ -36,6 +36,8 @@ This file only holds how we work and what is easy to get wrong.
 - iOS home-screen mode reports a viewport shorter than the screen: `src/pwa/standalone.ts` sets `--canvas-h`. Keep
   its decision the same in both states, or it flickers. Taps may not arrive below that viewport: anything to
   press keeps `--below` from the bottom (src/style.css).
+- iOS leaves an audio context dead after the browser or app was left, whatever `resume()` says. `src/audio/sound.ts`
+  closes it when the page is hidden and makes a new one in the next gesture (confirmed on the user's iPhone).
 
 ## Preferences
 - Red is only for errors (never a fill elsewhere). Short answers. When a sensible default exists, state
