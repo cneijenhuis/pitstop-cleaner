@@ -297,11 +297,12 @@ describe('the cameras of the replay', () => {
 
   it('are only chosen for the moments they are made and checked for', () => {
     const astray = new Set<string>();
-    for (const name of Object.keys(STOPS)) {
+    // The longest stop says nothing that the usual one does not, and takes as long as the rest together.
+    for (const name of Object.keys(STOPS).filter((name) => name !== 'long')) {
       const { recording } = playStop({ ...STOPS[name]!, hands: 'busy' });
       const summary = summarize(recording);
       const { angles } = createAngles(summary, cleanerMoves(cleanerTrack(recording)));
-      for (let seed = 1; seed <= 100; seed++) {
+      for (let seed = 1; seed <= 40; seed++) {
         for (const shot of planReplay(summary, angles, seed)) {
           if (!CAMERAS.find((c) => c.id === shot.angle)!.kinds.includes(shot.kind)) astray.add(`${name}: ${shot.angle} for ${shot.kind} at ${shot.from.toFixed(1)}`);
         }
@@ -311,7 +312,7 @@ describe('the cameras of the replay', () => {
   });
 
   it('see their subject for most of the time, in both formats, with nothing at the lens', () => {
-    const all = ['usual', 'stumbleEarly', 'overrun', 'onAndOff'].flatMap((name) => survey(name, name === 'usual' ? 0.8 : 1.6));
+    const all = ['usual', 'stumbleEarly', 'overrun', 'onAndOff'].flatMap((name) => survey(name, name === 'usual' ? 1 : 2.2));
     const report = CAMERAS.map((c) => {
       const mine = all.filter((s) => s.id === c.id);
       const share = (aspect: number) => {

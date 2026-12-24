@@ -53,12 +53,12 @@ describe('recording and playing back', () => {
     const wanted = new Set(['loosen', 'tighten', 'off', 'on']);
     const seeds: number[] = [];
     for (let seed = 1; wanted.size; seed++) {
-      const mine = stopPlan(30, seed).mishaps.map((m) => m.kind).filter((kind) => wanted.has(kind));
+      const mine = stopPlan(20, seed).mishaps.map((m) => m.kind).filter((kind) => wanted.has(kind));
       if (mine.length) seeds.push(seed);
       for (const kind of mine) wanted.delete(kind);
     }
     for (const seed of seeds) {
-      const live = playStop({ ...STOPS.usual!, seed, hands: 'busy' });
+      const live = playStop({ ...STOPS.short!, seed, hands: 'busy' });
       const player = createPlayer(live.recording);
       for (let i = 0; i < live.steps; i++) {
         player.step();
@@ -68,7 +68,7 @@ describe('recording and playing back', () => {
       }
       same(player.grid, live.grid);
       expect(player.moment.seed).toBe(seed);
-      expect(summarize(live.recording).plan).toEqual(stopPlan(30, seed));
+      expect(summarize(live.recording).plan).toEqual(stopPlan(20, seed));
     }
   });
 

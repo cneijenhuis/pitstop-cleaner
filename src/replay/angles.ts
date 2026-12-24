@@ -38,6 +38,8 @@ export interface Camera {
   frame: readonly [wide: number, tall: number];
   /** The cleaner must be on the hood; `cloth`: and wiping. */
   needs?: 'hood' | 'cloth';
+  /** Only until somebody steps up to the car, shortly before the crew is done. */
+  early?: boolean;
   /** It shows this pair of mechanics only. */
   pair?: 0 | 1;
   preferred?: boolean;
@@ -57,13 +59,13 @@ export const CAMERAS: readonly Camera[] = [
   // By the pit wall, after the car as it drives off down the lane.
   { id: 'wall', subject: 'car', kinds: ['departure'], from: [-9.6, 3.6, -6], to: [-9.6, 3.6, -6.6], look: 'car', frame: [6, 3.4] },
   // The cleaner.
-  { id: 'side', subject: 'cleaner', kinds: ON_CAR, from: [-2.7, 1.7, -0.9], to: [-2.6, 1.75, -0.5], look: 'work', frame: [1.7, 1.6] },
+  { id: 'side', subject: 'cleaner', kinds: ON_CAR, from: [-2.7, 2.45, -0.9], to: [-2.6, 2.5, -0.5], look: 'work', frame: [1.7, 1.6] },
   { id: 'near', subject: 'cleaner', kinds: ALL, from: [2.7, 2.35, -0.7], to: [2.6, 2.4, -0.3], look: 'cleaner', frame: [1.8, 1.8] },
   { id: 'quarter', subject: 'cleaner', kinds: ALL, from: [-1.9, 2.1, 0.1], to: [-1.6, 2.15, 0.3], look: 'cleaner', frame: [1.8, 1.5] },
   { id: 'gantry', subject: 'cleaner', kinds: ON_CAR, from: [1, 2.8, -0.2], to: [0.3, 2.85, -0.15], look: 'work', frame: [1.7, 1.7] },
   { id: 'shoulder', subject: 'cleaner', kinds: ['clean', 'overrun'], from: [1.3, 2.3, -1.7], to: [1.2, 2.35, -1.6], look: 'cloth', frame: [1.3, 1.2], needs: 'cloth' },
-  { id: 'hands', subject: 'cleaner', kinds: ['clean', 'overrun'], from: [1.15, 2.05, -0.3], to: [1.05, 2.05, -0.4], look: 'cloth', frame: [1, 0.9], needs: 'cloth' },
-  { id: 'screen', subject: 'cleaner', kinds: ['clean'], from: [0.2, 0.74, -0.47], to: [0.18, 0.75, -0.51], look: 'work', frame: [0.95, 1.1], needs: 'cloth', preferred: true, inside: true },
+  { id: 'hands', subject: 'cleaner', kinds: ['clean'], from: [1.15, 2.05, -0.3], to: [1.05, 2.05, -0.4], look: 'cloth', frame: [1, 0.9], needs: 'cloth', early: true },
+  { id: 'screen', subject: 'cleaner', kinds: ['clean'], from: [0.2, 0.74, -0.47], to: [0.18, 0.75, -0.51], look: 'work', frame: [0.95, 1.1], needs: 'cloth', preferred: true, inside: true, early: true },
   // His way to the car, the jump and the way back.
   { id: 'walk', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-1.5, 1.5, -4.7], to: [-1.3, 1.55, -4.6], look: 'cleaner', frame: [2.2, 2.1] },
   // The crew at the wheels.
@@ -190,7 +192,7 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
       return since >= 0 && (working(0, time) !== null || working(1, time) !== null);
     }
     // Once the car is down somebody steps up to its side.
-    if (camera.inside && time >= summary.done - 1.3) return false;
+    if (camera.early && time >= summary.done - 1.3) return false;
     if (camera.needs === 'cloth') return time < summary.release && wiping(time);
     if (camera.needs === 'hood') return time < summary.release && onHood(time);
     // On his way, and not on his knees.

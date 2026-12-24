@@ -39,7 +39,7 @@ export interface Moment extends Span {
 }
 
 /** Seconds until a hand that is being raised is seen up. */
-const UP = 0.6;
+const UP = 1;
 const NOTHING = { coverage: 0, quality: 1, zoneCoverage: 0, restCoverage: 0 };
 
 export const wheelWork = (plan: StopPlan, arrived: number): Span[] => plan.wheels.flatMap((w) => [
