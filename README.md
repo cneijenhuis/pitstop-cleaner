@@ -32,7 +32,8 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 
 ## A pit stop
 
-1. "Play" in the menu: the car takes 4 seconds to drive into the box.
+1. "Play" in the menu: the car comes along the pit lane and turns into the box, which takes 4 seconds. You stand on
+   the side of the garages, beside its front tyre.
 2. Once it stands, tap again to jump onto the nose. Trying while it still drives in makes you stumble, and you
    land one second later than you could have.
 3. The crew works for 30 seconds. No time is shown: the pit tells it, the car coming down and the fuel hose
@@ -40,7 +41,10 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 4. Hop off before the crew is done. You may jump back on while they still work. Staying on holds the car, and
    after 15 seconds of that the crew pulls you off. A jump just before the end is
    allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
-5. When the car has left, the results show (see below). "Next stop" (or Enter or Space) brings a new
+5. Each mechanic raises a hand when done. Then the car is let down, and the car controller, who watches them, lifts the
+   board before the nose; while you are still on the car it stays down. The car turns out into the lane again, and
+   the view turns after it.
+6. When the car has left, the results show (see below). "Next stop" (or Enter or Space) brings a new
    windscreen, "Same again" the same one; either starts at once. "Menu" goes back.
 
 The car is lifted on its air jacks after it has stopped and let down before the crew is done; the player on
@@ -116,7 +120,7 @@ for the departure. All of it steps back a little while a tool is used.
   boards, neighbouring crews), `track.ts` (wall, stands, straight), `signs.ts` (one picture with all signs, windows and
   spectators) and `paint.ts`, which leaves out faces the player can never see (`EYES`) and works out the light on everything beforehand: apart from the ground, nothing around the
   box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds both, with the coarser body that throws the crew's shadow.
-- `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: the way of the car), `headlights.ts`, `wheels.ts`
+- `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: where the car is on its way, dive and lift), `headlights.ts`, `wheels.ts`
   (old and new wheels, hubs, jacks), `crew-plan.ts` (pure: what each crew member does when, from the timetable of the stop),
   `crew.ts` (nine figures, their tools, wheels in their hands, hose), `crew-body.ts` (pure: skeleton, and how a pose bends it),
   `crew-shape.ts` (bodies and helmets), `crew-kit.ts` (their clothes, drawn with folds; all badges invented) and `bones.ts` (many moving parts in
@@ -136,7 +140,8 @@ for the departure. All of it steps back a little while a tool is used.
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
-  (what car, crew and sounds are told) and `stop-plan.ts` (the timetable of a stop). `src/score/`: points and grade (`score.ts`) and the
+  (what car, crew and sounds are told), `stop-plan.ts` (the timetable of a stop) and `way.ts` (the car's way in and out:
+  the rear axle runs along a line, heading and steering follow, so that nothing slides). `src/score/`: points and grade (`score.ts`) and the
   radio line (`radio.ts`). `src/ui/`: the hint and the results (`round-ui.ts`) with the picture of the glass
   (`glass-picture.ts`); the time left is not shown, only heard and seen in the box.
 - `src/tools/`: the tools as pure logic. `glass-hit.ts` (screen point to millimetres on the glass),

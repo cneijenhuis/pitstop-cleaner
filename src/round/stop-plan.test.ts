@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JUMP_DURATION } from '../camera/jump.ts';
-import { LIFT, PAT_AWAY, PAT_EVERY, PAT_FIRST, PAT_SECOND, carLift, lastPat, patHeight, patting, stopPlan } from './stop-plan.ts';
+import { BOARD_LIFT, LIFT, PAT_AWAY, PAT_EVERY, PAT_FIRST, PAT_SECOND, boardFree, carLift, lastPat, patHeight, patting, releasing, stopPlan } from './stop-plan.ts';
 
 const STOPS = [10, 11.5, 30, 120];
 
@@ -19,6 +19,26 @@ describe('stop plan', () => {
       expect(plan.ignition).toBeLessThan(plan.done);
       expect(plan.done).toBe(stop);
     }
+  });
+
+  it('has each hand up after its last wheel, all of them before the car is let down, and the board up before it goes', () => {
+    for (const stop of STOPS) {
+      const plan = stopPlan(stop);
+      plan.hands.forEach((h, i) => {
+        expect(h.from).toBeGreaterThan(plan.wheels[i]!.tighten.to);
+        expect(h.to).toBeLessThan(plan.down.from);
+      });
+      expect(new Set(plan.hands.map((h) => h.to.toFixed(2))).size).toBe(4);
+      const free = (t: number, aboard = false, phase: 'stopped' | 'leaving' = 'stopped') => releasing({ phase, t, stop, aboard }, plan);
+      expect(free(plan.down.to - 0.05)).toBe(false);
+      expect(boardFree(plan) + BOARD_LIFT).toBeLessThan(plan.done);
+      expect(free(boardFree(plan))).toBe(true);
+      // While somebody is on the car it stays down, however long that takes.
+      expect(free(stop + 20, true)).toBe(false);
+      expect(free(0, false, 'leaving')).toBe(true);
+    }
+    // After a hop off at the last moment, too, it is up before the car goes.
+    expect(BOARD_LIFT).toBeLessThan(JUMP_DURATION);
   });
 
   it('never lets two mechanics start or finish together', () => {

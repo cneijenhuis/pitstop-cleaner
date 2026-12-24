@@ -2,13 +2,12 @@ import { FUEL_PORT } from './car.ts';
 import type { Car } from './car.ts';
 import { createCrew } from './crew.ts';
 import type { CarNow } from './crew.ts';
-import { carPlace } from './drive.ts';
-import type { CarPlace } from './drive.ts';
+import { carPlace, newPlace } from './drive.ts';
 import { createHeadlights } from './headlights.ts';
 import type { PitScene } from './pit.ts';
 import { CORNERS, DROOP, facing } from './wheels.ts';
 import { ARRIVE_TIME } from '../round/phase.ts';
-import { patting, stopPlan } from '../round/stop-plan.ts';
+import { BOARD_LIFT, patting, releasing, stopPlan } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import type { RoundMoment } from '../round/phase.ts';
 
@@ -28,7 +27,7 @@ export interface Play {
 
 /**
  * Moves the car and the crew. Everything they show follows from the moment of the round, except for the small
- * motion of people who wait, and for how long the car was held after the crew was done.
+ * motion of people who wait, and for the board, which goes up when the player is off.
  */
 export function createPlay(car: Car, pit: PitScene): Play {
   const crew = createCrew(car.wheels);
@@ -43,11 +42,12 @@ export function createPlay(car: Car, pit: PitScene): Play {
   let plan: StopPlan = stopPlan(30);
   let idle = 0;
   let step = 0;
-  /** Seconds from the crew being done to the departure. */
-  let held = 0;
+  /** How far the board is lifted, 0 to 1, now and one step earlier: it goes up as soon as the car may go. */
+  let free = 0;
+  let freeBefore = 0;
 
-  const place: CarPlace = { visible: false, z: 0, pitch: 0, lift: 0 };
-  const carNow: CarNow = { z: 0, wheelY: new Float64Array(4), port: { x: 0, y: 0, z: 0 } };
+  const place = newPlace();
+  const carNow: CarNow = { x: 0, z: 0, wheelY: new Float64Array(4), port: { x: 0, y: 0, z: 0 } };
   const wheel = { x: 0, y: 0, z: 0, yaw: 0, tilt: 0 };
   let changed = true;
   let lastPhase = '';
@@ -56,6 +56,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
 
   /** Wheels on the car roll with it. */
   function mounted(since: number): void {
+    const [s, c] = [Math.sin(place.yaw), Math.cos(place.yaw)];
     for (let i = 0; i < 4; i++) {
       const { axle, side } = CORNERS[i]!;
       const w = plan.wheels[i]!;
@@ -65,11 +66,11 @@ export function createPlay(car: Car, pit: PitScene): Play {
         car.wheels.hide(isNew ? i + 4 : i);
         continue;
       }
-      wheel.x = side * axle.x;
+      wheel.x = place.x + side * axle.x * c + axle.z * s;
       wheel.y = carNow.wheelY[i]!;
-      wheel.z = place.z + axle.z;
-      wheel.yaw = facing(side);
-      car.wheels.place(isNew ? i + 4 : i, wheel, (side * place.z) / axle.r);
+      wheel.z = place.z - side * axle.x * s + axle.z * c;
+      wheel.yaw = facing(side) + place.yaw + place.steer[i]!;
+      car.wheels.place(isNew ? i + 4 : i, wheel, (side * place.roll[i]!) / axle.r);
     }
   }
 
@@ -77,21 +78,23 @@ export function createPlay(car: Car, pit: PitScene): Play {
     const { phase, t } = shown;
     carPlace(shown, plan, place);
     car.group.visible = place.visible;
-    car.group.position.set(0, place.lift, place.z);
-    car.group.rotation.x = place.pitch;
+    car.group.position.set(place.x, place.lift, place.z);
+    car.group.rotation.set(place.pitch, place.yaw, 0, 'YXZ');
     // Up close the glare would only hide the car.
     headlights.shine(phase === 'arriving' ? Math.min(1, Math.max(0, (ARRIVE_TIME - 0.7 - t) / 1.9)) : 0);
+    carNow.x = place.x;
     carNow.z = place.z;
     for (let i = 0; i < 4; i++) carNow.wheelY[i] = CORNERS[i]!.axle.y + Math.max(0, place.lift - DROOP);
     carNow.port.x = FUEL_PORT[0];
     carNow.port.y = FUEL_PORT[1] + place.lift;
     carNow.port.z = FUEL_PORT[2];
 
-    const since = phase === 'stopped' ? t : phase === 'leaving' ? plan.done + held + t : phase === 'over' ? plan.done + held + 10 : 0;
+    // Once all is done nobody moves on before the car does, however long the player takes.
+    const since = phase === 'stopped' ? Math.min(t, plan.done) : phase === 'leaving' ? plan.done + t : phase === 'over' ? plan.done + 10 : 0;
     const { up, down } = plan;
     const out = phase === 'stopped' ? Math.min(1, Math.max(0, (t - up.from) / JACK_TIME + 1)) * (1 - Math.min(1, Math.max(0, (t - down.to) / JACK_TIME))) : 0;
-    car.wheels.jacks(place.z, place.visible ? out : null);
-    crew.show(phase, t, since, carNow, idle - (1 - blend) * step, patting(shown));
+    car.wheels.jacks(place, place.visible ? out : null);
+    crew.show(phase, t, since, carNow, idle - (1 - blend) * step, patting(shown), phase === 'stopped' ? t - plan.done : 0, freeBefore + (free - freeBefore) * blend);
     mounted(since);
 
     frame++;
@@ -105,6 +108,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
     o.t = from.t;
     o.stop = from.stop;
     o.off = from.off;
+    o.aboard = from.aboard;
   }
 
   crew.setPlan(plan);
@@ -115,8 +119,12 @@ export function createPlay(car: Car, pit: PitScene): Play {
         plan = stopPlan(moment.stop);
         crew.setPlan(plan);
       }
-      if (moment.phase === 'ready' || moment.phase === 'arriving') held = 0;
-      else if (moment.phase === 'stopped') held = Math.max(0, moment.t - plan.done);
+      // Straight to its place if the moment does not follow the last one.
+      const on = moment.phase === now.phase && Math.abs(moment.t - now.t - dt) < 1e-6;
+      const target = releasing(moment, plan) ? 1 : 0;
+      freeBefore = free;
+      free = !on || moment.phase !== 'stopped' ? target : free + Math.max(-dt / BOARD_LIFT, Math.min(dt / BOARD_LIFT, target - free));
+      if (!on && moment.phase !== 'leaving') freeBefore = free;
       take(before, now);
       take(now, moment);
       idle += dt;

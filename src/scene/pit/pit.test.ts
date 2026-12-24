@@ -4,12 +4,13 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fovFor, hoodPoseFor } from '../../camera/controller.ts';
 import { project } from '../../camera/framing.ts';
 import { jumpPose } from '../../camera/jump.ts';
-import { standingPose } from '../../camera/pose.ts';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, standingPose } from '../../camera/pose.ts';
 import { GARAGE, TRACK } from '../../sides.ts';
 import { FUEL_PORT } from '../car.ts';
+import { ARRIVE_TIME, LEAVE_TIME } from '../../round/phase.ts';
 import { stopPlan } from '../../round/stop-plan.ts';
-import { WATCHERS, controlKeys, fuelKeys, mechanicKeys } from '../crew-plan.ts';
-import { ARRIVE_WAY, LEAVE_WAY } from '../drive.ts';
+import { CONTROL_OUT, WATCHERS, controlKeys, fuelKeys, mechanicKeys } from '../crew-plan.ts';
+import { carPlace, newPlace } from '../drive.ts';
 import { buildPit } from '../pit.ts';
 import { glassCenter, glassOutline } from '../windscreen.ts';
 import { EDGE, LANE_FROM, LANE_TO } from './layout.ts';
@@ -94,15 +95,15 @@ describe('the sides of the pit lane', () => {
     expect(far.length).toBeGreaterThan(50);
     for (const v of far) expect(v.x * TRACK).toBeGreaterThan(0);
     expect(FUEL_PORT[0] * GARAGE).toBeGreaterThan(0);
-    expect(standingPose(1).position.x * TRACK).toBeGreaterThan(0);
+    expect(standingPose(1).position.x * GARAGE).toBeGreaterThan(0);
   });
 
-  it.each(SIZES)('shows garages left and wall, straight and stands right of the car at %ix%i', (w, h) => {
+  it.each(SIZES)('shows from left to right the garages, the painted band, the lane, the wall and the stands at %ix%i', (w, h) => {
     const at = (x: number, y: number, z: number) => project(view(w, h), { x: GARAGE * x, y, z })!.x;
-    const car = at(0, 0.8, 0);
-    expect(at(4.5, 2, 6)).toBeLessThan(car);
-    expect(at(EDGE.wall, 1, 40)).toBeGreaterThan(car);
-    expect(at(-35, 8, 80)).toBeGreaterThan(at(EDGE.wall, 1, 80));
+    const row = [at(4.5, 1, 60), at(EDGE.bandIn, 0, 60), at(EDGE.dashes[0], 0, 60), at(EDGE.wall, 1, 60), at(-35, 8, 60)];
+    expect(row).toEqual([...row].sort((a, b) => a - b));
+    expect(row[0]!).toBeGreaterThan(-1);
+    expect(row[3]!).toBeLessThan(1);
   });
 });
 
@@ -125,11 +126,22 @@ describe('what the player sees without turning', () => {
 });
 
 describe('room to move', () => {
-  it('keeps everything that stands there clear of the way of the car', () => {
-    expect(solid(new Vector3(-1.3, 0.03, -LEAVE_WAY - 3), new Vector3(1.3, 1.6, ARRIVE_WAY + 3))).toEqual([]);
-    // It drives on the ground all the way.
-    expect(LANE_FROM).toBeLessThan(-LEAVE_WAY - 3);
-    expect(LANE_TO).toBeGreaterThan(ARRIVE_WAY + 3);
+  it('keeps everything that stands there clear of the car on its way in and out', () => {
+    const things = solid(new Vector3(-7.5, 0.03, -45), new Vector3(3, 1.6, 50));
+    expect(things.length).toBeGreaterThan(1000);
+    const place = newPlace();
+    const plan = stopPlan(30);
+    for (const [phase, end] of [['arriving', ARRIVE_TIME], ['leaving', LEAVE_TIME]] as const) {
+      for (let t = 0; t <= end; t += 0.03) {
+        const { x, z, yaw } = carPlace({ phase, t, stop: 30 }, plan, place);
+        const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+        // It drives on the ground all the way.
+        expect(z - 3).toBeGreaterThan(LANE_FROM);
+        expect(z + 3).toBeLessThan(LANE_TO);
+        const hit = things.find((v) => Math.abs((v.x - x) * c - (v.z - z) * s) < CAR_HALF_WIDTH + 0.4 && Math.abs((v.x - x) * s + (v.z - z) * c) < CAR_HALF_LENGTH + 0.4);
+        expect(hit, `${phase} ${t.toFixed(2)}`).toBeUndefined();
+      }
+    }
   });
 
   it.each(SIZES)('keeps clear of the player, standing and jumping, at %ix%i', (w, h) => {
@@ -148,7 +160,7 @@ describe('room to move', () => {
     const places = [
       ...WATCHERS.map(({ x, z }) => [x, z]),
       ...[0, 1, 2, 3].flatMap((i) => mechanicKeys(i, plan).map(({ x, z }) => [x, z])),
-      ...controlKeys(plan).map(({ x, z }) => [x, z]),
+      ...[...controlKeys(plan), CONTROL_OUT].map(({ x, z }) => [x, z]),
       // The fuel man is planned for garages on the other side.
       ...fuelKeys(plan).map(({ x, z }) => [-GARAGE * x, z]),
     ] as [number, number][];

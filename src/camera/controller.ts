@@ -1,6 +1,7 @@
 import { HOOD_BOB, STAND_BOB, bobOffset } from './bob.ts';
 import { framingDistance, project } from './framing.ts';
 import { jumpPose } from './jump.ts';
+import type { RoundPhase } from '../round/phase.ts';
 import type { Stance } from '../round/round.ts';
 import { stumbled } from './stumble.ts';
 import type { Look } from './look.ts';
@@ -30,6 +31,8 @@ const BOB_FADE_IN = 0.4;
 /** How much of the way to the arriving car the narrowest view turns, and how long it takes to turn there (s). */
 const WATCH = 0.6;
 const WATCH_TIME = 0.8;
+/** The turn after the leaving car: on wide and on narrow screens, when it begins, and how long it takes (s). */
+const AFTER = { wide: 100 * DEG, narrow: 130 * DEG, from: 0.15, time: 1.9 };
 
 export interface Glass {
   /** Points on the glass outline. */
@@ -73,7 +76,7 @@ export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect))
 export class CameraController {
   private phase: Phase = 'standing';
   private look: Look = { yaw: 0, pitch: 0 };
-  /** Turn towards the arriving car; the player's own look comes on top. */
+  /** Turn towards the arriving or leaving car; the player's own look comes on top. */
   private lead = 0;
   private jumpFrom: Pose = standingPose();
   private jumpTo: Pose = standingPose();
@@ -156,15 +159,19 @@ export class CameraController {
   }
 
   /**
-   * Fixed step, before `follow`: the car is `z` metres before its mark, `t` seconds into its arrival. A narrow
-   * view would only see it from close by, so it turns towards it, and is back at rest when the car stands.
+   * Fixed step, before `follow`: the middle of the car is at `car`, `t` seconds into a phase of the round. A narrow
+   * view would only see it arrive from close by, so it turns towards it, and is back at rest when the car stands.
+   * When the car leaves, every view turns after it, or the way out would be behind the player.
    */
-  watch(z: number, t: number): void {
-    const { x, z: from } = this.standing.position;
-    /** Direction of the middle of the lane it comes along. */
-    const towards = (at: number) => Math.atan2(-x, at - from);
+  watch(phase: RoundPhase, t: number, car: { x: number; z: number }): void {
     const narrow = Math.min(1, Math.max(0, 1 - this.aspect) / 0.5);
-    this.lead = z > 0 && narrow > 0 ? (towards(STAND_TARGET.z) - towards(STAND_TARGET.z + z)) * WATCH * narrow * smoothstep(Math.min(1, t / WATCH_TIME)) : 0;
+    if (phase === 'arriving' && car.z > 0) {
+      const { x, z } = this.standing.position;
+      /** Direction of the point one looks at, on the car with its middle there. */
+      const towards = (px: number, pz: number) => Math.atan2(x - STAND_TARGET.x - px, STAND_TARGET.z + pz - z);
+      this.lead = (towards(car.x, car.z) - towards(0, 0)) * WATCH * narrow * smoothstep(Math.min(1, t / WATCH_TIME));
+    } else if (phase === 'leaving') this.lead = lerp(AFTER.wide, AFTER.narrow, narrow) * smoothstep(Math.min(1, Math.max(0, t - AFTER.from) / AFTER.time));
+    else if (phase !== 'over') this.lead = 0;
   }
 
   /** Drag deltas in pixels. Turns the view in the standing pose only. */

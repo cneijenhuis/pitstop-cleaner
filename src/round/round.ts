@@ -97,6 +97,7 @@ export class Round {
   get moment(): RoundMoment {
     const moment: RoundMoment = { phase: this.current, t: this.t, stop: this.settings.stop };
     if (this.current === 'stopped' && this.off !== undefined) moment.off = this.off;
+    if (this.place === 'hood' || (this.place === 'jumping' && this.to === 'hood')) moment.aboard = true;
     return moment;
   }
 

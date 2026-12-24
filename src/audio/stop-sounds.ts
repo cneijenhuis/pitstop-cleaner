@@ -52,7 +52,7 @@ export class StopSounds {
   /** Audio clock less the moment's time, when they were last in step. */
   private offset = 0;
   private motor: MotorVoice | null = null;
-  private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, z: 0 };
+  private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, x: 0, z: 0 };
   private readonly sent = { rpm: 0, level: -1, bright: 0, rush: -1, pan: 2 };
 
   constructor(private readonly ctx: BaseAudioContext, private readonly parts: MotorParts, private readonly out: AudioNode) {
@@ -221,7 +221,7 @@ export class StopSounds {
     if (Math.abs(car.level - sent.level) > 0.01) m.level.setTargetAtTime(ENGINE * (sent.level = car.level), now, 0.02);
     if (Math.abs(car.bright - sent.bright) > 40) m.bright.setTargetAtTime((sent.bright = car.bright), now, 0.05);
     if (Math.abs(car.rush - sent.rush) > 0.02) m.rush.setTargetAtTime(TYRES * (sent.rush = car.rush), now, 0.05);
-    const pan = panAt(-EAR.x, car.z - EAR.z, yaw, 1.5);
+    const pan = panAt(car.x - EAR.x, car.z - EAR.z, yaw, 1.5);
     if (Math.abs(pan - sent.pan) > 0.03) m.pan?.setTargetAtTime((sent.pan = pan), now, 0.05);
   }
 }
