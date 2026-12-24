@@ -1,25 +1,90 @@
+import type { Vec3 } from './math.ts';
 import type { Pose } from './pose.ts';
 import { clamp, lerp, smoothstep } from './math.ts';
+import { GARAGE } from '../sides.ts';
 
-/** Jump duration in seconds; the spec allows 0.5 to 0.8. */
-export const JUMP_DURATION = 0.65;
-/** How far the apex of the arc rises above the higher of the two poses. */
-export const JUMP_CLEARANCE = 0.8;
+/*
+ * The way onto the hood and back: two steps between the standing place and the front corner of the car, and a low hop
+ * between there and the hood. Both ways are the same one, seen from either end.
+ */
 
-/** Pose along the jump for progress 0..1: parabolic arc in height, eased position and view direction. */
-export function jumpPose(from: Pose, to: Pose, progress: number): Pose {
+export type JumpTo = 'hood' | 'standing';
+
+/** Seconds it takes with nobody in the way, and if one hurries to be past before somebody comes. */
+export const JUMP_TIME: Readonly<Record<JumpTo, number>> = { hood: 1.1, standing: 0.9 };
+export const JUMP_HURRY: Readonly<Record<JumpTo, number>> = { hood: 0.8, standing: 0.6 };
+/** The longest the player lets somebody pass (s). */
+export const JUMP_WAIT = 0.6;
+/** Where along the way that time is spent: before the car, a short step; on the hood, before going down (progress). */
+const SLOW: Readonly<Record<JumpTo, readonly [number, number]>> = { hood: [0.05, 0.33], standing: [0, 0.22] };
+
+/** Where the eyes are when the feet leave the ground, and the point the hop is bent towards: outside the board that is held before the nose. */
+const TAKE_OFF = { x: GARAGE * 1.22, y: 1.6, z: -2.62 };
+const BEND = { x: GARAGE * 0.78, z: -1.85 };
+/** Share of the length of the way that is walked, and of its time spent on getting going and on stopping. */
+const WALKED = 0.47;
+const RAMP = 0.16;
+/** The hop: how far the eyes rise above the line between its ends (m). The steps: how far they sink with each. */
+const HOP = 0.3;
+const TREAD = 0.025;
+
+/** Even speed with a soft start and end. */
+function evenly(t: number): number {
+  const c = 1 - RAMP;
+  if (t < RAMP) return (t * t) / (2 * RAMP * c);
+  if (t > 1 - RAMP) return 1 - ((1 - t) * (1 - t)) / (2 * RAMP * c);
+  return (t - RAMP / 2) / c;
+}
+
+/**
+ * Progress 0 to 1 of a jump that takes `duration` in all, `elapsed` seconds into it. What it takes longer than usual is
+ * spent before the way of the others is crossed; the hop is never slower.
+ */
+export function jumpProgress(to: JumpTo, elapsed: number, duration = JUMP_TIME[to]): number {
+  if (elapsed <= 0) return 0;
+  if (elapsed >= duration) return 1;
+  const usual = JUMP_TIME[to];
+  const extra = duration - usual;
+  if (extra <= 0) return elapsed / duration;
+  const [from, until] = SLOW[to];
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 30; i++) {
+    const p = (low + high) / 2;
+    if (usual * p + extra * smoothstep((p - from) / (until - from)) < elapsed) low = p;
+    else high = p;
+  }
+  return high;
+}
+
+/** How much of the way is behind the feet's leaving the ground, seen from beside the car: 0 on the ground, 1 on the hood. */
+export function onCar(to: JumpTo, progress: number): number {
+  const way = evenly(clamp(progress, 0, 1));
+  return smoothstep(((to === 'hood' ? way : 1 - way) - WALKED) / (1 - WALKED));
+}
+
+/** Pose along the jump for progress 0 to 1. `calm`: without the nod of the steps. */
+export function jumpPose(from: Pose, to: Pose, progress: number, calm = false): Pose {
   const t = clamp(progress, 0, 1);
+  // The hood is nearer to the middle of the car than anywhere beside it.
+  const up = to.position.z > from.position.z;
+  const [ground, hood] = up ? [from.position, to.position] : [to.position, from.position];
+  const way = up ? evenly(t) : 1 - evenly(t);
   const e = smoothstep(t);
-  const apex = Math.max(from.position.y, to.position.y) + JUMP_CLEARANCE;
-  const lift = apex - (from.position.y + to.position.y) / 2;
-  // The arc is a function of the raw progress so it is symmetric; position along the path is eased.
+  return { position: along(ground, hood, way, calm), yaw: lerp(from.yaw, to.yaw, e), pitch: lerp(from.pitch, to.pitch, e) };
+}
+
+function along(ground: Vec3, hood: Vec3, way: number, calm: boolean): Vec3 {
+  if (way <= WALKED) {
+    const k = way / WALKED;
+    // Down into the knees before the hop.
+    const y = lerp(ground.y, TAKE_OFF.y, smoothstep((k - 0.45) / 0.55));
+    return { x: lerp(ground.x, TAKE_OFF.x, k), y: y - (calm ? 0 : TREAD * Math.sin(2 * Math.PI * k) ** 2), z: lerp(ground.z, TAKE_OFF.z, k) };
+  }
+  const k = (way - WALKED) / (1 - WALKED);
+  const bent = (a: number, b: number, c: number) => (1 - k) * (1 - k) * a + 2 * k * (1 - k) * b + k * k * c;
   return {
-    position: {
-      x: lerp(from.position.x, to.position.x, e),
-      y: lerp(from.position.y, to.position.y, e) + 4 * lift * t * (1 - t),
-      z: lerp(from.position.z, to.position.z, e),
-    },
-    yaw: lerp(from.yaw, to.yaw, e),
-    pitch: lerp(from.pitch, to.pitch, e),
+    x: bent(TAKE_OFF.x, BEND.x, hood.x),
+    y: lerp(TAKE_OFF.y, hood.y, smoothstep(k)) + HOP * (4 * k * (1 - k)) ** 1.5,
+    z: bent(TAKE_OFF.z, BEND.z, hood.z),
   };
 }

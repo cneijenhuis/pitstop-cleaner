@@ -20,6 +20,8 @@ export interface RoundMoment {
   t: number;
   /** Seconds the crew works, from the moment the car stands still: they are done when `t` of 'stopped' reaches it. */
   stop: number;
+  /** Seed of the stop: what goes wrong for the crew comes from it (see `stopPlan`). 0 where not said. */
+  seed?: number;
   /** When the player began to hop off for the last time (s of 'stopped'), once they have. */
   off?: number;
   /** The player is on the car, or on the way onto it. */

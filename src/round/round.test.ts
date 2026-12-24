@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { JUMP_DURATION } from '../camera/jump.ts';
+import { JUMP_HURRY, JUMP_TIME, JUMP_WAIT } from '../camera/jump.ts';
+import { passing } from './passing.ts';
+import { stopPlan } from './stop-plan.ts';
 import { ARRIVE_TIME, LEAVE_TIME } from './phase.ts';
 import { CARD_GUARD, DEFAULT_STOP, PULL_OFF, Round, STUMBLE_TIME, parseStop } from './round.ts';
 
@@ -33,7 +35,7 @@ describe('round', () => {
   it('waits for the start, then the car arrives in four seconds and stands', () => {
     const { round, run } = setup();
     run(10);
-    expect(round.moment).toEqual({ phase: 'ready', t: 0, stop: 30 });
+    expect(round.moment).toEqual({ phase: 'ready', t: 0, stop: 30, seed: 7 });
     round.start();
     run(ARRIVE_TIME - DT);
     expect(round.phase).toBe('arriving');
@@ -48,12 +50,12 @@ describe('round', () => {
     for (let i = 0; i < 2; i++) {
       round.jump();
       expect(round.stance).toMatchObject({ at: 'jumping', to: 'hood' });
-      run(JUMP_DURATION);
+      run(JUMP_TIME.hood);
       expect(round.stance.at).toBe('hood');
       round.jump();
       expect(round.stance.at).toBe('hood');
       round.hopOff();
-      run(JUMP_DURATION);
+      run(JUMP_TIME.standing);
       expect(round.stance.at).toBe('standing');
     }
     expect(round.record).toBeNull();
@@ -71,7 +73,7 @@ describe('round', () => {
     run(4);
     expect(round.phase).toBe('leaving');
     expect(measure).toHaveBeenCalledTimes(1);
-    expect(round.record).toEqual({ coverage: 0.5, quality: 0.9, zoneCoverage: 0.6, restCoverage: 0.4, overrun: 0, stumbles: 0, hoodTime: expect.closeTo(5 - JUMP_DURATION, 1) });
+    expect(round.record).toEqual({ coverage: 0.5, quality: 0.9, zoneCoverage: 0.6, restCoverage: 0.4, overrun: 0, stumbles: 0, hoodTime: expect.closeTo(5 - JUMP_TIME.hood, 1) });
     round.jump();
     expect(round.stance.at).toBe('standing');
     run(LEAVE_TIME);
@@ -86,15 +88,42 @@ describe('round', () => {
     expect(round.phase).toBe('stopped');
     round.hopOff();
     until(() => round.phase === 'leaving');
-    expect(round.record?.overrun).toBeCloseTo(2 + JUMP_DURATION, 1);
+    expect(round.record?.overrun).toBeCloseTo(2 + JUMP_TIME.standing, 1);
     // A hop-off under way when the crew finishes counts too.
     const late = setup(10);
     late.arrive();
     late.round.jump();
-    late.run(10 - JUMP_DURATION / 2);
+    late.run(10 - JUMP_TIME.standing / 2);
     late.round.hopOff();
     late.until(() => late.round.phase === 'leaving');
-    expect(late.round.record?.overrun).toBeCloseTo(JUMP_DURATION / 2, 1);
+    expect(late.round.record?.overrun).toBeCloseTo(JUMP_TIME.standing / 2, 1);
+  });
+
+  it('lets somebody pass on the way, for which hopping off costs no overrun', () => {
+    // Hopping off later and later: the longest is the one that lets the carrier with the last old wheel pass.
+    let [longest, at] = [0, 0];
+    for (let t = 15; t < 28; t += 0.1) {
+      const time = passing(stopPlan(30, 7))('standing', t);
+      expect(time).toBeGreaterThanOrEqual(JUMP_HURRY.standing);
+      expect(time).toBeLessThanOrEqual(JUMP_TIME.standing + JUMP_WAIT + 1e-9);
+      if (time > longest) [longest, at] = [time, t];
+    }
+    expect(longest).toBeGreaterThan(JUMP_TIME.standing + 0.3);
+    const { round, arrive, run, until } = setup();
+    arrive();
+    round.jump();
+    run(at);
+    round.hopOff();
+    const { t } = round.moment;
+    let last = -1;
+    until(() => {
+      if (round.stance.at !== 'jumping') return true;
+      expect(round.stance.progress).toBeGreaterThan(last);
+      last = round.stance.progress;
+      return false;
+    });
+    expect(round.moment.t - t).toBeCloseTo(longest, 1);
+    expect(round.overrun).toBe(0);
   });
 
   it('allows a jump that lands after the crew is done, as overrun already, but none once it is done', () => {
@@ -103,12 +132,12 @@ describe('round', () => {
     run(10 - 0.2);
     round.jump();
     expect(round.stance.at).toBe('jumping');
-    run(JUMP_DURATION);
+    run(JUMP_TIME.hood);
     expect(round.stance.at).toBe('hood');
     expect(round.overrun).toBeGreaterThan(0.4);
     round.hopOff();
     until(() => round.phase === 'leaving');
-    expect(round.record?.overrun).toBeCloseTo(JUMP_DURATION - 0.2 + JUMP_DURATION, 1);
+    expect(round.record?.overrun).toBeCloseTo(JUMP_TIME.hood - 0.2 + JUMP_TIME.standing, 1);
   });
 
   it('takes the player off after 15 seconds of overrun and records exactly 15', () => {
@@ -209,7 +238,7 @@ describe('round', () => {
     expect(round.next(1)).toBe(false);
     run(2 * DT);
     expect(round.next(1)).toBe(true);
-    expect(round.moment).toEqual({ phase: 'ready', t: 0, stop: 10 });
+    expect(round.moment).toEqual({ phase: 'ready', t: 0, stop: 10, seed: 1 });
     expect(round.settings.seed).toBe(1);
     expect(round.record).toBeNull();
     expect(round.overrun).toBe(0);
@@ -222,7 +251,7 @@ describe('round', () => {
     round.jump();
     run(3);
     round.reset({ seed: 5, level: 'hard' });
-    expect(round.moment).toEqual({ phase: 'ready', t: 0, stop: 10 });
+    expect(round.moment).toEqual({ phase: 'ready', t: 0, stop: 10, seed: 5 });
     expect(round.settings).toMatchObject({ seed: 5, level: 'hard', stop: 10 });
     expect([round.hasJumped, round.record, round.stance]).toEqual([false, null, { at: 'standing', stumble: null }]);
   });

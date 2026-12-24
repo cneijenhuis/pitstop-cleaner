@@ -71,7 +71,7 @@ describe('scene wiring of the hands', () => {
     const [, dt, , , jumping] = step();
     expect(jumping).toBe(true);
     expect(dt).toBeCloseTo(1 / 60);
-    for (let i = 0; i < 60; i++) step();
+    for (let i = 0; i < 70; i++) step();
     expect(step()[4]).toBe(false);
   });
 
@@ -106,7 +106,7 @@ describe('scene wiring of the tools', () => {
     const { game, player, controls, steps, dirt } = start();
     game.resize({ width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 });
     player.tap();
-    steps(60);
+    steps(70);
     controls.mouse({ x: 195, y: 420 }, 2);
     steps(1);
     expect(game.tools.action).toBe('spray');
@@ -144,7 +144,7 @@ describe('scene wiring of the tools', () => {
     steps(1);
     expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), null, game.tools);
     player.tap();
-    steps(60);
+    steps(70);
     expect(seen.use).toHaveBeenLastCalledWith(expect.closeTo(1 / 60), 'spray', game.tools);
     controls.select('cloth');
     steps(1);
@@ -159,7 +159,7 @@ describe('scene wiring of the tools', () => {
     steps(1);
     player.tap();
     controls.press(2, { x: 140, y: 420 });
-    steps(60);
+    steps(70);
     controls.move(2, { x: 260, y: 420 });
     steps(1);
     expect(dirt()).toBe(before);
@@ -176,7 +176,7 @@ describe('scene wiring of the round', () => {
     const { game, player, controls, steps } = scene;
     game.resize(size);
     player.tap();
-    steps(60);
+    steps(70);
     controls.mouse({ x: 195, y: 420 }, 2);
     controls.mouse({ x: 195, y: 420 }, 0);
     steps(30);
@@ -321,7 +321,7 @@ describe('scene wiring of the screens', () => {
     const { game, player, controls, steps } = arrived();
     game.resize(size);
     player.tap();
-    steps(60);
+    steps(70);
     controls.select('cloth');
     controls.press(1, { x: 140, y: 420 });
     steps(1);
@@ -332,7 +332,7 @@ describe('scene wiring of the screens', () => {
     player.confirm();
     game.paused = false;
     controls.move(1, { x: 260, y: 420 });
-    steps(60);
+    steps(70);
     expect(game.tools.action).toBeNull();
     expect([...game.grid.dust]).toEqual(before);
     // Still on the hood: a new touch wipes.
@@ -346,7 +346,7 @@ describe('scene wiring of the screens', () => {
     game.resize(size);
     const fresh = [...game.grid.dust];
     player.tap();
-    steps(60);
+    steps(70);
     controls.press(1, { x: 140, y: 420 });
     controls.move(1, { x: 260, y: 420 });
     steps(1);
@@ -373,7 +373,7 @@ describe('the tool at the start of a stop', () => {
     const { game, player, controls, steps } = arrived();
     game.resize(size);
     player.tap();
-    steps(60);
+    steps(70);
     // The first tap on the glass sprays.
     controls.press(1, { x: 195, y: 420 });
     controls.lift(1);
@@ -381,9 +381,9 @@ describe('the tool at the start of a stop', () => {
     expect(game.tools.action).toBe('spray');
     controls.select('cloth');
     player.hopOff();
-    steps(60);
+    steps(70);
     player.tap();
-    steps(60);
+    steps(70);
     expect(game.activeTool).toBe('cloth');
     for (const again of [() => game.begin(game.seed, 'normal'), () => game.begin(game.seed + 1, 'hard'), () => game.idle()]) {
       controls.select('cloth');

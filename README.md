@@ -34,7 +34,8 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 
 1. "Play" in the menu: the car comes along the pit lane and turns into the box, which takes 4 seconds. You stand on
    the side of the garages, beside its front tyre.
-2. Once it stands, tap again to jump onto the nose. Trying while it still drives in makes you stumble, and you
+2. Once it stands, tap again: two steps up to the car and a low hop onto the nose. If a mechanic is just passing
+   there, it takes up to 0.6 s longer, so that nobody is run into. Trying while it still drives in makes you stumble, and you
    land one second later than you could have.
 3. The crew works for 30 seconds. No time is shown: the pit tells it, the car coming down and the fuel hose
    coming off near the end.
@@ -42,7 +43,9 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
    after 15 seconds of that the crew pulls you off. A jump just before the end is
    allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
 5. Two pairs change the wheels, one at the front, one at the rear: the gun mechanic takes the old wheel off, the
-   carrier puts the new one on, then they go round to the other side. Each gun mechanic raises a hand after the
+   carrier puts the new one on, then they jog round to the other side. In every stop one to four small things go
+   wrong, as its seed will have it: a gun does not catch, an old wheel sticks, a new one does not go on at once.
+   They are done a few seconds before the fuel is in. Each gun mechanic raises a hand after the
    second wheel. Then the car is let down, and the car controller, who watches them, lifts the board before the
    nose; while you are still on the car it stays down. The car turns out into the lane again and drives off, and
    the view turns after it, letting go of where you had looked. Drag during that and the view stays yours; with
@@ -144,7 +147,9 @@ for the departure. All of it steps back a little while a tool is used.
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
-  (what car, crew and sounds are told), `stop-plan.ts` (the timetable of a stop) and `way.ts` (the car's way in and out:
+  (what car, crew and sounds are told), `stop-plan.ts` (the timetable of a stop with its
+  mishaps, from length and seed: the one source for picture, sound and the player's way), `passing.ts` (how long a jump takes so
+  that the front pair can pass) and `way.ts` (the car's way in and out:
   the rear axle runs along a line, heading and steering follow, so that nothing slides). `src/score/`: points (`score.ts`) and the
   radio line (`radio.ts`). `src/ui/`: the hint and the results (`round-ui.ts`) with the picture of the glass
   (`glass-picture.ts`); the time left is not shown, only heard and seen in the box.

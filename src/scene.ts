@@ -92,7 +92,7 @@ export function createScene(
     quality: quality(grid),
     ...cleanedShares(before, grid, zone.inside),
   }));
-  const plan = stopPlan(round.settings.stop);
+  let plan = stopPlan(round.settings.stop, round.settings.seed);
   /** How high the car stands, now and one step earlier. */
   let lift = 0;
   let prevLift = 0;
@@ -105,9 +105,10 @@ export function createScene(
   /** The same pit box, ready again: a windscreen in the same grid and textures, the player beside the car. */
   function prepare(seed: number, level: Level): void {
     // The crew and wheels first see the last stop over, which clears away what a broken-off one left.
-    play.step(0, { phase: 'over', t: RUN_ON, stop: round.settings.stop });
+    play.step(0, { phase: 'over', t: RUN_ON, stop: round.settings.stop, seed: round.settings.seed });
     play.apply(1);
     round.reset({ seed, level });
+    plan = stopPlan(round.settings.stop, seed);
     const { bugs, grip } = LEVELS[level];
     soil(grid, seed, round.settings.dirtiness, bugs);
     copyDirt(grid, before);

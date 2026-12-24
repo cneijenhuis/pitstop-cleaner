@@ -1,6 +1,6 @@
 import { HOOD_BOB, STAND_BOB, bobOffset } from './bob.ts';
 import { framingDistance, project } from './framing.ts';
-import { jumpPose } from './jump.ts';
+import { jumpPose, onCar } from './jump.ts';
 import type { RoundPhase } from '../round/phase.ts';
 import type { Stance } from '../round/round.ts';
 import { stumbled } from './stumble.ts';
@@ -83,7 +83,7 @@ export class CameraController {
   private leaving = false;
   /** The player has turned the view himself while the car leaves: it is his from then on. */
   private taken = false;
-  /** No turn after the leaving car (reduced motion). */
+  /** No turn after the leaving car, and no nod with the steps up to it (reduced motion). */
   calm = false;
   private jumpFrom: Pose = standingPose();
   private jumpTo: Pose = standingPose();
@@ -208,10 +208,7 @@ export class CameraController {
     this.curr = this.compute();
     this.prevBoard = this.board;
     if (this.phase !== 'jumping') this.board = this.phase === 'hood' ? 1 : 0;
-    else {
-      const k = smoothstep(this.jumpT);
-      this.board = this.jumpTarget === 'hood' ? k : 1 - k;
-    }
+    else this.board = onCar(this.jumpTarget, this.jumpT);
   }
 
   /**
@@ -239,7 +236,7 @@ export class CameraController {
 
   /** Pose without head bob. */
   private basePose(): Pose {
-    if (this.phase === 'jumping') return jumpPose(this.jumpFrom, this.jumpTo, this.jumpT);
+    if (this.phase === 'jumping') return jumpPose(this.jumpFrom, this.jumpTo, this.jumpT, this.calm);
     if (this.phase === 'hood') return this.hood;
     const s = this.standing;
     return { position: s.position, yaw: s.yaw + this.look.yaw + this.lead, pitch: s.pitch + this.look.pitch };

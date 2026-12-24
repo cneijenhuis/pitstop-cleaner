@@ -1,3 +1,4 @@
+import { mulberry32 } from '../dirt/random.ts';
 import type { RoundMoment } from './phase.ts';
 
 /*
@@ -13,13 +14,20 @@ export interface Span {
 
 /** One wheel, in the order front left, front right, rear left, rear right (as seen by the driver). */
 export interface WheelPlan {
-  /** The air gun loosens the nut; then the gun mechanic pulls the old wheel off, and has rolled it aside at `aside`. */
+  /**
+   * The air gun loosens the nut; then the gun mechanic pulls at the old wheel, which breaks free at `free` (late if it
+   * sticks), and has rolled it aside at `aside`.
+   */
   loosen: Span;
   off: Span;
+  free: number;
   aside: number;
-  /** The tyre carrier puts the new wheel on; then the gun tightens the nut. */
+  /** The tyre carrier wiggles the new wheel onto the hub, where it sits at `seated`; then the gun tightens the nut. */
   on: Span;
+  seated: number;
   tighten: Span;
+  /** The gun was put on before, but did not catch. */
+  slips: { loosen: Span | null; tighten: Span | null };
   /** The carrier picks the old wheel up from there, and has laid it down on the side of the garages. */
   lifted: Span;
   laid: number;
@@ -42,6 +50,14 @@ export interface PairPlan {
   reel: Span;
 }
 
+export type MishapKind = 'loosen' | 'tighten' | 'off' | 'on';
+/** Something that goes wrong at wheel `wheel`, and the seconds it costs. */
+export interface Mishap {
+  wheel: number;
+  kind: MishapKind;
+  cost: number;
+}
+
 export interface StopPlan {
   /** The built-in air jacks lift the car, and let it down again. */
   up: Span;
@@ -49,6 +65,7 @@ export interface StopPlan {
   wheels: readonly WheelPlan[];
   /** The one at the front, the one at the rear. */
   pairs: readonly [PairPlan, PairPlan];
+  mishaps: readonly Mishap[];
   /** Fuel flows. */
   fuel: Span;
   /** The engine is started for the departure. */
@@ -63,60 +80,123 @@ export const LIFT = 0.09;
 /** How far the wheels hang down when the jacks lift the car (m). */
 export const DROOP = 0.03;
 
-/** The shortest stop in which two pairs can change four wheels without running (s). */
+/** The shortest stop in which two pairs can change four wheels (s). */
 export const SHORTEST = 20;
 
-/**
- * Moments of a wheel change that are both seen and heard (s): the old wheel breaks free this long after the start of
- * `off`; the new one is on the hub this long after the start of `on`.
- */
+/** Seconds from pulling at an old wheel until it breaks free, and of wiggling a new one onto its hub, if nothing goes wrong. */
 export const WHEEL_FREE = 0.45;
-export const WHEEL_SEATED = 0.4;
+export const WHEEL_WIGGLE = 0.5;
+/** How long a gun rattles on a nut without catching (s). */
+const SLIP = 0.3;
+/** What a mishap costs at least and at most (s). */
+export const MISHAP = [0.5, 1.5] as const;
 
-/** When the pairs start, and how what is left of a longer stop is shared out: at the first wheel, on the way, at the second. */
-const PAIRS = [
-  { first: 1, second: 0, start: 0.85, spare: [0.15, 0.55, 0.3] },
-  { first: 3, second: 2, start: 1, spare: [0.2, 0.55, 0.25] },
-] as const;
+/** Seconds the way round the car takes at a jog: with the gun, with a new wheel, and further, with an old one. */
+const ROUND = 2.5;
+const BRING = 3.05;
+const BACK = 3.3;
+/** Nobody is at a wheel before the car is up. */
+const PAIRS = [{ first: 1, second: 0, start: 0.85 }, { first: 3, second: 2, start: 1 }] as const;
+/** Both pairs are done this long before the end of a stop that is long enough, less what goes wrong; and at the latest (s). */
+const SPARE = [7.5, 8.6] as const;
+const LATEST = 2.45;
+/** The last old wheel is on the ground this long before the end (s). */
+const CLEAR = 0.35;
 
 const span = (from: number, length: number): Span => ({ from, to: from + length });
 
-/** One wheel whose change starts at `from`; the hub is bare for `spare` seconds longer than it has to be. */
-function change(from: number, spare: number, fetch: number, away: number): WheelPlan {
-  const loosen = span(from, 0.5);
-  const off = span(from + 0.6, 0.95);
-  const on = span(from + 2.65 + spare, 0.95);
-  const lifted = span(on.from + fetch, 0.6);
-  return { loosen, off, aside: off.to + 0.75, on, tighten: span(on.from + 1.5, 0.75), lifted, laid: lifted.to + away };
+type Costs = Record<MishapKind, number>;
+
+/** One wheel whose change starts at `from`. The carrier fetches the old one `fetch` after the new one sits, and is `away` seconds on the way with it. */
+function change(from: number, cost: Costs, fetch: number, away: number): WheelPlan {
+  const slip = (at: number, late: number) => (late > 0 ? span(at, SLIP) : null);
+  const loosen = span(from + cost.loosen, 0.55);
+  const pull = loosen.to + 0.12;
+  const free = pull + WHEEL_FREE + cost.off;
+  const off = { from: pull, to: free + 0.5 };
+  const seated = off.to + 1.1 + WHEEL_WIGGLE + cost.on;
+  const nut = seated + 1.05;
+  const lifted = span(seated + fetch, 0.55);
+  return {
+    loosen, off, free, aside: off.to + 0.75,
+    on: { from: off.to + 1.1, to: seated + 0.5 }, seated,
+    tighten: span(nut + cost.tighten, 0.75),
+    slips: { loosen: slip(from, cost.loosen), tighten: slip(nut, cost.tighten) },
+    lifted, laid: lifted.to + away,
+  };
 }
 
-/** The timetable for a stop of `stop` seconds (`SHORTEST` or more). Longer ones have longer pauses, not slower movements. */
-export function stopPlan(stop: number): StopPlan {
-  // With more time to spare they do not have to hurry round the car with a wheel.
-  const ease = Math.min(0.6, Math.max(0, stop - SHORTEST) * 0.1);
-  const left = Math.max(0, stop - SHORTEST - ease);
-  const wheels: WheelPlan[] = [];
-  const pair = ({ first, second, start, spare: [here, way, there] }: (typeof PAIRS)[number]): PairPlan => {
-    const a = (wheels[first] = change(start, here * left, 2.15, 1.05 + ease / 2));
-    const b = (wheels[second] = change(a.on.from + 5.8 + way * left, 0.2 + there * left, 2.35, 3.96 + ease));
-    const bring = { from: b.on.from - 3.5 - ease, to: b.on.from };
-    return {
-      first,
-      second,
-      round: { from: b.loosen.from - 3.25, to: b.loosen.from - 0.2 },
+/** A pair at its two wheels, one after the other; `wait`: what it stands by for at the finished first one. */
+function work(which: 0 | 1, start: number, wait: number, mishaps: readonly Mishap[]): { a: WheelPlan; b: WheelPlan; pair: PairPlan } {
+  const { first, second } = PAIRS[which];
+  const cost = (wheel: number): Costs => {
+    const all: Costs = { loosen: 0, tighten: 0, off: 0, on: 0 };
+    for (const m of mishaps) if (m.wheel === wheel) all[m.kind] = m.cost;
+    return all;
+  };
+  const a = change(start, cost(first), 1.8, 1.05);
+  const plain = change(0, { loosen: 0, tighten: 0, off: 0, on: 0 }, 0, 0).on.from;
+  // Neither before he has done the first wheel, nor so early that the new one is not there in time.
+  const go = Math.max(a.tighten.to + 0.35, a.laid + 1.45 + BRING - plain - ROUND - 0.12) + wait;
+  const b = change(go + ROUND + 0.12, cost(second), 1.75, BACK + 0.45);
+  const bring = { from: b.on.from - BRING, to: b.on.from };
+  return {
+    a, b,
+    pair: {
+      first, second,
+      round: span(go, ROUND),
       pick: { from: bring.from - 0.6, to: bring.from },
       bring,
-      back: { from: b.lifted.to, to: b.laid - 0.55 },
+      back: { from: b.lifted.to, to: b.laid - 0.45 },
       hand: span(b.tighten.to + 0.05, 1),
-      reel: span(b.tighten.to + 0.3, 2.4),
-    };
+      reel: span(b.tighten.to + 0.3, 2),
+    },
   };
-  const pairs = [pair(PAIRS[0]), pair(PAIRS[1])] as const;
+}
+
+/**
+ * The timetable for a stop of `stop` seconds (`SHORTEST` or more), in which one to four small things go wrong, as
+ * `seed` will have it. Refuelling takes longest: the pairs are done before, and in longer stops they begin the second
+ * side later. They never work slower.
+ */
+export function stopPlan(stop: number, seed = 0): StopPlan {
+  const random = mulberry32((seed ^ 0x5bd1e995) >>> 0);
+  const between = (a: number, b: number) => a + (b - a) * random();
+  const shares = PAIRS.map(({ start }, which) => {
+    const done = stop - between(...SPARE) + 0.3 * which;
+    const spare = Math.max(0, done - work(which as 0 | 1, start, 0, []).b.tighten.to);
+    // First the car has to stand on its jacks; a little of it is taken easy there.
+    const early = Math.min(between(1, 2.4), spare * 0.35);
+    return { start: start + early, wait: spare - early };
+  });
+  const mishaps: Mishap[] = [];
+  const planned = (which: 0 | 1) => {
+    const own = mishaps.filter((m) => m.wheel === PAIRS[which].first || m.wheel === PAIRS[which].second);
+    const { start, wait } = shares[which]!;
+    let done = work(which, start, wait, own);
+    // What it has lost it makes up for by not standing by.
+    const late = Math.max(done.b.tighten.to - (stop - LATEST), done.b.laid - (stop - CLEAR), 0);
+    if (late > 0) done = work(which, start, Math.max(0, wait - late), own);
+    return { ...done, fits: done.b.tighten.to <= stop - LATEST + 1e-9 && done.b.laid <= stop - CLEAR + 1e-9 };
+  };
+  const draw = random();
+  const count = draw < 0.25 ? 1 : draw < 0.62 ? 2 : draw < 0.88 ? 3 : 4;
+  for (let tries = 0; mishaps.length < count && (tries < 24 || (!mishaps.length && tries < 200)); tries++) {
+    const wheel = Math.floor(random() * 4);
+    const kind = (['loosen', 'tighten', 'off', 'on', 'on'] as const)[Math.floor(random() * 5)]!;
+    // In the shortest stops there is only room for little ones.
+    const cost = tries < 12 ? between(...MISHAP) : MISHAP[0];
+    if (mishaps.some((m) => m.wheel === wheel && m.kind === kind)) continue;
+    mishaps.push({ wheel, kind, cost });
+    if (!planned(wheel === 1 || wheel === 0 ? 0 : 1).fits) mishaps.pop();
+  }
+  const [front, rear] = [planned(0), planned(1)];
   return {
     up: span(0.25, 0.6),
     down: span(stop - 1.3, 0.7),
-    wheels,
-    pairs,
+    wheels: [front.b, front.a, rear.b, rear.a],
+    pairs: [front.pair, rear.pair],
+    mishaps,
     fuel: { from: 1.5, to: stop - 2.6 },
     ignition: stop - 0.3,
     done: stop,
