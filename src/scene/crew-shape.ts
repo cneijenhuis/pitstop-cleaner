@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { BELLY, CHEST, ELBOW_MID, FINGERS, FOOT, FOREARM, HEAD, HIP_MID, JOINT, KNEE_MID, PALM, PELVIS, SHIN, SHOULDER_MID, THIGH, TIPS, TOES, UPPER_ARM } from './crew-body.ts';
-import { AREA, HEAD_Y, LIMB_Y, SHEET_H, SHEET_W, TORSO_Y } from './crew-kit.ts';
+import { AREA, CAPE_Y, HEAD_Y, LIMB_Y, SHEET_H, SHEET_W, TORSO_Y } from './crew-kit.ts';
 import type { Area, Kit } from './crew-kit.ts';
 import { box, colored, limb } from './geo.ts';
 
@@ -64,6 +64,17 @@ export class Shape {
     this.part(g, 0);
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) this.si[(first + i) * 4] = boneOf(p.getY(i));
+  }
+
+  /** Like `part`, but every vertex follows several bones, by where it is. It throws no shadow. */
+  sheet(g: BufferGeometry, follow: (x: number, z: number) => Weights): void {
+    const first = this.p.length / 3;
+    this.part(g, 0, false);
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) follow(p.getX(i), p.getZ(i)).forEach(([bone, weight], k) => {
+      this.si[(first + i) * 4 + k] = bone;
+      this.sw[(first + i) * 4 + k] = weight;
+    });
   }
 
   /**
@@ -183,6 +194,8 @@ export interface Person {
   tint?: number;
   /** Wears a lighter vest. */
   vest?: boolean;
+  /** Light shoulders over the overalls: the one who cleans the windscreen. */
+  cape?: boolean;
 }
 
 type Row = readonly [y: number, w: number, f: number, b: number, z?: number];
@@ -194,6 +207,9 @@ const TORSO: readonly Row[] = [
   [1.04, 0.17, 0.126, 0.126], [1.025, 0.183, 0.133, 0.14], [0.97, 0.194, 0.13, 0.158], [0.9, 0.196, 0.126, 0.16], [0.845, 0.168, 0.11, 0.135], [0.81, 0.09, 0.07, 0.08],
 ];
 const VEST: readonly Row[] = [[1.42, 0.2, 0.115, 0.13, -0.01], [1.4, 0.216, 0.138, 0.146, -0.008], [1.32, 0.218, 0.152, 0.153], [1.25, 0.208, 0.147, 0.148], [1.19, 0.202, 0.146, 0.142], [1.15, 0.2, 0.15, 0.144], [1.14, 0.18, 0.13, 0.13]];
+/** The light shoulders: over the collar bones and blades, and over the upper arms. */
+const CAPE: readonly Row[] = [[1.512, 0.086, 0.079, 0.089, -0.002], [1.497, 0.124, 0.09, 0.106, -0.006], [1.476, 0.176, 0.106, 0.124, -0.01], [1.436, 0.214, 0.126, 0.14, -0.01], [1.385, 0.217, 0.143, 0.149, -0.006], [1.335, 0.217, 0.151, 0.153], [1.328, 0.2, 0.13, 0.135]];
+const CAPE_ARM: readonly Row[] = [[1.468, 0.032, 0.04, 0.042], [1.454, 0.054, 0.064, 0.066], [1.42, 0.072, 0.082, 0.084], [1.37, 0.08, 0.091, 0.093], [1.32, 0.08, 0.088, 0.089], [1.275, 0.077, 0.085, 0.084], [1.268, 0.066, 0.074, 0.074]];
 const HEM: readonly Row[] = [[1.16, 0.188, 0.138, 0.132], [1.115, 0.2, 0.153, 0.148], [1.05, 0.197, 0.15, 0.16], [0.985, 0.204, 0.146, 0.172], [0.955, 0.202, 0.143, 0.172], [0.95, 0.18, 0.12, 0.145]];
 const LEG: readonly Row[] = [
   [1.0, 0.06, 0.06, 0.08], [0.95, 0.094, 0.108, 0.125], [0.88, 0.108, 0.122, 0.138], [0.8, 0.11, 0.12, 0.128], [0.71, 0.102, 0.113, 0.114], [0.64, 0.095, 0.104, 0.108], [0.585, 0.093, 0.104, 0.098],
@@ -233,6 +249,7 @@ export function addBody(shape: Shape, base: number, person: Person): void {
   shape.tube(stack(TORSO, 0, 0, broad), 20, blend(at([HEAD, CHEST, BELLY, PELVIS]), [[1.57, 1.5], [1.33, 1.15], [1.13, 1.01]]), area('torso'), TORSO_Y, { n: 2.35, swell: loose(base, 0.008) });
   // A vest in the car controller's grey over the overalls, to tell him from others who stand close.
   if (person.vest) shape.tube(stack(VEST, 0, 0, broad), 20, blend(at([HEAD, CHEST, BELLY, PELVIS]), [[1.57, 1.5], [1.33, 1.15], [1.13, 1.01]]), [AREA.kitWidth, AREA.torso[1], AREA.torso[2], AREA.torso[3]], TORSO_Y, { n: 2.35, swell: loose(base, 0.008), skip: 0 });
+  if (person.cape) shape.tube(stack(CAPE, 0, 0, broad), 20, blend(at([HEAD, CHEST, BELLY]), [[1.57, 1.5], [1.33, 1.15]]), AREA.cape, CAPE_Y, { n: 2.35, swell: loose(base, 0.008), skip: 0, open: true });
   // A jacket's hem hangs over the belt.
   if (kit === 3) shape.tube(stack(HEM, 0, 0, broad), 20, blend(at([CHEST, BELLY, PELVIS]), [[1.33, 1.15], [1.13, 0.98]]), AREA.plain, TORSO_Y, { n: 2.35, swell: loose(base, 0.02), skip: 0, tint: 0x1a656b });
   // Neck: a hood of dark cloth between collar and helmet.
@@ -242,6 +259,7 @@ export function addBody(shape: Shape, base: number, person: Person): void {
     const flip = side === 1;
     const [ax, az] = [s * J.shoulder[0], J.shoulder[2]];
     shape.tube(stack(ARM, ax, az, broad), 12, blend(at([CHEST, SHOULDER_MID + side, UPPER_ARM + side, ELBOW_MID + side, FOREARM + side]), [[1.55, 1.43], [1.4, 1.31], [1.185, 1.125], [1.135, 1.075]]), area('arm'), LIMB_Y.arm, { flip, swell: loose(base + 2 + side, 0.022) });
+    if (person.cape) shape.tube(stack(CAPE_ARM, ax, az, broad), 12, blend(at([CHEST, SHOULDER_MID + side, UPPER_ARM + side, ELBOW_MID + side]), [[1.55, 1.43], [1.4, 1.31], [1.185, 1.125]]), AREA.cape, CAPE_Y, { flip, swell: loose(base + 2 + side, 0.022), skip: 0 });
     addHand(shape, base, side);
     const lx = s * J.hipX;
     shape.tube(stack(LEG, lx, 0, broad), 14, blend(at([PELVIS, HIP_MID + side, THIGH + side, KNEE_MID + side, SHIN + side]), [[1.0, 0.95], [0.93, 0.82], [0.57, 0.51], [0.51, 0.45]]), area('leg'), LIMB_Y.leg, { flip, swell: loose(base + 5 + side * 2, 0.02) });
