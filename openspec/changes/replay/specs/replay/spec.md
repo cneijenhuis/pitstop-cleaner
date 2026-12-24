@@ -14,7 +14,7 @@ Every stop SHALL be recorded from the car's arrival until it has left: what the 
 - **THEN** the pause is not part of the replay
 
 ### Requirement: Cut
-A replay SHALL last 20 to 30 seconds. It SHALL always show the car pulling in and stopping, the jump onto the hood, at least three parts of the cleaning, at least one part of the tyre change, the hop off and the car leaving. Time SHALL run at its real speed within a shot and SHALL only jump forward, and only at a cut. Moments that tell more SHALL be preferred: a stumble, an overrun, much spraying or wiping.
+A replay SHALL last 20 to 30 seconds. It SHALL always show the car pulling in and stopping, the jump onto the hood, at least three parts of the cleaning where the time on the car allows it, at least one part of the tyre change, the hop off and the car leaving. Time SHALL run at its real speed within a shot and SHALL only jump forward, and only at a cut. Moments that tell more SHALL be preferred: a stumble, an overrun, much spraying or wiping.
 
 #### Scenario: Usual stop
 - **WHEN** a stop of 30 seconds is replayed

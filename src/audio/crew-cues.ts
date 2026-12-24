@@ -2,12 +2,13 @@
  * What car and crew are heard doing in a stop, from the same timetable as the picture: single sounds at a
  * time and sounds that last over a stretch. Times in seconds from the moment the car stands still. Pure.
  */
-import { touchdown, WHEEL_FREE, WHEEL_SEATED } from '../round/stop-plan.ts';
+import { WHEEL_FREE, WHEEL_WIGGLE, touchdown } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { GARAGE } from '../sides.ts';
 
 export type Shot = 'clunk' | 'thud' | 'knock' | 'starter';
-export type Lasting = 'liftUp' | 'liftDown' | 'gun' | 'fuel';
+/** slip: a gun that rattles on the nut without catching. */
+export type Lasting = 'liftUp' | 'liftDown' | 'gun' | 'slip' | 'fuel';
 
 /** A place by the car: metres towards +x and +z of its middle. */
 export interface Place {
@@ -64,10 +65,15 @@ export function crewCues(plan: StopPlan): { shots: ShotCue[]; lasting: LastingCu
     const rate = GUN_RATES[i]!;
     last(wheel.loosen, 'gun', place, rate);
     // Pulled off the hub, set down beside it, the new one on, and the old one laid down at the garage.
-    shot(wheel.off.from + WHEEL_FREE, 'knock', 0.6, place, rate * 1.15);
+    shot(wheel.free, 'knock', 0.6, place, rate * 1.15);
     shot(wheel.off.to, 'knock', 0.8, place, rate * 0.8);
-    shot(wheel.on.from + WHEEL_SEATED, 'knock', 0.9, place, rate);
+    shot(wheel.seated, 'knock', 0.9, place, rate);
     last(wheel.tighten, 'gun', place, rate);
+    for (const slip of [wheel.slips.loosen, wheel.slips.tighten]) if (slip) last(slip, 'slip', place, rate);
+    // An old wheel that sticks knocks on the hub as it is rocked, and a new one that will not go on hits it twice.
+    if (wheel.free - wheel.off.from > WHEEL_FREE + 0.01) for (let at = wheel.off.from + 0.47; at < wheel.free - 0.1; at += 0.33) shot(at, 'knock', 0.45, place, rate * 0.62);
+    const askew = wheel.seated - wheel.on.from;
+    if (askew > WHEEL_WIGGLE + 0.01) for (const k of [0.17, 0.66]) shot(wheel.on.from + k * askew, 'knock', 0.65, place, rate * 0.62);
     shot(wheel.laid, 'knock', 0.7, { x: GARAGE * 2.7, z: place.z }, rate * 0.75);
   });
   last(plan.fuel, 'fuel', FUEL_AT);

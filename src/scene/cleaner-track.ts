@@ -3,14 +3,11 @@ import { HOP_OFF, JUMP } from '../replay/recording.ts';
 import type { Recording } from '../replay/recording.ts';
 import { stepsOf } from '../replay/player.ts';
 import { STEP } from '../engine/loop.ts';
-import { JUMP_DURATION } from '../camera/jump.ts';
+import { JUMP_TIME, wayAlong } from '../camera/jump.ts';
 import { Round } from '../round/round.ts';
 import { LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
-import { stopPlan } from '../round/stop-plan.ts';
 import { STAND_POSITION } from '../camera/pose.ts';
-import { carrierKeys, gunnerKeys } from './crew-plan.ts';
-import { walkRoot } from './crew-walk.ts';
 import { SQUIRT_TIME } from '../tools/values.ts';
 
 /*
@@ -19,33 +16,26 @@ import { SQUIRT_TIME } from '../tools/values.ts';
  * early enough, stays within a person's speed, and any moment can be asked for in any order. Pure.
  */
 
-/** The way onto the hood in seconds of the jump: he stands until `STAND` and kneels from `KNEEL` on. */
-export const STAND = -0.5;
-export const KNEEL = 0.75;
-/** He goes off this much faster than he came. */
-const OFF_PACE = 1.05;
+/** The way onto the hood, 0 to 1 as `wayAlong` has it for the player's eyes: he stands at `STAND` and kneels at `KNEEL`. */
+export const STAND = 0;
+export const KNEEL = 1;
 
-/** Where his hip is on the way, at these seconds: the ends are where he stands and where he kneels. */
+/** Where his hip is on the way: the ends are where he stands and where he kneels. */
 export const WAY = [
   [STAND, STAND_POSITION.x, STAND_POSITION.z],
-  [-0.24, 1.58, -3.6],
-  [0.08, 1.3, -3.0],
-  [0.3, 0.99, -2.44],
-  [0.45, 0.56, -2.14],
-  [0.6, 0.15, -1.88],
+  [0.2, 1.48, -3.38],
+  [0.42, 1.27, -2.82],
+  [0.56, 1.06, -2.46],
+  [0.7, 0.74, -2.2],
+  [0.85, 0.33, -1.94],
   [KNEEL, 0, -1.66],
 ] as const;
-/** He may go this much earlier or later than the player did, to let one of the crew pass before the nose (s). */
-const GIVE = 0.6;
-/** So far from his hip whoever passes should be, and what he carries before him (m). */
-const ROOM = 0.95;
-const AHEAD = 0.42;
 
 /** Hands, over the glass (mm in a step), and to and from it (s). */
-const HAND_STEP = 60;
+const HAND_STEP = 80;
 const REACH_TIME = 0.42;
-/** When the hands begin to reach for the glass in a jump, and can be there (s). */
-const LANDED = [0.36, 0.72] as const;
+/** Where on the way the hands begin to reach for the glass, and can be there. */
+const LANDED = [0.62, 0.97] as const;
 /** A pause between two strokes, or two squirts, for which the hand stays there (s). */
 const STAY = { cloth: 0.7, bottle: 1.4 } as const;
 /** He looks up and straightens when there has been nothing to do for so long, and there will not be (s). */
@@ -171,6 +161,7 @@ export interface CleanerTrack {
   /** Steps of the replay, the car driving on included. */
   readonly steps: number;
   readonly stop: number;
+  readonly seed: number;
   /** Steps in which the car stood still, a stumble began (or -1), and the car left. */
   readonly stopped: number;
   readonly stumbled: number;
@@ -185,53 +176,17 @@ export interface CleanerTrack {
 
 export const newNow = (): Now => ({ ...(Object.fromEntries(NAMES.map((n) => [n, 0])) as Record<Name, number>), squirt: 99, wetX: 0, wetY: 0 });
 
-/** How far he is on his way, `t` seconds after a jump or a hop began. */
-const wayAt = (on: boolean, t: number) => (on ? Math.min(KNEEL, Math.max(STAND, t)) : Math.max(STAND, KNEEL - Math.max(0, t + 0.08) * OFF_PACE));
-
-/** Moves each jump and hop a little if the front pair would run into him: they cross his way with a wheel in hand. */
-function yieldWay(recording: Recording, leaps: { at: number; on: boolean }[], stopped: number, left: number): void {
-  if (!leaps.length) return;
-  const plan = stopPlan(recording.settings.stop);
-  const walks = [gunnerKeys(0, plan), carrierKeys(0, plan)].flatMap((keys) => keys.flatMap(({ t, walk }) => (walk ? [{ from: t - walk.time, to: t, walk }] : [])));
-  const root = { x: 0, z: 0, yaw: 0 };
-  const works = (i: number) => recording.action(i) !== null;
-  const room = (at: number, on: boolean) => {
-    let least = ROOM;
-    for (let t = on ? STAND : 0; t < 1; t += 0.05) {
-      const way = wayAt(on, t);
-      let k = 0;
-      while (k < WAY.length - 2 && way > WAY[k + 1]![0]) k++;
-      const [[a, ax, az], [b, bx, bz]] = [WAY[k]!, WAY[k + 1]!];
-      const u = (way - a) / (b - a);
-      const time = (at - stopped) * STEP + t;
-      for (const w of walks) {
-        if (time < w.from || time > w.to) continue;
-        walkRoot(w.walk, time - w.from, root);
-        const [dx, dz] = [ax + (bx - ax) * u - root.x, az + (bz - az) * u - root.z];
-        // To the line from him to the wheel before him.
-        const [fx, fz] = [Math.sin(root.yaw), Math.cos(root.yaw)];
-        const along = Math.min(AHEAD, Math.max(0, dx * fx + dz * fz));
-        least = Math.min(least, Math.hypot(dx - along * fx, dz - along * fz));
-      }
-    }
-    return least;
-  };
-  leaps.forEach((leap, k) => {
-    const { at, on } = leap;
-    let [early, late] = [Math.max(at - GIVE / STEP, on ? stopped : 0), Math.min(at + GIVE / STEP, left - 0.5 / STEP)];
-    if (k) early = Math.max(early, leaps[k - 1]!.at + 1 / STEP);
-    if (leaps[k + 1]) late = Math.min(late, leaps[k + 1]!.at - 1 / STEP);
-    // The hands are at work until just before, or just after.
-    for (let i = Math.floor(at); !on && i > early; i--) if (i < recording.steps && works(i)) early = i;
-    for (let i = Math.ceil(at); on && i < late + KNEEL / STEP; i++) if (i < recording.steps && works(i)) late = i - KNEEL / STEP;
-    let best = { at, room: room(at, on) };
-    for (let by = 3; by * STEP <= GIVE; by += 3) for (const to of [at - by, at + by]) {
-      if (best.room >= ROOM || to < early || to > late) continue;
-      const free = room(to, on);
-      if (free > best.room + 0.02) best = { at: to, room: free };
-    }
-    leap.at = best.at;
-  });
+/** A jump or a hop: when it begins (steps), whether it is one onto the hood, and how long it takes (s). */
+interface Leap {
+  at: number;
+  on: boolean;
+  duration: number;
+}
+/** How far he is on his way, `t` seconds after a leap began. What the player waits to let somebody pass, he stands still. */
+function wayAt({ on, duration }: Leap, t: number): number {
+  const to = on ? 'hood' : 'standing';
+  const usual = Math.min(duration, JUMP_TIME[to]);
+  return wayAlong(to, (t - (duration - usual)) / usual);
 }
 
 export function cleanerTrack(recording: Recording): CleanerTrack {
@@ -242,7 +197,7 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
   const round = new Round(recording.settings, () => ({ coverage: 0, quality: 0, zoneCoverage: 0, restCoverage: 0 }));
   round.start();
   let [stopped, stumbled, left] = [-1, -1, n];
-  const leaps: { at: number; on: boolean }[] = [];
+  const leaps: Leap[] = [];
   let was = 'standing';
   for (let i = 0; i < n; i++) {
     const events = i < recording.steps ? recording.events(i) : 0;
@@ -254,24 +209,22 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
     if (left === n && round.phase === 'leaving') left = i;
     if (stumbled < 0 && s.at === 'standing' && s.stumble !== null) stumbled = i;
     const now = s.at === 'jumping' ? `to ${s.to}` : s.at;
-    if (s.at === 'jumping' && now !== was) leaps.push({ at: i - (s.progress * JUMP_DURATION) / STEP, on: s.to === 'hood' });
+    if (s.at === 'jumping' && now !== was) leaps.push({ at: i - 1, on: s.to === 'hood', duration: JUMP_TIME[s.to] });
+    // Once he is there it is known how long it took.
+    if (s.at !== 'jumping' && was.startsWith('to ')) leaps.at(-1)!.duration = (i - leaps.at(-1)!.at) * STEP;
     was = now;
   }
 
-  yieldWay(recording, leaps, stopped, left);
-  // The way onto the hood and back.
+  // The way onto the hood and back, with a softer start and end than the eyes of the player have.
   v.way.fill(STAND);
-  leaps.forEach(({ at, on }, k) => {
+  leaps.forEach((leap, k) => {
     const end = leaps[k + 1]?.at ?? n;
-    const begin = Math.max(0, Math.floor(at + (on ? STAND : -0.08) / STEP));
-    for (let i = begin; i < Math.max(end, begin); i++) {
-      const t = (i - at) * STEP;
-      v.way[i] = wayAt(on, t);
-      v.off[i] = on ? 0 : 1;
+    for (let i = leap.at; i < end; i++) {
+      v.way[i] = wayAt(leap, (i - leap.at) * STEP);
+      v.off[i] = leap.on ? 0 : 1;
     }
   });
-  limit(v.way, 1.3 * STEP);
-  average(v.way, 2);
+  for (let k = 0; k < 2; k++) average(v.way, 4);
   limit(v.off, STEP / 0.2);
 
   // The turns of either hand.
@@ -303,11 +256,12 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
   average(v.clothY, 1);
   limitWay(v.bottleX, v.bottleY, HAND_STEP);
   // Not before he has landed, and no longer once he hops off.
-  leaps.forEach(({ at: when, on }, k) => {
+  leaps.forEach((leap, k) => {
     const end = leaps[k + 1]?.at ?? n;
-    for (let i = k ? Math.floor(when) : 0; i < end; i++) {
-      const t = (i - when) * STEP;
-      const ready = on ? linear(LANDED[0], LANDED[1], t) : Math.max(0, 1 - t / 0.3);
+    // He may be on his way off already by the time the eyes of the player are not.
+    const gone = leap.at + (leap.duration - Math.min(leap.duration, JUMP_TIME.standing)) / STEP;
+    for (let i = k ? leap.at : 0; i < end; i++) {
+      const ready = leap.on ? linear(LANDED[0], LANDED[1], v.way[i]!) : Math.max(0, 1 - Math.max(0, (i - gone) * STEP) / 0.3);
       v.cloth[i] = Math.min(v.cloth[i]!, ready);
       v.bottle[i] = Math.min(v.bottle[i]!, ready);
     }
@@ -367,7 +321,7 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
   const knee = [wants(0, 0), wants(0, 1)];
   let moving: { side: 0 | 1; from: number; to: number; since: number } | null = null;
   for (let i = 0; i < n; i++) {
-    const down = v.way[i]! > KNEEL - 0.02;
+    const down = v.way[i]! > KNEEL - 0.01;
     if (!down) {
       moving = null;
       knee[0] = wants(i, 0);
@@ -395,6 +349,7 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
   return {
     steps: n,
     stop: recording.settings.stop,
+    seed: recording.settings.seed,
     stopped,
     stumbled,
     left,
@@ -424,6 +379,7 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
       out.t = (s - b + (a === 'arriving' ? 1 : 0)) * STEP;
       if (a === 'leaving' && out.t >= LEAVE_TIME) [out.phase, out.t] = ['over', out.t - LEAVE_TIME];
       out.stop = recording.settings.stop;
+      out.seed = recording.settings.seed;
       return out;
     },
   };

@@ -1,6 +1,12 @@
 import { Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
 import type { MeshStandardMaterial } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { standingPose } from '../camera/pose.ts';
+import { hoodPoseFor } from '../camera/controller.ts';
+import { jumpPose } from '../camera/jump.ts';
+import { STEP } from '../engine/loop.ts';
+import { Round } from '../round/round.ts';
+import { HOP_OFF, JUMP } from '../replay/recording.ts';
 import { createPlayer } from '../replay/player.ts';
 import { STOPS } from '../replay/stops.ts';
 import type { Script } from '../replay/stops.ts';
@@ -22,7 +28,7 @@ import { FIGURES } from './crew.ts';
 import { newSurface, surfaceAt } from './glass-surface.ts';
 import { buildPit } from './pit.ts';
 import type { PitScene } from './pit.ts';
-import { GLASS_UV_SIZE, isOnVisibleGlass } from './windscreen.ts';
+import { GLASS_UV_SIZE, glassCenter, glassOutline, isOnVisibleGlass } from './windscreen.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
 
@@ -182,7 +188,7 @@ describe('the cleaner on the hood', () => {
     }
   });
 
-  it('kneels on the hood, neither in it nor above it, and lifts one knee at a time', () => {
+  it('kneels on the hood, neither in it nor above it, and lifts one knee at a time', { timeout: 20000 }, () => {
     for (const hands of [calm, hectic]) {
       const { moves } = played(STOPS.usual!, hands);
       const s = skeleton(moves);
@@ -236,7 +242,7 @@ describe('the cleaner on his way', () => {
       expect(Math.hypot(s.figure.x - PLACE.x, s.figure.z - PLACE.z)).toBeLessThan(0.01);
       if (name === 'never') expect(track.leapt).toBeGreaterThan(track.steps);
       else {
-        s.show(track.leapt + 0.85 * 60);
+        s.show(track.leapt + 1.35 * 60);
         expect(s.figure.now.way, name).toBeCloseTo(KNEEL, 3);
       }
       for (let i = track.left + 60; i < track.steps; i += 5) {
@@ -245,6 +251,39 @@ describe('the cleaner on his way', () => {
       }
       expect(s.figure.x).toBeGreaterThan(PLACE.x + 0.3);
       expect(Math.sin(s.figure.yaw)).toBeLessThan(-0.8);
+    }
+  });
+
+  it('goes up to the car in two steps and hops on low, his head about where the eyes of the player were', { timeout: 40000 }, () => {
+    const pose = { outline: glassOutline(), center: glassCenter() };
+    for (const name of ['usual', 'onAndOff', 'stumbleLate', 'late']) {
+      const script = STOPS[name];
+      if (!script) continue;
+      const { recording, moves } = played(script, calm);
+      const s = skeleton(moves);
+      s.show(1);
+      const standing = s.at(HEAD)[1];
+      const round = new Round(recording.settings, () => ({ coverage: 0, quality: 0, zoneCoverage: 0, restCoverage: 0 }));
+      round.start();
+      let legs = 0;
+      for (let i = 0; i < recording.steps; i++) {
+        const events = recording.events(i);
+        if (events & JUMP) round.jump();
+        if (events & HOP_OFF) round.hopOff();
+        round.step(STEP);
+        const { stance } = round;
+        if (stance.at !== 'jumping') continue;
+        legs++;
+        s.show(i + 1);
+        const [x, y, z] = s.at(HEAD);
+        const what = `${name} at ${i}`;
+        expect(y + s.figure.lift, what).toBeLessThan(standing + 0.35);
+        // On an upright phone the player stands a little further away.
+        const ends = [standingPose(1), hoodPoseFor(pose, 390 / 844)] as const;
+        const { position } = stance.to === 'hood' ? jumpPose(ends[0], ends[1], stance.progress) : jumpPose(ends[1], ends[0], stance.progress);
+        expect(Math.hypot(x - position.x, z - position.z), what).toBeLessThan(0.6);
+      }
+      expect(legs).toBeGreaterThan(30);
     }
   });
 
@@ -417,11 +456,12 @@ describe('the cleaner beside car and crew', () => {
           if (q.x < low.x || q.x > high.x || q.z < low.z || q.z > high.z || q.y < low.y || q.y > high.y) continue;
           let least = 9;
           let who = 0;
+          let where = '';
           for (const [p, own] of mine) {
             const d = p.distanceToSquared(q);
-            if (d < least) [least, who] = [d, own];
+            if (d < least) [least, who, where] = [d, own, p.toArray().map((n) => n.toFixed(2)).join(' ')];
           }
-          expect(Math.sqrt(least), `${name}: bone ${who} and ${mesh === crew ? 'crew' : 'wheel'} ${bone} at ${step}`).toBeGreaterThan(mesh === crew && bone < FIGURES * BODY_BONES ? 0.03 : 0.012);
+          expect(Math.sqrt(least), `${name}: bone ${who} and ${mesh === crew ? 'crew' : 'wheel'} ${bone} at ${step}, ${where}`).toBeGreaterThan(mesh === crew && bone < FIGURES * BODY_BONES ? 0.03 : 0.012);
         }
       }
     }

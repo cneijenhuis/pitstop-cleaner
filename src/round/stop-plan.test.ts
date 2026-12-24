@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { JUMP_DURATION } from '../camera/jump.ts';
-import { BOARD_LIFT, LIFT, PAT_AWAY, PAT_EVERY, PAT_FIRST, PAT_SECOND, boardFree, carLift, lastPat, patHeight, patting, releasing, stopPlan } from './stop-plan.ts';
+import { JUMP_HURRY, JUMP_TIME } from '../camera/jump.ts';
+import { BOARD_LIFT, LIFT, MISHAP, PAT_AWAY, PAT_EVERY, PAT_FIRST, PAT_SECOND, boardFree, carLift, lastPat, patHeight, patting, releasing, stopPlan, WHEEL_FREE, WHEEL_WIGGLE } from './stop-plan.ts';
 
 const STOPS = [20, 21.5, 30, 120];
 
@@ -39,7 +39,7 @@ describe('stop plan', () => {
       expect(free(0, false, 'leaving')).toBe(true);
     }
     // After a hop off at the last moment, too, it is up before the car goes.
-    expect(BOARD_LIFT).toBeLessThan(JUMP_DURATION);
+    expect(BOARD_LIFT).toBeLessThan(JUMP_HURRY.standing);
   });
 
   it('never lets two mechanics start or finish together', () => {
@@ -64,10 +64,9 @@ describe('stop plan', () => {
         expect(tyre).toEqual([...tyre].sort((x, y) => x - y));
         expect(bring.to).toBe(b.on.from);
         expect(b.aside).toBeLessThan(b.on.from);
-        // Six to eight metres, of which nobody runs a single one.
-        expect(round.to - round.from).toBeGreaterThan(2.9);
-        expect(bring.to - bring.from).toBeGreaterThan(3.4);
-        expect(back.to - back.from).toBeGreaterThan(3.4);
+        // Six to eight metres at a jog.
+        expect(round.to - round.from).toBeLessThan(2.6);
+        for (const way of [bring, back]) expect(way.to - way.from).toBeLessThan(3.4);
       }
       // Eight times a gun, never two at the very same moment.
       expect(new Set(wheels.flatMap((w) => [w.loosen.from, w.tighten.from]).map((t) => t.toFixed(2))).size).toBe(8);
@@ -98,12 +97,104 @@ describe('stop plan', () => {
     expect(patting({ phase: 'stopped', t: 30, stop: 30 })).toBe(0);
     expect(patting({ phase: 'stopped', t: 32, stop: 30 })).toBe(1);
     // Away again by the time the player lands and the car goes.
-    expect(PAT_AWAY).toBeLessThan(JUMP_DURATION);
+    expect(PAT_AWAY).toBeLessThan(JUMP_TIME.standing);
     expect(patting({ phase: 'stopped', t: 32 + PAT_AWAY, stop: 30, off: 32 })).toBeCloseTo(0, 9);
     expect(patting({ phase: 'leaving', t: 0, stop: 30, off: 32 })).toBe(0);
   });
 
-  it('leaves no hub of the usual stop bare for longer than it takes to fetch the wheel at leisure', () => {
-    for (const { off, on } of stopPlan(30).wheels) expect(on.from - off.to).toBeLessThan(4.2);
+  it('leaves no hub bare for longer than it takes to put the next wheel on, however long the stop is', () => {
+    for (const stop of STOPS) for (let seed = 0; seed < 50; seed++) for (const { off, on } of stopPlan(stop, seed).wheels) expect(on.from - off.to).toBeLessThan(1.2);
+  });
+});
+
+describe('small mishaps', () => {
+  const SEEDS = Array.from({ length: 200 }, (_, seed) => seed);
+
+  it.each([20, 30, 120])('are one to four in every stop, cost 0.5 to 1.5 s each, and differ from seed to seed (stop %i)', (stop) => {
+    const kinds = new Map<string, number>();
+    const counts = new Set<number>();
+    for (const seed of SEEDS) {
+      const { mishaps, wheels } = stopPlan(stop, seed);
+      counts.add(mishaps.length);
+      expect(mishaps.length, `seed ${seed}`).toBeGreaterThanOrEqual(1);
+      expect(mishaps.length, `seed ${seed}`).toBeLessThanOrEqual(4);
+      for (const { wheel, kind, cost } of mishaps) {
+        expect(cost).toBeGreaterThanOrEqual(MISHAP[0]);
+        expect(cost).toBeLessThanOrEqual(MISHAP[1]);
+        kinds.set(`${wheel} ${kind}`, (kinds.get(`${wheel} ${kind}`) ?? 0) + 1);
+        // It is in the times of the wheel, and nowhere else.
+        const w = wheels[wheel]!;
+        const lost = { off: w.free - w.off.from - WHEEL_FREE, on: w.seated - w.on.from - WHEEL_WIGGLE, loosen: w.loosen.from - (w.slips.loosen?.from ?? 0), tighten: w.tighten.from - (w.slips.tighten?.from ?? 0) }[kind];
+        expect(lost, `${kind} of ${wheel}, seed ${seed}`).toBeCloseTo(cost, 6);
+      }
+      const slips = wheels.flatMap((w) => [w.slips.loosen, w.slips.tighten]).filter((s) => s).length;
+      expect(slips).toBe(mishaps.filter(({ kind }) => kind === 'loosen' || kind === 'tighten').length);
+    }
+    expect(kinds.size).toBe(16);
+    expect(counts.size).toBe(4);
+  });
+
+  it.each([20, 30, 120])('never spoil the stop: everything in its order, hands up before the car is let down, and the same again for the same seed (stop %i)', (stop) => {
+    for (const seed of SEEDS) {
+      const plan = stopPlan(stop, seed);
+      expect(stopPlan(stop, seed)).toEqual(plan);
+      expect(plan.done).toBe(stop);
+      for (const { first, second, round, pick, bring, back, hand } of plan.pairs) {
+        const [a, b] = [plan.wheels[first]!, plan.wheels[second]!];
+        for (const { slips, loosen, off, free, aside, on, seated, tighten } of [a, b]) {
+          const times = [plan.up.to, slips.loosen?.from ?? loosen.from, slips.loosen?.to ?? loosen.from, loosen.from, loosen.to, off.from, free, off.to, aside, on.from, seated, slips.tighten?.from ?? tighten.from, slips.tighten?.to ?? tighten.from, tighten.from, tighten.to];
+          expect(times, `seed ${seed}`).toEqual([...times].sort((x, y) => x - y));
+        }
+        expect(round.from).toBeGreaterThan(a.tighten.to);
+        expect(round.from - a.tighten.to, `seed ${seed}`).toBeLessThanOrEqual(1.5);
+        expect(round.to).toBeLessThan(b.slips.loosen?.from ?? b.loosen.from);
+        expect(pick.from).toBeGreaterThan(a.laid);
+        expect(bring.to).toBe(b.on.from);
+        expect(back.from).toBe(b.lifted.to);
+        expect(b.laid).toBeLessThan(stop - 0.3);
+        expect(hand.to).toBeLessThan(plan.down.from);
+      }
+    }
+  });
+
+  it('leave the crew at the same pace in every longer stop: done after about 16 to 20 s, the rear pair out of step', () => {
+    let done = 0;
+    for (const seed of SEEDS) {
+      const { wheels, pairs, mishaps } = stopPlan(30, seed);
+      const long = stopPlan(120, seed);
+      expect([long.wheels, long.mishaps]).toEqual([wheels, mishaps]);
+      const [front, rear] = [wheels[1]!, wheels[3]!].map((w) => (w.slips.loosen ?? w.loosen).from) as [number, number];
+      expect(rear - front, `seed ${seed}`).toBeGreaterThan(0.25);
+      const last = pairs.map(({ second }) => wheels[second]!.tighten.to);
+      expect(Math.min(...last)).toBeGreaterThan(14);
+      expect(Math.max(...last)).toBeLessThan(21);
+      done += Math.max(...last) / SEEDS.length;
+    }
+    expect(done).toBeGreaterThan(16);
+    expect(done).toBeLessThan(20);
+  });
+});
+
+describe('hands at the end', () => {
+  it.each([20, 22, 24, 30, 120])('go up when the work is done, for about 3 s until the nod, and again once the hose is off (stop %i)', (stop) => {
+    for (let seed = 0; seed < 200; seed++) {
+      const { pairs, fuel, down } = stopPlan(stop, seed);
+      if (stop >= 30) expect(pairs.every(({ rest }) => rest)).toBe(true);
+      if (stop === 20) expect(pairs.some(({ rest }) => rest)).toBe(false);
+      const nods: number[] = [];
+      for (const { hand, rest } of pairs) if (rest) {
+        const { nod, lower, raise } = rest;
+        nods.push(nod);
+        expect(nod).toBeGreaterThan(hand.to + 1);
+        expect(lower.from).toBeGreaterThan(nod + 0.5);
+        expect(lower.from - hand.to, `seed ${seed}`).toBeGreaterThan(2.5);
+        expect(lower.from - hand.to, `seed ${seed}`).toBeLessThan(4);
+        expect(raise.from).toBeGreaterThan(lower.to + 1);
+        expect(raise.from).toBeGreaterThan(fuel.to);
+        expect(raise.to).toBeLessThan(down.from);
+      }
+      // One look at a time.
+      if (nods.length > 1) expect(Math.abs(nods[0]! - nods[1]!)).toBeGreaterThan(1.2);
+    }
   });
 });

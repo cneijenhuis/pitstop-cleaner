@@ -2,16 +2,15 @@ import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
 import { LEAVE_TIME } from '../round/phase.ts';
-import { patHeight, through } from '../round/stop-plan.ts';
-import type { StopPlan } from '../round/stop-plan.ts';
+import { WHEEL_FREE, WHEEL_WIGGLE, patHeight, through } from '../round/stop-plan.ts';
+import type { Span, StopPlan, WheelPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
+import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SIDE, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
-import { AIR_TOP, CONTROL_OUT, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
+import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { Shape, addBody } from './crew-shape.ts';
-import { WHEEL_SEATED } from '../round/stop-plan.ts';
 import { near, walkBody, walkRoot } from './crew-walk.ts';
 import { box, colored, limb, prism } from './geo.ts';
 import { CORNERS, facing } from './wheels.ts';
@@ -183,6 +182,7 @@ function buildCrew(): BoneMesh {
   return made;
 }
 
+const within = (s: Span, t: number) => t > s.from && t < s.to;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** The ways of an air hose on the ground, each with its length up to every one of its points. */
 const AIR_WAYS = GUNNERS.map((figure) => airWays(axleZ(figure)).map((points) => {
@@ -255,6 +255,8 @@ export function createCrew(wheels: Wheels) {
    * are. So everything about mechanics, their guns and their wheels below has its nose, or its tail, at -z.
    */
   let turned: 1 | -1 = 1;
+  /** How far the right arm of who jogs is ahead, -1 to 1: a gun in that hand goes along. */
+  let sway = 0;
 
   function towards(k: Key): void {
     goal.x = k.x;
@@ -281,13 +283,13 @@ export function createCrew(wheels: Wheels) {
       o.yaw = root.yaw + 0.05;
       o.pitch = 0.95;
     } else if (where === 'side') {
-      local(o, -0.44, channels[HIP + 1]! - 0.11, 0.32 + 0.12 * channels[LEAN]!);
+      local(o, -0.44, channels[HIP + 1]! - 0.11 + 0.05 * sway, 0.32 + 0.12 * channels[LEAN]! + 0.13 * sway);
       o.yaw = root.yaw - 0.15;
       o.pitch = 0.75;
     } else {
       o.yaw = facing(side);
-      o.pitch = 0;
-      o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : 0));
+      o.pitch = where === 'back' ? 0.22 : 0;
+      o.x = side * (axle.x + axle.w / 2 - 0.012 + (where === 'near' ? 0.09 : where === 'back' ? 0.2 : 0));
       o.y = car.wheelY[corner]!;
       o.z = axleZ(corner);
       bring(o);
@@ -316,7 +318,9 @@ export function createCrew(wheels: Wheels) {
     const { axle, side } = CORNERS[corner]!;
     o.tilt = 0;
     if (where === 'belly') {
-      local(o, 0, channels[HIP + 1]! + 0.08, 0.17 + axle.w / 2);
+      // It goes with the trunk that leans into a curve.
+      const [lean, aside] = [Math.sin(channels[LEAN]!), channels[SIDE]!];
+      local(o, channels[HIP]! - clamp(channels[HIP]!, -0.02, 0.02) + 0.24 * lean * Math.sin(aside), channels[HIP + 1]! + 0.09, 0.21 + axle.w / 2 + 0.25 * Math.max(0, lean * Math.cos(aside) - 0.08));
       o.yaw = root.yaw;
       o.tilt = -0.14;
     } else if (where === 'stood' || where === 'flat') {
@@ -349,10 +353,48 @@ export function createCrew(wheels: Wheels) {
   function rest(t: number): void {
     for (let i = 0; i < 8; i++) {
       const w = plan.wheels[i % 4]!;
-      const seated = w.on.from + WHEEL_SEATED;
-      wheelAt(i, i < 4 ? (t < w.off.to ? 'car' : t < w.laid ? 'stood' : 'flat') : t >= seated ? 'car' : CORNERS[i - 4]!.side === GARAGE ? 'stood' : 'flat', wheel);
+      wheelAt(i, i < 4 ? (t < w.off.to ? 'car' : t < w.laid ? 'stood' : 'flat') : t >= w.seated ? 'car' : CORNERS[i - 4]!.side === GARAGE ? 'stood' : 'flat', wheel);
       putWheel(i, wheel);
     }
+  }
+
+  /**
+   * The new wheel meets the hub askew and is wiggled on, from side to side and up and down, then pushed home. If it will
+   * not go on he takes it back once, sets it again and leans into it.
+   */
+  function wiggle({ on, seated }: WheelPlan, t: number, side: number): void {
+    const [s, d] = [t - on.from, seated - on.from];
+    if (s <= 0 || s >= d + 0.35) return;
+    const hard = clamp((d - WHEEL_WIGGLE) / 0.5, 0, 1);
+    const home = smooth(d - 0.13, d, s);
+    const amp = smooth(0.06, 0.2, s) * (1 - home) * (0.055 + 0.045 * hard);
+    const again = hard * Math.sin(Math.PI * clamp((s - 0.36 * d) / (0.3 * d), 0, 1));
+    const { axle } = CORNERS[side === CORNERS[0]!.side ? 0 : 1]!;
+    if (s < d) wheel.x = side * (axle.x + (0.17 - 0.115 * smooth(0, 0.2, s) + 0.06 * again + 0.008 * hard * Math.sin(23 * s)) * (1 - home));
+    wheel.yaw += amp * Math.sin(17 * s) + 0.05 * hard * (1 - home) * smooth(0, 0.2, s);
+    wheel.tilt += amp * 0.8 * Math.cos(12.5 * s + 0.6) - 0.05 * hard * (1 - home) * smooth(0, 0.2, s);
+    wheel.y += amp * 0.12 * Math.sin(14 * s);
+    // His weight goes behind it.
+    const push = smooth(0.05, d - 0.1, s) * (1 - smooth(d + 0.05, d + 0.35, s)) * (1 - again);
+    channels[HIP + 2] = channels[HIP + 2]! + (0.05 + 0.05 * hard) * push - 0.05 * again;
+    channels[HIP + 1] = channels[HIP + 1]! - 0.02 * hard * push;
+    channels[LEAN] = channels[LEAN]! + 0.07 * push - 0.1 * again;
+    channels[TWIST] = channels[TWIST]! + 1.6 * amp * Math.sin(17 * s);
+    channels[HIP] = channels[HIP]! + 0.35 * amp * Math.sin(17 * s - 0.5);
+  }
+  /** An old wheel that sticks: he hangs his weight on it and rocks it from side to side until it breaks free. */
+  function rock({ off, free }: WheelPlan, t: number, side: number): void {
+    const [s, d] = [t - off.from, free - off.from];
+    const late = d - WHEEL_FREE;
+    if (late <= 0 || s <= 0 || s >= d + 0.25) return;
+    const pull = smooth(0.3, 0.55, s) * (1 - smooth(d, d + 0.25, s));
+    const swing = pull * (s < d ? Math.sin(9.5 * (s - 0.3)) : 0);
+    wheel.yaw += 0.065 * swing;
+    wheel.x += side * 0.012 * Math.abs(swing);
+    channels[HIP + 2] = channels[HIP + 2]! - 0.09 * pull - 0.03 * Math.abs(swing);
+    channels[HIP] = channels[HIP]! + 0.08 * swing;
+    channels[LEAN] = channels[LEAN]! - 0.24 * pull;
+    channels[TWIST] = channels[TWIST]! + 0.32 * swing;
   }
 
   function mixTool(o: Tool, a: Tool, k: number): void {
@@ -580,6 +622,49 @@ export function createCrew(wheels: Wheels) {
     channels[LOOK] = channels[LOOK]! + 0.12 * Math.sin(f * 0.37) * Math.sin(f * 0.23 + 2);
   }
 
+  /** What a figure looks at besides, and how much. */
+  const eyes = { x: 0, z: 0, amount: 0 };
+  const attend = (x: number, z: number, amount: number): void => {
+    eyes.x = x;
+    eyes.z = z;
+    eyes.amount = amount;
+  };
+  /** Where the gun mechanics were seen last. */
+  const seen = GUNNERS.map(() => ({ x: 0, z: 0 }));
+  /**
+   * What the crew looks at while the stop comes to its end. A gun mechanic with a hand up looks at the car controller,
+   * and he at him, first at the one, then at the other. Those who wait have a look at the fuel hose now and then.
+   */
+  function gaze(i: number, t: number, free: number): void {
+    attend(0, 0, 0);
+    if (i === CONTROLLER) {
+      const [a, b] = plan.pairs;
+      const [ha, hb] = [a.hand.from, b.hand.from];
+      const last = Math.max(a.rest?.lower.from ?? 0, b.rest?.lower.from ?? 0);
+      const again = Math.min(a.rest?.raise.from ?? Infinity, b.rest?.raise.from ?? Infinity);
+      const both = a.rest && b.rest ? smooth(again - 0.2, again + 0.5, t) : smooth(Math.max(ha, hb) - 0.2, Math.max(ha, hb) + 0.5, t);
+      // Who comes first keeps his look until he has nodded to him.
+      const late = ha <= hb ? 1 : 0;
+      const turn = a.rest && b.rest ? smooth(0.62, 1.05, t - plan.pairs[1 - late]!.rest!.nod) * smooth(-0.3, 0.2, t - plan.pairs[late]!.hand.from) : 0;
+      let k = late ? turn : 1 - turn;
+      k += (0.5 + 0.5 * Math.sin(1.7 * t) - k) * both;
+      const report = smooth(Math.min(ha, hb) - 0.3, Math.min(ha, hb) + 0.3, t) * (1 - (last ? smooth(last, last + 0.6, t) : 0));
+      const [p, q] = [seen[0]!, seen[1]!];
+      attend(p.x + (q.x - p.x) * k, p.z + (q.z - p.z) * k, Math.max(report, both) * (1 - free));
+      return;
+    }
+    if (i > 3) return;
+    const { rest: pause, hand: up, second } = plan.pairs[i < 2 ? 0 : 1];
+    const from = i % 2 ? plan.wheels[second]!.laid + 0.9 : (pause?.lower.to ?? Infinity);
+    const until = i % 2 ? plan.done : (pause?.raise.from ?? 0);
+    const hose = smooth(from, from + 0.6, t) * (1 - smooth(until - 0.5, until, t)) * smooth(-0.1, 0.35, Math.sin(0.85 * t + 1.9 * i));
+    const signals = i % 2 ? 0 : smooth(up.to - 0.5, up.to, t) * (pause ? 1 - smooth(pause.lower.from, pause.lower.to, t) + smooth(pause.raise.from, pause.raise.to, t) : 1);
+    if (hose > 0) attend(car.port.x, car.port.z, 0.9 * hose);
+    else attend(CONTROL_STOP.x, CONTROL_STOP.z, 0.85 * signals);
+  }
+  /** Two nods, `s` seconds after the first began. */
+  const nod = (s: number): number => (s > 0 && s < 0.76 ? 0.4 * Math.sin((Math.PI * s) / 0.38) ** 2 : 0);
+
   /** Turns the head towards a point as high as the car, as far as a neck goes. */
   function lookAt(x: number, z: number, amount: number): void {
     z *= turned;
@@ -593,9 +678,9 @@ export function createCrew(wheels: Wheels) {
   /**
    * One figure at `t` seconds of the stop. `calm` lowers the raised arm again, `watch` turns the head to the car.
    * The fuel man is `pat` of the way to where he pats the car, `late` seconds after all is done. The car controller
-   * has lifted his board by `free`, is `gone` of his steps back, and sees to the mechanics by `mind`.
+   * has lifted his board by `free`, and is `gone` of his steps back. All look at `eyes` besides.
    */
-  function figure(i: number, t: number, idle: number, calm: number, watch: number, pat: number, late: number, free: number, gone: number, mind: number): void {
+  function figure(i: number, t: number, idle: number, calm: number, watch: number, pat: number, late: number, free: number, gone: number): void {
     const list = keys[i]!;
     let k = 0;
     while (k < list.length - 2 && list[k + 1]!.t <= t) k++;
@@ -610,6 +695,7 @@ export function createCrew(wheels: Wheels) {
     const { large } = PEOPLE[i]!;
     /** What hands and tools do on a long way, they do at its end. */
     let arm = e;
+    sway = 0;
     if (b.walk) {
       const { time } = b.walk;
       const pw = POSES[i]![b.gait];
@@ -621,7 +707,7 @@ export function createCrew(wheels: Wheels) {
         const v = pa[n]! + (pw[n]! - pa[n]!) * go;
         channels[n] = v + (pb[n]! - v) * stop;
       }
-      walkBody(b.walk, at, root, large, channels, b.gait === 'stroll' ? 1 : 0);
+      sway = walkBody(b.walk, at, root, large, channels, b.gait === 'jog' && !b.walk.sideways ? 1 : 0) * (b.gait === 'jog' ? 1 : 0);
     } else {
       root.x = a.x + (b.x - a.x) * e;
       root.z = a.z + (b.z - a.z) * e;
@@ -695,6 +781,8 @@ export function createCrew(wheels: Wheels) {
           wheel.x += out * Math.sin(root.yaw);
           wheel.z += out * Math.cos(root.yaw);
         }
+        if (b.tyre >= 4) wiggle(plan.wheels[b.tyre - 4]!, t, CORNERS[b.tyre - 4]!.side);
+        else rock(plan.wheels[b.tyre]!, t, CORNERS[b.tyre]!.side);
         const { r, w } = CORNERS[b.tyre % 4]!.axle;
         // Turned over on its edge, never in the ground.
         wheel.y = Math.max(wheel.y, r * Math.abs(Math.cos(wheel.tilt)) + (w / 2) * Math.abs(Math.sin(wheel.tilt)) + 0.004);
@@ -708,7 +796,7 @@ export function createCrew(wheels: Wheels) {
         mixTool(gun, toolA, arm);
         // The gun shakes exactly while it turns the nut.
         let shake = 0;
-        for (const { loosen, tighten } of plan.wheels) if (a.gun === 'nut' && b.gun === 'nut' && ((t > loosen.from && t < loosen.to) || (t > tighten.from && t < tighten.to))) shake = 1;
+        for (const { loosen, tighten, slips } of plan.wheels) if (a.gun === 'nut' && b.gun === 'nut' && (within(loosen, t) || within(tighten, t) || (slips.loosen && within(slips.loosen, t)) || (slips.tighten && within(slips.tighten, t)))) shake = 1;
         gun.y += shake * 0.004 * Math.sin(t * 131);
         gun.z += shake * 0.003 * Math.sin(t * 97 + 1);
         channels[LEAN] = channels[LEAN]! + shake * 0.012 * Math.sin(t * 83);
@@ -732,14 +820,6 @@ export function createCrew(wheels: Wheels) {
       for (let k = 0; k < 6; k++) channels[GRASP + side * 6 + k] = hand[3 + k]!;
       channels[CLOSED + side] = hand[9]!;
     }
-    // A free hand that wipes, in small circles.
-    const rub = a.rub + (b.rub - a.rub) * e;
-    if (rub !== 0) {
-      const h = rub > 0 ? HAND + 3 : HAND;
-      const f = t * (4.6 + 0.3 * i);
-      channels[h] = channels[h]! + 0.05 * Math.abs(rub) * Math.sin(f);
-      channels[h + 1] = channels[h + 1]! + 0.05 * Math.abs(rub) * Math.cos(f);
-    }
     if (pat > 0) {
       const s = Math.sin(root.yaw);
       const c = Math.cos(root.yaw);
@@ -751,8 +831,12 @@ export function createCrew(wheels: Wheels) {
       channels[HAND + 2] = channels[HAND + 2]! + ((PAT_POINT.x - root.x) * s + (PAT_POINT.z - root.z) * c - channels[HAND + 2]!) * close;
     }
     if (watch > 0) lookAt(car.x, car.z - 0.6, watch);
-    // From one gun mechanic to the other, and back.
-    if (mind > 0) lookAt(-2.3 + 0.3 * Math.sin(idle * 1.7), 0.4 + 1.6 * Math.sin(idle * 1.7), mind);
+    if (eyes.amount > 0) lookAt(eyes.x, eyes.z, eyes.amount);
+    if (i === CONTROLLER) for (const { rest: pause } of plan.pairs) if (pause) channels[LOOK + 1] = channels[LOOK + 1]! + nod(t - pause.nod);
+    if (i < 4 && i % 2 === 0) {
+      seen[i / 2]!.x = root.x;
+      seen[i / 2]!.z = turned * root.z;
+    }
     const over = i === FUEL_MAN && OVER > 0;
     if (over) mirrorPose(channels);
     if (turned < 0) {
@@ -841,6 +925,10 @@ export function createCrew(wheels: Wheels) {
       // Not from its first point, which is the last one on the ground.
       arc(points, AIR_DOWN + AIR_ALONG - 1, AIR_UP + 1, px, 0.014, pz, px + dx * 0.5, 0.014, pz + dz * 0.5, ex + trail * hx, Math.max(0.014, ey - 0.45 * (1 - off)), ez + trail * hz, ex, ey, ez);
       for (let n = 0; n < points.length; n++) points[n] = direct[n]! + (points[n]! - direct[n]!) * lies;
+      // Rounds the corners off, between ends that stay.
+      for (let pass = 0; pass < 6; pass++) for (let n = 3 + (pass % 2) * 3; n < points.length - 3; n += 6) for (let c = n; c < n + 3; c++) {
+        points[c] = points[c]! * 0.3 + (points[c - 3]! + points[c + 3]!) * 0.35;
+      }
     } else points.set(direct);
     // Rings across it, each turned as little as possible against the one before.
     const mirror = which ? -1 : 1;
@@ -931,10 +1019,9 @@ export function createCrew(wheels: Wheels) {
         if (phase === 'arriving') watch = smooth(0.2, 1 + 0.1 * i, t);
         else if (phase === 'stopped') watch = Math.min(1, 1 - smooth(0, 0.5, t) + through(plan.down, t) * (i >= FUEL_MAN ? 0.8 : 0) + smooth(plan.done, plan.done + 0.6, t) * 0.8);
         else if (phase === 'leaving') watch = 1 - smooth(2.2, 3, t);
-        // The car controller waits for the hands of the mechanics.
-        const asks = Math.min(plan.pairs[0].hand.from, plan.pairs[1].hand.from);
-        const mind = i === CONTROLLER && phase === 'stopped' ? smooth(asks - 0.8, asks, t) * (1 - free) : 0;
-        figure(i, i < FUEL_MAN ? own : since, idle, calm, watch, i === FUEL_MAN ? pat : 0, late, free, gone, mind);
+        if (phase === 'stopped') gaze(i, t, free);
+        else attend(0, 0, 0);
+        figure(i, i < FUEL_MAN ? own : since, idle, calm, watch, i === FUEL_MAN ? pat : 0, late, free, gone);
       }
       for (let w = 0; w < WATCHERS.length; w++) {
         const i = WATCHER + w;

@@ -2,7 +2,7 @@ import { fovFor } from './controller.ts';
 import { describe, expect, it } from 'vitest';
 import { HOOD_BOB, MAX_BOB, STAND_BOB, bobOffset } from './bob.ts';
 import { framingDistance, project, spanOf } from './framing.ts';
-import { JUMP_DURATION, jumpPose } from './jump.ts';
+import { JUMP_HURRY, JUMP_TIME, JUMP_WAIT, jumpPose, jumpProgress, onCar } from './jump.ts';
 import { MAX_PITCH, MAX_YAW, applyDrag } from './look.ts';
 import { DEG, directionOf } from './math.ts';
 import { PressTracker, classifyPress } from './pointer.ts';
@@ -98,12 +98,35 @@ describe('look clamping', () => {
 describe('jump', () => {
   const aspects = [390 / 844, 844 / 390, 1280 / 800];
   const glass = { outline: glassOutline(), center: glassCenter() };
-  it('lasts between 0.5 and 0.8 seconds', () => {
-    expect(JUMP_DURATION).toBeGreaterThanOrEqual(0.5);
-    expect(JUMP_DURATION).toBeLessThanOrEqual(0.8);
+  it('lasts 0.8 to 1.1 seconds, and 0.6 to 0.9 back, and at most 0.6 longer to let somebody pass', () => {
+    expect([JUMP_HURRY.hood, JUMP_TIME.hood]).toEqual([0.8, 1.1]);
+    expect([JUMP_HURRY.standing, JUMP_TIME.standing]).toEqual([0.6, 0.9]);
+    expect(JUMP_WAIT).toBeLessThanOrEqual(0.6);
   });
 
-  it('starts and ends at the poses and arcs above both', () => {
+  it('goes on without a stop or a step back, however long it takes, and never hops slower', () => {
+    for (const to of ['hood', 'standing'] as const) for (let time = JUMP_HURRY[to]; time <= JUMP_TIME[to] + JUMP_WAIT + 0.01; time += 0.1) {
+      expect(jumpProgress(to, 0, time)).toBe(0);
+      expect(jumpProgress(to, time, time)).toBe(1);
+      let last = 0;
+      for (let t = 0.02; t < time; t += 0.02) {
+        const p = jumpProgress(to, t, time);
+        expect(p, `${to} at ${t.toFixed(2)} of ${time.toFixed(2)}`).toBeGreaterThan(last + 0.002);
+        if (p > 0.35 && time > JUMP_TIME[to]) expect(p - last).toBeCloseTo(0.02 / JUMP_TIME[to], 3);
+        last = p;
+      }
+    }
+  });
+
+  it('is a walk on the ground first, and only then on the car', () => {
+    expect(onCar('hood', 0)).toBe(0);
+    expect(onCar('hood', 0.4)).toBe(0);
+    expect(onCar('hood', 1)).toBe(1);
+    expect(onCar('standing', 0)).toBe(1);
+    expect(onCar('standing', 0.6)).toBe(0);
+  });
+
+  it('starts and ends at the poses and stays low, at an even pace', () => {
     for (const aspect of aspects) {
       const from = standingPose(aspect);
       const to = hoodPoseFor(glass, aspect);
@@ -111,9 +134,18 @@ describe('jump', () => {
       const b = jumpPose(from, to, 1);
       expect(a.position).toEqual(from.position);
       expect(b.position.y).toBeCloseTo(to.position.y, 9);
-      let top = -Infinity;
-      for (let i = 0; i <= 100; i++) top = Math.max(top, jumpPose(from, to, i / 100).position.y);
-      expect(top).toBeGreaterThan(Math.max(from.position.y, to.position.y));
+      for (const [p, q, time] of [[from, to, JUMP_TIME.hood], [to, from, JUMP_TIME.standing]] as const) {
+        const eyes = Array.from({ length: 101 }, (_, i) => jumpPose(p, q, i / 100).position);
+        const top = Math.max(...eyes.map(({ y }) => y));
+        expect(top).toBeLessThan(from.position.y + 0.25);
+        // Yet it is a hop: up from the knees and down onto the hood.
+        const lowest = Math.min(...eyes.slice(20, 60).map(({ y }) => y));
+        expect(top - lowest).toBeGreaterThan(0.04);
+        for (let i = 1; i <= 100; i++) {
+          const [a, b] = [eyes[i - 1]!, eyes[i]!];
+          expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / (0.01 * time), `at ${i} %`).toBeLessThan(5.75);
+        }
+      }
     }
   });
 

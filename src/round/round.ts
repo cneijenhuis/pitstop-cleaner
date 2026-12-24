@@ -3,9 +3,10 @@
  * recorded of it. Pure and stepped with the game, so that the same settings and inputs give the same round.
  * The camera, tools, car, crew and sounds only read it.
  */
-import { JUMP_DURATION } from '../camera/jump.ts';
+import { JUMP_TIME, jumpProgress } from '../camera/jump.ts';
+import { passing } from './passing.ts';
 import { ARRIVE_TIME, LEAVE_TIME } from './phase.ts';
-import { SHORTEST } from './stop-plan.ts';
+import { SHORTEST, stopPlan } from './stop-plan.ts';
 import type { RoundMoment, RoundPhase } from './phase.ts';
 import type { Level } from '../dirt/levels.ts';
 
@@ -67,6 +68,10 @@ export class Round {
   private place: 'standing' | 'hood' | 'jumping' = 'standing';
   private to: 'hood' | 'standing' = 'hood';
   private jumped = 0;
+  /** How long this jump takes in all: longer or shorter than usual if somebody passes before the car. */
+  private jumpTime = JUMP_TIME.hood;
+  /** Asks the timetable of this stop for that; made with the first jump. */
+  private pass: ReturnType<typeof passing> | null = null;
   /** Seconds since the player stumbled, or null if they never did. */
   private stumbled: number | null = null;
   /** The jump a stumble has put off. */
@@ -96,7 +101,7 @@ export class Round {
   }
 
   get moment(): RoundMoment {
-    const moment: RoundMoment = { phase: this.current, t: this.t, stop: this.settings.stop };
+    const moment: RoundMoment = { phase: this.current, t: this.t, stop: this.settings.stop, seed: this.settings.seed };
     if (this.current === 'stopped' && this.off !== undefined) moment.off = this.off;
     if (this.place === 'hood' || (this.place === 'jumping' && this.to === 'hood')) moment.aboard = true;
     return moment;
@@ -104,7 +109,7 @@ export class Round {
 
   get stance(): Stance {
     if (this.place === 'hood') return { at: 'hood' };
-    if (this.place === 'jumping') return { at: 'jumping', to: this.to, progress: this.jumped / JUMP_DURATION };
+    if (this.place === 'jumping') return { at: 'jumping', to: this.to, progress: jumpProgress(this.to, this.jumped, this.jumpTime) };
     const s = this.stumbled;
     return { at: 'standing', stumble: s !== null && s < STUMBLE_TIME ? s / STUMBLE_TIME : null };
   }
@@ -168,6 +173,7 @@ export class Round {
   /** Back to ready from anywhere: leaving a paused round, and starting one from the menu. */
   reset(settings: Partial<RoundSettings> = {}): void {
     this.options = { ...this.options, ...settings };
+    this.pass = null;
     this.enter('ready', 0);
     this.place = 'standing';
     this.jumped = this.late = this.hoodTime = 0;
@@ -193,11 +199,13 @@ export class Round {
   private work(dt: number): void {
     const { stop } = this.settings;
     if (this.place === 'hood') this.hoodTime += dt;
-    // Overrun counts for every step that began away from the ground beside the car, the landing one too.
-    if (this.place !== 'standing' && this.t > stop + EPS) this.late = Math.min(PULL_OFF, this.t - stop);
+    // Overrun counts for every step that began away from the ground beside the car, the landing one too, but
+    // not what the player lost on the way down by letting somebody pass.
+    const lost = this.place === 'jumping' && this.to === 'standing' ? Math.max(0, this.jumpTime - JUMP_TIME.standing) : 0;
+    if (this.place !== 'standing' && this.t - lost > stop + EPS) this.late = Math.min(PULL_OFF, this.t - lost - stop);
     if (this.place === 'jumping') {
       this.jumped += dt;
-      if (this.jumped >= JUMP_DURATION - EPS) this.place = this.to;
+      if (this.jumped >= this.jumpTime - EPS) this.place = this.to;
     }
     if (this.pending && this.t >= STUMBLE_DELAY - EPS) {
       this.pending = false;
@@ -218,6 +226,8 @@ export class Round {
     this.to = to;
     this.off = to === 'standing' ? this.t : undefined;
     this.jumped = 0;
+    this.pass ??= passing(stopPlan(this.settings.stop, this.settings.seed));
+    this.jumpTime = this.pass(to, this.t);
   }
 
   private enter(phase: RoundPhase, t: number): void {

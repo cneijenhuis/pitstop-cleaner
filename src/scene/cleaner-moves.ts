@@ -37,21 +37,21 @@ const BACK_AFTER = 0.3;
 /** Feet as he waits, in his own frame: x, z, tilt, heading outwards. */
 const FEET = [[0.13, -0.04, 0, 0.2], [-0.15, 0.08, 0, 0.3]] as const;
 
-/** The jump, at the times of `WAY`: height of the hip, lean, curl, twist, heading; on the hood the live ones count. */
+/** On the way, at the places of `WAY`: height of the hip, lean, curl, twist, heading; on the hood the live ones count. */
 const BODY = [
   [0.925, 0.1, 0.1, 0, PLACE.yaw],
-  [0.84, 0.44, 0.2, 0, -0.42],
-  [0.84, 0.42, 0.2, 0.15, -0.5],
-  [1.12, 0.3, 0.15, -0.1, -0.68],
-  [1.45, 0.48, 0.25, -0.1, -0.42],
-  [1.4, 0.8, 0.4, 0.1, -0.08],
+  [0.88, 0.3, 0.16, 0, -0.42],
+  [0.82, 0.44, 0.2, 0.12, -0.5],
+  [0.97, 0.42, 0.18, -0.05, -0.62],
+  [1.1, 0.5, 0.25, -0.1, -0.5],
+  [1.14, 0.8, 0.38, 0.1, -0.2],
   [1.07, 1.05, 0.485, 0.4, 0],
 ] as const;
 /** time, x, y, z, lean, curl, twist, yaw */
 const KEYS: readonly (readonly number[])[] = WAY.map(([t, x, z], i) => [t, x, BODY[i]![0], z, ...BODY[i]!.slice(1)]);
 const COLUMNS = 7;
 
-/** Where a foot is set down on the way: from `down` until `off` of the jump, on the ground (x, z, heading). */
+/** Where a foot is set down on the way: from `down` until `off` of it, on the ground (x, z, heading). */
 interface Plant {
   down: number;
   off: number;
@@ -63,8 +63,8 @@ interface Plant {
 }
 /** Left and right; the last place, on the hood, is the one of `kneel`. */
 const PLANTS: readonly (readonly Plant[])[] = [
-  [{ down: -9, off: -0.2, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: 0.1, off: 0.31, x: 1.13, z: -2.7, yaw: -0.6, peel: 0.8 }, { down: 0.67, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
-  [{ down: -9, off: -0.44, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: -0.16, off: 0.1, x: 1.41, z: -3.28, yaw: -0.5, peel: 0.8 }, { down: 0.5, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
+  [{ down: -9, off: 0.13, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: 0.36, off: 0.55, x: 1.22, z: -2.78, yaw: -0.6, peel: 0.8 }, { down: 0.93, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
+  [{ down: -9, off: 0.07, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: 0.25, off: 0.39, x: 1.4, z: -3.22, yaw: -0.5, peel: 0.8 }, { down: 0.84, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
 ];
 
 export interface Figure {
@@ -97,7 +97,7 @@ export const newFigure = (): Figure => ({
 
 /** Shows moments of one stop: `poseAt(step, out)` with the steps played, whole or between two. */
 export function cleanerMoves(track: CleanerTrack) {
-  const plan = stopPlan(track.stop);
+  const plan = stopPlan(track.stop, track.seed);
   const walk: Walk = planWalk(PLACE, BACK, [], BACK_TIME, [feetAt(PLACE), feetAt(BACK)], true);
   const kneeling = new Float64Array(CHANNELS);
   const trunk = newTrunk();
@@ -106,13 +106,13 @@ export function cleanerMoves(track: CleanerTrack) {
   const flat = newHand();
   let [left, right] = [newHand(), newHand()];
   const root: Spot = { ...PLACE };
-  const moment: RoundMoment = { phase: 'arriving', t: 0, stop: track.stop };
+  const moment: RoundMoment = { phase: 'arriving', t: 0, stop: track.stop, seed: track.seed };
   const place = newPlace();
   const look = newSurface();
   const line = new Float64Array(COLUMNS);
   const at = { x: 0, y: 0 };
   /** Seconds a stumble may take before he jumps after all. */
-  const room = track.stumbled < 0 ? 1 : clamp((track.leapt - track.stumbled) * DT + STAND + 0.05, 0.5, STUMBLE_TIME);
+  const room = track.stumbled < 0 ? 1 : clamp((track.leapt - track.stumbled) * DT, 0.5, STUMBLE_TIME);
 
   /** The line through the keys at `way`, its last point being the live pose on the hood. */
   function keys(way: number): void {
@@ -156,15 +156,15 @@ export function cleanerMoves(track: CleanerTrack) {
     const rise = onto ? smooth(0, 0.8, u) : go;
     const target = to ?? from;
     p[f] = mix(end(from, 0), end(target, 0), go);
-    p[f + 1] = mix(end(from, 1), end(target, 1), rise) + (onto ? 0.42 : 0.09) * Math.sin(Math.PI * u) ** 2;
+    p[f + 1] = mix(end(from, 1), end(target, 1), rise) + (onto ? 0.31 : 0.09) * Math.sin(Math.PI * u) ** 2;
     p[f + 2] = mix(end(from, 2), end(target, 2), go);
     p[f + 4] = mix(end(from, 3), end(target, 3), go);
     // A flat sole needs a little more room on the bent hood than toes do.
-    if (s) p[f + 1] = p[f + 1]! + 0.035 * smooth(0.4, 0.5, way) * (1 - smooth(0.6, 0.73, way));
+    if (s) p[f + 1] = p[f + 1]! + 0.035 * smooth(0.65, 0.75, way) * (1 - smooth(0.85, 0.98, way));
     const kneels = kneeling[f + 3]!;
     // The foot that lands first stands flat until the knee goes down, the other one comes with its toes ahead.
-    const landed = s ? kneels * smooth(0.55, 0.73, way) : kneels;
-    const peel = u > 0 ? from.peel * (1 - smooth(0.25, 0.8, u)) : from.peel * smooth(from.off - 0.13, from.off, way);
+    const landed = s ? kneels * smooth(0.8, 0.98, way) : kneels;
+    const peel = u > 0 ? from.peel * (1 - smooth(0.25, 0.8, u)) : from.peel * smooth(from.off - 0.07, from.off, way);
     p[f + 3] = from.off > 1 ? landed : peel + (onto ? landed * smooth(0.5, 1, u) : 0);
   }
 
@@ -202,8 +202,8 @@ export function cleanerMoves(track: CleanerTrack) {
     track.moment(step, moment);
     const { way } = now;
     /** 0 beside the car, 1 on the hood. */
-    const up = smooth(0.35, 0.68, way);
-    figure.lift = carLift(moment, plan) * smooth(0.28, 0.5, way);
+    const up = smooth(0.61, 0.93, way);
+    figure.lift = carLift(moment, plan) * smooth(0.55, 0.75, way);
     const time = step * DT;
     const left0 = (step - 1 - track.left) * DT;
 
@@ -241,9 +241,9 @@ export function cleanerMoves(track: CleanerTrack) {
     } else {
       keys(way);
       figure.x = figure.z = 0;
-      const turned = now.off * smooth(STAND, 0, way) * (1 - smooth(0.45, 0.72, way));
+      const turned = now.off * smooth(STAND, 0.36, way) * (1 - smooth(0.7, 0.97, way));
       figure.yaw = line[6]! + 0.95 * turned;
-      figure.floor = hood * smooth(0.3, 0.66, way);
+      figure.floor = hood * smooth(0.56, 0.91, way);
       p[HIP] = line[0]!;
       p[HIP + 1] = line[1]!;
       p[HIP + 2] = line[2]!;
@@ -253,7 +253,7 @@ export function cleanerMoves(track: CleanerTrack) {
       p[SIDE] = kneeling[SIDE]! * up;
       foot(p, 0, way);
       foot(p, 1, way);
-      for (const s of [0, 1]) p[SPREAD + s] = mix(0.12, kneeling[SPREAD + s]!, smooth(0.45, 0.7, way));
+      for (const s of [0, 1]) p[SPREAD + s] = mix(0.12, kneeling[SPREAD + s]!, smooth(0.7, 0.95, way));
       reachable(p, figure.yaw);
       turnBack(p, figure.yaw);
       p[HIP + 1] = p[HIP + 1]! - figure.floor;
@@ -266,7 +266,7 @@ export function cleanerMoves(track: CleanerTrack) {
     const hx = figure.x + p[HIP]! * cy + p[HIP + 2]! * sy;
     const hz = figure.z - p[HIP]! * sy + p[HIP + 2]! * cy;
     const hy = p[HIP + 1]! + figure.floor;
-    const air = Math.sin(Math.PI * clamp((way - STAND) / (0.68 - STAND), 0, 1)) ** 2;
+    const air = Math.sin(Math.PI * clamp((way - STAND) / (0.93 - STAND), 0, 1)) ** 2;
     const breath = 0.004 * Math.sin(time * 1.9) + idleSway * 0.006 * Math.sin(time * 0.83 + 1);
     const lean = p[LEAN]!;
     const put = (x: number, y: number, z: number, o: { tx: number; ty: number; tz: number }) => {
@@ -336,7 +336,7 @@ export function cleanerMoves(track: CleanerTrack) {
     surfaceAt(now.lookX, now.lookY, 0, look);
     const [headX, headZ] = [hx + 0.5 * Math.sin(lean) * Math.sin(p[SIDE]! + figure.yaw), hz + 0.5 * Math.sin(lean) * Math.cos(p[SIDE]! + figure.yaw)];
     const onGlass = clamp(Math.atan2(look.px - headX, look.pz + 0.25 - headZ), -0.8, 0.8);
-    const landing = 0.9 * now.off * smooth(STAND, 0, way) * (1 - smooth(0.6, 0.74, way));
+    const landing = 0.9 * now.off * smooth(STAND, 0.36, way) * (1 - smooth(0.85, 0.99, way));
     setLook(p, mix(yaw, onGlass, up) * (1 - landing) + landing, mix(mix(mix(0.22, 0.5, air), 0.8, up), 0.45, up * now.idle) + 0.35 * fall);
     return figure;
   }

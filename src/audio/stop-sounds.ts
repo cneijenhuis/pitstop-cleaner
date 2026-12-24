@@ -49,6 +49,7 @@ export class StopSounds {
   private plan: StopPlan = stopPlan(30);
   private cues = crewCues(this.plan);
   private stop = 30;
+  private seed = 0;
   private phase: RoundPhase | null = null;
   private t = 0;
   /** The last pat on the car that was due. */
@@ -97,14 +98,15 @@ export class StopSounds {
       if (this.phase) this.hush(now);
       return;
     }
-    const { phase, t, stop } = moment;
+    const { phase, t, stop, seed = 0 } = moment;
     const ear = moment.aboard ? ON_HOOD : STAND_POSITION;
     // What already runs moves over with the player.
     if (ear !== this.ear) for (const r of this.running) r.pan?.setTargetAtTime(this.side(r.cue.place, yaw, ear), now, 0.05);
     this.ear = ear;
-    if (stop !== this.stop) {
+    if (stop !== this.stop || seed !== this.seed) {
       this.stop = stop;
-      this.plan = stopPlan(stop);
+      this.seed = seed;
+      this.plan = stopPlan(stop, seed);
       this.cues = crewCues(this.plan);
       this.phase = null;
     }
@@ -181,6 +183,12 @@ export class StopSounds {
       source.playbackRate.setValueAtTime(cue.rate * 0.8, now);
       source.playbackRate.linearRampToValueAtTime(cue.rate, now + 0.12);
       envelope(1.05, 0.012, 0.03);
+    } else if (cue.sound === 'slip') {
+      // Without a load it races, lighter and higher, and dies down.
+      source = loop(ctx, this.gunSample, level, cue.rate * 1.25, 0, now);
+      source.playbackRate.setValueAtTime(cue.rate * 1.25, now);
+      source.playbackRate.linearRampToValueAtTime(cue.rate * 1.6, end);
+      envelope(0.5, 0.01, 0.12);
     } else if (cue.sound === 'fuel') {
       source = loop(ctx, this.fuelSample, level, 1, 0, now);
       envelope(0.22, 0.15, 0.12);

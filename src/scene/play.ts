@@ -107,6 +107,7 @@ export function createPlay(car: Car, pit: PitScene): Play {
     o.phase = from.phase;
     o.t = from.t;
     o.stop = from.stop;
+    o.seed = from.seed;
     o.off = from.off;
     o.aboard = from.aboard;
   }
@@ -115,8 +116,8 @@ export function createPlay(car: Car, pit: PitScene): Play {
   draw();
   return {
     step(dt, moment) {
-      if (moment.stop !== now.stop) {
-        plan = stopPlan(moment.stop);
+      if (moment.stop !== now.stop || moment.seed !== now.seed) {
+        plan = stopPlan(moment.stop, moment.seed);
         crew.setPlan(plan);
       }
       // Straight to its place if the moment does not follow the last one.
