@@ -330,7 +330,7 @@ export function gunnerKeys(which: 0 | 1, plan: StopPlan): Key[] {
     add(w.off.to, { ...work, x: side * (WORK_X + 0.23), at: 'out', pose: 'crouch', left: 'top' });
     go(w.aside, { ...beside, at: 'stood', gait: 'crouch' }, [], true);
     const nut = (w.slips.tighten ?? w.tighten).from;
-    add(nut - 0.7);
+    add(nut - 0.64);
     go(nut - 0.08, { ...work, pose: 'kneel', left: 'gun', gun: 'near', tyre: -1, gait: 'crouch' }, [], true);
     burst(w.slips.tighten, w.tighten);
   };
@@ -343,12 +343,12 @@ export function gunnerKeys(which: 0 | 1, plan: StopPlan): Key[] {
   wheel(pair.first);
   // Up at once, and round the car with the gun, to the other side.
   add(pair.round.from, { gun: 'side', left: 'pose', pose: 'rest' });
-  go(pair.round.to, { x: TRACK * WORK_X, z: z0 + 0.03, yaw: facing(TRACK), pose: 'kneel', left: 'gun', gun: 'near', gait: 'jog' }, [[1.6, z0 - 0.6], [1.5, END - 0.2], [0.75, ROUND], [-0.7, ROUND], [-1.35, END - 0.3], [-1.62, z0 - 0.6]], false, 0.95);
+  go(pair.round.to, { x: TRACK * WORK_X, z: z0 + 0.03, yaw: facing(TRACK), pose: 'kneel', left: 'gun', gun: 'near', gait: 'jog' }, [[1.84, z0 - 0.62], [1.7, END - 0.18], [0.75, ROUND], [-0.7, ROUND], [-1.35, END - 0.3], [-1.62, z0 - 0.6]], false, 0.95);
   wheel(pair.second);
   // Up from the knee with a hand in the air, the gun in the other one; then back, once the carrier has passed behind him.
   add(pair.hand.from, { gun: 'near' });
   add(pair.hand.to, { gun: 'carry', left: 'pose', pose: 'signal' });
-  const free = Math.max(pair.hand.to + 0.1, lane.lifted.to + 1);
+  const free = Math.max(pair.hand.to + 0.1, lane.lifted.to + 1.35);
   add(free);
   go(free + 1.2, { ...RAISED[which], yaw: facing(TRACK), gait: 'signal' }, [], true);
   if (pair.rest) {
@@ -379,7 +379,7 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
     go(w.on.from, { x: side * (WORK_X - 0.1), z: z0, yaw: facing(side), pose: 'mount', at: 'hub', gait: 'haul' }, via, false, long);
     add(w.seated, { at: 'car' });
     add(w.seated + 0.24, { ...none, pose: 'mount' });
-    go(w.lifted.from, { ...before(places(corner).stood, 0.66), pose: 'low', ...both, tyre: corner, at: 'stood', gait: 'jog' }, [[side * 2.45, z0 - 0.3], [side * 2.75, z0 + 0.2], [side * 2.6, z0 + 0.8]], true, 0.55);
+    go(w.lifted.from, { ...before(places(corner).stood, 0.66), pose: 'low', ...both, tyre: corner, at: 'stood', gait: 'jog' }, [[side * 2.1, z0 - 0.42], [side * 2.65, z0 - 0.3], [side * 2.85, z0 + 0.25], [side * 2.65, z0 + 0.8]], true, 0.55);
     add(w.lifted.to, { pose: 'haul', at: 'belly' });
   };
 
@@ -399,7 +399,7 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   Object.assign(keys.at(-1)!, both, { tyre: pair.second + 4, at: 'flat' });
   add(pick.to, { pose: 'haul', at: 'belly' });
   mount(pair.second, [[1.85, z0 - 1.05], [1.55, END - 0.3], [0.7, ROUND], [-0.7, ROUND], [-1.5, END - 0.36], [-1.95, z0 - 0.5]], 0.8);
-  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[TRACK * 2.4, z0 + 0.55], [TRACK * 2.42, z0 - 0.3], [-1.5, END - 0.36], [-0.7, ROUND], [0.7, ROUND], [1.5, END - 0.33]], false, 0.8);
+  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[TRACK * 2.48, z0 + 0.74], [TRACK * 2.78, z0 + 0.3], [TRACK * 2.66, z0 - 0.3], [-1.5, END - 0.36], [-0.7, ROUND], [0.7, ROUND], [1.5, END - 0.33]], false, 0.8);
   add(lane.laid, { pose: 'low', at: 'flat' });
   add(lane.laid + 0.12, { ...none });
   // And turns round to the car, and waits.
@@ -446,7 +446,7 @@ const CONTROL_WAIT = { x: TRACK * 0.78, z: -3.68, yaw: TRACK * -0.78 };
 export const CONTROL_STOP = { x: TRACK * 1.17, z: -3.41, yaw: TRACK * -0.78 };
 const MAKES_ROOM = { x: TRACK * 1.3, z: -4.4, yaw: TRACK * -0.78 };
 /** Seconds of the step back, and of the one forward. */
-const AWAY = 0.65;
+const AWAY = 0.55;
 export const CONTROL_OUT = { x: TRACK * 2.55, z: -3.9, yaw: TRACK * -0.45 };
 export function controlKeys({ done, pairs: [{ round, bring, back }] }: StopPlan): Key[] {
   const { keys, add } = track(5, { ...CONTROL_WAIT, left: 'board', right: 'board' });
@@ -454,16 +454,16 @@ export function controlKeys({ done, pairs: [{ round, bring, back }] }: StopPlan)
   add(0.9, CONTROL_STOP);
   const room = (from: number, to: number) => {
     const last = keys.at(-1)!;
-    if (from - last.t > 0.5) {
+    if (from - last.t > 0.05) {
       add(from);
       add(from + AWAY, MAKES_ROOM);
     } else keys.pop();
     add(to);
     add(to + AWAY, CONTROL_STOP);
   };
-  room(round.from - 0.2, round.from + 0.62 * (round.to - round.from));
-  room(bring.from + 0.1, bring.from + 0.68 * (bring.to - bring.from));
-  room(back.from, back.from + 0.62 * (back.to - back.from));
+  room(round.from, round.from + 0.52 * (round.to - round.from));
+  room(bring.from + 0.35, bring.from + 0.57 * (bring.to - bring.from));
+  room(back.from + 0.4, back.from + 0.68 * (back.to - back.from));
   add(done);
   return keys;
 }

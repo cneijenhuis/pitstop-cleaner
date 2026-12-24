@@ -28,12 +28,19 @@ const RAMP = 0.16;
 const HOP = 0.3;
 const TREAD = 0.025;
 
+/**
+ * The eyes turn sideways only from this share of the time on (seen on the way up): until then the glass moves away to
+ * the right, and turning to the front would push it out of an upright picture. They nod all the way.
+ */
+const TURNS = 0.38;
+const TURN_RAMP = 0.18;
+
 /** Even speed with a soft start and end. */
-function evenly(t: number): number {
-  const c = 1 - RAMP;
-  if (t < RAMP) return (t * t) / (2 * RAMP * c);
-  if (t > 1 - RAMP) return 1 - ((1 - t) * (1 - t)) / (2 * RAMP * c);
-  return (t - RAMP / 2) / c;
+function evenly(t: number, ramp = RAMP): number {
+  const c = 1 - ramp;
+  if (t < ramp) return (t * t) / (2 * ramp * c);
+  if (t > 1 - ramp) return 1 - ((1 - t) * (1 - t)) / (2 * ramp * c);
+  return (t - ramp / 2) / c;
 }
 
 /**
@@ -69,8 +76,14 @@ export function jumpPose(from: Pose, to: Pose, progress: number, calm = false): 
   const up = to.position.z > from.position.z;
   const [ground, hood] = up ? [from.position, to.position] : [to.position, from.position];
   const way = up ? evenly(t) : 1 - evenly(t);
-  const e = smoothstep(t);
-  return { position: along(ground, hood, way, calm), yaw: lerp(from.yaw, to.yaw, e), pitch: lerp(from.pitch, to.pitch, e) };
+  const [low, high] = up ? [from, to] : [to, from];
+  const k = up ? t : 1 - t;
+  const turned = evenly(clamp((k - TURNS) / (1 - TURNS), 0, 1), TURN_RAMP);
+  return {
+    position: along(ground, hood, way, calm),
+    yaw: lerp(low.yaw, high.yaw, turned),
+    pitch: lerp(low.pitch, high.pitch, evenly(k, TURN_RAMP)),
+  };
 }
 
 function along(ground: Vec3, hood: Vec3, way: number, calm: boolean): Vec3 {

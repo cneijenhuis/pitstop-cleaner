@@ -6,7 +6,7 @@ import { WHEEL_FREE, WHEEL_WIGGLE, patHeight, through } from '../round/stop-plan
 import type { Span, StopPlan, WheelPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SIDE, STEP, STEP_SIZE, TWIST, mirrorPose, poseBody } from './crew-body.ts';
+import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
 import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
@@ -38,6 +38,8 @@ export const AIR = HOSE + HOSE_BONES;
 /** Bones of an air hose: from the boom to the ground, along it, and up to the gun. */
 const [AIR_DOWN, AIR_ALONG, AIR_UP] = [10, 14, 8] as const;
 export const AIR_BONES = AIR_DOWN + AIR_ALONG + AIR_UP;
+/** From joint to joint, and how thick with room for a hose. */
+const LEGS = [[THIGH, SHIN, 0.105], [THIGH + 1, SHIN + 1, 0.105], [SHIN, FOOT, 0.085], [SHIN + 1, FOOT + 1, 0.085]] as const;
 
 /**
  * The fuel man, his nozzle and the hose are worked out as if the garages were on the left of the car (-x), and
@@ -871,6 +873,28 @@ export function createCrew(wheels: Wheels) {
     ground.z = a[1] + (b[1] - a[1]) * k;
   }
 
+  /** The hose passes beside the legs of its gun mechanic, by `amount`: not while he runs. */
+  function clearOfLegs(which: 0 | 1, amount: number): void {
+    const own = GUNNERS[which]! * BODY_BONES;
+    if (amount <= 0) return;
+    const mirror = which ? -1 : 1;
+    for (let pass = 0; pass < 2; pass++) for (let k = 4; k < AIR_BONES - 1; k++) {
+      const n = k * 3;
+      for (const [from, to, thick] of LEGS) {
+        const [a, b] = [bones[own + from]!, bones[own + to]!];
+        const [ux, uy, uz] = [b[12]! - a[12]!, b[13]! - a[13]!, mirror * (b[14]! - a[14]!)];
+        const [px, py, pz] = [points[n]! - a[12]!, points[n + 1]! - a[13]!, points[n + 2]! - mirror * a[14]!];
+        const u = clamp((px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz), 0, 1);
+        const [dx, dy, dz] = [px - u * ux, py - u * uy, pz - u * uz];
+        const far = Math.hypot(dx, dy, dz) || 1;
+        const out = (amount * Math.max(0, thick - far)) / far;
+        points[n] = points[n]! + out * dx;
+        points[n + 1] = Math.max(0.014, points[n + 1]! + out * dy);
+        points[n + 2] = points[n + 2]! + out * dz;
+      }
+    }
+  }
+
   /**
    * The air hose of a pair hangs from its boom to the gun. When the gun mechanic goes round the car it lies down behind
    * him on the ground; when he is done he lets go of it, and it is drawn back.
@@ -888,7 +912,9 @@ export function createCrew(wheels: Wheels) {
     const whole = way.at.at(-1)!;
     const reached = on > 0 ? on * (way.at[4]! + (whole - way.at[4]!) * beside(plan.wheels[second]!)) : near1 * whole;
     const s = reached * (1 - back);
-    const lies = on > 0 ? Math.min(smooth(0, 0.12, on), 1 - smooth(0.7, 1, back)) : smooth(0, 0.35, near1);
+    // It is down before he gets up, so that he does not run through it.
+    const { to: tight } = plan.wheels[first]!.tighten;
+    const lies = Math.max(smooth(0, 0.35, near1), smooth(tight - 0.25, tight + 0.3, t)) * (1 - smooth(0.7, 1, back));
     // The end of it: below the grip of the gun, or on the ground, and at last hanging down.
     const [cp, sp] = [Math.cos(o.pitch), Math.sin(o.pitch)];
     const [gs, gc] = [Math.sin(o.yaw), Math.cos(o.yaw)];
@@ -907,7 +933,8 @@ export function createCrew(wheels: Wheels) {
     arc(direct, 0, AIR_BONES, tx, ty, tz, tx, ty - 1.2 + 0.6 * off * (1 - lies), tz, ex + (dx / l) * 0.3 * (1 - off), Math.max(0.02, ey - 0.5 * (1 - off)), ez + (dz / l) * 0.3 * (1 - off), ex, ey, ez);
     if (lies > 0) {
       const [sx, sz] = way.points[0]!;
-      arc(points, 0, AIR_DOWN, tx, ty, tz, tx, 0.9, tz, sx + 0.12, 0.014, sz, sx, 0.014, sz);
+      // Towards the car on its way down, clear of the head of who runs by.
+      arc(points, 0, AIR_DOWN, tx, ty, tz, sx - 0.42, 1.8, tz, sx - 0.04, 0.014, sz, sx, 0.014, sz);
       for (let k = 0; k < AIR_ALONG; k++) {
         lay(way, (s * (k + 1)) / AIR_ALONG);
         const n = (AIR_DOWN + k) * 3;
@@ -930,6 +957,7 @@ export function createCrew(wheels: Wheels) {
         points[c] = points[c]! * 0.3 + (points[c - 3]! + points[c + 3]!) * 0.35;
       }
     } else points.set(direct);
+    clearOfLegs(which, (1 - smooth(round.from - 0.1, round.from + 0.2, t) * (1 - smooth(round.to - 0.3, round.to, t))) * (1 - off));
     // Rings across it, each turned as little as possible against the one before.
     const mirror = which ? -1 : 1;
     let [rx, ry, rz] = [0, 0, 1];

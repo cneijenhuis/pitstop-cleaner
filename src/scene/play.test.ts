@@ -15,7 +15,7 @@ import { buildPit } from './pit.ts';
 import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
-import { BODY_BONES as BODY, CHEST, CLOSED, ELBOW_MID, FINGERS, FLARE, FOOT, FOREARM, HAND, HEAD, KNEE_MID, LOOK, PALM, PELVIS, SHIN, THIGH, TIPS, TOES, poseBody } from './crew-body.ts';
+import { BODY_BONES as BODY, CHEST, CLOSED, ELBOW_MID, FINGERS, FLARE, FOOT, FOREARM, HAND, HEAD, KNEE_MID, LOOK, PALM, PELVIS, SHIN, THIGH, TIPS, TOES, UPPER_ARM, poseBody } from './crew-body.ts';
 import { AIR, AIR_BONES, BOARD, EXTINGUISHER, FIGURES, GUN, HOSE, NOZZLE, SIGN, TIP } from './crew.ts';
 import { FUEL_PAT, GUNNERS, PAT_POINT as PAT_PLAN, PEOPLE, POSES, isRear } from './crew-plan.ts';
 import { createHands } from './hands.ts';
@@ -834,6 +834,51 @@ describe('the crew', () => {
       }, 17);
     }
   }, 30000);
+
+  it('keeps legs, air hoses and carried wheels apart from legs, heads and arms, whatever goes wrong', () => {
+    const at = (i: number, bone: number) => new Vector3().setFromMatrixPosition(crew.skeleton.bones[i * BODY + bone]!.matrixWorld);
+    type Limb = readonly [Vector3, Vector3, number, string];
+    /** How deep two limbs are in each other. */
+    const deep = ([a, b, r]: Limb, [c, d, s]: Limb): number => {
+      const [u, v, w] = [b.clone().sub(a), d.clone().sub(c), a.clone().sub(c)];
+      const [uu, uv, vv, uw, vw] = [u.dot(u), u.dot(v), v.dot(v), u.dot(w), v.dot(w)];
+      const within = (x: number) => Math.min(1, Math.max(0, x || 0));
+      const k = within((uv * within((uv * within((uv * vw - vv * uw) / (uu * vv - uv * uv)) + vw) / vv) - uw) / uu);
+      return r + s - a.clone().addScaledVector(u, k).distanceTo(c.clone().addScaledVector(v, within((uv * k + vw) / vv)));
+    };
+    const legs = (i: number): Limb[] => [0, 1].flatMap((side): Limb[] => [[at(i, THIGH + side), at(i, SHIN + side), 0.08, 'thigh'], [at(i, SHIN + side), at(i, FOOT + side), 0.06, 'shin']]);
+    for (const [stop, seed] of [[30, 1], [30, 2], [30, 3], [20, 5]] as const) for (let t = 0; t < stop; t += 0.07) {
+      show('stopped', t, stop, undefined, seed);
+      const when = `at ${t.toFixed(2)}, seed ${seed}`;
+      for (const pair of [0, 1]) {
+        const [gunner, carrier] = [pair * 2, pair * 2 + 1];
+        for (const a of legs(gunner)) for (const b of legs(carrier)) expect(deep(a, b), `${a[3]} of ${gunner} in ${b[3]} of ${carrier} ${when}`).toBeLessThan(0.03);
+        const head = at(gunner, HEAD);
+        const upper: Limb[] = [[at(gunner, PELVIS), at(gunner, CHEST), 0.13, 'trunk'], [at(gunner, CHEST), head, 0.11, 'neck'], [head, head.clone().setY(head.y + 0.12), 0.14, 'head']];
+        const hose = Array.from({ length: AIR_BONES }, (_, k) => at(0, AIR + pair * AIR_BONES + k));
+        for (let k = 1; k < AIR_BONES; k++) for (const limb of upper) expect(deep(limb, [hose[k - 1]!, hose[k]!, 0.012, 'hose']), `hose in ${limb[3]} of ${gunner} ${when}`).toBeLessThan(0.02);
+      }
+      for (let k = 0; k < 8; k++) {
+        const { r, w } = CORNERS[k % 4]!.axle;
+        const inside = car.wheels.mesh.skeleton.bones[k]!.matrixWorld.clone().invert();
+        for (let i = 0; i < 4; i++) for (const side of [0, 1]) for (const along of [0.15, 0.55, 0.95]) {
+          const q = at(i, UPPER_ARM + side).lerp(at(i, FOREARM + side), along).applyMatrix4(inside);
+          expect(Math.min(r - Math.hypot(q.x, q.y), w / 2 - Math.abs(q.z)) + 0.045, `wheel ${k} in arm of ${i} ${when}`).toBeLessThan(0.05);
+        }
+      }
+    }
+  }, 60000);
+
+  it('has the board out of an upright picture for two seconds at most when somebody passes', () => {
+    const aspect = 390 / 844;
+    const view = { ...standingPose(aspect), fovY: fovFor(aspect), aspect };
+    for (const seed of [0, 1, 3]) for (let t = 1, gone = 0; t < 26; t += 0.05) {
+      show('stopped', t, 30, undefined, seed);
+      const sign = project(view, new Vector3(0, 0, SIGN).applyMatrix4(crew.skeleton.bones[BOARD]!.matrixWorld));
+      gone = sign && Math.abs(sign.x) < 0.95 ? 0 : gone + 0.05;
+      expect(gone, `at ${t.toFixed(2)}, seed ${seed}`).toBeLessThan(2.06);
+    }
+  });
 
   it('keeps bodies, legs and heads out of the car', () => {
     // How high the car is, on a grid of 5 cm.
