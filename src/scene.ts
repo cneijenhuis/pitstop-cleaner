@@ -17,6 +17,7 @@ import { driverZone } from './dirt/sight-zone.ts';
 import { LEVELS } from './dirt/levels.ts';
 import type { Level } from './dirt/levels.ts';
 import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
+import { RUN_ON } from './round/phase.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
 import { createRoundUi } from './ui/round-ui.ts';
@@ -25,7 +26,7 @@ import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
-import { carPlace } from './scene/drive.ts';
+import { carPlace, newPlace } from './scene/drive.ts';
 import { createPlay } from './scene/play.ts';
 import { duskLighting } from './scene/time-of-day.ts';
 import { addDirt } from './scene/windscreen-material.ts';
@@ -95,7 +96,7 @@ export function createScene(
   /** How high the car stands, now and one step earlier. */
   let lift = 0;
   let prevLift = 0;
-  const arriving = { visible: false, z: 0, pitch: 0, lift: 0 };
+  const carAt = newPlace();
   /** Takes the car's coordinates, in which the glass, the hands and the tools live, to the camera's. */
   const carView = new Matrix4();
   const raised = new Matrix4();
@@ -104,7 +105,7 @@ export function createScene(
   /** The same pit box, ready again: a windscreen in the same grid and textures, the player beside the car. */
   function prepare(seed: number, level: Level): void {
     // The crew and wheels first see the last stop over, which clears away what a broken-off one left.
-    play.step(0, { phase: 'over', t: 0, stop: round.settings.stop });
+    play.step(0, { phase: 'over', t: RUN_ON, stop: round.settings.stop });
     play.apply(1);
     round.reset({ seed, level });
     const { bugs, grip } = LEVELS[level];
@@ -206,6 +207,10 @@ export function createScene(
     get record() {
       return round.record;
     },
+    /** Whether the view stays where it is when the car leaves (reduced motion). */
+    set calm(value: boolean) {
+      camRig.controller.calm = value;
+    },
     /** The player's inputs, as the screen and the keys give them. */
     player,
     begin,
@@ -230,7 +235,8 @@ export function createScene(
       time += dt;
       round.step(dt);
       const moment = round.moment;
-      camRig.controller.watch(moment.phase === 'arriving' ? carPlace(moment, plan, arriving).z : 0, moment.t);
+      carPlace(moment, plan, carAt);
+      camRig.controller.watch(moment.phase, moment.t, carAt);
       camRig.controller.follow(round.stance);
       prevLift = lift;
       lift = carLift(moment, plan);

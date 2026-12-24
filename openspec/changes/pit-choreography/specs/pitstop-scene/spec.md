@@ -20,7 +20,7 @@ Each mechanic SHALL raise a hand clearly above the head when the work at the whe
 ## MODIFIED Requirements
 
 ### Requirement: Arrival and departure
-The car SHALL come along the driving lane, turn into the box within 3 to 5 seconds, brake and stand straight at its mark. It SHALL turn out into the driving lane again and be gone within 4 seconds. It SHALL point where it drives, with front wheels steering and wheels turning with its speed. It SHALL NOT pass through crew, equipment, neighbours or the player. On a narrow screen the resting view SHALL follow the arriving car part of the way and be at rest when it stands.
+The car SHALL come along the driving lane, turn into the box within 3 to 5 seconds, brake and stand straight at its mark. It SHALL turn out and drive off at pit speed, seen until far down the lane. It SHALL point where it drives, front wheels steering, wheels turning with its speed, and pass through no crew, equipment, neighbour or player. The resting view SHALL follow the arriving car part of the way on a narrow screen, and turn after the leaving one unless motion is reduced.
 
 #### Scenario: Stopping at the mark
 - **WHEN** the car has stopped
@@ -29,6 +29,18 @@ The car SHALL come along the driving lane, turn into the box within 3 to 5 secon
 #### Scenario: Seen coming in portrait
 - **WHEN** the car drives in on an upright phone
 - **THEN** it is in the picture from the way in on, and a drag by the player still turns the view as usual
+
+#### Scenario: Seen leaving
+- **WHEN** the car turns out and drives away
+- **THEN** the view turns after it evenly over about two and a half seconds, letting go of the player's own turn, so that the car is in the picture until it is far down the lane, also while the results come up
+
+#### Scenario: Drag during the departure
+- **WHEN** the player drags while the car leaves
+- **THEN** the turn stops where it is, and the view is the player's from then on
+
+#### Scenario: Reduced motion
+- **WHEN** the device asks for reduced motion
+- **THEN** the view does not turn after the leaving car
 
 #### Scenario: Turning in and out
 - **WHEN** the car arrives and later leaves

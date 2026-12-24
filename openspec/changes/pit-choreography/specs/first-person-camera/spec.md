@@ -11,7 +11,7 @@ The camera SHALL start in a standing pose at eye height (about 1.7 m) on the sid
 
 #### Scenario: Car drives past
 - **WHEN** the car arrives or leaves
-- **THEN** it stays in view without passing through the player
+- **THEN** it does not pass through the player, and stays in view unless motion is reduced
 
 #### Scenario: Near the tyre
 - **WHEN** the car stands and the player has not turned the view

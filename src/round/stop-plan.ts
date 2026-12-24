@@ -30,7 +30,9 @@ export interface StopPlan {
   fuel: Span;
   /** The engine is started for the departure. */
   ignition: number;
-  /** The crew is done; they step back. */
+  /** The mechanics raise a hand, done with their wheels: from when they rise until it is up. */
+  hands: readonly Span[];
+  /** All is done, and the car may go. */
   done: number;
 }
 
@@ -51,20 +53,27 @@ export const WHEEL_SEATED = 0.33;
 /** When each mechanic starts, and where in the time between them the new wheels go on: never all at once. */
 const STARTS = [0, 0.18, 0.32, 0.11];
 const SHARES = [0.45, 0.68, 1, 0.86];
+/** The last new wheel goes on this long before the end. */
+const WHEELS_LAST = 4.02;
+/** With the wheel tight they see to the car around it, until their hands go up one after the other, this long before the end. */
+const HANDS = [3.1, 2.55, 2.13, 2.85];
+const HAND_UP = 0.98;
 
 const span = (from: number, length: number): Span => ({ from, to: from + length });
 
 /** The timetable for a stop of `stop` seconds (10 or more). */
 export function stopPlan(stop: number): StopPlan {
+  const wheels = STARTS.map((start, i) => {
+    const loosen = span(1.1 + start, 0.5);
+    const off = span(loosen.to + 0.1, 0.95);
+    const on = span(3.9 + (stop - WHEELS_LAST - 3.9) * SHARES[i]!, 0.95);
+    return { loosen, off, on, tighten: span(on.to + 0.1, 0.75) };
+  });
   return {
     up: span(0.25, 0.6),
     down: span(stop - 1.1, 0.7),
-    wheels: STARTS.map((start, i) => {
-      const loosen = span(1.1 + start, 0.5);
-      const off = span(loosen.to + 0.1, 0.95);
-      const on = span(3.9 + (stop - 3.8 - 3.9) * SHARES[i]!, 0.95);
-      return { loosen, off, on, tighten: span(on.to + 0.1, 0.75) };
-    }),
+    wheels,
+    hands: HANDS.map((before, i) => span(Math.max(stop - before, wheels[i]!.tighten.to + 0.08), HAND_UP)),
     fuel: { from: 1.5, to: stop - 2.6 },
     ignition: stop - 0.3,
     done: stop,
@@ -119,6 +128,15 @@ export function touchdown({ down }: StopPlan): number {
     else high = k;
   }
   return down.from + high * (down.to - down.from);
+}
+
+/** The car controller lifts his board in this time (s), beginning when the car is nearly down. */
+export const BOARD_LIFT = 0.36;
+export const boardFree = ({ down }: StopPlan): number => down.to - 0.02;
+
+/** Whether the board goes up, or is up: the crew is done and the player is off the car, or on the way down from it. */
+export function releasing({ phase, t, aboard = false }: RoundMoment, plan: StopPlan): boolean {
+  return phase === 'leaving' || phase === 'over' || (phase === 'stopped' && t >= boardFree(plan) && !aboard);
 }
 
 /** How high the car stands above the ground now (m). Whoever is on its hood goes up and down with it. */

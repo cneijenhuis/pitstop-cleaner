@@ -28,6 +28,9 @@ const game = createScene(canvas, dirt(), overlay, {
   menu: app.menu,
 });
 app.attach(game);
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+game.calm = motion.matches;
+motion.addEventListener('change', () => (game.calm = motion.matches));
 watchStandalone();
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 

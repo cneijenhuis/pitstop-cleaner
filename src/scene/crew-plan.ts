@@ -154,8 +154,8 @@ export const PEOPLE: readonly Person[] = [
 export type GunAt = 'carry' | 'near' | 'nut' | 'ground';
 export type WheelAt = 'car' | 'held' | 'flat';
 export type NozzleAt = 'carry' | 'near' | 'port';
-/** The board of the car controller: upright, down before the nose of the car, or on its way there, beside him. */
-export type BoardAt = 'up' | 'aside' | 'stop';
+/** The board of the car controller: upright, or down before the nose of the car. */
+export type BoardAt = 'up' | 'stop';
 /** What a hand holds; `pose`: nothing, it is where the pose says. */
 export type Grip = 'pose' | 'gun' | 'old' | 'new' | 'nozzle' | 'board';
 
@@ -185,9 +185,8 @@ const ASIDE = 0.12;
 /** Wheels lie on the ground this far in front of the one who puts them there. */
 export const REACH = 0.62;
 /**
- * Along the car, against the wheel's place: while they wait, and at work. The one on the player's side keeps to
- * the rear, so that the nose and the windscreen can be seen past him. In the order: front and rear on the far
- * side, then on the player's.
+ * Along the car, against the wheel's place: while they wait, and at work. In the order: front and
+ * rear on the side of the garages, then on the side of the lane.
  */
 const WAIT_Z = [0.1, -0.05, 0.72, 0.25];
 const WORK_Z = [0.03, -0.04, 0.1, 0.05];
@@ -217,9 +216,13 @@ function track(first: Key) {
 
 /** Seconds a crew member takes to step up to the car, and back. */
 const STEP_UP = 0.9;
-const STEP_BACK = 0.75;
-/** The step back and the arm in the air end a little later for one than for the next. */
-const RAISE = [0.1, 0.24, 0.05, 0.17, 0.02];
+const STEP_BACK = 0.7;
+
+/**
+ * Where the two at the front stand with a hand up: clear of the car, but where even an upright phone shows them to the
+ * player who does not turn. `wait`: seconds they stay at the wheel with it before. The others go back to where they waited.
+ */
+const BACK: readonly ({ x: number; z: number; wait: number } | undefined)[] = [{ x: -2.1, z: 0.1, wait: 0.1 }, { x: 1.8, z: -0.95, wait: 0.1 }];
 
 export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   const { axle, side } = CORNERS[corner]!;
@@ -273,13 +276,19 @@ export function mechanicKeys(corner: number, plan: StopPlan): Key[] {
   add(w.tighten.from, { gun: 'nut' });
   add(w.tighten.to);
   add(w.tighten.to + 0.22, { gun: 'near' });
-  const fitted = w.tighten.to + 0.7;
-  add(fitted, { gun: 'carry', left: 'pose', pose: 'rest' });
-  work(fitted, plan.down.to - 0.5, [{ pose: 'polish', rub: -1 }, { pose: 'rest', rub: 0 }]);
-  // Off the knee as the car touches the ground, then back.
-  add(plan.down.to - 0.1, { pose: 'rest', rub: 0 });
-  add(plan.done, { pose: 'stand' });
-  add(plan.done + STEP_BACK + RAISE[corner]!, { ...waiting, pose: 'signal' });
+  const ready = plan.hands[corner]!;
+  if (ready.from - w.tighten.to > 0.75) {
+    const fitted = w.tighten.to + 0.7;
+    add(fitted, { gun: 'carry', left: 'pose', pose: 'rest' });
+    work(fitted, ready.from, [{ pose: 'polish', rub: -1 }, { pose: 'rest', rub: 0 }]);
+  }
+  // Up from the knee with a hand in the air, the gun in the other one; then back, out of the way of the car.
+  add(ready.from, { rub: 0 });
+  add(ready.to, { gun: 'carry', left: 'pose', pose: 'signal' });
+  const back = BACK[corner] ?? { ...waiting, wait: 0 };
+  add(ready.to + back.wait);
+  add(ready.to + back.wait + STEP_BACK * Math.max(1, Math.hypot(back.x - working.x, back.z - working.z) / 1.05), { x: back.x, z: back.z });
+  add(plan.done + 1);
   return keys;
 }
 
@@ -308,20 +317,18 @@ export function fuelKeys(plan: StopPlan): Key[] {
   return keys;
 }
 
-/** The car controller, on the garage side before the nose: his board is down while the car stands, and he is away before it goes. */
-const CONTROL_WAIT = { x: GARAGE * 1.95, z: -3.05, yaw: GARAGE * -0.75 };
-const CONTROL_STOP = { x: GARAGE * 1.62, z: -2.95, yaw: GARAGE * -1.35 };
-const CONTROL_OUT = { x: GARAGE * 2.5, z: -3.35, yaw: GARAGE * -0.95 };
-export function controlKeys({ down, done }: StopPlan): Key[] {
+/**
+ * The car controller, before the car on the side of the lane, where the player sees him. His board is down before the
+ * nose while the car stands. When it goes up, only the round knows; then he steps back, clear of the way out.
+ */
+const CONTROL_WAIT = { x: TRACK * 2.05, z: -3.2, yaw: TRACK * -0.75 };
+const CONTROL_STOP = { x: TRACK * 1.45, z: -3.05, yaw: TRACK * -1.15 };
+export const CONTROL_OUT = { x: TRACK * 2.75, z: -3.3, yaw: TRACK * -1.1 };
+export function controlKeys({ done }: StopPlan): Key[] {
   const { keys, add } = track({ t: 0, ...CONTROL_WAIT, pose: 'stand', left: 'board', right: 'board', gun: 'carry', old: 'car', new: 'flat', nozzle: 'carry', board: 'up', rub: 0 });
   add(0.15);
-  // It comes down on the side away from the car, so that its shadow does not cross the nose.
-  add(0.85, { ...CONTROL_STOP, board: 'aside' });
-  add(1.3, { board: 'stop' });
-  add(down.from - 1);
-  add(down.from - 0.6, { board: 'aside' });
-  add(down.from - 0.1, { board: 'up' });
-  add(done - 0.05, { ...CONTROL_OUT });
+  add(0.85, { ...CONTROL_STOP });
+  add(1.35, { board: 'stop' });
   add(done);
   return keys;
 }

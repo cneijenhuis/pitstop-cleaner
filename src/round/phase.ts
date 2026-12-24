@@ -11,6 +11,8 @@ export const ARRIVE_TIME = 4;
 /** When the driver starts to brake (s into the arrival), seen and heard. */
 export const BRAKE_AT = 1.9;
 export const LEAVE_TIME = 3;
+/** Seconds the car is still seen driving on when the round is over, and heard fading. */
+export const RUN_ON = 2;
 
 export interface RoundMoment {
   phase: RoundPhase;
@@ -20,4 +22,6 @@ export interface RoundMoment {
   stop: number;
   /** When the player began to hop off for the last time (s of 'stopped'), once they have. */
   off?: number;
+  /** The player is on the car, or on the way onto it. */
+  aboard?: boolean;
 }

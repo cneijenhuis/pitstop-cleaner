@@ -3,6 +3,7 @@
  * clock of its own: what lasts is cut to end with its stretch, what is short plays only if it is due now, and
  * when the moment jumps (a new round, a stall, sound that slept) everything is dropped and taken up afresh.
  */
+import { STAND_POSITION } from '../camera/pose.ts';
 import { lastPat, stopPlan } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
@@ -23,8 +24,9 @@ import { panAt } from './stereo.ts';
 export const LATE = 0.05;
 /** The moment and the audio clock may drift apart by this much before all is taken up afresh (s). */
 const DRIFT = 0.1;
-/** Where the player listens from: on the nose of the car. */
-const EAR = { x: 0, z: -0.5 };
+/** Where the player listens from on the car. Beside it, it is from where he stands. */
+const ON_HOOD = { x: 0, z: -0.5 };
+type Ear = typeof ON_HOOD;
 
 const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5 };
 /** Gain of the own engine at level 1, and of its tyres. */
@@ -35,6 +37,7 @@ interface Running {
   cue: LastingCue;
   source: AudioScheduledSourceNode;
   level: GainNode;
+  pan: AudioParam | null;
 }
 
 export class StopSounds {
@@ -52,8 +55,9 @@ export class StopSounds {
   private pat: number | null = null;
   /** Audio clock less the moment's time, when they were last in step. */
   private offset = 0;
+  private ear: Ear = STAND_POSITION;
   private motor: MotorVoice | null = null;
-  private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, z: 0 };
+  private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, x: 0, z: 0 };
   private readonly sent = { rpm: 0, level: -1, bright: 0, rush: -1, pan: 2 };
 
   constructor(private readonly ctx: BaseAudioContext, private readonly parts: MotorParts, private readonly out: AudioNode, kept?: Kept) {
@@ -94,6 +98,10 @@ export class StopSounds {
       return;
     }
     const { phase, t, stop } = moment;
+    const ear = moment.aboard ? ON_HOOD : STAND_POSITION;
+    // What already runs moves over with the player.
+    if (ear !== this.ear) for (const r of this.running) r.pan?.setTargetAtTime(this.side(r.cue.place, yaw, ear), now, 0.05);
+    this.ear = ear;
     if (stop !== this.stop) {
       this.stop = stop;
       this.plan = stopPlan(stop);
@@ -115,13 +123,13 @@ export class StopSounds {
     this.t = t;
 
     if (phase === 'stopped') {
-      for (const cue of this.cues.shots) if (cue.at > after && cue.at <= t && t - cue.at <= LATE) this.shot(cue, now, yaw);
+      for (const cue of this.cues.shots) if (cue.at > after && cue.at <= t && t - cue.at <= LATE) this.shot(cue, now, yaw, ear);
       const pat = lastPat(moment);
-      if (pat !== null && pat !== this.pat && t - pat <= LATE) this.shot(PAT_CUE, now, yaw);
+      if (pat !== null && pat !== this.pat && t - pat <= LATE) this.shot(PAT_CUE, now, yaw, ear);
       this.pat = pat;
       for (const cue of this.cues.lasting) {
         if (t < cue.from || t >= cue.to || this.running.some((r) => r.cue === cue)) continue;
-        this.running.push(this.start(cue, now, t, yaw));
+        this.running.push(this.start(cue, now, t, yaw, ear));
       }
     }
     for (let i = this.running.length - 1; i >= 0; i--) {
@@ -132,15 +140,15 @@ export class StopSounds {
     this.drive(now, moment, yaw);
   }
 
-  private side(place: { x: number; z: number }, yaw: number): number {
-    return panAt(place.x - EAR.x, place.z - EAR.z, yaw);
+  private side(place: { x: number; z: number }, yaw: number, ear: Ear): number {
+    return panAt(place.x - ear.x, place.z - ear.z, yaw);
   }
 
-  private shot(cue: ShotCue, now: number, yaw: number): void {
+  private shot(cue: ShotCue, now: number, yaw: number, ear: Ear): void {
     const source = this.ctx.createBufferSource();
     source.buffer = this.shots[cue.sound];
     source.playbackRate.value = cue.rate;
-    const to = panner(this.ctx, this.side(cue.place, yaw), this.out);
+    const to = panner(this.ctx, this.side(cue.place, yaw, ear), this.out);
     const level = gain(this.ctx, SHOT_GAIN[cue.sound] * cue.level, to.input);
     source.connect(level);
     source.start(now);
@@ -154,10 +162,10 @@ export class StopSounds {
   }
 
   /** A lasting sound from `t` to the end of its stretch, planned whole, so that it stops by itself. */
-  private start(cue: LastingCue, now: number, t: number, yaw: number): Running {
+  private start(cue: LastingCue, now: number, t: number, yaw: number, ear: Ear): Running {
     const ctx = this.ctx;
     const end = now + (cue.to - t);
-    const to = panner(ctx, this.side(cue.place, yaw), this.out);
+    const to = panner(ctx, this.side(cue.place, yaw, ear), this.out);
     const level = gain(ctx, 0, to.input);
     const envelope = (value: number, attack: number, release: number) => {
       level.gain.setValueAtTime(0, now);
@@ -190,7 +198,7 @@ export class StopSounds {
     }
     source.stop(end + 0.03);
     release(source, ...between);
-    return { cue, source, level };
+    return { cue, source, level, pan: to.pan };
   }
 
   private end({ source, level }: Running, now: number): void {
@@ -222,7 +230,7 @@ export class StopSounds {
     if (Math.abs(car.level - sent.level) > 0.01) m.level.setTargetAtTime(ENGINE * (sent.level = car.level), now, 0.02);
     if (Math.abs(car.bright - sent.bright) > 40) m.bright.setTargetAtTime((sent.bright = car.bright), now, 0.05);
     if (Math.abs(car.rush - sent.rush) > 0.02) m.rush.setTargetAtTime(TYRES * (sent.rush = car.rush), now, 0.05);
-    const pan = panAt(-EAR.x, car.z - EAR.z, yaw, 1.5);
+    const pan = panAt(car.x - this.ear.x, car.z - this.ear.z, yaw, 1.5);
     if (Math.abs(pan - sent.pan) > 0.03) m.pan?.setTargetAtTime((sent.pan = pan), now, 0.05);
   }
 }

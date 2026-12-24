@@ -1,0 +1,92 @@
+/*
+ * The way of the car: along the driving lane, over the painted band into the box, and out again. Its rear axle runs
+ * along a line, and the front wheels steer so that nothing slides. The picture and the sound both follow it. Pure.
+ */
+import { TRACK } from '../sides.ts';
+
+/** Middle of the lane the car drives in, between the painted band and the dashes (m from the middle of the box). */
+export const DRIVING_LANE = 5.4;
+/** From the middle of the car back to its rear axle, forward to its front axle, and half the distance of its wheels. */
+const REAR = 1.63;
+const FRONT = -1.375;
+const BASE = REAR - FRONT;
+const TRACK_X = [0.775, 0.765] as const;
+/** The rear axle goes straight for the last metres before the mark and the first ones after it, and turns in this length. */
+const STRAIGHT = { before: 2.8, after: 0.9 };
+const TURN = { before: 23, after: 24 };
+
+/** Leaving: up to the limit of the pit lane (m/s) in this time (s), and on with it. The picture and the sound share it. */
+export const PIT_SPEED = 16.7;
+export const PULLING = 2;
+/** Metres driven `t` seconds after the release. */
+export const goneAfter = (t: number) => (t < PULLING ? (PIT_SPEED / (2 * PULLING)) * t * t : PIT_SPEED * (t - PULLING / 2));
+
+export interface WayPoint {
+  /** The middle of the car, and its heading: 0 along the lane, positive towards the track. */
+  x: number;
+  z: number;
+  yaw: number;
+  /** Steering of each wheel (rad), and the way it still has to roll until the mark (m, negative after it). */
+  steer: Float64Array;
+  roll: Float64Array;
+}
+export const wayPoint = (): WayPoint => ({ x: 0, z: 0, yaw: 0, steer: new Float64Array(4), roll: new Float64Array(4) });
+
+/** The line of the rear axle, `d` metres along the lane before (positive) or after its place at the mark: offset, slope, and how fast that changes. */
+const line = { x: 0, slope: 0, bend: 0 };
+function lineAt(d: number): void {
+  const [straight, length] = d > 0 ? [STRAIGHT.before, TURN.before] : [STRAIGHT.after, TURN.after];
+  const u = Math.min(1, Math.max(0, (Math.abs(d) - straight) / length));
+  const side = TRACK * DRIVING_LANE;
+  line.x = side * u * u * u * (10 - 15 * u + 6 * u * u);
+  line.slope = (Math.sign(d) * side * 30 * u * u * (1 - u) * (1 - u)) / length;
+  line.bend = (side * 60 * u * (1 - u) * (1 - 2 * u)) / (length * length);
+}
+/** Which way the car turns per metre. */
+const turning = () => -line.bend / (1 + line.slope * line.slope) ** 1.5;
+const sideOf = (wheel: number) => (wheel % 2 ? 1 : -1) * TRACK_X[wheel >> 1]!;
+
+/** Along the lane, every `STEP` metres: the way of the rear axle, then of each wheel. */
+const STEP = 0.05;
+const FAR = 30;
+const COUNT = Math.round(FAR / STEP);
+const COLUMNS = 5;
+const table = new Float64Array((2 * COUNT + 1) * COLUMNS);
+for (const way of [1, -1]) {
+  for (let k = 1; k <= COUNT; k++) {
+    lineAt(way * (k - 0.5) * STEP);
+    const s = way * STEP * Math.hypot(1, line.slope);
+    const turn = turning();
+    const [at, last] = [(COUNT + way * k) * COLUMNS, (COUNT + way * (k - 1)) * COLUMNS];
+    table[at] = table[last]! + s;
+    for (let w = 0; w < 4; w++) {
+      const along = 1 + turn * sideOf(w);
+      table[at + 1 + w] = table[last + 1 + w]! + s * (w < 2 ? Math.hypot(along, turn * BASE) : along);
+    }
+  }
+}
+
+/** Where the car is with `s` metres to go to its mark (negative: gone from it), exactly there at 0. Allocates nothing. */
+export function wayAt(s: number, out: WayPoint): WayPoint {
+  // Find the step in which that way ends; outside the table it goes straight on.
+  let [low, high] = [0, 2 * COUNT];
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (table[mid * COLUMNS]! <= s) low = mid;
+    else high = mid;
+  }
+  const [a, b] = [low * COLUMNS, high * COLUMNS];
+  const k = s === 0 ? 0 : (s - table[a]!) / (table[b]! - table[a]!);
+  const d = (low + k - COUNT) * STEP;
+  lineAt(d);
+  const turn = turning();
+  out.yaw = Math.atan(line.slope);
+  // The middle of the car is before its rear axle.
+  out.x = line.x - Math.sin(out.yaw) * REAR;
+  out.z = d + (1 - Math.cos(out.yaw)) * REAR;
+  for (let w = 0; w < 4; w++) {
+    out.steer[w] = w < 2 ? Math.atan2(turn * BASE, 1 + turn * sideOf(w)) : 0;
+    out.roll[w] = table[a + 1 + w]! + (table[b + 1 + w]! - table[a + 1 + w]!) * k;
+  }
+  return out;
+}
