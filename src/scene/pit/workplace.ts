@@ -25,6 +25,8 @@ const SILVER = 0xc4c4be;
 const BLACK = 0x17181a;
 const TYRE = 0x1b1c1e;
 
+const TEAM_COLOURS = [0x0c6a72, 0x16305e, 0x2b3037, 0x1d3a78] as const;
+
 /** How much of a thing is drawn: all of it only near our box. */
 type Detail = 0 | 1 | 2;
 
@@ -102,6 +104,24 @@ function tyres(paint: Paint, x: number, z: number, count: number, detail: Detail
   }
 }
 
+/** Both ends of a cabinet in the colour of its team, with the team's number. */
+function cabinetEnds(paint: Paint, z: number, team: number): void {
+  for (const s of [-1, 1]) {
+    const [l, r, at] = [4.15 - 0.25 * s, 4.15 + 0.25 * s, z + 0.76 * s];
+    const quad = (x0: number, x1: number, y0: number, y1: number): [V3, V3, V3, V3] => [[x0, y0, at], [x1, y0, at], [x1, y1, at], [x0, y1, at]];
+    paint.sign('plain', quad(l, r, 2.195, 2.5), undefined, TEAM_COLOURS[team]!);
+    paint.sign('plain', quad(l, r, 2.9, 3.245), undefined, TEAM_COLOURS[team]!);
+    paint.sign(`team${team}` as Sign, quad(l, r, 2.5, 2.9), 0.8, 0xffffff, [0, 0.25, 0, 1]);
+  }
+}
+
+/** The same with all its sides in the colour of its team. */
+function namedCabinet(paint: Paint, z: number, team: number): void {
+  paint.solid(box(0.5, 1.05, 1.5, 4.15, 2.72, z), TEAM_COLOURS[team]!);
+  paint.sign(`team${team}` as Sign, [[3.89, 2.5, z - 0.7], [3.89, 2.5, z + 0.7], [3.89, 2.94, z + 0.7], [3.89, 2.94, z - 0.7]], 0.8, 0xffffff, [0.28, 1, 0.06, 0.94]);
+  cabinetEnds(paint, z, team);
+}
+
 /** A cabinet that hangs before a pillar, closed by a door in the colours of the team or of plain metal. */
 function cabinet(paint: Paint, z: number, team: number | null, detail: Detail): void {
   const door = team === null ? 0xa4a7aa : [0x0f7d86, 0x1b3b74, 0x2b3037, 0xcfd3d3][team]!;
@@ -170,7 +190,7 @@ function crowd(paint: Paint, x: number, z: number, team: number, detail: Detail,
 }
 
 /** One team's place around `z`: our own only gets what does not move. */
-function place(paint: Paint, z: number, random: () => number): void {
+function place(paint: Paint, z: number, random: () => number, named: boolean): void {
   const own = z === 0;
   const team = teamAt(z);
   const detail: Detail = own || z === PLACE ? 2 : z > 0 && z < 50 ? 1 : 0;
@@ -190,9 +210,13 @@ function place(paint: Paint, z: number, random: () => number): void {
       paint.solid(cylinderY(0.045, 0.045, 0.16, top[0], top[1] + 0.06, top[2], 10), 0x4d5054);
     }
   }
-  cabinet(paint, z - 5, team, detail);
-  if (!own) cabinet(paint, z, null, detail);
-  cabinet(paint, z + 5, team, detail);
+  if (named && !own) for (const dz of [-5, 0, 5]) namedCabinet(paint, z + dz, team);
+  else {
+    cabinet(paint, z - 5, team, detail);
+    if (!own) cabinet(paint, z, null, detail);
+    cabinet(paint, z + 5, team, detail);
+    if (named) for (const dz of [-5, 5]) cabinetEnds(paint, z + dz, team);
+  }
   numberBoard(paint, `board${(team * 2 + (Math.abs(z / PLACE) > 3 ? 1 : 0)) as 0}`, z + 4.9);
   const rig = z + (own ? 0.65 : 0.9);
   tower(paint, rig, own, detail);
@@ -214,11 +238,12 @@ function place(paint: Paint, z: number, random: () => number): void {
 
 /**
  * The places of the teams, and the trusses over them, as far as `to` along the lane. Without trusses the track has to
- * bring something of its own that ends at `BOARD_ARM` and holds the number boards, one for each team.
+ * bring something of its own that ends at `BOARD_ARM` and holds the number boards, one for each team;
+ * and the cabinets, which no truss hides there, are in the colours of their teams on all sides.
  */
 export function buildWorkplaces(paint: Paint, lamps: Paint, to: number, trusses = true): void {
   const random = mulberry32(91);
-  for (let z = -30; z < to - PLACE / 2; z += PLACE) place(paint, z, random);
+  for (let z = -30; z < to - PLACE / 2; z += PLACE) place(paint, z, random, !trusses);
   if (!trusses) return;
   for (let z = TRUSS_FROM; z < to; z += CROSS) {
     const detail = z > -9 && z < 20 ? 2 : z > 0 && z < 52 ? 1 : 0;

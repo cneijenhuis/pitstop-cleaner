@@ -13,6 +13,10 @@ import type { Car } from './car.ts';
 import { carPlace, newPlace } from './drive.ts';
 import { buildPit } from './pit.ts';
 import { lons } from './tracks/lons/index.ts';
+import { spank } from './tracks/spank/index.ts';
+import { driveOn } from '../round/way.ts';
+import { LONS } from '../track/lons.ts';
+import { SPANK } from '../track/spank.ts';
 import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
@@ -35,6 +39,7 @@ vi.mock('./pit/signs.ts', async (original) => ({ ...(await original<typeof impor
 vi.mock('./crew-kit.ts', async (original) => ({ ...(await original<typeof import('./crew-kit.ts')>()), createCrewSheet: () => ({}) }));
 vi.mock('./tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./tracks/spank/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('./tracks/neubuerger/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/neubuerger/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 /** The fuel man works on the side of the garages: the plan is written for the car's left, with its left hand on the car. */
 const PAT_POINT = { ...PAT_PLAN, x: -GARAGE * PAT_PLAN.x };
@@ -1260,4 +1265,20 @@ describe('what it costs', () => {
     expect(z[1]).toBeCloseTo((z[0]! + z[2]!) / 2, 3);
     expect(z[0]).toBeGreaterThan(z[2]!);
   });
+});
+
+describe('on the hill of a track', () => {
+  it('draws the car at its height and as steep as the ground', () => {
+    setUp();
+    driveOn(SPANK);
+    pit.show(spank);
+    for (const [phase, t] of [['arriving', 0.5], ['leaving', 3]] as [RoundPhase, number][]) {
+      const place = carPlace({ phase, t, stop: 30, seed: 0 }, stopPlan(30, 0), newPlace());
+      show(phase, t);
+      expect(Math.abs(place.climb)).toBeGreaterThan(0.01);
+      expect(car.group.position.y).toBeCloseTo(place.y + place.lift, 6);
+      expect(car.group.rotation.x).toBeCloseTo(place.pitch + place.climb, 6);
+    }
+    driveOn(LONS);
+  }, 60_000);
 });

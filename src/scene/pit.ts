@@ -2,7 +2,7 @@ import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, G
 import type { MeshStandardMaterial, Texture } from 'three';
 import { GARAGE } from '../sides.ts';
 import { keepSunOff, lightGlow, lightGround, lightSurroundings } from './daylight.ts';
-import { createGround, groundOf } from './pit/ground.ts';
+import { createGround, GROUND, groundOf } from './pit/ground.ts';
 import { Paint } from './pit/paint.ts';
 import type { Spot } from './pit/paint.ts';
 import { riseOf } from '../track/lane.ts';
@@ -173,6 +173,8 @@ export function buildPit(first: Track): PitScene {
       mesh.geometry.dispose();
       mesh.geometry = shapes[i]!;
     });
+    ground.material.roughness = next.matt ? 1 : GROUND.roughness;
+    ground.material.envMapIntensity = next.matt ? 0.2 : GROUND.envMapIntensity;
     keepSunOff(next);
     // All that is in it, crew and wheels too.
     group.scale.x = next.mirrored ? -1 : 1;

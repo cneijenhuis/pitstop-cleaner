@@ -11,7 +11,7 @@ import { ENTRY_TO, LANE_FROM, LANE_TO, WALL_END } from './layout.ts';
 
 const WHITE = '#e4e2da';
 const YELLOW = '#d9b22a';
-const RED = '#b3241e';
+const RED = '#a3161a';
 
 /** The picture of one place, `z` from 0 to 15 downwards. */
 export function createLaneTexture(): CanvasTexture {

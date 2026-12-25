@@ -12,8 +12,8 @@ export const ENTRY_TO = 318;
 export const EXIT_TO = 330;
 /** Edges of the track beside the lane, of the grass behind it, and the guard rail. */
 export const TRACK = { near: -12.9, far: -24.5, rail: -33.5 } as const;
-/** The tower, and the bridge across lane and track. */
-export const TOWER = { x: 9.2, z: 57.5, r: 5.2 } as const;
+/** The tower, so far up the lane that it is seen beside the gear over the boxes, also upright; and the bridge across lane and track. */
+export const TOWER = { x: 9.9, z: 107.5, r: 5.9 } as const;
 export const BRIDGE = 78;
 /** The covered stand on the other side. */
 export const STAND = { from: 26, to: 88, front: -37, back: -53 } as const;

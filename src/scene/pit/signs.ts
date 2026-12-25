@@ -75,6 +75,28 @@ export const SIGNS = {
   house: [1024, 784, 504, 376],
   houseEnd: [1536, 784, 504, 504],
   roofSheet: [1024, 1168, 504, 376],
+  /*
+   * Neubürgerring, in the same places: 20 m of the glass bays, and of the white band with boards above them; the bridge; the
+   * lit panels over the doors; a door; the wall behind a balcony; 5 m of a round tower's glass; the teams' stand at the
+   * wall; figures for the boxes; grey seats, with people and without; a pump.
+   */
+  glass: [0, 0, 2048, 236],
+  boards: [0, 244, 2048, 156],
+  door2: [0, 784, 336, 208],
+  louvre: [344, 784, 336, 232],
+  ringGlass: [688, 784, 328, 208],
+  panel0: [0, 1024, 504, 104],
+  panel1: [512, 1024, 504, 104],
+  panel2: [0, 1136, 504, 104],
+  panel3: [512, 1136, 504, 104],
+  digits: [0, 1248, 480, 36],
+  banner2: [1024, 784, 1016, 80],
+  stall: [1024, 872, 504, 264],
+  pump: [1536, 872, 120, 264],
+  greySeats0: [1024, 1144, 1016, 46],
+  greySeats1: [1024, 1198, 1016, 46],
+  hall: [1024, 1252, 1016, 200],
+  litRooms: [1024, 1460, 1016, 80],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Sign = keyof typeof SIGNS;
 
