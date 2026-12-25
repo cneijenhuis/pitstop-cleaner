@@ -51,6 +51,8 @@ export interface RoofShape {
   width: Keys;
   power: Keys;
   deck: number;
+  /** Half width at its foot beside the glass and just behind it, where the glass itself is narrower there. */
+  flank?: Keys;
 }
 
 /** An axle: z position, tyre radius and width, height of the wheel centre and half the track. */

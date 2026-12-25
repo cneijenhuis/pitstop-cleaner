@@ -112,13 +112,18 @@ const rearMiddle = track([[REAR_START, 0.44], [-1.08, 0.468], [-0.9, 0.482], [0.
 const rearRim = track([[REAR_START, 0.36], [-0.9, 0.4], [0.1, 0.4], [0.6, 0.45], [1.1, 0.53], [1.5, 0.57], [1.8, 0.58], [2.0, 0.59], [2.15, 0.605], [2.3, 0.618], [TAIL_END, 0.622]]);
 const rearFoot = track([[REAR_START, 0.6], [0.2, 0.55], [0.7, 0.44], [1.2, 0.46], [1.6, 0.5], [2.0, 0.42], [TAIL_END, 0.3]]);
 
+/** Half the width of the cabin where the deck meets it, and how wide the fold between them is. */
+const cabinHalf = track([...(HYPERCAR.roof.flank ?? []), [0, 0.414], [0.4, 0.404], [0.8, 0.354], [1.2, 0.274]]);
+const FOLD = 0.085;
+
 function rearAt(u: number, w: number): V3 {
   const x = u * rearHalf(w);
   const middle = rearMiddle(w);
   const foot = rearFoot(w);
   const crest = middle + (rearCrest(w) - middle) * smooth(foot, CREST * rearHalf(w) - 0.02, x);
-  // The deck runs up into the cabin.
-  const fillet = 0.055 * (1 - smooth(0.4, 0.56, x)) * smooth(-1.15, -0.8, w) * (1 - smooth(0.7, 1.3, w));
+  // The deck turns up into the flank of the cabin in a hollow, steeper and steeper: the cabin's shadow ends in it softly.
+  const near = clamp((x - cabinHalf(w) + 0.004) / FOLD, 0, 1);
+  const fillet = FOLD * (1 - Math.sqrt(1 - (1 - near) ** 2)) * smooth(-1.12, -0.86, w) * (1 - smooth(0.7, 1.3, w));
   return [x, crest + fillet - (crest - rearRim(w)) * roll(u, 2.3), w];
 }
 export const rearSkin = skin(rearAt, rearHalf, REAR_START, TAIL_END);
@@ -175,5 +180,12 @@ export const FRONT_OPENING: Opening = { inside: plan([[0.52, -2.05], [0.62, -2.0
 export const REAR_OPENING: Opening = { inside: plan([[0.56, 0.98], [0.76, 0.98], [0.862, 1.2], [0.862, 1.94], [0.54, 1.94], [0.52, 1.2]], 45), middle: [0.7, 1.5] };
 /** The two small outlets in the hood. */
 export const HOOD_OUTLET: Opening = { inside: plan([[0.315, -1.71], [0.465, -1.71], [0.465, -1.535], [0.315, -1.535]], 160), middle: [0.39, -1.62] };
+
+/** Three slots across the deck behind the arches, from the cabin outwards: the middle of each and the fields that bound it. */
+export const LOUVRES: { middle: P2; inside: Field[] }[] = [0, 1, 2].map((k) => {
+  // Straight edges, so that they cut clean through the large faces of the deck.
+  const z = (x: number) => -0.39 + k * 0.078 + 0.18 * (Math.abs(x) - 0.67);
+  return { middle: [0.67, z(0.67)], inside: [(x) => Math.abs(x) - 0.5, (x) => 0.845 - Math.abs(x), (x, _, w) => w - z(x) + 0.023, (x, _, w) => z(x) + 0.023 - w, (_, y) => y - 0.3] };
+});
 
 export const openingField = (o: Opening): Field => (x, _, z) => o.inside(Math.abs(x), z);

@@ -7,7 +7,7 @@
 - **Names**: "GT3", "LMP2" and "Hypercar" are the user's decision. No maker, model or team is named.
 - **Shape**: modelled closely on one real Hypercar, as the LMP2 is on a real LMP2 (the user's decision). Which one follows from the user's pictures. Livery, number, badges and names are our own.
 - **Order of difficulty** (the user asked, agreed): GT3, LMP2, Hypercar, by speed. Size of the glass does not decide it, because effort is area times how firmly the dirt holds, and the second is free to choose.
-- **Hypercar dirt** lies about halfway between Normal and the old Hard, which the user found very tough. First values: bugs x 1.35 and a grip between those of `LEVELS.normal` and `LEVELS.hard`; tuned with the scripted stops, then by the user's play. The guide for a practised player is about 95 in GT3, 90 in LMP2, 80 in Hypercar.
+- **Hypercar dirt** lies about halfway between Normal and the old Hard, which the user found very tough. First values: bugs x 1.35 (1.7 since its squarer glass, which is quicker to wipe) and a grip between those of `LEVELS.normal` and `LEVELS.hard`; tuned with the scripted stops, then by the user's play. The guide for a practised player is about 95 in GT3, 90 in LMP2, 80 in Hypercar.
 - **Hard** (`?hard`) stays for LMP2 only and is not combined with other classes.
 - **One car in memory.** It is built when the class is chosen, before the former one is disposed of, behind the same short dark moment as a change of track. If building fails, the former stays.
 - **Crew**: the plan is laid out from the wheels, jacks and fuel port of the class. Roles, order, times and mishaps are the same, so that no class has a shorter or longer stop.

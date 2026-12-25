@@ -2,22 +2,23 @@ import type { BufferGeometry } from 'three';
 import { BufferGeometry as Geometry, Float32BufferAttribute, SphereGeometry } from 'three';
 import { HYPERCAR } from '../../cars/hypercar.ts';
 import { canopyHeight } from '../canopy.ts';
-import { CARBON, WELL, WIPER, filler, glassSeal, mergeAll, plate, trim, wiper } from '../car.ts';
+import { WELL, WIPER, filler, glassSeal, mergeAll, plate, trim, wiper } from '../car.ts';
 import { box, limb, prism, ribbon } from '../geo.ts';
 import { creasedNormals } from '../normals.ts';
 import { loft, samples, track } from '../loft.ts';
 import type { P2 } from '../loft.ts';
 import { FRONT_AXLE, REAR_AXLE, hub } from '../wheels.ts';
-import { CHEEK, PLATE_X, chin, chinRow, frontRimLine, halves, noseAt } from './body.ts';
-import { FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOLLOW, HOOD_OUTLET, REAR_OPENING, TAIL_END, frontSkin, hollowAt, outline, rearSkin, smooth } from './form.ts';
+import { CHEEK, PLATE_X, VENT, chin, chinRow, frontRimLine, halves, noseAt } from './body.ts';
+import { FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOLLOW, HOOD_OUTLET, LOUVRES, REAR_OPENING, TAIL_END, frontSkin, hollowAt, outline, rearSkin, smooth } from './form.ts';
 import type { Opening, Skin, V3 } from './form.ts';
+import { CARBON_HEX as CARBON } from './livery.ts';
 
 /* Everything of the Hypercar that is not painted: carbon, floor, wells, lenses, mirrors, the wing. And its lamps. */
 
 const YELLOW = 0xe0a410;
 const LENS = 0x0b0f12;
 /** Lit edges of bare carbon: a shade above the rest, so that its shape shows. */
-const WEAVE = 0x1a2126;
+const WEAVE = 0x1b272f;
 /** What is seen of the floor and the duct from above: a little lighter, or it is a black hole. */
 const TRAY = 0x2b353b;
 
@@ -26,6 +27,8 @@ const mirrored = (rows: V3[][], hex: number, flip = false) => {
   g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
   return trim(creasedNormals(g, 40), hex);
 };
+/** Rows from left to right, front to back, smoothly shaded. */
+const ribbonRows = (rows: V3[][]) => mergeAll(rows.slice(1).map((r, i) => ribbon(r, rows[i] as V3[])));
 /** The same prism on both sides of the car. */
 const pair = (make: (s: 1 | -1) => BufferGeometry, hex: number) => ([1, -1] as const).map((s) => trim(make(s), hex));
 
@@ -88,9 +91,9 @@ const bar = (down: number, out: number) => BAR_X.map((x): V3 => {
 
 /** The lens goes on over the edge outside the light bar, to three round lamps on the shoulder. */
 const shoulder = (u: number, w: number, lift: number): V3 => { const [x, y, z] = frontSkin.at(u, w); return [x + 0.6 * lift, y + 0.6 * lift, z - 0.5 * lift]; };
-const SHOULDER_U = [0.95, 0.965, 0.98, 0.992, 1];
-const SHOULDER_W = track([[0.95, -2.405], [0.98, -2.35], [1, -2.325]]);
-const TRIO = [[0.968, -2.452], [0.989, -2.44], [0.985, -2.395]] as const;
+const SHOULDER_U = [0.93, 0.945, 0.96, 0.975, 0.99, 1];
+const SHOULDER_W = track([[0.93, -2.405], [0.96, -2.35], [0.98, -2.33], [1, -2.325]]);
+const TRIO = [[0.948, -2.452], [0.969, -2.44], [0.965, -2.395]] as const;
 
 // ---------------------------------------------------------------------------------------------------
 // Openings
@@ -275,6 +278,34 @@ export function trimmings(): BufferGeometry[] {
     ...[0.5, 0.545, 0.59, 0.635].flatMap((x) => pair((s) => prism([[-1.33, 0.385], [-1.31, 0.425], [-1.19, 0.442], [-1.17, 0.436]], 'x', s * (x - 0.002), s * (x + 0.002)), WIPER)),
   );
 
+  // Under the slots in the deck, one dark trough. Its normals point down, away from the sun, or its sheen would be beige.
+  {
+    const across = [0.47, 0.472, 0.6, 0.74, 0.873, 0.875];
+    const [ahead, behind] = [LOUVRES[0], LOUVRES[2]].map((l) => (l as { middle: P2 }).middle[1]) as P2;
+    const line = (z: number, deep: number) => across.map((x, i): V3 => { const w = z + 0.18 * (x - 0.67); return [x, rearSkin.top(x, w) - (i % 5 ? deep : 0.004), w]; });
+    const trough = mirrored([line(ahead - 0.032, 0.004), line(ahead - 0.03, 0.09), line(behind + 0.03, 0.09), line(behind + 0.032, 0.004)], 0x010101);
+    const n = trough.getAttribute('normal');
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -0.8, -0.6);
+    add(trough);
+  }
+
+  // The frame of the vents before the glass, and the screws of the cowl.
+  {
+    const xs = [VENT.x0, 0.09, 0.13, 0.17, 0.2, 0.23, VENT.x1];
+    const at = (x: number, z: number, lift: number): V3 => [x, frontSkin.top(x, z) + lift, z];
+    const edge = (k: number, lift: number) => {
+      const line = [...xs.map((x) => at(x, VENT.front(x) - k, lift)), ...[...xs].reverse().map((x) => at(x, VENT.back(x) + k, lift))].map(([x, y, z], i): V3 => {
+        const end = i === 0 || i === 13 ? -k : i === 6 || i === 7 ? k : 0;
+        return [x + end, y, z];
+      });
+      return [...line, line[0] as V3];
+    };
+    add(mirrored([edge(0.009, 0.0005), edge(0.006, 0.006), edge(0.002, 0.006), edge(0, 0.002)], WEAVE));
+    for (const [x, z] of [[0.31, -1.33], [0.3, -1.47], [0.275, -1.66], [0.14, -1.71], [0.04, -1.71], [0.035, -1.5]] as P2[]) {
+      add(...pair((s) => limb([s * x, frontSkin.top(x, z) - 0.002, z], [s * x, frontSkin.top(x, z) + 0.002, z], 0.0034, 7), 0x46535a));
+    }
+  }
+
   // The hood's fin line, and the tow loop.
   const ridge = (dx: number, up: number) => samples(-2.42, -1.46, 0.1).map((z): V3 => [dx, frontSkin.top(0, z) + up * Math.min(1, (z + 2.42) / 0.2, 1), z]);
   add(trim(ribbon(ridge(0.0035, 0), ridge(0, 0.011)), WIPER), trim(ribbon(ridge(0, 0.011), ridge(-0.0035, 0)), WIPER));
@@ -324,7 +355,15 @@ export function trimmings(): BufferGeometry[] {
     trim(limb([0.12, canopyHeight(0.12, -0.2) - 0.01, -0.2], [0.12, 1.11, -0.17], 0.002, 5), WIPER),
   );
   add(...pair((s) => prism([[-0.44, 0.975], [-0.4, 1.035], [-0.36, 1.052], [-0.03, 1.052], [-0.03, 0.95]], 'x', s * 0.2, s * 0.206), CARBON));
-  add(trim(prism([[-0.5, 1.0], [-0.46, 1.032], [-0.4, 1.03], [-0.4, 1.0]], 'x', -0.045, 0.045), WIPER));
+  // The rain light behind the band: a clear cover on a dark base, three lenses in it. The camera's fin follows.
+  {
+    const y = (z: number) => canopyHeight(0, z);
+    const row = (z: number, half: number, lift: number): V3[] => [-1, -0.33, 0.33, 1].map((k): V3 => [k * half, y(z) + lift, z]);
+    const wedge = (z0: number, z1: number, a: number, b: number, low: number, high: number, hex: number) => trim(ribbonRows([row(z0, a, -0.004), row(z0 + 0.012, a - 0.004, low), row(z1, b, high), row(z1 + 0.004, b, -0.004)]), hex);
+    add(wedge(-0.682, -0.592, 0.066, 0.046, 0.009, 0.019, WIPER), wedge(-0.672, -0.6, 0.056, 0.038, 0.0125, 0.0215, 0x9fb0b6));
+    for (const x of [-0.026, 0, 0.026]) add(trim(limb([x, y(-0.637) + 0.012, -0.637], [x, y(-0.637) + 0.0195, -0.64], 0.0095, 10), 0x2a343a));
+    add(trim(prism([[-0.56, 0.99], [-0.5, 1.045], [-0.47, 1.056], [-0.42, 1.056], [-0.42, 0.99]], 'x', -0.004, 0.004), WIPER));
+  }
   for (const f of FIN) add(trim(prism(f, 'x', -0.007, 0.007), CARBON));
 
   // Wing: main plane and flap between the end plates, with low fences on it.

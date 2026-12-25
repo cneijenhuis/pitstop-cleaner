@@ -16,6 +16,8 @@ let roofPower: (z: number) => number;
 /** Height at which the canopy's sides run into the deck; it sinks with the tail. */
 const roofBase = (z: number) => Math.min(roofDeck, roofTop(z) - 0.1);
 let roofDeck: number;
+/** Half width of the cabin at the deck beside the glass, where the shape gives it. */
+let flank: ((z: number) => number) | undefined;
 export let CANOPY_START: number;
 /** Distance behind the glass over which the cone under it blends into the roof. */
 const ROOF_BLEND = 0.3;
@@ -45,6 +47,11 @@ function profileAt(z: number): P2[] {
     const c = conePoint(phi, m);
     const past = Math.min(1, Math.max(0, ((glassTop(Math.min(phi, 1.2)) - m) * GLASS.apex) / ROOF_BLEND));
     const w = past * past * (3 - 2 * past);
+    if (flank) {
+      // Below the side edge of the glass the flank leans out, or the cabin would have a waist behind it.
+      const t = Math.min(1, Math.max(0, (phi - GLASS.phiBottom) / (Math.PI / 2 - GLASS.phiBottom)));
+      c.x += Math.max(0, flank(z) - c.x) * t * t * (3 - 2 * t);
+    }
     const e = 2 / roofPower(z);
     const rx = roofWidth(z) * Math.sin(phi) ** e;
     const ry = base + (roofTop(z) - base) * Math.cos(phi) ** e;
@@ -81,6 +88,7 @@ onShape(({ roof }) => {
   roofWidth = track(roof.width);
   roofPower = track(roof.power);
   roofDeck = roof.deck;
+  flank = roof.flank && track(roof.flank);
   profiles.clear();
   CANOPY_START = GLASS.base.z + 0.01;
   lower = sorted(steps.map((k): P2 => { const p = glassPoint(k / 2, 0); return [p.x, p.z]; }));

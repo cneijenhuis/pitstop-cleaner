@@ -2,12 +2,14 @@
  * What is inside the cockpit, and the glare of the lamps, go where the class has its driver, glass and lamps.
  */
 import { Box3, Mesh, Vector3 } from 'three';
+import type { BufferGeometry, Matrix4 } from 'three';
 import { afterAll, describe, expect, it } from 'vitest';
 import { useShape } from '../cars/current.ts';
 import { CAMERAS } from '../replay/angles.ts';
 import { LMP2 } from '../cars/lmp2.ts';
 import { HYPERCAR } from '../cars/hypercar.ts';
-import { buildCockpit } from './cockpit.ts';
+import { canopyHeight } from './canopy.ts';
+import { buildCockpit, cage } from './cockpit.ts';
 import { createHeadlights } from './headlights.ts';
 import { WHEEL } from './steering.ts';
 
@@ -29,10 +31,7 @@ describe('the cockpit of another class', () => {
     ['driver-helmet', 'driver-body'].forEach((name, i) => {
       moved(middle(name), before[i]!).forEach((d, axis) => expect(Math.abs(d - eyes[axis]!), `${name} ${axis}`).toBeLessThan(0.02));
     });
-    const [across, up, along] = WHEEL.centre.map((v, i) => v - wheel[i]!);
-    expect([up, along]).toEqual([eyes[1], eyes[2]].map((d) => expect.closeTo(d!, 9)));
-    // Across, a shape may set its driver a little off its wheel, as under a narrow cabin.
-    expect(Math.abs(across! - eyes[0]!)).toBeLessThan(0.025);
+    expect(WHEEL.centre.map((v, i) => v - wheel[i]!)).toEqual(eyes.map((d) => expect.closeTo(d, 9)));
     useShape(LMP2);
     expect(WHEEL.centre).toEqual(wheel);
   });
@@ -53,7 +52,27 @@ describe('the cockpit of another class', () => {
     expect(middle('driver-body')).toEqual(body);
   });
 
-  it('keeps the camera inside clear of the driver, as both move with the eyes', () => {
+  it.each([LMP2, HYPERCAR])('has nothing of driver and cage sticking out of the canopy: $id', (shape) => {
+    useShape(shape);
+    const { group } = buildCockpit();
+    group.updateMatrixWorld(true);
+    const out: string[] = [];
+    const check = (g: BufferGeometry, matrix: Matrix4, name: string) => {
+      const at = g.getAttribute('position');
+      const p = new Vector3();
+      for (let i = 0; i < at.count; i++) {
+        p.fromBufferAttribute(at, i).applyMatrix4(matrix);
+        // Above the deck, which rises a little to the cabin, only the canopy hides it.
+        if (p.y > shape.roof.deck + 0.03 && p.y > canopyHeight(p.x, p.z)) out.push(`${name} ${p.toArray().map((v) => v.toFixed(3)).join(' ')}`);
+      }
+    };
+    cage().forEach((bar, i) => check(bar, group.matrixWorld, `bar ${i}`));
+    group.getObjectByName('driver')!.traverse((o) => { if (o instanceof Mesh) check(o.geometry, o.matrixWorld, o.name); });
+    useShape(LMP2);
+    expect(out.slice(0, 8), `${out.length}`).toEqual([]);
+  });
+
+  it('keeps the camera inside as far from the driver, as both move with the eyes', () => {
     const nearest = () => {
       const { group } = buildCockpit();
       group.updateMatrixWorld(true);
@@ -71,10 +90,8 @@ describe('the cockpit of another class', () => {
     useShape(LMP2);
     const lmp2 = nearest();
     useShape(HYPERCAR);
-    // At most 2 cm nearer: under a squarer glass the elbows hang closer in (see `driver.ts`).
-    const other = nearest();
-    other.forEach((d, i) => expect(d).toBeGreaterThan(lmp2[i]! - 0.02));
-    expect(Math.min(...lmp2, ...other)).toBeGreaterThan(0.15);
+    nearest().forEach((d, i) => expect(d).toBeCloseTo(lmp2[i]!, 5));
+    expect(Math.min(...lmp2)).toBeGreaterThan(0.15);
   });
 
   it('has the glare at its lamps', () => {
