@@ -4,7 +4,7 @@ import type { Car, CarParts } from '../car.ts';
 import { box, ribbon } from '../geo.ts';
 import { FRONT_AXLE, REAR_AXLE, hub } from '../wheels.ts';
 import { GLASS_LIFT, glassPoint, sealOutline } from '../windscreen.ts';
-import { bodywork, shadows } from './body.ts';
+import { bodywork, shadows, unlit } from './body.ts';
 import { createGt3Livery, createGt3Roughness } from './livery.ts';
 import { piece, shape } from './pieces.ts';
 
@@ -36,7 +36,8 @@ function underGlass(): BufferGeometry[] {
 function trimmings(): BufferGeometry[] {
   const parts = [
     ...['splitter', 'canard', 'skirt', 'diffuser', 'endplate', 'mount', 'handle', 'mirrorGlass'].map((name) => piece(name, name === 'mirrorGlass' ? STEEL : CARBON)),
-    ...['duct', 'radiator', 'grille', 'floor', 'louvre'].map((name) => piece(name, WELL)),
+    ...['duct', 'radiator', 'floor'].map((name) => unlit(piece(name, WELL))),
+    ...['grille', 'louvre'].map((name) => piece(name, WELL)),
     // The wing: carbon with a yellow edge at the back.
     piece('wing', CARBON),
     piece('exhaust', 0x565d61),
@@ -58,10 +59,11 @@ function trimmings(): BufferGeometry[] {
 /** What is seen of the cabin through the glass: walls, dashboard, cage, net and the box beside the driver. */
 function cabin(): BufferGeometry[] {
   /** As dark as the prototypes' cockpits: the lamps of the box reach in here without shadows. */
-  const part = (name: string, hex: number, level = 0.38) => piece(name, hex, (light, [, y]) => level * (0.12 + 0.88 * light) * (0.35 + 0.65 * Math.min(1, Math.max(0, (y - 0.2) / 0.6))));
+  // The ends of the cage in the dashboard are as dark as that.
+  const part = (name: string, hex: number) => piece(name, hex, (light, [, y, z]) => (name === 'cage' && y < 0.86 && z < -0.6 ? 0.04 : 0.38) * (0.12 + 0.88 * light) * (0.35 + 0.65 * Math.min(1, Math.max(0, (y - 0.2) / 0.6))));
   const parts = [part('cabin', 0x232a2f), part('dash', 0x171d20), part('cage', 0x9aa5a9), part('net', 0x5d686e), part('equipment', 0x6a7479)];
-  // Between the ends of the dashboard and the doors.
-  for (const side of [-1, 1]) parts.push(trim(box(0.28, 0.02, 0.5, side * 0.79, 0.745, -0.72), 0x07090a));
+  // Below the dashboard, out to the doors: no ground beside it.
+  parts.push(trim(box(1.8, 0.02, 0.42, 0, 0.7, -0.81), 0x07090a));
   // The bulkhead before the engine, up to the rear window.
   parts.push(trim(box(1.5, 0.6, 0.02, 0, 0.72, 0.98), 0x07090a));
   return parts.map((g) => g.toNonIndexed());

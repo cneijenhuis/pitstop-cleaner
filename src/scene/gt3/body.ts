@@ -39,7 +39,11 @@ export function shadows(): BufferGeometry {
   const part = partOf('body');
   const g = piece('body', 0x020405);
   g.setIndex(Array.from(part.indices).filter((_, i) => dark(part, i - (i % 3))));
-  // Away from sun and lamps: their sheen would turn black into beige.
+  return unlit(g);
+}
+
+/** Away from sun and lamps: their sheen would turn black into beige or brown. */
+export function unlit(g: BufferGeometry): BufferGeometry {
   const n = g.getAttribute('normal');
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -0.8, -0.6);
   return g;
@@ -106,7 +110,7 @@ export function openingEdge(): P2[] {
   return [...half, ...half.slice(1, -1).reverse().map(([x, z]): P2 => [-x, z])];
 }
 
-/** How far the opening reaches from `centre` in the direction of `to`, seen from above. */
+/** Where a closed line is met from `centre` in the direction of `to`, seen from above. */
 function reachTo(edge: P2[], centre: P2, to: P2): P2 {
   const [dx, dz] = [to[0] - centre[0], to[1] - centre[1]];
   let best = Infinity;
@@ -131,20 +135,29 @@ const OVER = 0.008;
  * edge out to the opening, and closes on the bodywork all around.
  */
 export function border(): BufferGeometry {
-  const inner = sealOutline(-SEAL_LIP).map(([s, t]) => glassPoint(s, t));
+  const glass = sealOutline(-SEAL_LIP).slice(1).map(([s, t]): P2 => {
+    const { x, z } = glassPoint(s, t);
+    return [x, z];
+  });
   const edge = openingEdge();
   const centre: P2 = [0, GLASS.base.z + (GLASS.length * Math.cos(GLASS.rake)) / 2];
+  // All the corners of both lines, by their direction from the middle, and once around.
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([s, t]): P2 => [glassPoint(s!, t!).x, glassPoint(s!, t!).z]);
+  const turn = ([x, z]: P2) => Math.atan2(x, z - centre[1]);
+  const around = [...edge, ...corners].sort((a, b) => turn(a) - turn(b));
+  around.push(around[0]!);
+  const inner = around.map((p) => reachTo(glass, centre, p));
   // Across: how far from the glass's edge to beyond the opening, and the height above the cone.
   const across: [k: number, lift: number][] = [[0, GLASS_LIFT + 0.0012], [0.4, GLASS_LIFT + 0.002], [0.8, GLASS_LIFT], [1, 0.001]];
   const pos: number[] = [];
   const nor: number[] = [];
   for (const [k, lift] of across) {
     for (const p of inner) {
-      const [ox, oz] = reachTo(edge, centre, [p.x, p.z]);
+      const [ox, oz] = reachTo(edge, centre, p);
       const far = Math.hypot(ox - centre[0], oz - centre[1]);
       const grow = 1 + OVER / far;
       const to: P2 = [centre[0] + (ox - centre[0]) * grow, centre[1] + (oz - centre[1]) * grow];
-      const [x, z] = [p.x + (to[0] - p.x) * k, p.z + (to[1] - p.z) * k];
+      const [x, z] = [p[0] + (to[0] - p[0]) * k, p[1] + (to[1] - p[1]) * k];
       const phi = coneOver(x, z);
       const q = conePoint(phi, coneAtZ(phi, z));
       const n = glassNormal(phi);

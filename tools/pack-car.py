@@ -33,7 +33,6 @@ PARTS = {
     'pane': (['Glass_Side_L', 'Glass_Quarter_L', 'Glass_Hatch_L', 'Glass_Rear'], 300),
     'lamp': (['Headlight_L'], 150),
     'led': (['Headlight_L'], None),
-    'lens': (['HeadlightLens_L'], None),
     'tail': (['Taillight'], 200),
     'tailHousing': (['TaillightHousing'], 120),
     'rain': (['RainLight'], None),
@@ -64,7 +63,7 @@ PARTS = {
     'rim': (['Wheel_FL'], 480),
 }
 INSIDE = ('cabin', 'dash', 'cage', 'net', 'equipment')
-ROUNDED = ('body', 'mirror', 'pane', 'lamp', 'lens', 'rim')  # their normals come from the full model
+ROUNDED = ('body', 'mirror', 'pane', 'lamp', 'rim')  # their normals come from the full model
 CREASE = 35  # the others have edges from this angle on (degrees)
 CLEAR = ('Glass', 'Lens')  # seen through: they hide nothing
 WHEEL = Vector((0.845, -1.2535, 0.335))
@@ -390,9 +389,9 @@ for part, (names, target) in PARTS.items():
         if part == 'dash':
             # Display and column belong to our own steering wheel.
             gone = [f for piece, n in pieces(b) if n == 8 for f in piece if 0.2 < f.calc_center_median().x < 0.5 and -0.7 < sum(g.calc_center_median().y for g in piece) / len(piece) < -0.55]
-        if part == 'pane' or part == 'lens':
+        if part == 'pane':
             # Only the outer skin of the glass.
-            gone = [f for f in b.faces if max(f.normal.z, f.normal.y if name == 'Glass_Rear' else -f.normal.y if part == 'lens' else f.normal.x) < 0.35 or f.normal.z < -0.3]
+            gone = [f for f in b.faces if max(f.normal.z, f.normal.y if name == 'Glass_Rear' else f.normal.x) < 0.35 or f.normal.z < -0.3]
         elif part == 'rim':
             # Only spokes, lip and hub: tyre, barrel and discs are our own.
             keep = {f for piece, n in pieces(b) if n > 160 and max((v.co - WHEEL).yz.length for f in piece for v in f.verts) < 0.27 for f in piece}

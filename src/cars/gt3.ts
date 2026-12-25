@@ -9,7 +9,7 @@ export const GT3: CarShape = {
   id: 'gt3',
   name: 'GT3',
   /** Within a centimetre of the glass of the model everywhere; its edge stays inside the frame by the width of the black border. */
-  glass: { base: { x: 0, y: 0.8935, z: -0.904 }, rake: 24.05 * DEG, length: 0.627, radius: 0.8694, flat: 0.2239, apex: 2.9478, phiBottom: 50.5 * DEG, phiTop: 51 * DEG, topSweep: -0.012 },
+  glass: { base: { x: 0, y: 0.8935, z: -0.904 }, rake: 24.05 * DEG, length: 0.627, radius: 0.8694, flat: 0.2239, apex: 2.9478, phiBottom: 47.6 * DEG, phiTop: 50 * DEG, topSweep: -0.012 },
   hood: {
     hw: [[-2.3, 0.6], [-1.6, 0.85], [-1.05, 0.9], [-0.9, 0.95], [-0.3, 0.95]],
     yt: [[-2.24, 0.44], [-2.05, 0.512], [-1.85, 0.572], [-1.65, 0.637], [-1.45, 0.698], [-1.25, 0.752], [-1.15, 0.774], [-1.05, 0.808], [-0.96, 0.888], [-0.95, 0.8935], [-0.3, 0.8935]],
