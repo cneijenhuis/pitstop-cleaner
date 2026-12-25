@@ -24,6 +24,8 @@ import { createRecorder } from './replay/recording.ts';
 import { carLift, stopPlan } from './round/stop-plan.ts';
 import type { InputTarget } from './camera/input.ts';
 import { createRoundUi } from './ui/round-ui.ts';
+import { driveOn } from './round/way.ts';
+import type { TrackId } from './track/list.ts';
 import type { CanvasSize } from './engine/sizing.ts';
 import { buildCar } from './scene/car.ts';
 import { createHands } from './scene/hands.ts';
@@ -82,7 +84,9 @@ export function createScene(
   renderer.info.autoReset = false;
 
   const scene = new Scene();
-  const pit = buildPit(trackOf('lons'));
+  let track: TrackId = 'lons';
+  driveOn(trackOf(track).lane);
+  const pit = buildPit(trackOf(track));
   const car = buildCar();
   scene.add(pit.group, car.group);
   const play = createPlay(car, pit);
@@ -337,6 +341,19 @@ export function createScene(
     setTime(hours: number): void {
       if (hours === hour) return;
       light(hours);
+    },
+    /**
+     * Another track in place of the one there, with its box empty and ready; the hour stays. To be called in the menu or
+     * before a new round: it takes a moment, and ends a round or a replay that runs.
+     */
+    setTrack(id: TrackId): void {
+      if (id === track) return;
+      const next = trackOf(id);
+      stage.stop();
+      driveOn(next.lane);
+      pit.show(next);
+      track = id;
+      prepare(round.settings.seed, current());
     },
     /** The empty box, as behind the menu. */
     idle(): void {

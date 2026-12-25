@@ -7,7 +7,7 @@ import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), maps: [] as { hours: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown, results: (_: unknown) => {} }));
+const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), show: vi.fn(), maps: [] as { hours: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown, results: (_: unknown) => {} }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -36,7 +36,7 @@ vi.mock('./scene/car.ts', () => ({
   buildCar: () => ({ group: new Group(), lampMaterial: new MeshStandardMaterial(), windscreen: new Mesh(new BufferGeometry(), new MeshStandardMaterial()), reflect: seen.reflect }),
 }));
 // With a crew, whose clothes the replay's cleaner wears.
-vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ ground: new MeshStandardMaterial(), group: new Object3D().add(Object.assign(new Mesh(undefined, new MeshStandardMaterial()), { name: 'crew' })) }) }));
+vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ show: seen.show, ground: new MeshStandardMaterial(), group: new Object3D().add(Object.assign(new Mesh(undefined, new MeshStandardMaterial()), { name: 'crew' })) }) }));
 vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, shadowsChanged: false }) }));
 vi.mock('./scene/lighting.ts', () => ({
   applyLighting: seen.lit,
@@ -503,5 +503,28 @@ describe('the hour of the light', () => {
     expect(seen.maps.at(-1)!.hours).toBe(18);
     expect(shown()[0]).toBe(seen.maps.at(-1));
     expect(shown()[1]).toBe(seen.maps.at(-1));
+  });
+});
+
+describe('the track', () => {
+  it('is Me Lons at first; another one empties the box, keeps the hour, and the same one again does nothing', () => {
+    const { game, steps } = arrived(3);
+    seen.show.mockClear();
+    game.setTrack('lons');
+    expect([seen.show.mock.calls.length, game.round.phase]).toEqual([0, 'stopped']);
+    seen.lit.mockClear();
+    seen.renderer.shadowMap.needsUpdate = false;
+    game.setTrack('spank');
+    expect(seen.show.mock.calls.map(([track]) => track.id)).toEqual(['spank']);
+    expect([game.round.phase, game.replay, seen.lit.mock.calls.length, seen.renderer.shadowMap.needsUpdate]).toEqual(['ready', null, 0, true]);
+    // A replay ends with the track it was played on, and does not come back.
+    game.setTrack('lons');
+    game.begin(7, 'normal');
+    steps(20 * 60);
+    expect(game.round.phase).toBe('over');
+    game.setTrack('spank');
+    steps(5 * 60);
+    expect([game.round.phase, game.replay]).toEqual(['ready', null]);
+    game.setTrack('lons');
   });
 });
