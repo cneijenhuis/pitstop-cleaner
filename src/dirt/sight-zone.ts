@@ -3,7 +3,7 @@ import { DEG } from '../camera/math.ts';
 import { onShape } from '../cars/current.ts';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
 import { buildWindscreen } from '../scene/windscreen.ts';
-import { CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellCentre } from './grid.ts';
+import { MAX_W, CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellCentre } from './grid.ts';
 
 /**
  * Pitch of the line that marks the zone's centre, upwards from level: higher than the driver's gaze, where
@@ -53,7 +53,7 @@ export interface SightZone {
 }
 
 /** Lower and upper edge of the glass in millimetres, for every column. */
-const EDGES = { low: new Float64Array(GRID_W), high: new Float64Array(GRID_W) };
+const EDGES = { low: new Float64Array(MAX_W), high: new Float64Array(MAX_W) };
 onShape(() => {
   const low = EDGES.low.fill(Infinity);
   const high = EDGES.high.fill(-Infinity);
