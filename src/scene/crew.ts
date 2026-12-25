@@ -153,7 +153,7 @@ const extinguisherGeometry = (): BufferGeometry[] => [
 ];
 
 /** The mesh, and the faces of its geometry that are drawn; the others only throw the shadow. */
-function buildCrew(): BoneMesh {
+function buildCrew(): BoneMesh & { turn: ((mirrored: boolean) => void) | undefined } {
   const shape = new Shape();
   const origins: (readonly [number, number, number])[] = [];
   PEOPLE.forEach((person, i) => {
@@ -178,14 +178,15 @@ function buildCrew(): BoneMesh {
   for (let k = 0; k < GUNNERS.length; k++) for (let i = 0; i < AIR_BONES; i++) origins.push([0, i, 0]);
 
   const { geometry, seen } = shape.build();
-  const made = boneMesh('crew', geometry, new MeshStandardMaterial({ vertexColors: true, metalness: 0.02, envMapIntensity: 0.8, ...createCrewSheet() }), origins);
+  const { turn, ...maps } = createCrewSheet();
+  const made = boneMesh('crew', geometry, new MeshStandardMaterial({ vertexColors: true, metalness: 0.02, envMapIntensity: 0.8, ...maps }), origins);
   // The shadow is thrown by a coarser body, whose faces follow those of the picture.
   geometry.setDrawRange(0, seen);
   const all = geometry.index!.count;
   geometry.userData.shadowTriangles = (all - seen) / 3;
   made.mesh.onBeforeShadow = () => geometry.setDrawRange(seen, all - seen);
   made.mesh.onAfterShadow = () => geometry.setDrawRange(0, seen);
-  return made;
+  return { ...made, turn };
 }
 
 const within = (s: Span, t: number) => t > s.from && t < s.to;
@@ -226,7 +227,7 @@ const GUN_RIGHT = [0.3, 0.1, -0.036] as const;
 const GUN_LEFT = [0.13, 0.08, 0.02] as const;
 
 export function createCrew(wheels: Wheels) {
-  const { mesh, bones } = buildCrew();
+  const { mesh, bones, turn } = buildCrew();
   let plan: StopPlan;
   /** When the car went, or would go now (s): the pairs finish what they are doing, however long that takes. */
   let ended = 0;
@@ -1059,8 +1060,15 @@ export function createCrew(wheels: Wheels) {
     }
   }
 
+  let inMirror = false;
   return {
     mesh,
+    /** Whether the crew is seen in a mirror: what is written on them and on the board stays readable. */
+    mirror(mirrored: boolean): void {
+      if (mirrored === inMirror) return;
+      inMirror = mirrored;
+      turn?.(mirrored);
+    },
     setPlan(next: StopPlan): void {
       plan = next;
       keys = [gunnerKeys(0, plan), carrierKeys(0, plan), gunnerKeys(1, plan), carrierKeys(1, plan), fuelKeys(plan), controlKeys(plan)];

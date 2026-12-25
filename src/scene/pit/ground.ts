@@ -75,7 +75,7 @@ export function groundOf(track: Track): { geometry: BufferGeometry; map: Texture
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   g.setAttribute('uv1', new Float32BufferAttribute(all, 2));
   g.setIndex(index);
-  return { geometry: g, map: track.lanePicture(), lightMap: createLampMap(track) };
+  return { geometry: g, map: track.lanePicture(track.mirrored), lightMap: createLampMap(track) };
 }
 
 /** How the ground shines, unless its track is matt. */

@@ -20,6 +20,11 @@ export type Spark = (x: number, y: number, z: number, r: number, bright: number,
  */
 export interface Track {
   readonly id: TrackId;
+  /**
+   * The box is on the left of the car. The track is described as every other, with its garage side towards +x, and
+   * shown mirrored (see `sides.ts`): what has words must not carry them over two faces.
+   */
+  readonly mirrored?: boolean;
   readonly lane: Lane;
   /** The lane is built from here to there, and garages with lamps stand between these two places (m along the lane). */
   readonly reach: readonly [from: number, to: number];
@@ -28,7 +33,8 @@ export interface Track {
   readonly sun: { readonly garages: Block; readonly roof: Block | null; readonly stands: Block };
   /** The sheet with all signs (`pit/signs.ts`), and the picture of one team's place on the ground. */
   signs(): Texture;
-  lanePicture(): Texture;
+  /** `mirrored`: it will be seen in a mirror, so words are to be painted backwards. */
+  lanePicture(mirrored?: boolean): Texture;
   layGround(piece: Piece): void;
   /** The ground does not shine in a low sun, which would wash out the paint on it. */
   readonly matt?: boolean;

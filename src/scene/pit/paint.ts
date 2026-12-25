@@ -61,6 +61,8 @@ export class Paint {
   lamps = true;
   /** What is added is lit at night, as strongly as this. */
   night = 0;
+  /** It will be seen in a mirror: pictures are laid on backwards, so that their words read. */
+  mirrored = false;
 
   /** `lamp`: a mesh of lamps, whose colours are simply as bright as they shine. */
   constructor(private readonly lamp = false) {}
@@ -87,7 +89,7 @@ export class Paint {
     const at = (u: number, v: number) => [(x + w * u) / SIGN_SIZE, 1 - (y + h * (1 - v)) / SIGN_SIZE];
     const uv = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
     // Turned over, the corner that was on the left is on the right.
-    if (GARAGE < 0) [uv[0], uv[1], uv[2], uv[3]] = [uv[1]!, uv[0]!, uv[3]!, uv[2]!];
+    if ((GARAGE < 0) !== this.mirrored) [uv[0], uv[1], uv[2], uv[3]] = [uv[1]!, uv[0]!, uv[3]!, uv[2]!];
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(corners.flat(), 3));
     g.setAttribute('uv', new Float32BufferAttribute(uv.flat(), 2));

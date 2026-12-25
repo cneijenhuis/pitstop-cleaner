@@ -749,8 +749,7 @@ function trimParts(): BufferGeometry[] {
     parts.push(...hub(FRONT_AXLE, s), ...hub(REAR_AXLE, s));
   }
   // Fuel filler: a dark ring in the flank towards the garages.
-  const port = (d: number) => FUEL_PORT.map((v, i) => v + (FUEL_PORT_NORMAL[i] as number) * d) as [number, number, number];
-  parts.push(trim(limb(port(-0.015), port(0.014), 0.06, 16), WELL));
+  parts.push(filler(1));
   // Scoop opening: a dark rounded slot.
   parts.push(trim(prism([[-0.085, 0.998], [0.085, 0.998], [0.108, 1.012], [0.108, 1.036], [0.09, 1.05], [-0.09, 1.05], [-0.108, 1.036], [-0.108, 1.012]], 'z', -0.506, -0.49), 0x050606));
 
@@ -758,6 +757,12 @@ function trimParts(): BufferGeometry[] {
   parts.push(trim(glassSeal(), WIPER));
   parts.push(...wiper());
   return parts;
+}
+
+/** The ring of a fuel filler, on the flank towards the garages (1) or on the other (-1). */
+function filler(flank: 1 | -1): BufferGeometry {
+  const port = (d: number) => FUEL_PORT.map((v, i) => (i ? 1 : flank) * (v + (FUEL_PORT_NORMAL[i] as number) * d)) as [number, number, number];
+  return trim(limb(port(-0.015), port(0.014), 0.06, 16), WELL);
 }
 
 /**
@@ -799,6 +804,8 @@ export interface Car {
   lampMaterial: MeshBasicMaterial;
   /** Part of `group`, so that they show and hide with it, but placed in the world on their own. */
   wheels: Wheels;
+  /** The second fuel filler, on the other flank: shown where the box is on the left of the car. */
+  farPort: Mesh;
   windscreen: Mesh<BufferGeometry, MeshStandardMaterial>;
   /** Hands the reflection map to every material that sets its own strength for it. */
   reflect(env: Texture | null): void;
@@ -833,6 +840,11 @@ export function buildCar(): Car {
   trimMesh.castShadow = true;
   trimMesh.receiveShadow = true;
   trimMesh.name = 'car-trim';
+
+  const farPort = new Mesh(filler(-1), trimMesh.material);
+  farPort.receiveShadow = true;
+  farPort.visible = false;
+  farPort.name = 'car-far-port';
 
   // The windscreen: its own mesh with its unrolled flat pattern as UVs, ready for a dirt texture.
   const wd = buildWindscreen(28, 12, GLASS_LIFT);
@@ -879,11 +891,11 @@ export function buildCar(): Car {
   lampMesh.name = 'car-lamps';
 
   const wheels = buildWheels();
-  group.add(body, trimMesh, lampMesh, cockpit.group, wheels.mesh, windscreen);
+  group.add(body, trimMesh, farPort, lampMesh, cockpit.group, wheels.mesh, windscreen);
   const reflect = (env: Texture | null) => {
     aimReflections(glass, env);
     cockpit.reflect(env);
   };
-  return { group, lampMaterial, wheels, windscreen, reflect };
+  return { group, lampMaterial, wheels, farPort, windscreen, reflect };
 }
 

@@ -15,7 +15,7 @@ const ORANGE = '#e59a1c';
 const WHITE = '#dcdbd4';
 
 /** The picture of one place, `z` from 0 to 15 downwards. */
-export function createLaneTexture(): CanvasTexture {
+export function createLaneTexture(mirrored = false): CanvasTexture {
   const { ctx, rnd, kx, kz, X, rect, wear, grain, size: S, finish } = groundPicture();
 
   // Asphalt of the driving lane.
@@ -97,7 +97,7 @@ export function createLaneTexture(): CanvasTexture {
       ctx.translate(X(middle), (z + turn * PLACE) * kz);
       // Read along the lane, with its feet towards the lane.
       ctx.rotate((GARAGE * Math.PI) / 2);
-      ctx.scale(kz / 100, kx / 100);
+      ctx.scale((mirrored ? -kz : kz) / 100, kx / 100);
       write(ctx, text, 0, 0, 78, length * 100, colour, '900');
       ctx.restore();
     }

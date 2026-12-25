@@ -16,6 +16,7 @@ import {
 } from 'three';
 import type { Texture, WebGLRenderer } from 'three';
 import { GARAGE, TRACK } from '../sides.ts';
+import type { Side } from '../sides.ts';
 import { isSunny, lightSky, setHour } from './daylight.ts';
 import { box } from './geo.ts';
 import type { LightingParams } from './time-of-day.ts';
@@ -88,7 +89,7 @@ const SUN_REACH = 11;
  * The one light that throws shadows: the lamp over the box, or the sun. It stays the same light, so that no shader has to
  * be compiled for another hour; `focus` keeps the shadow map to the box while the sun shines on everything.
  */
-function throwShadows(p: LightingParams, spot: SpotLight, sunny: boolean): void {
+function throwShadows(p: LightingParams, spot: SpotLight, sunny: boolean, side: Side): void {
   const { shadow } = spot;
   const camera = shadow.camera;
   if (sunny) {
@@ -102,7 +103,7 @@ function throwShadows(p: LightingParams, spot: SpotLight, sunny: boolean): void 
     [camera.near, camera.far] = [SUN_FAR - 25, SUN_FAR + 25];
   } else {
     spot.target.position.set(0, 0.2, 0.2);
-    spot.position.set(GARAGE * 3.2, 7.2, -2.4);
+    spot.position.set(side * GARAGE * 3.2, 7.2, -2.4);
     spot.color.set(p.floodColor);
     spot.intensity = p.floodStrength * SPOT_K;
     [spot.distance, spot.decay, spot.angle, spot.penumbra] = [40, 1.6, ...p.pool];
@@ -113,11 +114,14 @@ function throwShadows(p: LightingParams, spot: SpotLight, sunny: boolean): void 
 }
 
 /** Push the pure lighting parameters into the Three.js lights, sky, fog and exposure. */
-export function applyLighting(p: LightingParams, rig: LightRig, scene: Scene, renderer: WebGLRenderer): void {
+/** `side`: -1 where the box is on the left of the car, and the lamps with it. The sun stays where it is. */
+export function applyLighting(p: LightingParams, rig: LightRig, scene: Scene, renderer: WebGLRenderer, side: Side = 1): void {
   const [dx, dy, dz] = p.sunDirection;
   setHour(p);
   const sunny = isSunny(p);
-  throwShadows(p, rig.spot, sunny);
+  throwShadows(p, rig.spot, sunny, side);
+  rig.warm.position.x = side * GARAGE * 3.8;
+  rig.cool.position.x = side * TRACK * 4.6;
   rig.sun.color.set(p.sunColor);
   // By day the light that throws the shadows is the sun.
   rig.sun.intensity = sunny ? 0 : p.sunIntensity * SUN_K;
@@ -126,7 +130,7 @@ export function applyLighting(p: LightingParams, rig: LightRig, scene: Scene, re
   if (dy < 0) {
     rig.sun.color.set(p.floodColor);
     rig.sun.intensity = p.floodStrength * SPILL;
-    rig.sun.position.set(GARAGE * 34, 34, -14);
+    rig.sun.position.set(side * GARAGE * 34, 34, -14);
   }
   rig.warm.intensity = p.floodStrength * p.garage * POINT_WARM_K;
   rig.cool.intensity = p.floodStrength * p.track * POINT_COOL_K;
@@ -163,7 +167,7 @@ const generators = new WeakMap<WebGLRenderer, PMREMGenerator>();
  * Small generated environment map for reflections: dusk sky with an overhead floodlight gantry and
  * the glow of the garage, filtered once with PMREM. Cheap and needs no image files.
  */
-export function createEnvironment(renderer: WebGLRenderer, p: LightingParams): Texture {
+export function createEnvironment(renderer: WebGLRenderer, p: LightingParams, side: Side = 1): Texture {
   const env = new Scene();
   const sky = new Mesh(
     new SphereGeometry(50, 24, 16),
@@ -191,9 +195,9 @@ export function createEnvironment(renderer: WebGLRenderer, p: LightingParams): T
   const flood = p.floodStrength;
   // Overhead gantry lights (what the windscreen reflects from the hood) and garage glow.
   panel(8, 0.4, 2.5, 0, 15, -3, p.floodColor, 2.6 * flood);
-  panel(3, 0.4, 8, GARAGE * 9, 11, 0, p.floodColor, 2 * flood);
-  panel(0.4, 5, 10, GARAGE * 30, 6, 0, 0xffc27a, 0.8 * flood * p.garage);
-  panel(0.4, 3, 12, TRACK * 30, 4, 0, 0x9ec0ff, 0.4 * flood);
+  panel(3, 0.4, 8, side * GARAGE * 9, 11, 0, p.floodColor, 2 * flood);
+  panel(0.4, 5, 10, side * GARAGE * 30, 6, 0, 0xffc27a, 0.8 * flood * p.garage);
+  panel(0.4, 3, 12, side * TRACK * 30, 4, 0, 0x9ec0ff, 0.4 * flood);
 
   const pmrem = generators.get(renderer) ?? new PMREMGenerator(renderer);
   generators.set(renderer, pmrem);

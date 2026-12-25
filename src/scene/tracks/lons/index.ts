@@ -21,7 +21,7 @@ export const lons: Track = {
     stands: [[-53, -1, -58], [-36, 10.1, 150]],
   },
   signs: () => createSignTexture(),
-  lanePicture: () => createLaneTexture(),
+  lanePicture: (mirrored) => createLaneTexture(mirrored),
   layGround,
   build(paint, lamps) {
     buildGarages(paint, lamps);

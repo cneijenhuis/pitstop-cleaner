@@ -27,6 +27,8 @@ const game = createScene(canvas, dirt(), overlay, {
   best: app.best,
   menu: app.menu,
   race: app.race,
+  // `?mirror` swaps the sides of any track, for checks in the development server; no built game knows it.
+  mirror: import.meta.env.DEV && new URLSearchParams(location.search).has('mirror'),
 });
 app.attach(game);
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -66,6 +68,7 @@ const loop = new GameLoop({
     if (app.frozen) return;
     game.update(dt);
     const heard = game.heard;
+    sound.mirrored = game.mirrored;
     sound.update(dt, heard.tools, heard.moment, heard.yaw, heard.ear, heard.level);
     app.follow(dt);
   },

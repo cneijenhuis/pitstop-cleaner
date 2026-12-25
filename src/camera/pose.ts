@@ -8,6 +8,16 @@ export interface Pose {
   pitch: number;
 }
 
+/** The pose in a mirror across the middle of the car, into `out`: for a box on the left of it. */
+export function mirrorPose(pose: Pose, out: Pose): Pose {
+  out.position.x = -pose.position.x;
+  out.position.y = pose.position.y;
+  out.position.z = pose.position.z;
+  out.yaw = -pose.yaw;
+  out.pitch = pose.pitch;
+  return out;
+}
+
 /** Eye height of the standing pose in metres. */
 export const EYE_HEIGHT = 1.7;
 /** The car's extents: half its width over the wheels, half its length, its height. */

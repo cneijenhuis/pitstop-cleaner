@@ -7,6 +7,9 @@ import {
 } from 'three';
 import { CameraRig } from './camera/rig.ts';
 import { createHud } from './camera/hud.ts';
+import { mirrorPose } from './camera/pose.ts';
+import type { Pose } from './camera/pose.ts';
+import type { Side } from './sides.ts';
 import { attachInput } from './camera/input.ts';
 import { fovFor } from './camera/controller.ts';
 import { generate } from './dirt/generate.ts';
@@ -70,6 +73,8 @@ export function createScene(
     best?: (points: number) => boolean;
     menu?: () => void;
     race?: () => { title: string; last: boolean; onward(): void } | null;
+    /** For tests: the box of every track on the left of the car, its scenery roughly mirrored. */
+    mirror?: boolean;
   } = {},
 ) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -85,23 +90,27 @@ export function createScene(
 
   const scene = new Scene();
   let track: TrackId = 'lons';
+  const sceneryOf = (id: TrackId) => (options.mirror ? { ...trackOf(id), mirrored: true } : trackOf(id));
   driveOn(trackOf(track).lane);
-  const pit = buildPit(trackOf(track));
+  const pit = buildPit(sceneryOf(track));
   const car = buildCar();
   scene.add(pit.group, car.group);
   const play = createPlay(car, pit);
 
   const hands = createHands(null);
   const rig = createLightRig(scene, pit.lampMaterial);
-  /** One map of reflections for each time of day that has been shown. */
-  const environments = new Map<number, ReturnType<typeof createEnvironment>>();
+  /** One map of reflections for each time of day and side that has been shown. */
+  const environments = new Map<string, ReturnType<typeof createEnvironment>>();
   let hour = NaN;
+  /** -1 where the box of the track is on the left of the car. All that is planned is mirrored by it on the way out. */
+  let side: Side = pit.mirrored ? -1 : 1;
   /** Lights the box, and all that moves in it, for a time of day. */
   function light(hours: number): void {
     const params = lightingFor(hours);
-    applyLighting(params, rig, scene, renderer);
-    let env = environments.get(hours);
-    if (env === undefined) environments.set(hours, (env = createEnvironment(renderer, params)));
+    applyLighting(params, rig, scene, renderer, side);
+    const key = `${side} ${hours}`;
+    let env = environments.get(key);
+    if (env === undefined) environments.set(key, (env = createEnvironment(renderer, params, side)));
     scene.environment = env;
     car.reflect(env);
     pit.ground.color.setHex(0xa2a2a2).multiplyScalar(params.ground);
@@ -129,6 +138,8 @@ export function createScene(
   };
   canvas.addEventListener?.('webglcontextrestored', restored);
   const camRig = new CameraRig({ outline: glassOutline(), center: glassCenter() });
+  camRig.side = side;
+  const mirrored: Pose = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0 };
   const controls = new Controls();
   const tools = new Tools(grid);
   const recorder = createRecorder();
@@ -229,13 +240,14 @@ export function createScene(
       if (!paused && !full) nextStop();
     },
     drag: (dx, dy, width) => {
-      if (!paused) camRig.controller.drag(dx, dy, width);
+      // The controller looks about in the plan: there right is left, if the box is.
+      if (!paused) camRig.controller.drag(side * dx, dy, width);
     },
   };
   const detach = attachInput(canvas, player, controls);
   let size = { width: 1, height: 1, fovY: fovFor(1) };
   // The pose of the last step, head bob included: what the picture shows, to within a fraction of a step.
-  const screen = (): ScreenView => ({ pose: camRig.controller.view, ...size });
+  const screen = (): ScreenView => ({ pose: side > 0 ? camRig.controller.view : mirrorPose(camRig.controller.view, mirrored), ...size });
   const hud = overlay && createHud(overlay, controls, player, (at: ScreenPoint) => screenToGlass(screen(), at) !== null);
   const ui =
     overlay &&
@@ -301,7 +313,11 @@ export function createScene(
     get round() {
       return round.moment;
     },
-    /** Where the view points (radians): for sounds that come from a side. */
+    /** The box is on the left of the car: what is heard changes ears. */
+    get mirrored() {
+      return side < 0;
+    },
+    /** Where the view points (radians, in the plan): for sounds that come from a side. */
     get yaw() {
       return camRig.controller.view.yaw;
     },
@@ -348,10 +364,15 @@ export function createScene(
      */
     setTrack(id: TrackId): void {
       if (id === track) return;
-      const next = trackOf(id);
+      const next = sceneryOf(id);
       // First, as it may fail: everything else goes on as it was then.
       pit.show(next);
       stage.stop();
+      const turned = pit.mirrored ? -1 : 1;
+      if (turned !== side) {
+        side = camRig.side = turned;
+        light(hour);
+      }
       driveOn(next.lane);
       track = id;
       prepare(round.settings.seed, current());
@@ -405,7 +426,7 @@ export function createScene(
       }
       useTools(dt);
       const { view, currentPhase } = camRig.controller;
-      hands.update(time, dt, view.yaw, view.pitch, currentPhase === 'jumping');
+      hands.update(time, dt, side * view.yaw, view.pitch, currentPhase === 'jumping');
       hands.use(dt, currentPhase === 'hood' ? this.activeTool : null, tools.state);
     },
     render(alpha: number) {

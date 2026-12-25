@@ -7,7 +7,7 @@ import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), show: vi.fn(), maps: [] as { hours: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, controls: null as unknown, results: (_: unknown) => {} }));
+const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), show: vi.fn(), maps: [] as { hours: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, mirrored: false, controls: null as unknown, results: (_: unknown) => {} }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -36,7 +36,7 @@ vi.mock('./scene/car.ts', () => ({
   buildCar: () => ({ group: new Group(), lampMaterial: new MeshStandardMaterial(), windscreen: new Mesh(new BufferGeometry(), new MeshStandardMaterial()), reflect: seen.reflect }),
 }));
 // With a crew, whose clothes the replay's cleaner wears.
-vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ show: seen.show, ground: new MeshStandardMaterial(), group: new Object3D().add(Object.assign(new Mesh(undefined, new MeshStandardMaterial()), { name: 'crew' })) }) }));
+vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ get mirrored() { return seen.mirrored; }, show: seen.show, ground: new MeshStandardMaterial(), group: new Object3D().add(Object.assign(new Mesh(undefined, new MeshStandardMaterial()), { name: 'crew' })) }) }));
 vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, shadowsChanged: false }) }));
 vi.mock('./scene/lighting.ts', () => ({
   applyLighting: seen.lit,
@@ -542,5 +542,22 @@ describe('the track', () => {
     game.setTrack('spank');
     expect(game.round.phase).toBe('ready');
     game.setTrack('lons');
+  });
+});
+
+describe('a box on the left of the car', () => {
+  it('turns a drag about for the plan, so that the view follows the finger', () => {
+    const yaws = [false, true].map((mirrored) => {
+      seen.mirrored = mirrored;
+      const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
+      expect(game.mirrored).toBe(mirrored);
+      const before = game.yaw;
+      (seen.player as InputTarget).drag(40, 0, 400);
+      game.update(1 / 60);
+      return game.yaw - before;
+    });
+    seen.mirrored = false;
+    expect(yaws[0]).not.toBe(0);
+    expect(yaws[1]).toBeCloseTo(-yaws[0]!);
   });
 });

@@ -161,14 +161,17 @@ export function createCleaner(material: MeshStandardMaterial) {
   }
 
   let recording: Recording | null = null;
+  /** His moves are those for a mirrored box. */
+  let inMirror = false;
   let moves: CleanerMoves | null = null;
   let [before, now] = [0, 0];
 
   /** Works out all his moves in a recorded stop. `step` does it if need be; ahead of time it holds up no picture. */
-  function prepare(next: Recording): void {
-    if (next === recording) return;
+  function prepare(next: Recording, mirrored = inMirror): void {
+    if (next === recording && mirrored === inMirror) return;
     recording = next;
-    moves = cleanerMoves(cleanerTrack(next));
+    inMirror = mirrored;
+    moves = cleanerMoves(cleanerTrack(next, mirrored));
   }
 
   return {

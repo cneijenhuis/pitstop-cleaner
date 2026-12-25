@@ -6,6 +6,8 @@ import type { Glass } from './controller.ts';
 export class CameraRig {
   readonly camera = new PerspectiveCamera(FOV_Y, 1, 0.05, 400);
   readonly controller: CameraController;
+  /** -1 where the box is on the left of the car: the controller's pose is mirrored into the world. */
+  side: 1 | -1 = 1;
 
   constructor(glass: Glass) {
     this.controller = new CameraController(glass);
@@ -30,8 +32,8 @@ export class CameraRig {
    */
   apply(alpha: number, lift = 0): void {
     const p = this.controller.sample(alpha);
-    this.camera.position.set(p.position.x, p.position.y + lift * this.controller.boarding(alpha), p.position.z);
+    this.camera.position.set(this.side * p.position.x, p.position.y + lift * this.controller.boarding(alpha), p.position.z);
     // Yaw 0 looks along +z (camera default is -z), a positive yaw turns right.
-    this.camera.rotation.set(p.pitch, Math.PI - p.yaw, 0, 'YXZ');
+    this.camera.rotation.set(p.pitch, Math.PI - this.side * p.yaw, 0, 'YXZ');
   }
 }
