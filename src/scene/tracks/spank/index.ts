@@ -31,7 +31,7 @@ export const spank: Track = {
   matt: true,
   build(paint, lamps) {
     buildBuilding(paint, lamps);
-    buildWorkplaces(paint, lamps, 75, false);
+    buildWorkplaces(paint, lamps, 75, 'arms');
     buildTrackSide(paint, lamps);
     buildHills(paint);
     const rise = paint.rise;

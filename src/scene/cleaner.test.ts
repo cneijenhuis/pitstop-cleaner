@@ -45,6 +45,7 @@ vi.mock('./crew-kit.ts', async (original) => ({ ...(await original<typeof import
 vi.mock('./tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./tracks/spank/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./tracks/neubuerger/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/neubuerger/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('./tracks/nightona/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/nightona/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 type V = [number, number, number];
 const apart = (a: V, b: V) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

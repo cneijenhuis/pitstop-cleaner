@@ -20,7 +20,7 @@ import { lampLight } from './paint.ts';
 export type Piece = (x0: number, x1: number, z0: number, z1: number, row?: number, like?: readonly [number, number]) => void;
 
 /** Light of the lamps on the ground, worked out once: they hang all along the lane and need no lights of their own. */
-function createLampMap({ reach: [from, to], garages }: Track): DataTexture {
+function createLampMap({ reach: [from, to], garages, flood = 0 }: Track): DataTexture {
   const [w, h] = [32, 512];
   const data = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) {
@@ -31,9 +31,9 @@ function createLampMap({ reach: [from, to], garages }: Track): DataTexture {
     const own = Math.exp(-((z / 6.5) ** 4));
     for (let i = 0; i < w; i++) {
       const x = EDGE.wall + ((GARAGE > 0 ? i + 0.5 : w - i - 0.5) / w) * (EDGE.garage - EDGE.wall);
-      const lamps = row * lampLight(x) * (1 - 0.8 * own) * (0.92 + 0.08 * Math.cos((z / 5) * Math.PI * 2));
+      const lamps = row * lampLight(x) * (1 - 0.8 * own) * (0.92 + 0.08 * Math.cos((z / 5) * Math.PI * 2)) + flood * (1 - 0.8 * own);
       const rgb = [0.1 + 0.88 * lamps, 0.1 + 0.76 * lamps, 0.1 + 0.47 * lamps];
-      rgb.forEach((v, n) => (data[(j * w + i) * 4 + n] = Math.round(255 * v)));
+      rgb.forEach((v, n) => (data[(j * w + i) * 4 + n] = Math.min(255, Math.round(255 * v))));
       data[(j * w + i) * 4 + 3] = 255;
     }
   }

@@ -27,6 +27,9 @@ const TYRE = 0x1b1c1e;
 
 const TEAM_COLOURS = [0x0c6a72, 0x16305e, 0x2b3037, 0x1d3a78] as const;
 
+/** What is over the places: trusses, or arms of the building with cabinets below it, or arms that stand behind a wall. */
+export type Over = 'trusses' | 'arms' | 'wall';
+
 /** How much of a thing is drawn: all of it only near our box. */
 type Detail = 0 | 1 | 2;
 
@@ -190,7 +193,7 @@ function crowd(paint: Paint, x: number, z: number, team: number, detail: Detail,
 }
 
 /** One team's place around `z`: our own only gets what does not move. */
-function place(paint: Paint, z: number, random: () => number, named: boolean): void {
+function place(paint: Paint, z: number, random: () => number, over: Over): void {
   const own = z === 0;
   const team = teamAt(z);
   const detail: Detail = own || z === PLACE ? 2 : z > 0 && z < 50 ? 1 : 0;
@@ -210,7 +213,9 @@ function place(paint: Paint, z: number, random: () => number, named: boolean): v
       paint.solid(cylinderY(0.045, 0.045, 0.16, top[0], top[1] + 0.06, top[2], 10), 0x4d5054);
     }
   }
-  if (named && !own) for (const dz of [-5, 0, 5]) namedCabinet(paint, z + dz, team);
+  const named = over === 'arms';
+  if (over === 'wall') { /* There is nothing to hang them on. */ }
+  else if (named && !own) for (const dz of [-5, 0, 5]) namedCabinet(paint, z + dz, team);
   else {
     cabinet(paint, z - 5, team, detail);
     if (!own) cabinet(paint, z, null, detail);
@@ -241,10 +246,10 @@ function place(paint: Paint, z: number, random: () => number, named: boolean): v
  * bring something of its own that ends at `BOARD_ARM` and holds the number boards, one for each team;
  * and the cabinets, which no truss hides there, are in the colours of their teams on all sides.
  */
-export function buildWorkplaces(paint: Paint, lamps: Paint, to: number, trusses = true): void {
+export function buildWorkplaces(paint: Paint, lamps: Paint, to: number, over: Over = 'trusses'): void {
   const random = mulberry32(91);
-  for (let z = -30; z < to - PLACE / 2; z += PLACE) place(paint, z, random, !trusses);
-  if (!trusses) return;
+  for (let z = -30; z < to - PLACE / 2; z += PLACE) place(paint, z, random, over);
+  if (over !== 'trusses') return;
   for (let z = TRUSS_FROM; z < to; z += CROSS) {
     const detail = z > -9 && z < 20 ? 2 : z > 0 && z < 52 ? 1 : 0;
     for (const x of RUNS) truss(paint, [x, TRUSS_Y, z], [x, TRUSS_Y, Math.min(to, z + CROSS)], detail);
