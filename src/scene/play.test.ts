@@ -41,6 +41,7 @@ vi.mock('./tracks/lons/ground.ts', async (original) => ({ ...(await original<typ
 vi.mock('./tracks/spank/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./tracks/neubuerger/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/neubuerger/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./tracks/nightona/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/nightona/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('./tracks/loosail/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/loosail/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 /** The fuel man works on the side of the garages: the plan is written for the car's left, with its left hand on the car. */
 const PAT_POINT = { ...PAT_PLAN, x: -GARAGE * PAT_PLAN.x };

@@ -23,6 +23,7 @@ vi.mock('./lons/ground.ts', async (original) => ({ ...(await original<typeof imp
 vi.mock('./spank/ground.ts', async (original) => ({ ...(await original<typeof import('./spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./neubuerger/ground.ts', async (original) => ({ ...(await original<typeof import('./neubuerger/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./nightona/ground.ts', async (original) => ({ ...(await original<typeof import('./nightona/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('./loosail/ground.ts', async (original) => ({ ...(await original<typeof import('./loosail/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 const SIZES = [[390, 844], [844, 390]] as const;
 

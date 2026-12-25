@@ -1,5 +1,5 @@
 /* The start menu, over the idle pit lane: the track, and the two ways to play on it. */
-import { dueStop, stopName } from '../race/course.ts';
+import { dueStop, raceName, stopName } from '../race/course.ts';
 import { bestsOf } from '../storage.ts';
 import type { Saved } from '../storage.ts';
 import { trackInfo } from '../track/list.ts';
@@ -65,7 +65,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
       race.name.textContent = going ? 'Continue race' : 'Race';
       // A race goes on where it was begun: named if that is not the track shown.
       const there = saved.race && saved.race.track !== saved.track ? `${trackInfo(saved.race.track).name} \u00b7 ` : '';
-      race.about.textContent = saved.race ? there + stopName(dueStop(saved.race)) : '24 hours, five stops';
+      race.about.textContent = saved.race ? there + stopName(dueStop(saved.race)) : `${raceName(saved.track)}, five stops`;
       fresh.hidden = !going;
       atRisk = !!saved.race?.points.length;
       asked = null;

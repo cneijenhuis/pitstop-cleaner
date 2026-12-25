@@ -5,6 +5,9 @@ import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './round/phase.ts';
 import { CARD_GUARD } from './round/round.ts';
 import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
+import { lightingFor } from './scene/time-of-day.ts';
+import type { LightingParams } from './scene/time-of-day.ts';
+import { trackOf } from './scene/tracks/index.ts';
 import type { Controls } from './tools/controls.ts';
 
 const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), show: vi.fn(), maps: [] as { hours: number; side?: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, mirrored: false, controls: null as unknown, results: (_: unknown) => {} }));
@@ -584,6 +587,22 @@ describe('a box on the left of the car', () => {
     seen.show.mockImplementationOnce(() => (seen.mirrored = false));
     game.setTrack('lons');
     expect(seen.lit.mock.lastCall![4]).toBe(1);
+    expect(seen.maps).toHaveLength(1);
+  });
+});
+
+describe('a track with lights of its own', () => {
+  it('is lit by them, and the next one at the same hour by those of all tracks again', () => {
+    const [, , dusk] = trackOf('loosail').hours!;
+    const lit = () => (seen.lit.mock.lastCall as LightingParams[])[0]!;
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
+    game.setTime(dusk!.time);
+    seen.lit.mockClear();
+    seen.maps.length = 0;
+    game.setTrack('loosail');
+    expect(lit()).toEqual(dusk);
+    game.setTrack('lons');
+    expect(lit()).toEqual(lightingFor(dusk!.time));
     expect(seen.maps).toHaveLength(1);
   });
 });

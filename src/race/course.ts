@@ -1,12 +1,12 @@
 /*
- * The course of a 24-hour race: five stops at their times of day, a windscreen for each, their points and the
+ * The course of a race: five stops at the times of day of its track, a windscreen for each, their points and the
  * result. Pure: a race is its track, its seed and the points so far, so it can be kept and continued.
  */
 import { isTrack } from '../track/list.ts';
 import type { TrackId } from '../track/list.ts';
 
-/** What stands beside a stop's time: the sun high, the sun at the horizon, or the moon. */
-export type Sign = 'sun' | 'low' | 'moon';
+/** What stands beside a stop's time: the sun high, the sun at the horizon, its last light, a star, or the moon. */
+export type Sign = 'sun' | 'low' | 'gone' | 'star' | 'moon';
 
 export interface RaceStop {
   /** Time of day in hours. */
@@ -15,14 +15,49 @@ export interface RaceStop {
   sign: Sign;
 }
 
-/** The race starts at 16:00; these are its stops. */
-export const STOPS: readonly RaceStop[] = [
-  { time: 18, word: 'Afternoon', sign: 'sun' },
-  { time: 21.75, word: 'Dusk', sign: 'low' },
-  { time: 1.5, word: 'Night', sign: 'moon' },
-  { time: 6 + 1 / 3, word: 'Dawn', sign: 'low' },
-  { time: 12.5, word: 'Noon', sign: 'sun' },
-];
+/** A race: its length in hours, its start, and its stops in order. */
+export interface Course {
+  hours: number;
+  start: number;
+  stops: readonly RaceStop[];
+}
+
+/** In every race. */
+export const STOP_COUNT = 5;
+
+/** Where nothing else is said: once around the clock. */
+const DAY: Course = {
+  hours: 24,
+  start: 16,
+  stops: [
+    { time: 18, word: 'Afternoon', sign: 'sun' },
+    { time: 21.75, word: 'Dusk', sign: 'low' },
+    { time: 1.5, word: 'Night', sign: 'moon' },
+    { time: 6 + 1 / 3, word: 'Dawn', sign: 'low' },
+    { time: 12.5, word: 'Noon', sign: 'sun' },
+  ],
+};
+
+/** Races that go from the afternoon into the night. */
+const OWN: Partial<Record<TrackId, Course>> = {
+  loosail: {
+    hours: 10,
+    start: 14,
+    stops: [
+      { time: 14.5, word: 'Afternoon', sign: 'sun' },
+      { time: 17.25, word: 'Sunset', sign: 'low' },
+      { time: 18 + 1 / 6, word: 'Dusk', sign: 'gone' },
+      { time: 19.25, word: 'Nightfall', sign: 'star' },
+      { time: 23.5, word: 'Night', sign: 'moon' },
+    ],
+  },
+};
+
+/** The race on a track. It always follows from the track: nothing of it is kept with a race. */
+export const courseOf = (track: TrackId): Course => OWN[track] ?? DAY;
+
+/** "24 hours". */
+export const raceName = (track: TrackId): string => `${courseOf(track).hours} hours`;
 
 export interface Race {
   /** All its stops are driven there. */
@@ -36,10 +71,10 @@ export interface Race {
 
 export const startRace = (seed: number, counts = true, track: TrackId = 'lons'): Race => ({ track, seed: seed >>> 0, points: [], counts });
 
-export const finished = (race: Race): boolean => race.points.length >= STOPS.length;
+export const finished = (race: Race): boolean => race.points.length >= STOP_COUNT;
 
 /** The index of the stop that is due, the first one not finished. */
-export const dueStop = (race: Race): number => Math.min(race.points.length, STOPS.length - 1);
+export const dueStop = (race: Race): number => Math.min(race.points.length, STOP_COUNT - 1);
 
 /**
  * The windscreen of a stop: the same however often the stop is broken off, and another one for every stop
@@ -68,14 +103,14 @@ export function clockText(time: number): string {
 }
 
 /** "Stop 2 of 5". */
-export const stopName = (index: number): string => `Stop ${index + 1} of ${STOPS.length}`;
+export const stopName = (index: number): string => `Stop ${index + 1} of ${STOP_COUNT}`;
 
 /** An unfinished race out of what was kept, or null if it is none. */
 export function parseRace(data: unknown): Race | null {
   if (typeof data !== 'object' || data === null) return null;
   const { track, seed, points, counts } = data as Partial<Record<keyof Race, unknown>>;
   if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return null;
-  if (!Array.isArray(points) || points.length >= STOPS.length) return null;
+  if (!Array.isArray(points) || points.length >= STOP_COUNT) return null;
   if (!points.every((p): p is number => typeof p === 'number' && p >= 0 && p <= 100)) return null;
   // Without a track it is from the time with one. A track that is not there leaves a race that sets no best.
   const known = track === undefined || isTrack(track);
