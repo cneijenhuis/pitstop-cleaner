@@ -1,5 +1,5 @@
 /*
- * The change of the class while the game runs, with the real car, box and crew, and a second class only for this.
+ * The change of the class while the game runs, with the real car, box and crew, both classes.
  */
 import { Mesh, Object3D, PerspectiveCamera, Scene, ShaderLib, SkinnedMesh, Texture } from 'three';
 import { CameraRig } from '../camera/rig.ts';
@@ -13,12 +13,13 @@ import { glassCenter, glassOutline } from './windscreen.ts';
 import type { BufferGeometry, DataTexture, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { carShape } from '../cars/current.ts';
+import { OFFERED } from '../cars/list.ts';
+import { HYPERCAR } from '../cars/hypercar.ts';
 import { LMP2 } from '../cars/lmp2.ts';
 import { driverZone } from '../dirt/sight-zone.ts';
 import { createScene } from '../scene.ts';
 import { CLASSES } from './classes.ts';
 import type { CarClass } from './classes.ts';
-import { TEST_CLASS, TEST_SHAPE } from './test-class.ts';
 
 const seen = vi.hoisted(() => ({ scene: null as unknown }));
 const renderer = vi.hoisted(() => ({ compile: () => {} }));
@@ -44,6 +45,7 @@ vi.mock('./pit/signs.ts', async (original) => ({ ...(await original<typeof impor
 vi.mock('./tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./crew-kit.ts', async (original) => ({ ...(await original<typeof import('./crew-kit.ts')>()), createCrewSheet: () => ({}) }));
 vi.mock('./textures.ts', async (original) => ({ ...(await original<typeof import('./textures.ts')>()), createLiveryTexture: () => new Texture(), createRoughnessTexture: () => new Texture() }));
+vi.mock('./hypercar/livery.ts', async (original) => ({ ...(await original<object>()), createHyperLivery: () => new Texture(), createHyperRoughness: () => new Texture() }));
 vi.mock('./lighting.ts', () => ({ applyLighting() {}, createEnvironment: () => new Texture(), createLightRig() {} }));
 vi.mock('./hands.ts', () => ({ createHands: () => ({ scene: new Scene(), light() {}, camera: new PerspectiveCamera(), update() {}, use() {}, apply() {}, resize() {} }) }));
 vi.mock('../camera/input.ts', () => ({ attachInput: () => () => {} }));
@@ -65,7 +67,7 @@ function resources(root: Object3D): Set<object> {
 }
 
 describe('a change of class while the game runs', () => {
-  const classes: CarClass[] = [...CLASSES, TEST_CLASS];
+  const classes: CarClass[] = [...CLASSES];
   const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, undefined, { classes });
   game.render(1);
   const scene = seen.scene as Scene;
@@ -75,11 +77,15 @@ describe('a change of class while the game runs', () => {
     return { geometries: [...found].filter((r) => (r as BufferGeometry).isBufferGeometry).length, total: found.size };
   };
 
+  it('has a car for every class that is offered', () => {
+    expect(CLASSES.map((c) => c.shape.id)).toEqual(OFFERED);
+  });
+
   it('puts the other car and its glass in place, and back', () => {
     const lmp2Cells = driverZone().weight.slice();
     game.setClass('hypercar');
     game.render(1);
-    expect(carShape()).toBe(TEST_SHAPE);
+    expect(carShape()).toBe(HYPERCAR);
     expect(driverZone().weight).not.toEqual(lmp2Cells);
     game.setClass('lmp2');
     game.render(1);
@@ -136,7 +142,7 @@ describe('a change of class while the game runs', () => {
     game.setClass('hypercar');
     expect(game.grid.weight).toEqual(driverZone().weight);
     expect(framed.mock.lastCall).toEqual([{ outline: glassOutline(), center: glassCenter() }]);
-    const { bugs, grip } = levelOn(LEVELS.normal, TEST_SHAPE.dirt);
+    const { bugs, grip } = levelOn(LEVELS.normal, HYPERCAR.dirt);
     expect(game.grid.bugs).toEqual(generate(7, 0.6, driverZone(), bugs).bugs);
     expect((reset.mock.contexts.at(-1) as Tools).grip).toEqual(grip);
     game.setClass('lmp2');
@@ -199,7 +205,7 @@ describe('a change of class while the game runs', () => {
   }, 60000);
 
   it('keeps the former car and class if the other cannot be built', () => {
-    const broken: CarClass = { shape: { ...TEST_SHAPE, id: 'gt3' }, build: () => { throw new Error('no car'); } };
+    const broken: CarClass = { shape: { ...HYPERCAR, id: 'gt3' }, build: () => { throw new Error('no car'); } };
     classes.push(broken);
     const former = car();
     expect(() => game.setClass('gt3')).toThrow('no car');

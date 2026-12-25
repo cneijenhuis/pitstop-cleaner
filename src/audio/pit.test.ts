@@ -13,7 +13,7 @@ import { clank, clunk, fuel, gun, knock, putDown, ratchet, starter, thud } from 
 import type { ClassId } from '../cars/shape.ts';
 import { useShape } from '../cars/current.ts';
 import { LMP2 } from '../cars/lmp2.ts';
-import { TEST_SHAPE } from '../cars/test-shape.ts';
+import { HYPERCAR } from '../cars/hypercar.ts';
 import { HYPERCAR_ENGINE } from '../cars/hypercar-engine.ts';
 import { quickness } from './pass.ts';
 import type { PassingCar } from './schedule.ts';
@@ -197,11 +197,11 @@ describe('where the crew is heard', () => {
     };
     const lmp2 = places();
     expect([lmp2.wheels, lmp2.fuel, lmp2.pat, lmp2.laid]).toEqual([[[-0.85, -1.5], [0.85, -1.5], [-0.85, 1.5], [0.85, 1.5]], { x: 0.9, z: 0.6 }, { x: 0.4, z: -0.5 }, 2.7]);
-    useShape(TEST_SHAPE);
+    useShape(HYPERCAR);
     const other = places();
     expect(other.wheels[0]![0]).toBeLessThan(-0.89);
-    expect(other.wheels[0]![1]).toBeCloseTo(-1.5 + TEST_SHAPE.front.z - LMP2.front.z);
-    expect(other.wheels[3]![1]).toBeCloseTo(1.5 + TEST_SHAPE.rear.z - LMP2.rear.z);
+    expect(other.wheels[0]![1]).toBeCloseTo(-1.5 + HYPERCAR.front.z - LMP2.front.z);
+    expect(other.wheels[3]![1]).toBeCloseTo(1.5 + HYPERCAR.rear.z - LMP2.rear.z);
     for (const [now, was] of [[other.fuel.x, lmp2.fuel.x], [other.fuel.z, lmp2.fuel.z], [other.pat.x, lmp2.pat.x], [other.laid, lmp2.laid]]) expect(now).not.toBe(was);
     useShape(LMP2);
     expect(places()).toEqual(lmp2);
