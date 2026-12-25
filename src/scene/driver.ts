@@ -2,7 +2,7 @@ import { Group, Mesh, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import { daylight, join, paint, sheet, tube } from './cockpit-mesh.ts';
 import type { Shade } from './cockpit-mesh.ts';
-import { carShape, onShape } from '../cars/current.ts';
+import { onShape } from '../cars/current.ts';
 import { headGeometry, visorGeometry } from './driver-helmet.ts';
 import { limb } from './geo.ts';
 import { TEAL, YELLOW } from './hand-glove.ts';
@@ -227,7 +227,7 @@ function arm(): BufferGeometry[] {
   const dir = norm(line);
   const a = (upper * upper - fore * fore + d * d) / (2 * d);
   const h = Math.sqrt(Math.max(0, upper * upper - a * a));
-  const hang: V3 = [(carShape().glass.square ?? 2) > 2 ? -0.05 : -0.35, -1, 0.1];
+  const hang: V3 = [-0.35, -1, 0.1];
   const pole = norm(sub(hang, mul(dir, dot(hang, dir))));
   const elbow = add(add(shoulder, mul(dir, a)), mul(pole, h));
   const toHand = norm(sub(wrist, elbow));

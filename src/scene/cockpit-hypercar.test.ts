@@ -2,12 +2,14 @@
  * What is inside the cockpit, and the glare of the lamps, go where the class has its driver, glass and lamps.
  */
 import { Box3, Mesh, Vector3 } from 'three';
+import type { BufferGeometry, Matrix4 } from 'three';
 import { afterAll, describe, expect, it } from 'vitest';
 import { useShape } from '../cars/current.ts';
 import { CAMERAS } from '../replay/angles.ts';
 import { LMP2 } from '../cars/lmp2.ts';
 import { HYPERCAR } from '../cars/hypercar.ts';
-import { buildCockpit } from './cockpit.ts';
+import { canopyHeight } from './canopy.ts';
+import { buildCockpit, cage } from './cockpit.ts';
 import { createHeadlights } from './headlights.ts';
 import { WHEEL } from './steering.ts';
 
@@ -48,6 +50,26 @@ describe('the cockpit of another class', () => {
     expect(middle('driver-helmet').distanceTo(before)).toBeLessThan(1e-6);
     useShape(LMP2);
     expect(middle('driver-body')).toEqual(body);
+  });
+
+  it.each([LMP2, HYPERCAR])('has nothing of driver and cage sticking out of the canopy: $id', (shape) => {
+    useShape(shape);
+    const { group } = buildCockpit();
+    group.updateMatrixWorld(true);
+    const out: string[] = [];
+    const check = (g: BufferGeometry, matrix: Matrix4, name: string) => {
+      const at = g.getAttribute('position');
+      const p = new Vector3();
+      for (let i = 0; i < at.count; i++) {
+        p.fromBufferAttribute(at, i).applyMatrix4(matrix);
+        // Above the deck, which rises a little to the cabin, only the canopy hides it.
+        if (p.y > shape.roof.deck + 0.03 && p.y > canopyHeight(p.x, p.z)) out.push(`${name} ${p.toArray().map((v) => v.toFixed(3)).join(' ')}`);
+      }
+    };
+    cage().forEach((bar, i) => check(bar, group.matrixWorld, `bar ${i}`));
+    group.getObjectByName('driver')!.traverse((o) => { if (o instanceof Mesh) check(o.geometry, o.matrixWorld, o.name); });
+    useShape(LMP2);
+    expect(out.slice(0, 8), `${out.length}`).toEqual([]);
   });
 
   it('keeps the camera inside as far from the driver, as both move with the eyes', () => {

@@ -150,7 +150,7 @@ function steeringWheel(): BufferGeometry[] {
 }
 
 /** Roll cage: a frame around the glass, the main hoop behind the seats, and its braces. */
-function cage(): BufferGeometry[] {
+export function cage(): BufferGeometry[] {
   const r = 0.0115;
   /** Point just inside the canopy at height fraction `phi` of the section at z. */
   const inside = (z: number, k: number, side: number): V3 => {

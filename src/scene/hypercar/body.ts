@@ -8,11 +8,11 @@ import type { P2 } from '../loft.ts';
 import { creasedNormals } from '../normals.ts';
 import { FRONT_AXLE, REAR_AXLE } from '../wheels.ts';
 import {
-  CREST, FRONT_CUT, FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOLLOW, HOOD_OUTLET, REAR_OPENING, REAR_START, TAIL_END,
+  CREST, FRONT_CUT, FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOLLOW, HOOD_OUTLET, LOUVRES, REAR_OPENING, REAR_START, TAIL_END,
   frontSkin, hollowAt, openingField, rearFloor, rearSkin, smooth, tailEnd,
 } from './form.ts';
 import type { Skin, V3 } from './form.ts';
-import { BAND, carbonUv, project, sideUv } from './livery.ts';
+import { BAND, carbonUv, meshUv, project, sideUv } from './livery.ts';
 
 /*
  * The painted bodywork of the Hypercar: the two skins of `form.ts` with their openings, the walls below them, the
@@ -45,7 +45,7 @@ export function halves(rows: V3[][], flip = false): BufferGeometry {
 const COLUMNS = [0, 0.09, 0.18, 0.26, 0.34, 0.41, 0.46, 0.5, 0.54, 0.58, 0.63, 0.68, 0.73, 0.78, 0.83, CREST, 0.895, 0.925, 0.95, 0.97, 0.986, 0.996, 1];
 const HOOD_COLUMNS = 7;
 /** The rear skin starts beside the engine cover. */
-const REAR_COLUMNS = [0, 0.15, 0.27, 0.36, 0.43, 0.49, 0.55, 0.61, 0.67, 0.73, 0.79, 0.84, CREST, 0.895, 0.925, 0.95, 0.97, 0.986, 0.996, 1];
+const REAR_COLUMNS = [0, 0.15, 0.27, 0.34, 0.385, 0.41, 0.425, 0.44, 0.455, 0.475, 0.5, 0.55, 0.61, 0.67, 0.73, 0.79, 0.84, CREST, 0.895, 0.925, 0.95, 0.97, 0.986, 0.996, 1];
 
 const row = (s: Skin, w: number, us: readonly number[]) => us.map((u) => s.at(u, w));
 
@@ -126,6 +126,7 @@ function shell(): BufferGeometry {
   let s = creasedNormals(g, 40);
   s = cutHole(s, underCanopy(0));
   for (const o of [FRONT_OPENING, REAR_OPENING, HOOD_OUTLET]) s = cutHole(s, [openingField(o), (_, y) => y - 0.3]);
+  for (const { inside } of LOUVRES) s = cutHole(s, inside);
   s = cutHole(s, [(x) => HOLLOW.half - Math.abs(x), (_, __, z) => z - HOLLOW.start, (_, __, z) => HOLLOW.lip - z]);
   s = cutHole(s, [(x) => Math.abs(x) - 0.9, arch(FRONT_AXLE.z, FRONT_AXLE.y + 0.012, FRONT_ARCH)]);
   s = cutHole(s, [(x) => Math.abs(x) - 0.9, arch(REAR_AXLE.z, REAR_AXLE.y + 0.012, REAR_ARCH)]);
@@ -209,9 +210,38 @@ function plateGeometry(side: 1 | -1): BufferGeometry {
   return mergeAll([inside, outside]);
 }
 
+/** The mesh vents in the cowl along the foot of the glass, a few millimetres off it; right one: x from, x to, and its edges by x. */
+export const VENT = {
+  x0: 0.052, x1: 0.262,
+  front: track([[0.05, -1.428], [0.12, -1.43], [0.2, -1.408], [0.265, -1.35]]),
+  back: track([[0.05, -1.366], [0.12, -1.358], [0.2, -1.333], [0.265, -1.297]]),
+};
+function meshVents(): BufferGeometry {
+  const parts = ([1, -1] as const).map((side) => {
+    const xs = Array.from({ length: 8 }, (_, i) => VENT.x0 + ((VENT.x1 - VENT.x0) * i) / 7);
+    const at = (x: number, t: number): V3 => { const z = VENT.front(x) + (VENT.back(x) - VENT.front(x)) * t; return [side * x, frontSkin.top(x, z) + 0.0025, z]; };
+    const pos: number[] = [];
+    const uv: number[] = [];
+    for (let i = 1; i < xs.length; i++) {
+      const [a, b] = [xs[i - 1] as number, xs[i] as number];
+      const [p, q, r, s] = [at(a, 0), at(b, 0), at(a, 1), at(b, 1)];
+      for (const v of side > 0 ? [p, r, q, q, r, s] : [p, q, r, q, s, r]) {
+        pos.push(...v);
+        uv.push(...meshUv(Math.abs(v[0]), v[2]));
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  });
+  return mergeAll(parts);
+}
+
 export function bodywork(): { body: BufferGeometry; inside: BufferGeometry } {
   const s = shell();
   const lined = inside(s);
   const roof = splitBy(canopy(), BAND);
-  return { body: mergeAll([project(s), project(roof.outside), project(roof.inside, 'band'), plateGeometry(1), plateGeometry(-1)]), inside: lined };
+  return { body: mergeAll([project(s), meshVents(), project(roof.outside), project(roof.inside, 'band'), plateGeometry(1), plateGeometry(-1)]), inside: lined };
 }

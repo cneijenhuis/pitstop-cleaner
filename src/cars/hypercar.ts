@@ -43,6 +43,7 @@ export const HYPERCAR: CarShape = {
     width: [[-0.85, 0.386], [-0.45, 0.41], [0.0, 0.415], [0.4, 0.405], [0.8, 0.355], [1.2, 0.275], [1.6, 0.185], [2.0, 0.1]],
     power: [[-0.8, 2.8], [0.1, 2.7], [0.8, 2.3], [2.0, 2]],
     deck: 0.5,
+    flank: [[-1.1, 0.408], [-0.9, 0.403], [-0.7, 0.4], [-0.5, 0.403], [-0.2, 0.413]],
   },
   dirt: HYPERCAR_DIRT,
   eye: { x: -0.152, y: 0.738, z: -0.79 },
@@ -51,7 +52,7 @@ export const HYPERCAR: CarShape = {
     neck: { y: -0.135, z: 0.15 },
     hips: { y: -0.53, z: -0.13 },
     knee: { x: 0.11, y: 0.413, z: -1.175 },
-    wheel: { centre: { x: -0.17, y: 0.596, z: -1.027 }, half: [0.128, 0.068], rim: 0.015, tilt: 0.12 },
+    wheel: { centre: { x: -0.152, y: 0.596, z: -1.027 }, half: [0.128, 0.068], rim: 0.015, tilt: 0.12 },
   },
   cleanerPose: 'lie',
   /* The loaded tyres sit 15 mm flat. */

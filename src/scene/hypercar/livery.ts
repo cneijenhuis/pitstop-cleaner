@@ -21,7 +21,12 @@ const SIDE_Y = { [1]: 2 * HALF * SCALE + 4, [-1]: (2 * HALF + HIGH) * SCALE + 8 
 /** The band over the glass is read from close by: a place of its own, larger. */
 const BAND_BOX = { x0: -0.36, x1: 0.36, z0: -0.91, z1: -0.67, y: 1704, scale: 1400 };
 const SWATCH = { x: 1040, y: 1720, size: 40 };
-const CARBON = '#121516';
+/** Bare carbon and the matt black of the cowl: bluish, as the lamps and the sun give it a warm sheen. */
+export const CARBON_HEX = 0x111a21;
+const CARBON = '#111a21';
+/** The mesh of the vents before the glass is seen from close by, too. */
+const MESH_BOX = { x0: 0.04, z0: -1.45, y: 1770, x: 1040, wide: 0.24, high: 0.17, scale: 1500 };
+export const meshUv = (x: number, z: number) => uvOf(MESH_BOX.x + (x - MESH_BOX.x0) * MESH_BOX.scale, MESH_BOX.y + (z - MESH_BOX.z0) * MESH_BOX.scale);
 
 /** Where the canopy carries the team's name, in front of this line; positive inside. */
 const bandEnd = (x: number) => -0.722 + 0.16 * x * x;
@@ -55,8 +60,9 @@ export function project(g: BufferGeometry, view?: 'band'): BufferGeometry {
   return g;
 }
 
+const COWL_BLACK = '#0a1720';
 /** The dark panel in front of the glass, half its width by z. */
-const COWL: P2[] = [[0.17, -1.735], [0.225, -1.715], [0.385, -1.4], [0.43, -1.28], [0.41, -1.1], [0.38, -0.8], [0.25, -0.8], [0.25, -0.9], [0, -0.9], [0, -1.735]];
+const COWL: P2[] = [[0.24, -1.735], [0.28, -1.7], [0.318, -1.42], [0.348, -1.3], [0.38, -1.16], [0.385, -0.8], [0.25, -0.8], [0.25, -0.9], [0, -0.9], [0, -1.735]];
 /** The dark glasshouse on the flank of the cabin (z, y), and the window in its door. */
 const HOUSE: P2[] = [
   [-1.35, 0.6], [-0.95, 0.605], [-0.5, 0.612], [-0.12, 0.632], [0.02, 0.665], [0.17, 0.735], [0.2, 0.775], [0.14, 0.82], [0.05, 0.885], [-0.02, 0.905], [-0.5, 0.905],
@@ -145,19 +151,14 @@ export function createHyperLivery(): CanvasTexture {
     for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, at([...DECK.map(([x, z]): P2 => [x, z + a]), ...[...DECK].reverse().map(([x, z]): P2 => [x, z + b])], s));
     // A dark panel along the light bar.
     fill(ctx, LIVERY.tealDark, at([[0.43, -2.41], [0.55, -2.375], [0.7, -2.305], [0.82, -2.235], [0.9, -2.175], [0.9, -2.03], [0.82, -2.09], [0.7, -2.16], [0.55, -2.235], [0.46, -2.275]], s));
-    round(ctx, '#04080b', at(COWL, s), 0.04 * m);
-    // Mesh vents in it, along the foot of the glass.
-    const vent = [0.05, 0.1, 0.15, 0.2, 0.24];
-    fill(ctx, '#1b2226', at([...vent.map((x): P2 => [x, -1.395 + 0.9 * x * x]), ...[...vent].reverse().map((x): P2 => [x, -1.352 + 0.9 * x * x])], s));
+    round(ctx, COWL_BLACK, at(COWL, s), 0.04 * m);
     fill(ctx, LIVERY.grey, at([[0, 2.515], [1, 2.515], [1, 2.6], [0, 2.6]], s));
     // And on over the roof, up to the intake.
     for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, at([...ROOF.map(([x, z]): P2 => [x, z + a]), ...[...ROOF].reverse().map(([x, z]): P2 => [x, z + b])], s));
-    // Louvres in the deck.
-    for (let k = 0; k < 3; k++) fill(ctx, '#070809', at([[0.51, -0.47 + k * 0.078], [0.84, -0.41 + k * 0.078], [0.84, -0.355 + k * 0.078], [0.51, -0.415 + k * 0.078]], s));
     // Panel gaps: hood to arch, and across the deck.
     ctx.strokeStyle = LIVERY.tealDark;
     ctx.lineWidth = 0.006 * m;
-    for (const line of [[[0.49, -1.3], [0.49, -1.95], [0.4, -2.2], [0.4, -2.45]], [[0.4, 0.62], [0.96, 0.62]], [[0.44, -0.62], [0.94, -0.62]]] as P2[][]) {
+    for (const line of [[[0.49, -1.3], [0.49, -1.95], [0.4, -2.2], [0.4, -2.45]], [[0.4, 0.62], [0.96, 0.62]], [[0.44, -0.62], [0.94, -0.62]], [[0.47, -1.02], [0.6, -1.0], [0.66, -0.93], [0.68, -0.62]]] as P2[][]) {
       ctx.beginPath();
       at(line, s).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p)));
       ctx.stroke();
@@ -217,6 +218,28 @@ export function createHyperLivery(): CanvasTexture {
   ctx.fillRect(0, y, w + 4, (z1 - z0) * scale);
   words(ctx, 'TIDEWAY', w / 2, y + (-0.785 - z0) * scale, 0.052 * scale, LIVERY.yellow, Math.PI, 1.15, '900');
 
+  // The mesh: light wires crossing on black.
+  const { x: mx, y: my, wide, high, scale: ms } = MESH_BOX;
+  const [mw, mh] = [wide * ms, high * ms];
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(mx, my, mw, mh);
+  ctx.clip();
+  ctx.fillStyle = '#05080a';
+  ctx.fillRect(mx, my, mw, mh);
+  ctx.strokeStyle = '#4a585f';
+  ctx.lineWidth = 0.0011 * ms;
+  const step = 0.0052 * ms;
+  ctx.beginPath();
+  for (let d = -mh; d < mw; d += step) {
+    ctx.moveTo(mx + d, my);
+    ctx.lineTo(mx + d + mh, my + mh);
+    ctx.moveTo(mx + d + mh, my);
+    ctx.lineTo(mx + d, my + mh);
+  }
+  ctx.stroke();
+  ctx.restore();
+
   ctx.fillStyle = CARBON;
   ctx.fillRect(SWATCH.x, SWATCH.y, SWATCH.size, SWATCH.size);
   return finish(c, 8);
@@ -238,7 +261,7 @@ export function createHyperRoughness(): CanvasTexture {
   ctx.fillRect(0, 0, Z(-1.2), 2 * HALF * k);
   const X = (x: number) => (HALF - x) * k;
   for (const s of [-1, 1]) {
-    fill(ctx, grey(0.76), COWL.map(([x, z]) => [Z(z), X(s * x)]));
+    fill(ctx, grey(0.62), COWL.map(([x, z]) => [Z(z), X(s * x)]));
   }
   ctx.fillStyle = grey(0.6);
   for (const s of [1, -1] as const) ctx.fillRect(Z(1.35), (SIDE_Y[s] * size) / SIZE, size, 0.34 * k);
