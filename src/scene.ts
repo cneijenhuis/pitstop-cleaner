@@ -412,13 +412,16 @@ export function createScene(
       scene.add(car.group);
       play.setCar(car);
       drawnDirt.onto(car.windscreen.material);
-      disposeCar(former);
       zone = sight;
       grid.weight = sight.weight;
       camRig.frame({ outline: glassOutline(), center: glassCenter() });
       // Its reflections and lamps, as the hour has them.
       light(hour);
       prepare(round.settings.seed, current());
+      // The new car's programs now, in this dark moment, not when it first shows; and before the former car lets go of
+      // its own, so that those the two share are not built again.
+      renderer.compile(scene, camRig.camera);
+      disposeCar(former);
       ui?.cover();
     },
     /** The empty box, as behind the menu. */

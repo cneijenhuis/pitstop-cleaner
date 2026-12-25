@@ -13,6 +13,10 @@ const [WIDE, HIGH, LONG] = [0.995 / LMP2.halfWidth, 1.02 / LMP2.height, 2.45 / L
 const scaled = (keys: [number, number][], by: number): [number, number][] => keys.map(([z, v]) => [z * LONG, v * by]);
 const { hood, glass, eye } = LMP2;
 
+/** The driver sits as in the LMP2, moved with the eyes. */
+const [dy, dz] = [eye.y * HIGH - eye.y, eye.z * LONG - eye.z];
+const { knee, wheel } = LMP2.driver;
+
 export const TEST_SHAPE: CarShape = {
   id: 'hypercar',
   name: 'Test',
@@ -30,6 +34,12 @@ export const TEST_SHAPE: CarShape = {
   engine: HYPERCAR_ENGINE,
   pat: { x: LMP2.pat.x * WIDE, y: LMP2.pat.y * HIGH, z: LMP2.pat.z * LONG },
   eye: { x: eye.x * WIDE, y: eye.y * HIGH, z: eye.z * LONG },
+  driver: {
+    ...LMP2.driver,
+    knee: { x: knee.x, y: knee.y + dy, z: knee.z + dz },
+    wheel: { ...wheel, centre: { x: eye.x * WIDE, y: wheel.centre.y + dy, z: wheel.centre.z + dz } },
+  },
+  cleanerPose: 'lie',
   front: { z: -1.47, y: 0.33, r: 0.35, w: 0.31, x: 0.82 },
   rear: { z: 1.69, y: 0.35, r: 0.36, w: 0.32, x: 0.805 },
   halfWidth: 0.995,

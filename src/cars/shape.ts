@@ -52,6 +52,21 @@ export interface Axle {
   x: number;
 }
 
+/**
+ * How the driver sits, for the builder of the cockpit: the body, the seat behind it and the hands on the wheel follow
+ * from this and the eyes.
+ */
+export interface Posture {
+  /** From the eyes (y up, z back): where the head turns, the neck and the hips. */
+  head: { y: number; z: number };
+  neck: { y: number; z: number };
+  hips: { y: number; z: number };
+  /** A knee: how far to either side of the driver's middle (x), how high and where along. */
+  knee: Vec3;
+  /** The steering wheel: its centre, half width and height, the radius of a grip and how far its top leans away. */
+  wheel: { centre: Vec3; half: readonly [number, number]; rim: number; tilt: number };
+}
+
 /** What drives the car, as heard. */
 export interface Engine {
   motor: EngineKind;
@@ -69,6 +84,9 @@ export interface CarShape {
   dirt: Readonly<Difficulty>;
   /** Midpoint between the driver's eyes. */
   eye: Vec3;
+  driver: Posture;
+  /** How the player gets to the glass: lying on the hood, or kneeling before an upright glass (comes with GT3). */
+  cleanerPose: 'lie' | 'kneel';
   front: Axle;
   rear: Axle;
   /** Half the width over the wheels, half the length, the height. */

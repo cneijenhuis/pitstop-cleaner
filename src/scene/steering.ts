@@ -1,29 +1,28 @@
 import type { BufferGeometry } from 'three';
 import { onShape } from '../cars/current.ts';
-import { fitOf } from '../cars/fit.ts';
 import type { V3 } from './hand-mesh.ts';
 
-/** The steering wheel in front of the driver, shared by the wheel itself and the hands on it. */
+/**
+ * The steering wheel in front of the driver of the class there is (see `Posture`), shared by the wheel itself and
+ * the hands on it.
+ */
 export const WHEEL = {
-  /** In front of the driver of the class there is. */
   centre: [0, 0, 0] as V3,
-  /** Half width (to the middle of the grips) and height, and the radius of a grip. */
-  half: [0.128, 0.068] as [number, number],
-  rim: 0.015,
-  /** The top leans away from the driver by this angle (radians). */
-  tilt: 0.12,
+  half: [0, 0] as [number, number],
+  rim: 0,
+  tilt: 0,
 };
-
-onShape((shape) => {
-  const { eyeY, eyeZ } = fitOf(shape);
-  WHEEL.centre = [shape.eye.x, 0.603 + eyeY, -0.882 + eyeZ];
+onShape(({ driver: { wheel } }) => {
+  WHEEL.centre = [wheel.centre.x, wheel.centre.y, wheel.centre.z];
+  WHEEL.half = [wheel.half[0], wheel.half[1]];
+  WHEEL.rim = wheel.rim;
+  WHEEL.tilt = wheel.tilt;
 });
-
-const [c, s] = [Math.cos(WHEEL.tilt), Math.sin(WHEEL.tilt)];
 
 /** Point given on the wheel (x across, y up its face, z towards the driver) in car coordinates. */
 export const wheelPoint = (x: number, y: number, z: number): V3 => {
   const [cx, cy, cz] = WHEEL.centre;
+  const [c, s] = [Math.cos(WHEEL.tilt), Math.sin(WHEEL.tilt)];
   return [cx + x, cy + y * c + z * s, cz - y * s + z * c];
 };
 

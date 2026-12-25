@@ -68,6 +68,8 @@ export class StopSounds {
   private cues = crewCues(this.plan);
   private stop = 30;
   private seed = 0;
+  /** The car the cues were laid out around. */
+  private shape = carShape();
   private phase: RoundPhase | null = null;
   private t = 0;
   /** The last pat on the car that was due. */
@@ -144,7 +146,8 @@ export class StopSounds {
       for (const r of this.running) r.pan?.setTargetAtTime(this.side(r.cue.place, yaw, ear), now, 0.05);
     }
     this.ear = ear;
-    if (stop !== this.stop || seed !== this.seed) {
+    if (stop !== this.stop || seed !== this.seed || carShape() !== this.shape) {
+      this.shape = carShape();
       this.stop = stop;
       this.seed = seed;
       this.plan = stopPlan(stop, seed);

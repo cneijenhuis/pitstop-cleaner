@@ -51,6 +51,14 @@ export const LMP2: CarShape = {
    * enough that the helmet clears the roof and the player on the hood sees all of the visor.
    */
   eye: { x: -0.175, y: 0.745, z: -0.645 },
+  driver: {
+    head: { y: -0.115, z: 0.125 },
+    neck: { y: -0.135, z: 0.15 },
+    hips: { y: -0.53, z: -0.13 },
+    knee: { x: 0.11, y: 0.42, z: -1.03 },
+    wheel: { centre: { x: -0.175, y: 0.603, z: -0.882 }, half: [0.128, 0.068], rim: 0.015, tilt: 0.12 },
+  },
+  cleanerPose: 'lie',
   /* The loaded tyres sit 15 mm flat. */
   front: { z: -1.375, y: 0.325, r: 0.34, w: 0.29, x: 0.775 },
   rear: { z: 1.63, y: 0.34, r: 0.355, w: 0.31, x: 0.765 },

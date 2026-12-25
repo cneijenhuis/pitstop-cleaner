@@ -3,7 +3,6 @@ import type { BufferGeometry } from 'three';
 import { daylight, join, paint, sheet, tube } from './cockpit-mesh.ts';
 import type { Shade } from './cockpit-mesh.ts';
 import { onShape } from '../cars/current.ts';
-import { fitOf } from '../cars/fit.ts';
 import { headGeometry, visorGeometry } from './driver-helmet.ts';
 import { limb } from './geo.ts';
 import { TEAL, YELLOW } from './hand-glove.ts';
@@ -40,16 +39,15 @@ let CHEST: V3;
 let LENGTH: number;
 /** The knees are under the dashboard, so far out, high and forward. */
 let KNEE: V3;
-onShape((shape) => {
-  ({ x: X, y: EY, z: EZ } = shape.eye);
-  const { eyeY, eyeZ } = fitOf(shape);
-  HEAD_PIVOT = [X, EY - 0.115, EZ + 0.125];
-  HIP = [X, EY - 0.53, EZ - 0.13];
-  NECK = [X, EY - 0.135, EZ + 0.15];
+onShape(({ eye, driver: { head, neck, hips, knee } }) => {
+  ({ x: X, y: EY, z: EZ } = eye);
+  HEAD_PIVOT = [X, EY + head.y, EZ + head.z];
+  HIP = [X, EY + hips.y, EZ + hips.z];
+  NECK = [X, EY + neck.y, EZ + neck.z];
   SPINE = norm(sub(NECK, HIP));
   CHEST = [0, SPINE[2], -SPINE[1]];
   LENGTH = len(sub(NECK, HIP));
-  KNEE = [0.11, 0.42 + eyeY, -1.03 + eyeZ];
+  KNEE = [knee.x, knee.y, knee.z];
 });
 
 /** Torso sections along the spine (0 hips, 1 neck): half width, half depth. */

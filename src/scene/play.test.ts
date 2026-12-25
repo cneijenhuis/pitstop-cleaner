@@ -598,7 +598,7 @@ describe('the crew', () => {
         show(phase, t, 20);
         // Only the breathing goes on, which also moves a wheel in the hands by a hair.
         const worst = all().reduce((m, v, i) => Math.max(m, Math.abs(v - fresh[i]!)), 0);
-        expect(worst, `${phase} after leaving at ${left}`).toBeLessThan(0.04);
+        expect(worst, `${phase} after leaving at ${left}`).toBeLessThan(carShape() === LMP2 ? 0.03 : 0.04);
         const people = crew.skeleton.bones.length * 16;
         expect(all().slice(people).reduce((m, v, i) => Math.max(m, Math.abs(v - fresh[people + i]!)), 0), `wheels, ${phase} after ${left}`).toBeLessThan(1e-3);
       }

@@ -3,7 +3,7 @@ import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { SLIP, SLIP_BLOWS, blowForce, stopPlan, carLift, DROOP, touchdown, PAT_EVERY, PAT_FIRST, PAT_SECOND } from '../round/stop-plan.ts';
 import { limiterCurve, CEILING } from './balance.ts';
-import { crewCues, PAT_CUE } from './crew-cues.ts';
+import { crewCues, PAT_CUE, WHEEL_PLACES } from './crew-cues.ts';
 import { firingHz, FIRING_MOST, MOTORS } from './motors.ts';
 import { motorParts } from './motor-voice.ts';
 import { FIRE_AT, ownEngine } from './own-car.ts';
@@ -11,6 +11,9 @@ import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
 import { PitSounds } from './pit.ts';
 import { clank, clunk, fuel, gun, knock, putDown, ratchet, starter, thud } from './samples.ts';
 import type { ClassId } from '../cars/shape.ts';
+import { useShape } from '../cars/current.ts';
+import { LMP2 } from '../cars/lmp2.ts';
+import { TEST_SHAPE } from '../cars/test-shape.ts';
 import { HYPERCAR_ENGINE } from '../cars/hypercar-engine.ts';
 import { quickness } from './pass.ts';
 import type { PassingCar } from './schedule.ts';
@@ -183,6 +186,25 @@ describe('own car', () => {
     expect(engine('leaving', LEAVE_TIME).level).toBeLessThan(engine('leaving', 0.5).level);
     expect(engine('over', 2).level).toBe(0);
     expect(engine('ready', 0).level).toBe(0);
+  });
+});
+
+describe('where the crew is heard', () => {
+  it('is where the car of the class has its wheels, fuel port and roof', () => {
+    const places = () => {
+      const { shots, lasting } = crewCues(stopPlan(30));
+      return { wheels: WHEEL_PLACES.map((p) => [p.x, p.z]), fuel: { ...lasting.find((c) => c.sound === 'fuel')!.place }, pat: { ...PAT_CUE.place }, laid: Math.max(...shots.map((c) => c.place.x)) };
+    };
+    const lmp2 = places();
+    expect([lmp2.wheels, lmp2.fuel, lmp2.pat, lmp2.laid]).toEqual([[[-0.85, -1.5], [0.85, -1.5], [-0.85, 1.5], [0.85, 1.5]], { x: 0.9, z: 0.6 }, { x: 0.4, z: -0.5 }, 2.7]);
+    useShape(TEST_SHAPE);
+    const other = places();
+    expect(other.wheels[0]![0]).toBeLessThan(-0.89);
+    expect(other.wheels[0]![1]).toBeCloseTo(-1.5 + TEST_SHAPE.front.z - LMP2.front.z);
+    expect(other.wheels[3]![1]).toBeCloseTo(1.5 + TEST_SHAPE.rear.z - LMP2.rear.z);
+    for (const [now, was] of [[other.fuel.x, lmp2.fuel.x], [other.fuel.z, lmp2.fuel.z], [other.pat.x, lmp2.pat.x], [other.laid, lmp2.laid]]) expect(now).not.toBe(was);
+    useShape(LMP2);
+    expect(places()).toEqual(lmp2);
   });
 });
 

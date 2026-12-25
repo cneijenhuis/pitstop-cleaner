@@ -23,7 +23,7 @@ const TICK = 0.04;
 const EXTRA = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, 0.5, 0.6];
 
 /** Both ends of the way on a narrow and on a wide screen (see `standingPose`, `hoodPoseFor`). */
-function ways(): readonly (readonly [Pose, Pose])[] {
+export function ways(): readonly (readonly [Pose, Pose])[] {
   const { glassY, glassZ } = fitOf(carShape());
   return [
     [standingPose(0.46), { position: { x: 0, y: 1.3 + glassY, z: -1.41 + glassZ }, yaw: 0, pitch: 0 }],

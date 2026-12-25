@@ -8,7 +8,12 @@ import { GLASS_UV_SIZE, isOnVisibleGlass } from '../scene/windscreen.ts';
 
 export const PICTURE_W = 528;
 export let PICTURE_H: number;
-onShape(() => (PICTURE_H = Math.round((PICTURE_W * GLASS_UV_SIZE.v) / GLASS_UV_SIZE.u)));
+/** Which pixels are glass, kept from one picture to the next, but not from one car to another. */
+let mask: Uint8Array | undefined;
+onShape(() => {
+  PICTURE_H = Math.round((PICTURE_W * GLASS_UV_SIZE.v) / GLASS_UV_SIZE.u);
+  mask = undefined;
+});
 
 export interface PictureCells {
   dust: Float32Array;
@@ -38,8 +43,6 @@ const FEW = 150;
 /** How strongly a mark reaches its neighbours, by squared distance in cells: round, not square. */
 const ROUND: Record<number, number> = { 0: 1, 1: 0.8, 2: 0.45 };
 const LARGE: Record<number, number> = { 0: 1, 1: 1, 2: 0.85, 4: 0.6, 5: 0.3 };
-
-let mask: Uint8Array | undefined;
 
 /** 1 for pixels on the visible glass, 2 for those on its rim. */
 function glassMask(): Uint8Array {

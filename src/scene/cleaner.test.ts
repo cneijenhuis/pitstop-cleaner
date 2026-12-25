@@ -53,8 +53,11 @@ type V = [number, number, number];
 const apart = (a: V, b: V) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const GRIP = JOINT.wrist - JOINT.palm;
 
-/** A larger glass is a longer way for the hands, in the same time: by so much more they may hurry, or be late. */
-const FURTHER = (): number => Math.max(carShape().glass.radius / LMP2.glass.radius, carShape().glass.length / LMP2.glass.length);
+/**
+ * A larger glass is a longer way for the hands, in the same time: by so much more they may hurry, or be late, but by a
+ * tenth at the most. The speed of the arm is the same in every class.
+ */
+const FURTHER = (): number => Math.min(1.1, Math.max(carShape().glass.radius / LMP2.glass.radius, carShape().glass.length / LMP2.glass.length));
 /** To play a stop takes most of the time here: each only once. */
 const kept = new Map<string, Recording>();
 function played(script: Script, hands: Hands) {

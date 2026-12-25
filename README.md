@@ -136,6 +136,15 @@ engine fires on the way down the lane. All of it steps back a little while a too
   `fps.ts` are DOM-free as well.
 - `src/scene.ts`: Three.js renderer and the frame: world pass, then a second pass for the first-person hands
   (named imports only, so it tree-shakes). Reports draw calls for the `?debug` readout.
+- `src/cars/`: the classes of car, pure. `shape.ts` says what everyone but its builder knows of a car: glass, hood,
+  driver's eyes and posture, wheels, size, fuel port, lamps, jacks, engine, pose of the cleaner and how much dirt it
+  brings; `lmp2.ts` is the LMP2, `hypercar-dirt.ts` and `hypercar-engine.ts` are ready for the Hypercar, `test-shape.ts`
+  is a shape for tests only. `current.ts` holds the one there is: a module that works anything out from the measures
+  hands that work to `onShape`, which does it again for every other car. `fit.ts` is how far a car differs from the
+  LMP2, around which crew, player and replay were planned; `list.ts` the classes, those offered and their names.
+- `src/scene/classes.ts`: each offered class with what builds its car, and the freeing of one. `setClass(id)` on the
+  scene changes the car between stops: built first (on failure the former one stays), and its shaders compiled
+  before the former one is freed. A new class needs a shape, a builder, its line here and in `list.ts`.
 - `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
   vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
   UVs: u left to right and v bottom to top as seen from the hood), `lighting.ts` (light rig, sky dome, PMREM reflection map),
