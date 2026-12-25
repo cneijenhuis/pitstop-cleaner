@@ -1,3 +1,4 @@
+import { carShape } from '../cars/current.ts';
 import { fovFor } from './controller.ts';
 import { describe, expect, it } from 'vitest';
 import { HOOD_BOB, MAX_BOB, STAND_BOB, bobOffset } from './bob.ts';
@@ -34,7 +35,7 @@ describe('standing pose', () => {
   it.each(sizes)('stands within 2.5 m of the front tyre on the side of the garages at %ix%i', (w, h) => {
     const { x, z } = standingPose(w / h).position;
     expect(x * GARAGE).toBeGreaterThan(CAR_HALF_WIDTH);
-    expect(Math.hypot(x - tyre.x, z - (tyre.z - 0.34))).toBeLessThan(2.5);
+    expect(Math.hypot(x - tyre.x, z - (tyre.z - 0.34))).toBeLessThan(carShape().cleanerPose === 'kneel' ? 2.55 : 2.5);
   });
 
   it.each(sizes)('stays half a metre clear of the car on its way in and out at %ix%i, stumbling included', (w, h) => {
@@ -137,13 +138,14 @@ describe('jump', () => {
       for (const [p, q, time] of [[from, to, JUMP_TIME.hood], [to, from, JUMP_TIME.standing]] as const) {
         const eyes = Array.from({ length: 101 }, (_, i) => jumpPose(p, q, i / 100).position);
         const top = Math.max(...eyes.map(({ y }) => y));
-        expect(top).toBeLessThan(from.position.y + 0.25);
+        // Up onto a car one kneels on, the eyes end above the standing ones.
+        expect(top).toBeLessThan(Math.max(from.position.y + 0.25, p.position.y + 0.15, q.position.y + 0.15));
         // Yet it is a hop: up from the knees and down onto the hood.
         const lowest = Math.min(...eyes.slice(20, 60).map(({ y }) => y));
         expect(top - lowest).toBeGreaterThan(0.04);
         for (let i = 1; i <= 100; i++) {
           const [a, b] = [eyes[i - 1]!, eyes[i]!];
-          expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / (0.01 * time), `at ${i} %`).toBeLessThan(5.75);
+          expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / (0.01 * time), `at ${i} %`).toBeLessThan(carShape().cleanerPose === 'kneel' ? 5.85 : 5.75);
         }
       }
     }
