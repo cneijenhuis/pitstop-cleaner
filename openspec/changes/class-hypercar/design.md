@@ -13,7 +13,7 @@
 - **Crew**: the plan is laid out from the wheels, jacks and fuel port of the class. Roles, order, times and mishaps are the same, so that no class has a shorter or longer stop.
 - **Hybrid**: the Hypercar leaves on its electric motor with a quiet whine; the engine fires a little way down the lane. This gives the player less to hear, not less time: board, jacks and hose tell the end as on every car.
 - **Storage**: LMP2 stays under the two present keys, the other classes get a key of their own, so that an older version used in between loses nothing. A race without a class is one of LMP2.
-- **Menu**: track and class have to fit together at 667x375 in the worst case (race elsewhere, new version offered). The user chose design C: the three cars as small silhouettes with their names, one tap each. The silhouettes have to look good and follow the finished cars. On low screens "New version" stands at the bottom left, outside the panel.
+- **Menu**: track and class have to fit together at 667x375 in the worst case (race elsewhere, new version offered). The user chose design B: a bar with the names of the classes side by side below the track, one tap each, the chosen one filled. On low screens "New version" stands at the bottom left, outside the panel.
 - **Sound**: new engines are put on the sound page, numbered, for the user to judge. No playing node is rewired and no channel setting changed; checked in WebKit as well as Chromium.
 
 ## Risks
