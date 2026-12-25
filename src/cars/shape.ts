@@ -1,3 +1,4 @@
+import type { EngineKind } from '../audio/schedule.ts';
 import type { Vec3 } from '../camera/math.ts';
 import type { Difficulty } from '../dirt/levels.ts';
 
@@ -51,6 +52,13 @@ export interface Axle {
   x: number;
 }
 
+/** What drives the car, as heard. */
+export interface Engine {
+  motor: EngineKind;
+  /** It leaves the box on an electric motor, and the engine fires on the way down the lane. */
+  electric: boolean;
+}
+
 export interface CarShape {
   id: ClassId;
   /** As the menu shows it. */
@@ -73,6 +81,7 @@ export interface CarShape {
   jacks: readonly (readonly [x: number, z: number])[];
   /** Middle of each headlight and rear light, for their glare: `x` is half the distance between the two. */
   lamps: { front: Vec3; rear: Vec3 };
+  engine: Readonly<Engine>;
   /** Where the fuel nozzle meets the flank towards the garages (+x), and the outward direction there. */
   port: { at: Vec3; normal: Vec3 };
 }

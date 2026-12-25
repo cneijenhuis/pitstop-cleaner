@@ -61,5 +61,6 @@ export const LMP2: CarShape = {
   /* Under the sills, ahead of and behind the doors. */
   jacks: [[-0.84, -0.72], [0.84, -0.72], [-0.84, 1.08], [0.84, 1.08]],
   lamps: { front: { x: 0.72, y: 0.5, z: -2.4 }, rear: { x: 0.88, y: 0.44, z: 2.36 } },
+  engine: { motor: 'v8', electric: false },
   port: { at: { x: 0.337, y: 0.78, z: 0.3 }, normal: { x: 0.86, y: 0.49, z: 0.13 } },
 };

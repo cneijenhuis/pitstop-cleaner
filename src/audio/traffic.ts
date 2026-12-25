@@ -3,7 +3,7 @@ import { motorVoice } from './motor-voice.ts';
 import type { MotorParts, MotorVoice } from './motor-voice.ts';
 import { cycleHz, MOTORS } from './motors.ts';
 import type { Motor } from './motors.ts';
-import { brightness, doppler, LEAD, loudness, place, revs, rush, TAIL } from './pass.ts';
+import { brightness, doppler, LEAD, loudness, place, quickness, revs, rush, TAIL } from './pass.ts';
 import { GROUP_MOST, trafficSchedule } from './schedule.ts';
 import type { PassingCar } from './schedule.ts';
 import { straightPan } from './stereo.ts';
@@ -72,9 +72,10 @@ export function passBy(
   const voice = motorVoice(ctx, parts, motor, out, from, seed, ended);
   voice.pan?.setValueAtTime(pan, from);
   voice.pitch.setValueCurveAtTime(curve((t) => cycleHz(motor.rpm) * revs(car, t) * doppler(car.speed, t)), from, length);
-  voice.level.setValueCurveAtTime(curve((t) => car.strength * loudness(t)), from, length);
+  const quick = quickness(car.speed);
+  voice.level.setValueCurveAtTime(curve((t) => car.strength * loudness(t, quick)), from, length);
   voice.bright.setValueCurveAtTime(curve(brightness), from, length);
-  voice.rush.setValueCurveAtTime(curve((t) => RUSH * car.strength * rush(t)), from, length);
+  voice.rush.setValueCurveAtTime(curve((t) => RUSH * car.strength * rush(t, quick)), from, length);
   voice.stop(from + length + 0.02);
   return voice;
 }

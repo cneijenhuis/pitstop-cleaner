@@ -8,6 +8,11 @@ import { MOTORS } from './audio/motors.ts';
 import type { Motor } from './audio/motors.ts';
 import { buffer, gain, noiseBuffer } from './audio/nodes.ts';
 import { LEAD, TAIL, place } from './audio/pass.ts';
+import { CLASS_SPEED } from './audio/schedule.ts';
+import type { EngineKind } from './audio/schedule.ts';
+import { HYPERCAR_ENGINE } from './cars/hypercar-engine.ts';
+import { LMP2 } from './cars/lmp2.ts';
+import type { ClassId, Engine } from './cars/shape.ts';
 import { clank, gun, putDown } from './audio/samples.ts';
 import { straightPan } from './audio/stereo.ts';
 import { StopSounds } from './audio/stop-sounds.ts';
@@ -25,9 +30,9 @@ interface Kit {
 type Step = (t: number) => boolean;
 type Sound = (kit: Kit, out: GainNode) => Step;
 
-const pass = (motor: Motor): Sound => ({ ctx, parts }, out) => {
+const pass = (motor: Motor, speed = 70): Sound => ({ ctx, parts }, out) => {
   const start = ctx.currentTime + 0.05;
-  const car = { at: 0, kind: 'v8', speed: 70, tune: 1, strength: 1, shift: -0.9 } as const;
+  const car = { at: 0, cls: 'lmp2', kind: 'v8', speed, tune: 1, strength: 1, shift: -0.9 } as const;
   const voice = passBy(ctx, parts, motor, gain(ctx, GROUPS.cars, out), car, start + LEAD, start, 0, 3);
   return (t) => {
     const { along, abeam } = place(car.speed, t - LEAD);
@@ -40,8 +45,8 @@ const pass = (motor: Motor): Sound => ({ ctx, parts }, out) => {
 const SEED = 4;
 const { wheels, fuel } = stopPlan(30, SEED);
 const near = wheels[1]!;
-const stop = (...parts: [phase: RoundPhase, from: number, to: number][]): Sound => ({ ctx, parts: motors }, out) => {
-  const sounds = new StopSounds(ctx, motors, gain(ctx, GROUPS.own, out));
+const stopOf = (engine: Readonly<Engine>, ...parts: [phase: RoundPhase, from: number, to: number][]): Sound => ({ ctx, parts: motors }, out) => {
+  const sounds = new StopSounds(ctx, motors, gain(ctx, GROUPS.own, out), undefined, () => engine);
   return (time) => {
     let t = time;
     for (const [phase, from, to] of parts) {
@@ -55,6 +60,11 @@ const stop = (...parts: [phase: RoundPhase, from: number, to: number][]): Sound 
     return t < 0.3;
   };
 };
+
+const stop = (...parts: [phase: RoundPhase, from: number, to: number][]): Sound => stopOf(LMP2.engine, ...parts);
+
+/** A car of a class on the straight, at its speed. */
+const passing = (cls: ClassId, motor: EngineKind): Sound => pass(MOTORS[motor], CLASS_SPEED[cls] + 2);
 
 const sample = (make: (rate: number) => Float32Array<ArrayBuffer>, level: number, seconds: number): Sound => ({ ctx }, out) => {
   const source = ctx.createBufferSource();
@@ -120,6 +130,19 @@ const SOUNDS: [title: string, sounds: [name: string, sound: Sound][]][] = [
     ['Spray', tool('spray', {})],
     ['Wiping wet glass', tool('wipe', { wetness: 1 })],
     ['Wiping dry dirt', tool('wipe', { dryness: 1, grime: 0.2 })],
+  ]],
+  // New ones go at the end, so that the numbers of the others stay.
+  ['Classes on the straight', [
+    ['GT3, flat six', passing('gt3', 'flat6')],
+    ['GT3, V8', passing('gt3', 'v8')],
+    ['LMP2, V8', passing('lmp2', 'v8')],
+    ['Hypercar, V6 turbo', passing('hypercar', 'v6')],
+    ['Hypercar, V6 turbo, rougher', passing('hypercar', 'v6rough')],
+  ]],
+  ['Our own Hypercar', [
+    ['Drives in and stops', stopOf(HYPERCAR_ENGINE, ['arriving', 0, 4], ['stopped', 0, 0.6])],
+    ['Car let down, electric motor hums up', stopOf(HYPERCAR_ENGINE, ['stopped', 27.5, 32])],
+    ['Drives away on the electric motor, engine fires', stopOf(HYPERCAR_ENGINE, ['stopped', 29, 31.4], ['leaving', 0, 3], ['over', 0, 2])],
   ]],
 ];
 

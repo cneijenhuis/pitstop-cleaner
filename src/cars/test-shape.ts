@@ -4,6 +4,7 @@
  * anything else is loaded.
  */
 import { HYPERCAR_DIRT } from './hypercar-dirt.ts';
+import { HYPERCAR_ENGINE } from './hypercar-engine.ts';
 import { LMP2 } from './lmp2.ts';
 import type { CarShape } from './shape.ts';
 
@@ -26,6 +27,7 @@ export const TEST_SHAPE: CarShape = {
     nb: scaled(hood.nb, 1),
   },
   dirt: HYPERCAR_DIRT,
+  engine: HYPERCAR_ENGINE,
   pat: { x: LMP2.pat.x * WIDE, y: LMP2.pat.y * HIGH, z: LMP2.pat.z * LONG },
   eye: { x: eye.x * WIDE, y: eye.y * HIGH, z: eye.z * LONG },
   front: { z: -1.47, y: 0.33, r: 0.35, w: 0.31, x: 0.82 },

@@ -115,9 +115,10 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
 
 The pit lane is heard too: a quiet background of other garages and of the crowd across the main straight, with a
 distant air gun, a clank or a cheer now and then, and every 5 to 20 seconds one to five race cars passing on the
-straight. Once the round hands its moment to the sound, our own stop is heard with it, from where you stand or, on the car, from its nose: the car driving in, the air
+straight, GT3s, LMP2s and Hypercars whatever is played. Once the round hands its moment to the sound, our own stop is heard with it, from where you stand or, on the car, from its nose: the car driving in, the air
 jacks, the two wheel guns (eight bursts), the wheels, the fuel, and the engine firing
-for the departure. All of it steps back a little while a tool is used.
+for the departure. The engine is that of the class: the Hypercar rolls away with a soft electric whine, and its
+engine fires on the way down the lane. All of it steps back a little while a tool is used.
 
 ## Structure
 
