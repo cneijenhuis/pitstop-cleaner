@@ -32,6 +32,8 @@ export interface GlassShape {
   phiTop: number;
   /** How much further back the upper corners sit than the middle of the upper edge. */
   topSweep: number;
+  /** How far in from the edge the glass is hidden, metres, where the frame of the car reaches further in than the lip of the seal (`SEAL_LIP`). */
+  lip?: number;
 }
 
 type Keys = [z: number, value: number][];

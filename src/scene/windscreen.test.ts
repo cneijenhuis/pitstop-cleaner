@@ -47,8 +47,8 @@ describe('buildWindscreen', () => {
 
   it('centres u on the centreline and stops short of 0 and 1 in the narrower upper rows', () => {
     for (let j = 0; j <= SEG_V; j++) expect(vertex(data, SEG_U / 2, j).uv[0]).toBeCloseTo(0.5, 6);
-    // A wider glass tapers less.
-    const narrowing = carShape().cleanerPose === 'kneel' ? 0.08 : 0.1;
+    // The glass of the GT3, fitted to its model, is nearly as wide at the roof as at the base.
+    const narrowing = carShape().cleanerPose === 'kneel' ? 0.05 : 0.1;
     expect(vertex(data, 0, SEG_V).uv[0]).toBeGreaterThan(narrowing);
     expect(vertex(data, SEG_U, SEG_V).uv[0]).toBeLessThan(1 - narrowing);
     for (let j = 0; j <= SEG_V; j++) {

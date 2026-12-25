@@ -223,7 +223,7 @@ describe('the car on its way', () => {
         const way = after[k]!.hub.sub(before[k]!.hub);
         if (way.length() < 0.01) continue;
         checked++;
-        expect(Math.abs(way.normalize().dot(now[k]!.across)), `wheel ${k} at ${phase} ${t.toFixed(1)}`).toBeLessThan(carShape().cleanerPose === 'kneel' ? 0.021 : 0.02);
+        expect(Math.abs(way.normalize().dot(now[k]!.across)), `wheel ${k} at ${phase} ${t.toFixed(1)}`).toBeLessThan(0.02);
       }
     }
     expect(checked).toBeGreaterThan(200);
