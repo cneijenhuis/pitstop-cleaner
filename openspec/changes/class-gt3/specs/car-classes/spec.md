@@ -19,3 +19,7 @@ The windscreen of the GT3 SHALL carry mostly dust and rubber, and for its area a
 #### Scenario: Nothing for free
 - **WHEN** a script wipes only the direct sight zone clean and hops off
 - **THEN** it gets fewer points than the scripted good stop over the whole glass
+
+#### Scenario: Easiest of the three
+- **WHEN** the brisk script of the tests is played with the same 20 seeds on GT3 and LMP2
+- **THEN** the average on GT3 is at least 4 points higher, and the scripted good stop gets at least 97 on GT3
