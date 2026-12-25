@@ -1,5 +1,6 @@
 import type { BufferGeometry } from 'three';
 import { BufferGeometry as Geometry, Float32BufferAttribute, SphereGeometry } from 'three';
+import { HYPERCAR } from '../../cars/hypercar.ts';
 import { canopyHeight } from '../canopy.ts';
 import { CARBON, WELL, WIPER, filler, glassSeal, mergeAll, plate, trim, wiper } from '../car.ts';
 import { box, limb, prism, ribbon } from '../geo.ts';
@@ -196,7 +197,7 @@ export function trimmings(): BufferGeometry[] {
       for (let j = 0; j < 4; j++) {
         const d = 0.1 + 0.075 * i;
         const y = lensY(d, 0.14 + 0.2 * j);
-        const [p, q] = [cheek(d, y, 0.0045), cheek(d, y, 0.0065)];
+        const [p, q] = [cheek(d, y, 0.004), cheek(d, y, 0.0055)];
         add(trim(limb([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], 0.0125, 8), 0x2b3338));
       }
     }
@@ -212,12 +213,15 @@ export function trimmings(): BufferGeometry[] {
     ...fairing(frontSkin, [0.515, 0.55, 0.6, 0.66, 0.72, 0.78, 0.83, 0.87], (x) => -2.06 + 0.28 * smooth(0.6, 0.88, x), -1.78, (x) => 0.635 + 0.075 * smooth(0.5, 0.85, x)),
     ...fairing(rearSkin, [0.515, 0.56, 0.62, 0.68, 0.74, 0.8, 0.87], () => 0.98, 1.34, (x) => 0.655 + 0.075 * smooth(0.5, 0.85, x)),
   );
-  add(...pair((s) => {
-    const [xi, xo] = [s * HOOD_OUTLET.middle[0] - 0.076, s * HOOD_OUTLET.middle[0] + 0.076];
+  // Pockets below those outlets: the floor rises to the back, walls on both sides and in front.
+  for (const s of [1, -1] as const) {
+    const x = s * HOOD_OUTLET.middle[0];
     const h = (z: number) => frontSkin.top(HOOD_OUTLET.middle[0], z);
-    return prism([[-1.712, h(-1.712) - 0.055], [-1.53, h(-1.53) - 0.004], [-1.53, h(-1.53) - 0.06], [-1.712, h(-1.712) - 0.1]], 'x', xi, xo);
-  }, 0x0c6a72));
-  add(...pair((s) => box(0.156, 0.07, 0.012, s * HOOD_OUTLET.middle[0], frontSkin.top(HOOD_OUTLET.middle[0], -1.71) - 0.04, -1.716), 0x040505));
+    const [z0, z1] = [-1.714, -1.53];
+    add(trim(prism([[z0, h(z0) - 0.05], [-1.6, h(-1.6) - 0.032], [z1, h(z1) - 0.004], [z1, h(z1) - 0.07], [z0, h(z0) - 0.1]], 'x', x - 0.078, x + 0.078), 0x073f45));
+    for (const e of [-0.079, 0.077]) add(trim(prism([[z0, frontSkin.top(x + e, z0) - 0.001], [z1, frontSkin.top(x + e, z1) - 0.001], [z1, h(z1) - 0.07], [z0, h(z0) - 0.1]], 'x', x + e, x + e + 0.002), 0x052e33));
+    add(trim(box(0.158, 0.09, 0.004, x, h(z0) - 0.047, z0), 0x040505));
+  }
 
   // Floor from axle to axle, wells of the wheels, and what closes the car below its skins.
   add(
@@ -243,7 +247,7 @@ export function trimmings(): BufferGeometry[] {
     );
   }
 
-  // The hood's fin line, the tow loop, and the mesh at the foot of the glass with the hump of the wiper's drive.
+  // The hood's fin line, and the tow loop.
   const ridge = (dx: number, up: number) => samples(-2.42, -1.46, 0.1).map((z): V3 => [dx, frontSkin.top(0, z) + up * Math.min(1, (z + 2.42) / 0.2, 1), z]);
   add(trim(ribbon(ridge(0.0035, 0), ridge(0, 0.011)), WIPER), trim(ribbon(ridge(0, 0.011), ridge(-0.0035, 0)), WIPER));
   const loop = (a: number): V3 => {
@@ -253,12 +257,7 @@ export function trimmings(): BufferGeometry[] {
   for (let i = 0; i < 8; i++) add(trim(limb(loop((i / 8) * Math.PI), loop(((i + 1) / 8) * Math.PI), 0.005, 6), 0x5d656a));
   add(trim(limb(loop(0), loop(Math.PI), 0.005, 6), 0x5d656a));
 
-  // Mesh vents at the foot of the glass, the hump of the wiper's drive between them, and the slot in the nose.
-  add(...pair((s) => {
-    const line = (z: (x: number) => number) => [0.05, 0.1, 0.15, 0.2, 0.24].map((x): V3 => [s * x, frontSkin.top(x, z(x)) + 0.002, z(x)]);
-    const [a, b] = [line((x) => -1.395 + 0.9 * x * x), line((x) => -1.352 + 0.9 * x * x)];
-    return s > 0 ? ribbon(b, a) : ribbon(a, b);
-  }, WELL));
+  // The hump of the wiper's drive at the foot of the glass, and the slot in the nose.
   add(trim(new SphereGeometry(1, 12, 6, 0, 2 * Math.PI, 0, Math.PI / 2).scale(0.022, 0.02, 0.07).translate(0, frontSkin.top(0, -1.4), -1.395), WIPER));
   add(trim(box(0.13, 0.022, 0.006, 0, 0.287, FRONT_START + 0.001), 0x050607));
 
@@ -339,6 +338,12 @@ export function trimmings(): BufferGeometry[] {
   }
 
   add(...hub(FRONT_AXLE, 1), ...hub(FRONT_AXLE, -1), ...hub(REAR_AXLE, 1), ...hub(REAR_AXLE, -1));
+  // Metal rings around the fuel ports, dark inside.
+  const { at, normal: n } = HYPERCAR.port;
+  for (const s of [1, -1] as const) {
+    const p = (d: number): V3 => [s * (at.x + n.x * d), at.y + n.y * d, at.z + n.z * d];
+    add(trim(limb(p(-0.03), p(0.008), 0.07, 20), 0x7f898e), trim(limb(p(0), p(0.0095), 0.054, 20), 0x07090a));
+  }
   add(filler(1));
   add(trim(glassSeal(), WIPER), ...wiper());
   return parts;
@@ -352,7 +357,7 @@ export function lamps(): { geometry: BufferGeometry; hex: number }[] {
     for (const d of [0.1, 0.175, 0.25]) {
       for (const j of [1, 2]) {
         const y = lensY(d, 0.14 + 0.2 * j);
-        const [p, q] = [cheek(d, y, 0.0065), cheek(d, y, 0.008)];
+        const [p, q] = [cheek(d, y, 0.0055), cheek(d, y, 0.0065)];
         out.push({ geometry: limb([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], 0.0095, 8), hex: 0xfff3dc });
       }
     }

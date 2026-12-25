@@ -135,7 +135,13 @@ export function createHyperLivery(): CanvasTexture {
     fill(ctx, LIVERY.yellow, at([[1.02, 0.085], [0.78, 0.02], [0.3, -0.14], [0.3, 0.1], [0.78, 0.26], [1.02, 0.325]], s));
     fill(ctx, LIVERY.yellow, at([[1.02, 0.365], [0.78, 0.3], [0.3, 0.14], [0.3, 0.175], [0.78, 0.335], [1.02, 0.4]], s));
     round(ctx, '#060809', at(COWL, s), 0.04 * m);
+    // Mesh vents in it, along the foot of the glass.
+    const vent = [0.05, 0.1, 0.15, 0.2, 0.24];
+    fill(ctx, '#1b2226', at([...vent.map((x): P2 => [x, -1.395 + 0.9 * x * x]), ...[...vent].reverse().map((x): P2 => [x, -1.352 + 0.9 * x * x])], s));
     fill(ctx, LIVERY.grey, at([[0, 2.515], [1, 2.515], [1, 2.6], [0, 2.6]], s));
+    // And on over the roof, up to the intake.
+    fill(ctx, LIVERY.yellow, at([[0.37, 0.245], [0.33, 0.198], [0.16, -0.02], [0.16, -0.25], [0.37, -0.25]], s));
+    fill(ctx, LIVERY.yellow, at([[0.37, 0.29], [0.33, 0.243], [0.16, 0.02], [0.16, 0.055], [0.33, 0.285], [0.37, 0.332]], s));
     // Louvres in the deck.
     for (let k = 0; k < 3; k++) fill(ctx, '#070809', at([[0.51, -0.47 + k * 0.078], [0.84, -0.41 + k * 0.078], [0.84, -0.355 + k * 0.078], [0.51, -0.415 + k * 0.078]], s));
     // Panel gaps: hood to arch, and across the deck.
@@ -162,9 +168,9 @@ export function createHyperLivery(): CanvasTexture {
     ctx.rect(0, SIDE_Y[s], SIZE, HIGH * m);
     ctx.clip();
     // The flash: from the cabin's edge down over the shoulder, and back along the sill.
-    fill(ctx, LIVERY.yellow, on([[-0.1, 0.72], [-0.1, 0.49], [0.14, 0.49], [0.14, 0.64], [0.26, 0.8], [0.2, 0.86]]));
+    fill(ctx, LIVERY.yellow, on([[-0.1, 0.72], [-0.1, 0.49], [0.14, 0.49], [0.14, 0.64], [0.27, 0.79], [0.0, 1.0], [-0.25, 1.0], [-0.25, 0.72]]));
     fill(ctx, LIVERY.yellow, on([[0.055, 0.49], [0.06, 0.455], [0.42, 0.13], [0.7, 0.13], [0.3, 0.455], [0.295, 0.49]]));
-    fill(ctx, LIVERY.yellow, on([[0.18, 0.64], [0.18, 0.49], [0.215, 0.49], [0.215, 0.63], [0.33, 0.785], [0.3, 0.8]]));
+    fill(ctx, LIVERY.yellow, on([[0.18, 0.64], [0.18, 0.49], [0.215, 0.49], [0.215, 0.63], [0.352, 0.79], [0.072, 1.01], [0.03, 1.01], [0.31, 0.79]]));
     fill(ctx, LIVERY.yellow, on([[0.335, 0.49], [0.34, 0.455], [0.75, 0.13], [0.8, 0.13], [0.375, 0.455], [0.37, 0.49]]));
     round(ctx, CARBON, on(HOUSE), 0.03 * m);
     round(ctx, LIVERY.grey, on(WINDOW.map(([z, y]): P2 => [z + (z + 0.26) * 0.05, y + (y - 0.77) * 0.1])), 0.04 * m);
