@@ -283,9 +283,9 @@ export function trimmings(): BufferGeometry[] {
     const across = [0.47, 0.472, 0.6, 0.74, 0.873, 0.875];
     const [ahead, behind] = [LOUVRES[0], LOUVRES[2]].map((l) => (l as { middle: P2 }).middle[1]) as P2;
     const line = (z: number, deep: number) => across.map((x, i): V3 => { const w = z + 0.18 * (x - 0.67); return [x, rearSkin.top(x, w) - (i % 5 ? deep : 0.004), w]; });
-    const trough = mirrored([line(ahead - 0.032, 0.004), line(ahead - 0.03, 0.09), line(behind + 0.03, 0.09), line(behind + 0.032, 0.004)], WELL);
+    const trough = mirrored([line(ahead - 0.032, 0.004), line(ahead - 0.03, 0.09), line(behind + 0.03, 0.09), line(behind + 0.032, 0.004)], 0x010101);
     const n = trough.getAttribute('normal');
-    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -1, 0);
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -0.8, -0.6);
     add(trough);
   }
 
