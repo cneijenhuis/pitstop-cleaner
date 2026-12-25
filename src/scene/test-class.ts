@@ -1,7 +1,7 @@
 /*
  * A class only for tests (see `cars/test-shape.ts`), to prove that nothing outside a car's builder knows the LMP2.
  * It is imported by tests alone, so it is in no build and reaches no player. Its body is the LMP2's, stretched: good
- * enough to keep clear of.
+ * enough to keep clear of. The cockpit in it is made for its shape.
  */
 import { Float32BufferAttribute, Mesh, Uint16BufferAttribute } from 'three';
 import type { BufferGeometry } from 'three';
@@ -11,6 +11,7 @@ import { TEST_SHAPE } from '../cars/test-shape.ts';
 import { buildCar } from './car.ts';
 import type { Car } from './car.ts';
 import type { CarClass } from './classes.ts';
+import { buildCockpit } from './cockpit.ts';
 import { buildWheels } from './wheels.ts';
 import { GLASS_LIFT, buildWindscreen } from './windscreen.ts';
 
@@ -36,7 +37,18 @@ function build(): Car {
   geometry.setIndex(new Uint16BufferAttribute(glass.indices, 1));
   const wheels = buildWheels();
   car.group.add(wheels.mesh);
-  return { ...car, wheels };
+  // What is inside follows the shape by itself, as a builder of its own would have it: moved, not stretched.
+  const cockpit = buildCockpit();
+  car.group.remove(car.group.getObjectByName('cockpit')!);
+  car.group.add(cockpit.group);
+  return {
+    ...car,
+    wheels,
+    reflect(env) {
+      car.reflect(env);
+      cockpit.reflect(env);
+    },
+  };
 }
 
 export const TEST_CLASS: CarClass = { shape: TEST_SHAPE, build };

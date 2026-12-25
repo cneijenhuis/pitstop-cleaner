@@ -1,5 +1,6 @@
 import { DROOP } from '../round/stop-plan.ts';
 import { carShape, onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 import type { Axle } from '../cars/shape.ts';
 import { BufferAttribute, LatheGeometry, MeshStandardMaterial, Vector2 } from 'three';
 import type { BufferGeometry } from 'three';
@@ -72,14 +73,16 @@ function wheel({ r, w }: Axle): BufferGeometry[] {
 /** What a removed wheel leaves: brake disc with its caliper, axle stub and the wishbones. Part of the car. */
 export function hub({ x, y, z }: Axle, side: 1 | -1): BufferGeometry[] {
   const at = (a: number) => side * a;
+  /** Where the wishbones leave the body, further out on a wider one. */
+  const inner = at(0.42 + fitOf(carShape()).wide);
   return [
     plain(limb([at(x - 0.075), y, z], [at(x - 0.045), y, z], 0.178, 20), STEEL),
     plain(limb([at(x - 0.05), y, z], [at(x - 0.02), y, z], 0.085, 14), RIM),
     plain(limb([at(x - 0.03), y, z], [at(x + 0.06), y, z], 0.028, 10), STEEL),
     plain(box(0.075, 0.17, 0.075, at(x - 0.06), y + 0.02, z + 0.15), CALIPER),
-    plain(limb([at(0.42), y + 0.09, z - 0.12], [at(x - 0.08), y + 0.1, z], 0.014, 6), RIM),
-    plain(limb([at(0.42), y - 0.12, z + 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
-    plain(limb([at(0.42), y - 0.12, z - 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
+    plain(limb([inner, y + 0.09, z - 0.12], [at(x - 0.08), y + 0.1, z], 0.014, 6), RIM),
+    plain(limb([inner, y - 0.12, z + 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
+    plain(limb([inner, y - 0.12, z - 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
   ];
 }
 

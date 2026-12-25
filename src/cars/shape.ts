@@ -71,6 +71,8 @@ export interface CarShape {
   pat: Vec3;
   /** Feet of the air jacks. */
   jacks: readonly (readonly [x: number, z: number])[];
+  /** Middle of each headlight and rear light, for their glare: `x` is half the distance between the two. */
+  lamps: { front: Vec3; rear: Vec3 };
   /** Where the fuel nozzle meets the flank towards the garages (+x), and the outward direction there. */
   port: { at: Vec3; normal: Vec3 };
 }

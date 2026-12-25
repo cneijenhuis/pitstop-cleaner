@@ -15,6 +15,10 @@ export interface Fit {
   /** The foot of the glass, further back (+z) and higher. */
   glassZ: number;
   glassY: number;
+  /** The driver's eyes, and all that is within their reach, moved by so much. */
+  eyeX: number;
+  eyeY: number;
+  eyeZ: number;
 }
 
 export const fitOf = (shape: CarShape): Fit => ({
@@ -23,6 +27,9 @@ export const fitOf = (shape: CarShape): Fit => ({
   high: shape.height - LMP2.height,
   glassZ: shape.glass.base.z - LMP2.glass.base.z,
   glassY: shape.glass.base.y - LMP2.glass.base.y,
+  eyeX: shape.eye.x - LMP2.eye.x,
+  eyeY: shape.eye.y - LMP2.eye.y,
+  eyeZ: shape.eye.z - LMP2.eye.z,
 });
 
 /** `x` moved out from the middle of the car by `by`, on whichever side it is. */

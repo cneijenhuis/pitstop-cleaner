@@ -34,5 +34,9 @@ export const TEST_SHAPE: CarShape = {
   halfLength: 2.45,
   height: 1.02,
   jacks: [[-0.89, -0.76], [0.89, -0.76], [-0.89, 1.12], [0.89, 1.12]],
+  lamps: {
+    front: { x: LMP2.lamps.front.x * WIDE, y: LMP2.lamps.front.y * HIGH, z: LMP2.lamps.front.z * LONG },
+    rear: { x: LMP2.lamps.rear.x * WIDE, y: LMP2.lamps.rear.y * HIGH, z: LMP2.lamps.rear.z * LONG },
+  },
   port: { at: { x: LMP2.port.at.x * WIDE, y: 0.76, z: LMP2.port.at.z * LONG }, normal: LMP2.port.normal },
 };

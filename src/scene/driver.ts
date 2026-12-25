@@ -2,7 +2,8 @@ import { Group, Mesh, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import { daylight, join, paint, sheet, tube } from './cockpit-mesh.ts';
 import type { Shade } from './cockpit-mesh.ts';
-import { DRIVER_EYE } from './driver-eye.ts';
+import { onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 import { headGeometry, visorGeometry } from './driver-helmet.ts';
 import { limb } from './geo.ts';
 import { TEAL, YELLOW } from './hand-glove.ts';
@@ -28,24 +29,34 @@ const CARBON_LIGHT = 0x3b464c;
 const SEAT = 0x333b40;
 const SEAT_PAD = 0x4d585e;
 
-const X = DRIVER_EYE.x;
-const { y: EY, z: EZ } = DRIVER_EYE;
-/** Where the head turns: the top of the neck. */
-export const HEAD_PIVOT: V3 = [X, EY - 0.115, EZ + 0.125];
-
-/** The spine from the hips to the neck, and the frame of the reclined torso. */
-const HIP: V3 = [X, EY - 0.53, EZ - 0.13];
-const NECK: V3 = [X, EY - 0.135, EZ + 0.15];
-const SPINE = norm(sub(NECK, HIP));
+/*
+ * All of it for the driver of the class there is: the eyes, where the head turns (the top of the neck), and the spine
+ * from the hips to the neck with the frame of the reclined torso.
+ */
+let X: number, EY: number, EZ: number;
+let HEAD_PIVOT: V3, HIP: V3, NECK: V3, SPINE: V3;
 /** Out of the chest: up and forward. */
-const CHEST: V3 = [0, SPINE[2], -SPINE[1]];
+let CHEST: V3;
+let LENGTH: number;
+/** The knees are under the dashboard, so far out, high and forward. */
+let KNEE: V3;
+onShape((shape) => {
+  ({ x: X, y: EY, z: EZ } = shape.eye);
+  const { eyeY, eyeZ } = fitOf(shape);
+  HEAD_PIVOT = [X, EY - 0.115, EZ + 0.125];
+  HIP = [X, EY - 0.53, EZ - 0.13];
+  NECK = [X, EY - 0.135, EZ + 0.15];
+  SPINE = norm(sub(NECK, HIP));
+  CHEST = [0, SPINE[2], -SPINE[1]];
+  LENGTH = len(sub(NECK, HIP));
+  KNEE = [0.11, 0.42 + eyeY, -1.03 + eyeZ];
+});
 
 /** Torso sections along the spine (0 hips, 1 neck): half width, half depth. */
 const TORSO: [t: number, w: number, d: number][] = [
   [-0.12, 0.1, 0.06], [-0.04, 0.165, 0.095], [0.12, 0.172, 0.102], [0.34, 0.158, 0.1], [0.55, 0.172, 0.112],
   [0.72, 0.192, 0.114], [0.84, 0.196, 0.1], [0.92, 0.165, 0.084], [0.98, 0.105, 0.07], [1.04, 0.068, 0.062],
 ];
-const LENGTH = len(sub(NECK, HIP));
 
 function torsoSize(t: number): [number, number] {
   let i = 0;
@@ -246,7 +257,7 @@ function legs(): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   for (const s of [-1, 1]) {
     const hip = add(HIP, [s * 0.085, 0.01, -0.02]);
-    const knee: V3 = [X + s * 0.11, 0.42, -1.03];
+    const knee: V3 = [X + s * KNEE[0], KNEE[1], KNEE[2]];
     out.push(paint(tube([hip, mix(hip, knee, 0.5), knee], [0.088, 0.078, 0.06], 7), SUIT_DARK, suitShade));
   }
   return out;

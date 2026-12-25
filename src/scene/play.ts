@@ -6,8 +6,6 @@ import { carPlace, newPlace } from './drive.ts';
 import { createHeadlights } from './headlights.ts';
 import type { PitScene } from './pit.ts';
 import { CORNERS, DROOP, facing } from './wheels.ts';
-import { carShape } from '../cars/current.ts';
-import { LMP2 } from '../cars/lmp2.ts';
 import { ARRIVE_TIME } from '../round/phase.ts';
 import { BOARD_LIFT, patting, releasing, stopPlan } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
@@ -138,9 +136,8 @@ export function createPlay(first: Car, pit: PitScene): Play {
       car = next;
       pit.group.add(car.wheels.mesh);
       car.group.add(headlights.mesh);
-      // Its glare is as far apart, and as far out at both ends, as the car is.
-      const { halfWidth, halfLength } = carShape();
-      headlights.mesh.scale.set(halfWidth / LMP2.halfWidth, 1, halfLength / LMP2.halfLength);
+      // Its glare is where the car's lamps are.
+      headlights.place();
       crew.setWheels(car.wheels);
       // Laid out anew around it, for the same stop.
       plan = stopPlan(now.stop || 30, now.seed);
