@@ -1,7 +1,11 @@
 import { BufferGeometry, Mesh, Texture } from 'three';
+import type { BufferAttribute } from 'three';
 import type { EventDispatcher, Material } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { riseOf } from '../../track/lane.ts';
+import { SPANK } from '../../track/spank.ts';
 import { BUILT } from '../../track/list.ts';
+import { hour } from '../daylight.ts';
 import { buildPit } from '../pit.ts';
 import { trackOf } from './index.ts';
 
@@ -60,5 +64,43 @@ describe('changing the track', () => {
     }
     pit.show(trackOf('spank'));
     expect(parts()).not.toEqual(before);
+  }, 60_000);
+});
+
+describe('a track with hills', () => {
+  const rise = riseOf(SPANK)!;
+  const corners = (pit: ReturnType<typeof buildPit>, name: string) => {
+    const p = (pit.group.getObjectByName(name) as Mesh).geometry.getAttribute('position') as BufferAttribute;
+    return Array.from({ length: p.count }, (_, i) => ({ x: p.getX(i), y: p.getY(i), z: p.getZ(i) }));
+  };
+
+  it('lays ground and dark spots on its heights', () => {
+    const pit = buildPit(trackOf('spank'));
+    // Before the turns begin the lane runs along z.
+    const near = (name: string, up: number) => corners(pit, name).filter((v) => Math.abs(v.z) < 50 && v.z > -50 && Math.abs(v.x) < 11).map((v) => v.y - up - rise.height(v.z));
+    for (const [name, up] of [['ground', 0], ['shade', 0.008]] as const) {
+      const off = near(name, up);
+      expect(off.length, name).toBeGreaterThan(20);
+      expect(Math.max(...off.map(Math.abs)), name).toBeLessThan(1e-4);
+    }
+  }, 60_000);
+
+  it('lifts the halos of its lamps with the lane', () => {
+    const pit = buildPit(trackOf('spank'));
+    // The one at 55 m: 3.24 m above the lane there, 0.42 m either way.
+    const y = corners(pit, 'glow').filter((v) => Math.abs(v.z - 55) < 1e-6).map((v) => v.y);
+    expect((Math.min(...y) + Math.max(...y)) / 2).toBeCloseTo(3.24 + rise.height(55), 3);
+  }, 60_000);
+
+  it('tells the shadows on the lane where its own buildings stand', () => {
+    const pit = buildPit(trackOf('lons'));
+    expect([hour.sunRise.value.z, hour.sunRise.value.w]).toEqual([0, 0]);
+    expect(hour.sunRoof.value[1].y).toBe(13.3);
+    pit.show(trackOf('spank'));
+    expect(hour.sunGarages.value[1].y).toBe(6.9);
+    // No roof over its lane, and ground that rises to the south and falls to the north.
+    expect(hour.sunRoof.value[1].y).toBeLessThan(0);
+    expect(hour.sunRise.value.z).toBeGreaterThan(0.02);
+    expect(hour.sunRise.value.w).not.toBe(0);
   }, 60_000);
 });
