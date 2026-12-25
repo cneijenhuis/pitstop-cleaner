@@ -1,0 +1,168 @@
+import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { carShape } from '../../cars/current.ts';
+import { mergeAll } from '../car.ts';
+import type { P2 } from '../loft.ts';
+import { GLASS, GLASS_LIFT, SEAL_LIP, coneAtZ, conePoint, glassNormal, glassPoint, sealOutline } from '../windscreen.ts';
+import { gt3Pack } from './data.ts';
+import { blackUv, bodyUv, paneUv, viewOf } from './livery.ts';
+import type { PackedPart } from './pack.ts';
+import { partOf, piece } from './pieces.ts';
+
+/*
+ * The painted bodywork of the GT3 from the packed mesh, its windows, and the black border between our windscreen and
+ * the opening in the body.
+ */
+
+/** Colours that darken the livery by how little sky a vertex sees; `floor` in the deepest gap. */
+const shadeOf = (light: number, floor = 0.12) => floor + (1 - floor) * Math.min(1, light * 1.12) ** 1.4;
+
+/** Faces that see less sky than this are black, not painted: gaps, the arches behind the wheels, the ends of ducts. */
+const DARK = 0.2;
+/** Radius of the arches: what lies within it and faces the wheel is their lining. */
+const ARCH = 0.44;
+function dark({ positions: p, normals: n, light, indices }: PackedPart, i: number): boolean {
+  const mean = (a: Float32Array, size: number, k: number) => (a[indices[i]! * size + k]! + a[indices[i + 1]! * size + k]! + a[indices[i + 2]! * size + k]!) / 3;
+  if (mean(light, 1, 0) < DARK) return true;
+  const [x, y, z] = [mean(p, 3, 0), mean(p, 3, 1), mean(p, 3, 2)];
+  // The back wall of the big inlet in the nose, behind its grille.
+  if (y < 0.34 && z < -1.6 && z > -2.12 && Math.abs(x) < 0.62 && mean(n, 3, 2) < -0.5) return true;
+  return [carShape().front, carShape().rear].some((axle) => {
+    const far = Math.hypot(y - axle.y, z - axle.z);
+    if (far > ARCH) return false;
+    // Towards the axle, or the wall behind the wheel.
+    return mean(n, 3, 1) * (axle.y - y) + mean(n, 3, 2) * (axle.z - z) > 0.3 * far || Math.abs(x) < axle.x - 0.15 && mean(n, 3, 0) * x > 0.5 * Math.abs(x);
+  });
+}
+
+/** The black faces of the body, for the trim. */
+export function shadows(): BufferGeometry {
+  const part = partOf('body');
+  const g = piece('body', 0x020405);
+  g.setIndex(Array.from(part.indices).filter((_, i) => dark(part, i - (i % 3))));
+  // Away from sun and lamps: their sheen would turn black into beige.
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -0.8, -0.6);
+  return g;
+}
+
+/** One part with places in the atlas. A face takes its view as a whole, so vertices between two views are doubled. */
+function painted(name: string, uv?: (y: number) => [number, number]): BufferGeometry {
+  const part = partOf(name);
+  const { positions: p, normals: n, light, indices } = part;
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uvs: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const made = new Map<number, number>();
+  for (let i = 0; i < indices.length; i += 3) {
+    if (name === 'body' && dark(part, i)) continue;
+    const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
+    const sum = (a: Float32Array, k: number) => corners.reduce((s, v) => s + a[v * 3 + k]!, 0);
+    const view = uv ? 0 : viewOf(sum(p, 0), [sum(n, 0), sum(n, 1), sum(n, 2)]);
+    for (const v of corners) {
+      const key = v * 3 + view + 1;
+      let at = made.get(key);
+      if (at === undefined) {
+        made.set(key, (at = pos.length / 3));
+        const [x, y, z] = [p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!];
+        pos.push(x, y, z);
+        nor.push(n[v * 3]!, n[v * 3 + 1]!, n[v * 3 + 2]!);
+        uvs.push(...(uv ? uv(y) : bodyUv(view, x, y, z)));
+        const k = shadeOf(light[v]!);
+        col.push(k, k, k);
+      }
+      idx.push(at);
+    }
+  }
+  return surfaceOf(pos, nor, uvs, col, idx);
+}
+
+function surfaceOf(pos: number[], nor: number[], uvs: number[], col: number[], idx: number[]): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/** The angle around the section at which the cone passes over (x, z). */
+export function coneOver(x: number, z: number): number {
+  let [lo, hi] = [0, 1.35];
+  const ax = Math.abs(x);
+  for (let i = 0; i < 30; i++) {
+    const phi = (lo + hi) / 2;
+    if (conePoint(phi, coneAtZ(phi, z)).x < ax) lo = phi;
+    else hi = phi;
+  }
+  return Math.sign(x) * lo;
+}
+
+/** The whole edge of the opening from above (x, z), once around. */
+export function openingEdge(): P2[] {
+  const half = gt3Pack().opening.map(([x, , z]): P2 => [x, z]);
+  return [...half, ...half.slice(1, -1).reverse().map(([x, z]): P2 => [-x, z])];
+}
+
+/** How far the opening reaches from `centre` in the direction of `to`, seen from above. */
+function reachTo(edge: P2[], centre: P2, to: P2): P2 {
+  const [dx, dz] = [to[0] - centre[0], to[1] - centre[1]];
+  let best = Infinity;
+  edge.forEach(([ax, az], i) => {
+    const [bx, bz] = edge[(i + 1) % edge.length]!;
+    const [ex, ez] = [bx - ax, bz - az];
+    const det = dx * ez - dz * ex;
+    if (Math.abs(det) < 1e-12) return;
+    const [qx, qz] = [ax - centre[0], az - centre[1]];
+    const t = (qx * ez - qz * ex) / det;
+    const u = (qx * dz - qz * dx) / det;
+    if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.min(best, t);
+  });
+  return [centre[0] + dx * best, centre[1] + dz * best];
+}
+
+/** How far the border lies over the bodywork around the opening (m). */
+const OVER = 0.008;
+
+/**
+ * The black border: like the print around a real windscreen it lies in one surface with the glass, from its visible
+ * edge out to the opening, and closes on the bodywork all around.
+ */
+export function border(): BufferGeometry {
+  const inner = sealOutline(-SEAL_LIP).map(([s, t]) => glassPoint(s, t));
+  const edge = openingEdge();
+  const centre: P2 = [0, GLASS.base.z + (GLASS.length * Math.cos(GLASS.rake)) / 2];
+  // Across: how far from the glass's edge to beyond the opening, and the height above the cone.
+  const across: [k: number, lift: number][] = [[0, GLASS_LIFT + 0.0012], [0.4, GLASS_LIFT + 0.002], [0.8, GLASS_LIFT], [1, 0.001]];
+  const pos: number[] = [];
+  const nor: number[] = [];
+  for (const [k, lift] of across) {
+    for (const p of inner) {
+      const [ox, oz] = reachTo(edge, centre, [p.x, p.z]);
+      const far = Math.hypot(ox - centre[0], oz - centre[1]);
+      const grow = 1 + OVER / far;
+      const to: P2 = [centre[0] + (ox - centre[0]) * grow, centre[1] + (oz - centre[1]) * grow];
+      const [x, z] = [p.x + (to[0] - p.x) * k, p.z + (to[1] - p.z) * k];
+      const phi = coneOver(x, z);
+      const q = conePoint(phi, coneAtZ(phi, z));
+      const n = glassNormal(phi);
+      pos.push(q.x + n.x * lift, q.y + n.y * lift, q.z + n.z * lift);
+      nor.push(n.x, n.y, n.z);
+    }
+  }
+  const w = inner.length;
+  const idx: number[] = [];
+  for (let j = 0; j < across.length - 1; j++) {
+    for (let i = 0; i < w - 1; i++) {
+      const [a, b, c, d] = [j * w + i, j * w + i + 1, (j + 1) * w + i, (j + 1) * w + i + 1];
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const count = pos.length / 3;
+  return surfaceOf(pos, nor, Array.from({ length: count }, blackUv).flat(), new Array<number>(count * 3).fill(1), idx);
+}
+
+export const bodywork = (): BufferGeometry => mergeAll([painted('body'), painted('mirror'), painted('pane', paneUv), border()]);
+

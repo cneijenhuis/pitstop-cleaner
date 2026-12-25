@@ -237,14 +237,15 @@ export interface Cockpit {
   reflect(env: Texture | null): void;
 }
 
-export function buildCockpit(): Cockpit {
+/** `cabin`: what is around the driver, if not the prototypes' tub. */
+export function buildCockpit(cabin?: BufferGeometry[]): Cockpit {
   const group = new Group();
   group.name = 'cockpit';
   // Little specular: under the floodlights the sheen of a normal surface turns every black part brown-grey.
   const material = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, specularIntensity: 0.3, envMapIntensity: 0.6 });
-  const passenger = passengerSide();
+  const passenger = cabin ? { parts: [], glow: [] } : passengerSide();
   const interior = new Mesh(
-    join([...tub(), ...band(), ...dashboard(), ...steeringWheel(), ...cage(), ...passenger.parts, ...seatParts()]),
+    join(cabin ? [...cabin, ...steeringWheel(), ...seatParts()] : [...tub(), ...band(), ...dashboard(), ...steeringWheel(), ...cage(), ...passenger.parts, ...seatParts()]),
     material,
   );
   interior.name = 'cockpit-interior';
