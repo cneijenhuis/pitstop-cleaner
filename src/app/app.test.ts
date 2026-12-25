@@ -49,7 +49,7 @@ function setup({ search = '', stored = undefined as object | undefined, tracks =
   vi.stubGlobal('window', win);
   const overlay = new Fake();
   const sound = { on: true, paused: false };
-  const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), setTrack: vi.fn(), setClass: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
+  const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), setTrack: vi.fn(), setClass: vi.fn(), fetchClass: vi.fn((): Promise<unknown> | null => null), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
   const load = vi.fn();
   let offer = () => {};
   /** What waits for the next paint. */
@@ -591,6 +591,26 @@ describe('classes', () => {
     expect(s.game.setClass.mock.calls).toEqual([['hypercar']]);
     expect(s.game.setClass.mock.invocationCallOrder[0]!).toBeLessThan(s.game.begin.mock.invocationCallOrder[0]!);
     expect(ofClasses(s).car).toBe('hypercar');
+  });
+
+  it('lets a start wait for a car that is still to be fetched, and stays with the one there is if it does not come', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = setup({ stored: seen, classes: two });
+    let [come, fail] = [() => {}, () => {}];
+    s.game.fetchClass.mockImplementation(() => new Promise<void>((yes, no) => ([come, fail] = [yes, () => no(new Error('no connection'))])));
+    const bar = s.menu.all().find((e) => e.className === 'class-bar')!;
+    s.press(bar.children[1]!);
+    s.press(s.find(s.menu, 'Quick Stop'));
+    expect([s.game.setClass.mock.calls.length, s.game.begin.mock.calls.length]).toEqual([0, 0]);
+    fail();
+    await new Promise((r) => setTimeout(r));
+    expect([s.game.setClass.mock.calls.length, s.game.begin.mock.calls.length, s.menu.hidden, ofClasses(s).car]).toEqual([0, 0, false, 'lmp2']);
+    s.press(bar.children[1]!);
+    s.press(s.find(s.menu, 'Quick Stop'));
+    s.game.fetchClass.mockReturnValue(null);
+    come();
+    await new Promise((r) => setTimeout(r));
+    expect([s.game.setClass.mock.calls, s.game.begin.mock.calls.length, s.menu.hidden]).toEqual([[['hypercar']], 1, true]);
   });
 
   it('stays with the car there is if the other cannot be built, and the race waits', () => {

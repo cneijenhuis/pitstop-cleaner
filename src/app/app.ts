@@ -31,6 +31,8 @@ interface Game {
   setTrack?(id: TrackId): void;
   /** Builds the car of a class in place of the one there. */
   setClass?(id: ClassId): void;
+  /** Fetches what a class needs before `setClass`; null if all is there. */
+  fetchClass?(id: ClassId): Promise<unknown> | null;
   /** What the finished stop came to, and null before that. */
   readonly record: Readonly<RoundRecord> | null;
   readonly seed: number;
@@ -109,6 +111,8 @@ export function createApp(options: AppOptions) {
   /** The track and class the scene shows. It comes with the LMP2 at Me Lons. */
   let there: TrackId = 'lons';
   let driven: ClassId = 'lmp2';
+  /** The car chosen is still to be fetched. Whoever wants to drive waits for it; false: it is not to be had. */
+  let waiting: Promise<boolean> | null = null;
   const build = () => {
     if (!unbuilt) return;
     unbuilt = false;
@@ -129,7 +133,29 @@ export function createApp(options: AppOptions) {
         there = saved.track;
       }, () => (saved.track = there));
     }
-    if (saved.car !== driven) {
+    const coming = saved.car === driven ? null : game.fetchClass?.(saved.car);
+    if (coming) {
+      // Chosen in the first moments of the game, or without a connection.
+      const wanted = saved.car;
+      const wait = coming.then(() => true, (error: unknown) => {
+        console.error(error);
+        return false;
+      }).then((there) => {
+        // Another choice since then waits for itself.
+        if (waiting !== wait) return there;
+        waiting = null;
+        if (!there && saved.car === wanted) {
+          saved.car = driven;
+          storage.save(saved);
+          if (flow.screen === 'menu') menu.show(saved);
+        }
+        unbuilt = true;
+        build();
+        return there;
+      });
+      waiting = wait;
+    } else if (saved.car !== driven) {
+      waiting = null;
       attempt(() => {
         game.setClass?.(saved.car);
         driven = saved.car;
@@ -223,6 +249,10 @@ export function createApp(options: AppOptions) {
   }
 
   function send(event: FlowEvent): void {
+    if (event === 'quick' || event === 'race') {
+      build();
+      if (waiting) return void waiting.then((there) => there && send(event));
+    }
     const next = advance(flow, event);
     if (next.flow === flow) return;
     flow = next.flow;

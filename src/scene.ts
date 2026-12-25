@@ -426,6 +426,11 @@ export function createScene(
       disposeCar(former);
       ui?.cover();
     },
+    /** Fetches what the car of a class needs before `setClass`; null if all is there. Without a class: of all of them. */
+    fetchClass(id?: ClassId): Promise<unknown> | null {
+      if (id) return classOf(id, classes).load?.() ?? null;
+      return Promise.allSettled(classes.map((c) => c.load?.()));
+    },
     /** The empty box, as behind the menu. */
     idle(): void {
       prepare(round.settings.seed, current());

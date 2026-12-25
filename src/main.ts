@@ -76,6 +76,9 @@ const loop = new GameLoop({
   render: (alpha) => game.render(app.frozen ? 1 : alpha),
 });
 
+// What a class needs besides the code comes when the game already runs, so that nobody waits for it at the start.
+setTimeout(() => void game.fetchClass(), 1500);
+
 let raf = 0;
 function tick(t: number): void {
   raf = requestAnimationFrame(tick);
