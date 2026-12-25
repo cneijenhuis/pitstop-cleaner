@@ -24,8 +24,8 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
   does the same. The pause offers going on, in Quick Stop starting the stop again, the menu, the sound switch and the
   instructions.
-- Kept on the device: for each track the best points of Quick Stop and of a race (older ones are Me Lons'), the
-  track chosen, an unfinished race with its track, the sound switch and whether
+- Kept on the device: for each track and class the best points of Quick Stop and of a race (older ones are Me Lons'
+  and the LMP2's), the track and class chosen, an unfinished race with its track and class, the sound switch and whether
   the instructions were seen. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
   `dirt`, `stop`, `debug` or `hard` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
@@ -228,6 +228,7 @@ for the departure. All of it steps back a little while a tool is used.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
 - `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`, `nightona`); by itself it changes no best.
+- `?class=lmp2`: chooses the class of the car, once more than one is offered (`src/cars/list.ts`).
 - `?mirror`: in the development server only, the box of the chosen track on the left of the car (scenery roughly mirrored).
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).

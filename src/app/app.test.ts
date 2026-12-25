@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoundRecord } from '../round/round.ts';
-import { AWAY_KEY, STORAGE_KEY } from '../storage.ts';
+import { AWAY_KEY, CLASS_KEY, STORAGE_KEY } from '../storage.ts';
 import { BUILT } from '../track/list.ts';
+import type { ClassId } from '../cars/shape.ts';
 import type { TrackId } from '../track/list.ts';
 import { createApp } from './app.ts';
 
@@ -35,9 +36,10 @@ class Fake extends EventTarget {
   }
 }
 
-function setup({ search = '', stored = undefined as object | undefined, tracks = undefined as readonly TrackId[] | undefined, lay = true } = {}) {
+function setup({ search = '', stored = undefined as object | undefined, tracks = undefined as readonly TrackId[] | undefined, classes = undefined as readonly ClassId[] | undefined, lay = true, classesStored = undefined as object | undefined } = {}) {
   const { away, ...rest } = (stored ?? {}) as { away?: object };
   const kept = new Map<string, string>(stored ? [[STORAGE_KEY, JSON.stringify(rest)], [AWAY_KEY, JSON.stringify(away ?? {})]] : []);
+  if (classesStored) kept.set(CLASS_KEY, JSON.stringify(classesStored));
   const page = Object.assign(new EventTarget(), { createElement: () => new Fake(), hidden: false, activeElement: null });
   const win = Object.assign(new EventTarget(), {
     localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
@@ -46,7 +48,7 @@ function setup({ search = '', stored = undefined as object | undefined, tracks =
   vi.stubGlobal('window', win);
   const overlay = new Fake();
   const sound = { on: true, paused: false };
-  const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), setTrack: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
+  const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), setTrack: vi.fn(), setClass: vi.fn(), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
   const load = vi.fn();
   let offer = () => {};
   /** What waits for the next paint. */
@@ -54,6 +56,7 @@ function setup({ search = '', stored = undefined as object | undefined, tracks =
   const paint = () => painted.splice(0).forEach((run) => run());
   const app = createApp({
     tracks,
+    classes,
     afterPaint: lay ? (run) => run() : (run) => void painted.push(run),
     overlay: overlay as unknown as HTMLElement,
     sound,
@@ -506,5 +509,56 @@ describe('a pit lane that cannot be built', () => {
     expect(s.read().race!.track).toBe('spank');
     s.play();
     expect(s.game.begin).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('classes', () => {
+  const two = ['lmp2', 'hypercar'] as const;
+  const seen = { seen: true };
+  const words = (e: Fake) => e.all().filter((c) => !c.hidden).map((c) => c.textContent);
+  const ofClasses = (s: ReturnType<typeof setup>) => JSON.parse(s.kept.get(CLASS_KEY)!) as { car: string; others: Record<string, Record<string, Record<string, { points: number }>>>; race?: { car: string; points: number[] } };
+
+  it('takes the class from the address, if it is offered, and keeps its best apart', () => {
+    const s = setup({ stored: { ...seen, best: { normal: { points: 88 } } }, classes: two, search: '?class=hypercar' });
+    expect(s.game.setClass.mock.calls).toEqual([['hypercar']]);
+    expect(words(s.menu)).not.toContain('Best 88');
+    s.play();
+    expect(s.app.best(40)).toBe(true);
+    expect(ofClasses(s)).toMatchObject({ car: 'hypercar', others: { hypercar: { lons: { normal: { points: 40 } } } } });
+    expect(s.read().best.normal).toEqual({ points: 88 });
+    vi.unstubAllGlobals();
+    const other = setup({ stored: seen, search: '?class=hypercar' });
+    expect(other.game.setClass).not.toHaveBeenCalled();
+  });
+
+  it('begins a race in the class chosen, and keeps it apart', () => {
+    const s = setup({ stored: seen, classes: two, search: '?class=hypercar' });
+    s.press(s.find(s.menu, 'Race'));
+    s.game.round.phase = 'stopped';
+    s.finish();
+    expect(ofClasses(s).race).toMatchObject({ car: 'hypercar', points: [expect.any(Number)] });
+    expect(s.read().race).toBeUndefined();
+  });
+
+  it('continues it with its own car, which the menu then has chosen', () => {
+    const race = { track: 'lons', seed: 3, points: [80], counts: true, car: 'hypercar' };
+    const s = setup({ stored: seen, classes: two, classesStored: { car: 'lmp2', others: {}, race } });
+    expect(words(s.menu)).toContain('Hypercar \u00b7 Stop 2 of 5');
+    expect(s.game.setClass).not.toHaveBeenCalled();
+    s.press(s.find(s.menu, 'Continue race'));
+    expect(s.game.setClass.mock.calls).toEqual([['hypercar']]);
+    expect(s.game.setClass.mock.invocationCallOrder[0]!).toBeLessThan(s.game.begin.mock.invocationCallOrder[0]!);
+    expect(ofClasses(s).car).toBe('hypercar');
+  });
+
+  it('stays with the car there is if the other cannot be built, and the race waits', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const race = { track: 'lons', seed: 3, points: [80], counts: true, car: 'hypercar' };
+    const s = setup({ stored: seen, classes: two, classesStored: { car: 'lmp2', others: {}, race } });
+    s.game.setClass.mockImplementation(() => {
+      throw new Error('no car');
+    });
+    s.press(s.find(s.menu, 'Continue race'));
+    expect([s.game.begin.mock.calls.length, s.menu.hidden, ofClasses(s).car, ofClasses(s).race?.points]).toEqual([0, false, 'lmp2', [80]]);
   });
 });

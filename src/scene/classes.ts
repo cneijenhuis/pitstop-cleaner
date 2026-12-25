@@ -18,7 +18,11 @@ export interface CarClass {
 /** The classes that are offered, in the order of the menu: GT3, LMP2, Hypercar. One is here once its car is built. */
 export const CLASSES: readonly CarClass[] = [{ shape: LMP2, build: buildCar }];
 
-export const classOf = (id: ClassId, classes: readonly CarClass[] = CLASSES): CarClass => classes.find((c) => c.shape.id === id) ?? classes[0]!;
+export function classOf(id: ClassId, classes: readonly CarClass[] = CLASSES): CarClass {
+  const found = classes.find((c) => c.shape.id === id);
+  if (!found) throw new Error(`no car of the class ${id}`);
+  return found;
+}
 
 /**
  * Frees all that a car has on the graphics chip. The reflection maps (`envMap`) stay: they are the scene's, and serve

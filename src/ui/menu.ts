@@ -1,4 +1,5 @@
 /* The start menu, over the idle pit lane: the track, and the two ways to play on it. */
+import { CLASS_NAMES } from '../cars/list.ts';
 import { dueStop, stopName } from '../race/course.ts';
 import { bestsOf } from '../storage.ts';
 import type { Saved } from '../storage.ts';
@@ -56,16 +57,20 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
   return {
     show(saved: Saved): void {
       chooser?.show(saved.track);
-      // A race to continue counts for its own track, so it is that best which stands beside it.
+      // A race to continue counts for its own track and class, so it is that best which stands beside it.
       const raced = saved.race?.track ?? saved.track;
-      for (const [{ best }, top] of [[quick, bestsOf(saved, saved.track).normal], [race, bestsOf(saved, raced).race]] as const) {
+      const racedIn = saved.race ? saved.raceCar : saved.car;
+      for (const [{ best }, top] of [[quick, bestsOf(saved, saved.track, saved.car).normal], [race, bestsOf(saved, raced, racedIn).race]] as const) {
         best.textContent = top ? `Best ${top.points}` : 'No best yet';
       }
       going = !!saved.race;
       race.name.textContent = going ? 'Continue race' : 'Race';
-      // A race goes on where it was begun: named if that is not the track shown.
-      const there = saved.race && saved.race.track !== saved.track ? `${trackInfo(saved.race.track).name} \u00b7 ` : '';
-      race.about.textContent = saved.race ? there + stopName(dueStop(saved.race)) : '24 hours, five stops';
+      // A race goes on where and in what it was begun: named if that is not what is chosen.
+      const named = [
+        saved.race && saved.race.track !== saved.track ? trackInfo(saved.race.track).name : '',
+        saved.race && saved.raceCar !== saved.car ? CLASS_NAMES[saved.raceCar] : '',
+      ];
+      race.about.textContent = saved.race ? [...named.filter(Boolean), stopName(dueStop(saved.race))].join(' \u00b7 ') : '24 hours, five stops';
       fresh.hidden = !going;
       atRisk = !!saved.race?.points.length;
       asked = null;

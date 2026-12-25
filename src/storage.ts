@@ -2,6 +2,8 @@
  * What is kept on the device. Storage that is missing, refused or full of something else never disturbs the
  * game: it starts with the defaults.
  */
+import { CLASS_IDS, isClass } from './cars/list.ts';
+import type { ClassId } from './cars/shape.ts';
 import type { Level } from './dirt/levels.ts';
 import { parseRace } from './race/course.ts';
 import type { Race } from './race/course.ts';
@@ -14,6 +16,12 @@ export const STORAGE_KEY = 'pitstop-cleaner';
  * first key with only what it knows.
  */
 export const AWAY_KEY = 'pitstop-cleaner-tracks';
+
+/**
+ * All that is of the classes beside the LMP2, apart for the same reason: the class chosen, their bests, and a race
+ * of theirs left unfinished, which a version without classes would else drive on with an LMP2.
+ */
+export const CLASS_KEY = 'pitstop-cleaner-classes';
 
 export interface Best {
   points: number;
@@ -30,17 +38,25 @@ export interface Saved {
   seen: boolean;
   /** The track chosen. */
   track: TrackId;
-  /** The bests of Me Lons, where they were kept while it was the only track. */
+  /** The class chosen. */
+  car: ClassId;
+  /** The bests of LMP2 on Me Lons, where they were kept while it was the only track. */
   best: Bests;
-  /** The bests of the other tracks. */
+  /** The bests of LMP2 on the other tracks. */
   away: Partial<Record<TrackId, Bests>>;
-  /** The race left unfinished. */
+  /** The bests of the other classes, by track. */
+  others: Partial<Record<ClassId, Partial<Record<TrackId, Bests>>>>;
+  /** The race left unfinished, and the class it is driven in. */
   race?: Race;
+  raceCar: ClassId;
 }
 
-export const defaults = (): Saved => ({ sound: true, seen: false, track: 'lons', best: {}, away: {} });
+export const defaults = (): Saved => ({ sound: true, seen: false, track: 'lons', car: 'lmp2', best: {}, away: {}, others: {}, raceCar: 'lmp2' });
 
-export const bestsOf = (saved: Saved, track: TrackId): Readonly<Bests> => (track === 'lons' ? saved.best : (saved.away[track] ?? {}));
+export const bestsOf = (saved: Saved, track: TrackId, car: ClassId = 'lmp2'): Readonly<Bests> => {
+  if (car !== 'lmp2') return saved.others[car]?.[track] ?? {};
+  return track === 'lons' ? saved.best : (saved.away[track] ?? {});
+};
 
 function parseBests(data: unknown): Bests {
   const bests: Bests = {};
@@ -77,6 +93,29 @@ function parseAway(text: string): Saved['away'] {
   return away;
 }
 
+interface Classes {
+  car: ClassId;
+  others: Saved['others'];
+  race?: { car: ClassId; race: Race };
+}
+
+function parseClasses(text: string): Classes {
+  const data = JSON.parse(text) as { car?: unknown; others?: Partial<Record<ClassId, unknown>>; race?: { car?: unknown } } | null;
+  const classes: Classes = { car: isClass(data?.car) ? data.car : 'lmp2', others: {} };
+  for (const car of CLASS_IDS) {
+    if (car === 'lmp2') continue;
+    const of = data?.others?.[car] as Partial<Record<TrackId, unknown>> | undefined;
+    for (const { id } of TRACKS) {
+      const bests = parseBests(of?.[id]);
+      if (Object.keys(bests).length) (classes.others[car] ??= {})[id] = bests;
+    }
+  }
+  const race = parseRace(data?.race);
+  const car = data?.race?.car;
+  if (race && isClass(car) && car !== 'lmp2') classes.race = { car, race };
+  return classes;
+}
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** `store` is asked for each time: merely touching `localStorage` can throw. */
@@ -92,12 +131,19 @@ export function createStorage(store: () => Store = () => window.localStorage) {
   };
   return {
     load(): Saved {
-      return { ...read(STORAGE_KEY, parse, defaults), away: read(AWAY_KEY, parseAway, () => ({})) };
+      const saved = { ...read(STORAGE_KEY, parse, defaults), away: read(AWAY_KEY, parseAway, () => ({})) };
+      const { car, others, race } = read(CLASS_KEY, parseClasses, (): Classes => ({ car: 'lmp2', others: {} }));
+      Object.assign(saved, { car, others });
+      // A race under the first key is the newer one: only a version without classes leaves both.
+      if (!saved.race && race) Object.assign(saved, { race: race.race, raceCar: race.car });
+      return saved;
     },
-    save({ away, ...rest }: Saved): void {
+    save({ away, car, others, race, raceCar, ...rest }: Saved): void {
       try {
-        store().setItem(STORAGE_KEY, JSON.stringify(rest));
+        const lmp2 = raceCar === 'lmp2';
+        store().setItem(STORAGE_KEY, JSON.stringify({ ...rest, race: lmp2 ? race : undefined }));
         store().setItem(AWAY_KEY, JSON.stringify(away));
+        store().setItem(CLASS_KEY, JSON.stringify({ car, others, race: !lmp2 && race ? { ...race, car: raceCar } : undefined }));
       } catch {
         // Then it is forgotten with the page.
       }
@@ -105,10 +151,10 @@ export function createStorage(store: () => Store = () => window.localStorage) {
   };
 }
 
-/** Takes points into the bests of a track; true if they beat what was there. */
-export function improve(saved: Saved, track: TrackId, of: BestOf, points: number): boolean {
-  if (points <= (bestsOf(saved, track)[of]?.points ?? 0)) return false;
-  const bests = track === 'lons' ? saved.best : (saved.away[track] ??= {});
+/** Takes points into the bests of a track and class; true if they beat what was there. */
+export function improve(saved: Saved, track: TrackId, of: BestOf, points: number, car: ClassId = 'lmp2'): boolean {
+  if (points <= (bestsOf(saved, track, car)[of]?.points ?? 0)) return false;
+  const bests = car !== 'lmp2' ? ((saved.others[car] ??= {})[track] ??= {}) : track === 'lons' ? saved.best : (saved.away[track] ??= {});
   bests[of] = { points };
   return true;
 }
