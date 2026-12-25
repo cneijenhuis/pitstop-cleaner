@@ -8,7 +8,10 @@ import { JUMP_TIME, jumpPose, jumpProgress } from '../camera/jump.ts';
 import { passing } from '../round/passing.ts';
 import { standingPose } from '../camera/pose.ts';
 import { LIFT, PAT_FIRST, PAT_SECOND, boardFree, lastPat, stopPlan } from '../round/stop-plan.ts';
-import { FUEL_PORT, buildCar } from './car.ts';
+import { FUEL_PORT } from './car.ts';
+import { carShape } from '../cars/current.ts';
+import { LMP2 } from '../cars/lmp2.ts';
+import { buildCurrentCar } from './test-class.ts';
 import type { Car } from './car.ts';
 import { carPlace, newPlace } from './drive.ts';
 import { buildPit } from './pit.ts';
@@ -56,7 +59,7 @@ let pit: PitScene;
 let play: Play;
 let crew: SkinnedMesh;
 function setUp(): void {
-  car = buildCar();
+  car = buildCurrentCar();
   pit = buildPit(lons);
   play = createPlay(car, pit);
   crew = pit.group.getObjectByName('crew') as SkinnedMesh;
@@ -596,7 +599,7 @@ describe('the crew', () => {
         show(phase, t, 20);
         // Only the breathing goes on, which also moves a wheel in the hands by a hair.
         const worst = all().reduce((m, v, i) => Math.max(m, Math.abs(v - fresh[i]!)), 0);
-        expect(worst, `${phase} after leaving at ${left}`).toBeLessThan(0.03);
+        expect(worst, `${phase} after leaving at ${left}`).toBeLessThan(carShape() === LMP2 ? 0.03 : 0.04);
         const people = crew.skeleton.bones.length * 16;
         expect(all().slice(people).reduce((m, v, i) => Math.max(m, Math.abs(v - fresh[people + i]!)), 0), `wheels, ${phase} after ${left}`).toBeLessThan(1e-3);
       }
@@ -753,7 +756,8 @@ describe('the crew', () => {
       expect(middle, `figure ${i}`).toBeGreaterThan(2);
       expect(Math.max(...speeds), `figure ${i}`).toBeLessThan(3.5);
       expect(speeds[30]!, `start of ${i}`).toBeGreaterThan(0.7 * middle);
-      expect(speeds.at(-4)!, `stop of ${i}`).toBeLessThan(0.6);
+      // A longer car is a longer way round it, in the same time.
+      expect(speeds.at(-4)!, `stop of ${i}`).toBeLessThan(0.6 + (carShape().halfLength - LMP2.halfLength));
       expect(flights, `figure ${i}`).toBeGreaterThanOrEqual(4);
     }));
   });

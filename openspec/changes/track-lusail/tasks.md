@@ -5,5 +5,5 @@
 - [x] 1.3 The five lights. Verify: five pictures side by side, large, small and in grey; contrast of dirt at each.
 - [x] 1.4 Name, outline for the menu, invented brands. Verify: test for real names.
 - [x] 1.5 Budget, holes, replay angles, change of track, offline, a whole race. Verify: measured, browser run.
-- [ ] 1.6 Review in rounds, README. Verify: score.
+- [x] 1.6 Review in rounds, README. Verify: score.
 - [ ] 1.7 Seen by the user on the phone.

@@ -19,13 +19,15 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 ## Menu, pause and offline
 
 - The menu lies over the empty pit box: the track (arrows, arrow keys or a swipe; only tracks that are built are
-  offered, `src/track/list.ts`), "Quick Stop" (one pit stop) and "Race", each with its best points there, the sound
-  switch and "How to play". Before the first stop the instructions come by themselves, once.
+  offered, `src/track/list.ts`), the class of the car as a bar of names once more than one is offered, "Quick Stop"
+  (one pit stop) and "Race", each with its best points there, the sound
+  switch and "How to play". Before the first stop the instructions come by themselves, once. On a low screen a
+  new version is offered in the bottom left corner.
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
   does the same. The pause offers going on, in Quick Stop starting the stop again, the menu, the sound switch and the
   instructions.
-- Kept on the device: for each track the best points of Quick Stop and of a race (older ones are Me Lons'), the
-  track chosen, an unfinished race with its track, the sound switch and whether
+- Kept on the device: for each track and class the best points of Quick Stop and of a race (older ones are Me Lons'
+  and the LMP2's), the track and class chosen, an unfinished race with its track and class, the sound switch and whether
   the instructions were seen. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
   `dirt`, `stop`, `debug` or `hard` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
@@ -64,13 +66,15 @@ the nose goes up and down with it.
 24 hours from 16:00 with five stops: 18:00 (afternoon), 21:45 (dusk), 1:30 (night), 6:20 (dawn) and 12:30 (noon).
 Each is a stop as above with a windscreen of its own and starts at once, without a screen before it; the light tells
 the hour, the results name stop and time.
-A track may have a race of its own: Loosail has 10 hours from 14:00, from a white afternoon at 14:30 over sunset (17:15), dusk
-(18:10) and nightfall (19:15) into the night (23:30). `src/race/course.ts` holds the hours and words, the track its lights. It cannot be done a second time. The replay
+It cannot be done a second time. The replay
 works as in Quick Stop. After the fifth, "Result of the race" shows the average of the five and each stop's points;
 that average is the race's best. A race that is left is continued from the menu with the first stop not finished (a
 stop broken off starts again with the same windscreen; its points count once the car has been let go), and "New race"
 starts over (a race with a finished stop is dropped only by a second tap). "Menu" on the way out of the fifth stop
 shows the race's result first. The course is pure logic in `src/race/course.ts`.
+
+A track may have a race of its own: Loosail has 10 hours from 14:00, from a white afternoon at 14:30 over sunset (17:15), dusk
+(18:10) and nightfall (19:15) into the night (23:30). `src/race/course.ts` holds the hours and words, the track its lights.
 
 ## Results
 
@@ -115,9 +119,10 @@ can vibrate, which iOS cannot, a tool starts with a short pulse.
 
 The pit lane is heard too: a quiet background of other garages and of the crowd across the main straight, with a
 distant air gun, a clank or a cheer now and then, and every 5 to 20 seconds one to five race cars passing on the
-straight. Once the round hands its moment to the sound, our own stop is heard with it, from where you stand or, on the car, from its nose: the car driving in, the air
+straight, GT3s, LMP2s and Hypercars whatever is played. Once the round hands its moment to the sound, our own stop is heard with it, from where you stand or, on the car, from its nose: the car driving in, the air
 jacks, the two wheel guns (eight bursts), the wheels, the fuel, and the engine firing
-for the departure. All of it steps back a little while a tool is used.
+for the departure. The engine is that of the class: the Hypercar rolls away with a soft electric whine, and its
+engine fires on the way down the lane. All of it steps back a little while a tool is used.
 
 ## Structure
 
@@ -135,6 +140,15 @@ for the departure. All of it steps back a little while a tool is used.
   `fps.ts` are DOM-free as well.
 - `src/scene.ts`: Three.js renderer and the frame: world pass, then a second pass for the first-person hands
   (named imports only, so it tree-shakes). Reports draw calls for the `?debug` readout.
+- `src/cars/`: the classes of car, pure. `shape.ts` says what everyone but its builder knows of a car: glass, hood,
+  driver's eyes and posture, wheels, size, fuel port, lamps, jacks, engine, pose of the cleaner and how much dirt it
+  brings; `lmp2.ts` is the LMP2, `hypercar-dirt.ts` and `hypercar-engine.ts` are ready for the Hypercar, `test-shape.ts`
+  is a shape for tests only. `current.ts` holds the one there is: a module that works anything out from the measures
+  hands that work to `onShape`, which does it again for every other car. `fit.ts` is how far a car differs from the
+  LMP2, around which crew, player and replay were planned; `list.ts` the classes, those offered and their names.
+- `src/scene/classes.ts`: each offered class with what builds its car, and the freeing of one. `setClass(id)` on the
+  scene changes the car between stops: built first (on failure the former one stays), and its shaders compiled
+  before the former one is freed. A new class needs a shape, a builder, its line here and in `list.ts`.
 - `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
   vertex-coloured detail mesh, lamps, number decals), `windscreen.ts` (pure glass geometry with arc-length
   UVs: u left to right and v bottom to top as seen from the hood), `lighting.ts` (light rig, sky dome, PMREM reflection map),
@@ -231,6 +245,7 @@ for the departure. All of it steps back a little while a tool is used.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
 - `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`, `nightona`, `loosail`); by itself it changes no best.
+- `?class=lmp2`: chooses the class of the car, once more than one is offered (`src/cars/list.ts`).
 - `?mirror`: in the development server only, the box of the chosen track on the left of the car (scenery roughly mirrored).
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).

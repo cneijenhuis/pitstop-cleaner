@@ -1,3 +1,4 @@
+import { onShape } from '../cars/current.ts';
 import {
   DataTexture,
   LinearFilter,
@@ -23,7 +24,9 @@ import { GLASS_UV_SIZE } from './windscreen.ts';
 
 /** Cells within `RIM` cells of the visible glass, and the nearest cell on it for each: [cell, source, …]. */
 const RIM = 3;
-const RIM_CELLS = (() => {
+let RIM_CELLS: Uint16Array;
+onShape(() => (RIM_CELLS = rimCells()));
+function rimCells(): Uint16Array {
   const pairs: number[] = [];
   for (let c = 0; c < CELL_COUNT; c++) {
     if (GLASS_MASK[c]) continue;
@@ -38,12 +41,11 @@ const RIM_CELLS = (() => {
     if (source >= 0) pairs.push(c, source);
   }
   return Uint16Array.from(pairs);
-})();
+}
 
 /** A texture of the grid that holds `fields` in its channels. */
 function cellTexture(grid: DirtGrid, fields: readonly (Field | 'strokeX' | 'strokeY')[]) {
   const channels = fields.length;
-  const cells = GLASS_CELLS;
   const data = new Uint8Array(CELL_COUNT * channels);
   const texture = new DataTexture(data, GRID_W, GRID_H, RGBAFormat, UnsignedByteType);
   texture.magFilter = LinearFilter;
@@ -53,6 +55,7 @@ function cellTexture(grid: DirtGrid, fields: readonly (Field | 'strokeX' | 'stro
   texture.needsUpdate = true;
   /** Copies the cells and marks the texture for upload if one of its values changed. */
   const copy = (): void => {
+    const cells = GLASS_CELLS;
     let changed = false;
     for (let channel = 0; channel < channels; channel++) {
       const amounts = grid[fields[channel]!];
@@ -72,7 +75,12 @@ function cellTexture(grid: DirtGrid, fields: readonly (Field | 'strokeX' | 'stro
     }
     texture.needsUpdate = true;
   };
-  return { texture, copy };
+  /** Empties it, for another glass: the cells beside the new one must not keep what lay on the old. */
+  const clear = (): void => {
+    data.fill(0);
+    texture.needsUpdate = true;
+  };
+  return { texture, copy, clear };
 }
 
 /**
@@ -94,7 +102,12 @@ export function createDirtTextures(grid: DirtGrid) {
     wet.copy();
   };
   update();
-  return { dirt: dirt.texture, wet: wet.texture, update };
+  const clear = (): void => {
+    dirt.clear();
+    wet.clear();
+    shown = -1;
+  };
+  return { dirt: dirt.texture, wet: wet.texture, update, clear };
 }
 
 const NOISE_SIZE = 256;
@@ -213,7 +226,8 @@ export const DIRT_COLORS: Record<'dust' | 'bugs' | 'rubber' | 'smear', Rgb> = {
 
 const f = (v: number) => v.toFixed(4);
 const rgb = (c: Rgb) => `vec3( ${c.map(f).join(', ')} )`;
-const SIZE_MM = `vec2( ${f(GLASS_UV_SIZE.u * 1000)}, ${f(GLASS_UV_SIZE.v * 1000)} )`;
+/** Size of the unrolled glass as the shader has it: it goes into the code, so that each glass has a program of its own. */
+const sizeMm = () => `vec2( ${f(GLASS_UV_SIZE.u * 1000)}, ${f(GLASS_UV_SIZE.v * 1000)} )`;
 
 const FUNCTIONS = `
 uniform float hourDust;
@@ -257,9 +271,9 @@ void dirtOver( inout vec4 glass, vec3 color, float alpha ) {
 `;
 
 /** The dirt's colour, opacity and dulling of the reflections, from the bottom layer to the top one. */
-const CODE = `
+const code = () => `
 	{
-		vec2 mm = vUv * ${SIZE_MM};
+		vec2 mm = vUv * ${sizeMm()};
 		// Turned, so that the lattice of the noise does not look like woven cloth.
 		vec2 turned = mat2( 0.82, 0.57, -0.57, 0.82 ) * mm;
 		vec4 n = texture2D( dirtNoise, turned / ${f(NOISE_MM)} );
@@ -268,10 +282,10 @@ const CODE = `
 		float runs = texture2D( dirtNoise, mm / vec2( 95.0, 1300.0 ) ).r - 0.5;
 		// Lines as thin as a hair, 2 to 3 cm long, along the airflow.
 		float hairs = texture2D( dirtNoise, ( mm + vec2( 30.0 * patches + 0.8 * n.r, 0.0 ) ) / vec2( 120.0, 2600.0 ) + 0.37 ).b;
-		vec4 cells = dirtAt( vUv + ( n.rg - 0.5 ) * 6.0 / ${SIZE_MM} );
+		vec4 cells = dirtAt( vUv + ( n.rg - 0.5 ) * 6.0 / ${sizeMm()} );
 
 		// Fluid and soaking change softly, so one sample is enough.
-		vec4 wet = texture2D( dirtWet, vUv + ( n.rg - 0.5 ) * 8.0 / ${SIZE_MM} );
+		vec4 wet = texture2D( dirtWet, vUv + ( n.rg - 0.5 ) * 8.0 / ${sizeMm()} );
 		// Streaks along the stroke that smeared. Turning the pattern by an angle that changes from place to
 		// place would shear it, so it is drawn in 16 fixed directions and the two nearest ones are mixed: one
 		// with an even number, one with an odd, each of them changing only where it does not show.
@@ -346,9 +360,9 @@ const CODE = `
 	}`;
 
 /** Tilts the normal by the slope of the water, so that the mirrored lights waver in it. */
-const NORMAL = `
+const normal = () => `
 	{
-		vec2 mm = vUv * ${SIZE_MM};
+		vec2 mm = vUv * ${sizeMm()};
 		vec2 mx = dFdx( mm );
 		vec2 my = dFdy( mm );
 		vec3 px = dFdx( - vViewPosition );
@@ -362,27 +376,46 @@ const NORMAL = `
 /** Shader patch of the dirt; the glass has to be patched before (`patchGlass`). */
 export function patchDirt(shader: Shader): void {
   patch(shader, 'void main() {', `${FUNCTIONS}\nvoid main() {`);
-  patch(shader, '#include <color_fragment>', `#include <color_fragment>\n${CODE}`);
-  patch(shader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${NORMAL}`);
+  patch(shader, '#include <color_fragment>', `#include <color_fragment>\n${code()}`);
+  patch(shader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal()}`);
 }
 
 /** Shows the grid on the glass, in the same draw call. `update` has to run before every frame. */
-export function addDirt(glass: MeshStandardMaterial, grid: DirtGrid): { update(): void } {
-  const { dirt, wet, update } = createDirtTextures(grid);
+export interface DrawnDirt {
+  update(): void;
+  /** The same dirt on the glass of another car, of another shape perhaps; the former glass is left to its owner. */
+  onto(glass: MeshStandardMaterial): void;
+}
+
+export function addDirt(first: MeshStandardMaterial, grid: DirtGrid): DrawnDirt {
+  const { dirt, wet, update, clear } = createDirtTextures(grid);
   const noise = tile(createNoise(), NOISE_SIZE);
   const drops = tile(createDroplets(), DROPS_SIZE);
-  const clean = glass.onBeforeCompile;
-  // Asks three.js for `vUv`, which it otherwise only passes on for its own textures.
-  glass.defines = { ...glass.defines, USE_UV: '' };
-  glass.onBeforeCompile = (shader, renderer) => {
-    clean.call(glass, shader, renderer);
-    shader.uniforms['dirtCells'] = { value: dirt };
-    shader.uniforms['dirtWet'] = { value: wet };
-    shader.uniforms['dirtDrops'] = { value: drops };
-    shader.uniforms['hourDust'] = hour.hourDust;
-    shader.uniforms['dirtNoise'] = { value: noise };
-    patchDirt(shader);
+  const patchOn = (glass: MeshStandardMaterial): void => {
+    const clean = glass.onBeforeCompile;
+    // Asks three.js for `vUv`, which it otherwise only passes on for its own textures.
+    glass.defines = { ...glass.defines, USE_UV: '' };
+    glass.onBeforeCompile = (shader, renderer) => {
+      clean.call(glass, shader, renderer);
+      shader.uniforms['dirtCells'] = { value: dirt };
+      shader.uniforms['dirtWet'] = { value: wet };
+      shader.uniforms['dirtDrops'] = { value: drops };
+      shader.uniforms['hourDust'] = hour.hourDust;
+      shader.uniforms['dirtNoise'] = { value: noise };
+      patchDirt(shader);
+    };
+    // Three.js tells programs apart by the text of this function, which is the same for every glass.
+    const key = `dirt ${sizeMm()}`;
+    glass.customProgramCacheKey = () => key;
+    glass.needsUpdate = true;
   };
-  glass.needsUpdate = true;
-  return { update };
+  patchOn(first);
+  return {
+    update,
+    onto(glass) {
+      clear();
+      patchOn(glass);
+      update();
+    },
+  };
 }

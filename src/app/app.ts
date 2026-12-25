@@ -2,6 +2,8 @@
  * The screens around the round: menu, instructions, pause and the way to and from the results. It tells the
  * scene and the sound what to do; which screen follows which is in flow.ts.
  */
+import { CLASS_NAMES, isClass, OFFERED } from '../cars/list.ts';
+import type { ClassId } from '../cars/shape.ts';
 import type { Level } from '../dirt/levels.ts';
 import { clockText, courseOf, dueStop, finished, raceResult, recordStop, startRace, STOP_COUNT, stopName, windscreen } from '../race/course.ts';
 import { registerServiceWorker } from '../pwa/register.ts';
@@ -11,7 +13,7 @@ import { score } from '../score/score.ts';
 import { DUSK } from '../scene/time-of-day.ts';
 import { createStorage, improve } from '../storage.ts';
 import type { Saved } from '../storage.ts';
-import { BUILT, isTrack } from '../track/list.ts';
+import { BUILT, isTrack, trackInfo } from '../track/list.ts';
 import type { TrackId } from '../track/list.ts';
 import { createHowto } from '../ui/howto.ts';
 import type { Input } from '../ui/howto.ts';
@@ -27,6 +29,8 @@ interface Game {
   setTime(hours: number): void;
   /** Builds the scenery of a track in place of the one there. Not yet there in a scene with Me Lons alone. */
   setTrack?(id: TrackId): void;
+  /** Builds the car of a class in place of the one there. */
+  setClass?(id: ClassId): void;
   /** What the finished stop came to, and null before that. */
   readonly record: Readonly<RoundRecord> | null;
   readonly seed: number;
@@ -48,6 +52,8 @@ export interface AppOptions {
   afterPaint?: (run: () => void) => void;
   /** The tracks offered; replaced in tests. */
   tracks?: readonly TrackId[];
+  /** The classes offered; replaced in tests. */
+  classes?: readonly ClassId[];
 }
 
 /** The parameters that make a round another one than everybody else's. `hard` is for tests only. */
@@ -58,7 +64,6 @@ export function createApp(options: AppOptions) {
   const query = new URLSearchParams(options.search);
   // A round the address has changed sets no best.
   const counts = !CHANGING.some((name) => query.has(name));
-  const level: Level = query.has('hard') ? 'hard' : 'normal';
   const storage = createStorage();
   const saved: Saved = storage.load();
   // Before the first gesture, so that a silent game makes no sound at all.
@@ -68,6 +73,13 @@ export function createApp(options: AppOptions) {
   const asked = query.get('track');
   if (isTrack(asked, tracks)) saved.track = asked;
   if (!tracks.includes(saved.track)) saved.track = 'lons';
+  const classes = options.classes ?? OFFERED;
+  // `?class=` likewise.
+  const wanted = query.get('class');
+  if (isClass(wanted, classes)) saved.car = wanted;
+  if (!classes.includes(saved.car)) saved.car = 'lmp2';
+  /** Hard is the LMP2's alone. */
+  const level = (): Level => (query.has('hard') && saved.car === 'lmp2' ? 'hard' : 'normal');
   let flow = startFlow(saved.seen);
   let game: Game;
   let load: (() => void) | null = null;
@@ -92,48 +104,76 @@ export function createApp(options: AppOptions) {
   };
   const help = () => send('help');
   const afterPaint = options.afterPaint ?? ((run: () => void) => requestAnimationFrame(() => setTimeout(run)));
-  /** A track chosen whose scenery is still to be built. */
-  let unbuilt: TrackId | null = null;
-  /** The track the scene shows. It comes with Me Lons. */
+  /** A track or a class is chosen whose scenery or car is still to be built. */
+  let unbuilt = false;
+  /** The track and class the scene shows. It comes with the LMP2 at Me Lons. */
   let there: TrackId = 'lons';
+  let driven: ClassId = 'lmp2';
   const build = () => {
-    const id = unbuilt;
-    unbuilt = null;
-    if (id === null || id === there) return;
-    try {
-      game.setTrack?.(id);
-      there = id;
-    } catch (error) {
-      // A build that fails must not stop the game, now or at every start: stay where the scene is.
-      console.error(error);
-      saved.track = there;
+    if (!unbuilt) return;
+    unbuilt = false;
+    let failed = false;
+    // A build that fails must not stop the game, now or at every start: stay with what the scene has.
+    const attempt = (run: () => void, back: () => void) => {
+      try {
+        run();
+      } catch (error) {
+        console.error(error);
+        back();
+        failed = true;
+      }
+    };
+    if (saved.track !== there) {
+      attempt(() => {
+        game.setTrack?.(saved.track);
+        there = saved.track;
+      }, () => (saved.track = there));
+    }
+    if (saved.car !== driven) {
+      attempt(() => {
+        game.setClass?.(saved.car);
+        driven = saved.car;
+      }, () => (saved.car = driven));
+    }
+    if (failed) {
       storage.save(saved);
       if (flow.screen === 'menu') menu.show(saved);
     }
   };
   /** The menu names it at once; building takes a moment, after that has been painted. */
+  const chosen = () => {
+    storage.save(saved);
+    unbuilt = true;
+    afterPaint(build);
+    show();
+  };
   const choose = (id: TrackId) => {
     if (id === saved.track) return;
     saved.track = id;
-    storage.save(saved);
-    unbuilt = id;
-    afterPaint(build);
-    show();
+    chosen();
+  };
+  const chooseClass = (id: ClassId) => {
+    if (id === saved.car) return;
+    saved.car = id;
+    chosen();
   };
   const newRace = () => {
     build();
     saved.race = startRace(options.seed(), counts, saved.track);
+    saved.raceCar = saved.car;
     storage.save(saved);
     send('race');
   };
-  /** A race goes on at its track, which the menu shows from then on. */
+  /** A race goes on at its track and in its class, which the menu shows from then on. */
   const race = () => {
     if (!saved.race) return newRace();
     const { track } = saved.race;
+    const car = saved.raceCar;
     choose(track);
+    if (classes.includes(car)) chooseClass(car);
     build();
-    // Not to be had: the race waits, rather than go on elsewhere.
-    if (saved.track === track) send('race');
+    // Not to be had: the race waits, rather than go on elsewhere or in another car.
+    if (saved.track === track && saved.car === car) send('race');
   };
   const menu = createMenu(overlay, {
     quick: () => send('quick'),
@@ -143,7 +183,8 @@ export function createApp(options: AppOptions) {
     help,
     update: () => load?.(),
     track: choose,
-  }, tracks);
+    car: chooseClass,
+  }, tracks, classes);
   const pause = createPause(overlay, {
     pause: () => send('pause'),
     resume: () => send('resume'),
@@ -195,8 +236,8 @@ export function createApp(options: AppOptions) {
     if (next.effect === 'begin' || next.effect === 'same' || next.effect === 'stop') build();
     if (next.effect === 'begin') {
       game.setTime(DUSK);
-      game.begin(options.seed(), level);
-    } else if (next.effect === 'same') game.begin(game.seed, level);
+      game.begin(options.seed(), level());
+    } else if (next.effect === 'same') game.begin(game.seed, level());
     else if (next.effect === 'stop') {
       stop = dueStop(saved.race!);
       game.setTime(courseOf(saved.race!.track).stops[stop]!.time);
@@ -206,7 +247,7 @@ export function createApp(options: AppOptions) {
         storage.save(saved);
       }
       due = true;
-      game.begin(windscreen(saved.race!, stop), level);
+      game.begin(windscreen(saved.race!, stop), level());
     } else if (next.effect === 'clear') game.idle();
     else if (next.effect === 'idle') {
       due = false;
@@ -247,8 +288,10 @@ export function createApp(options: AppOptions) {
     due = false;
     const race = recordStop(saved.race!, stop, score(record).total);
     if (finished(race)) {
-      const best = race.counts && counts && improve(saved, race.track, 'race', raceResult(race.points));
-      done = { points: race.points, best, track: race.track, named: tracks.length > 1 };
+      const best = race.counts && counts && improve(saved, race.track, 'race', raceResult(race.points), saved.raceCar);
+      // Where and in what it was driven, as far as there was a choice.
+      const named = [tracks.length > 1 ? trackInfo(race.track).name : '', classes.length > 1 ? CLASS_NAMES[saved.raceCar] : ''].filter(Boolean).join(' \u00b7 ');
+      done = { points: race.points, best, track: race.track, named };
       owed = true;
       delete saved.race;
     } else saved.race = race;
@@ -263,7 +306,7 @@ export function createApp(options: AppOptions) {
   return {
     /** For the results: keeps a new best of Quick Stop, and says so. A race has its best only at its end. */
     best(points: number): boolean {
-      if (flow.mode === 'race' || !counts || !improve(saved, saved.track, level, points)) return false;
+      if (flow.mode === 'race' || !counts || !improve(saved, saved.track, level(), points, saved.car)) return false;
       storage.save(saved);
       return true;
     },
@@ -276,7 +319,7 @@ export function createApp(options: AppOptions) {
     },
     attach(scene: Game): void {
       game = scene;
-      unbuilt = saved.track;
+      unbuilt = true;
       build();
       show();
       focus();

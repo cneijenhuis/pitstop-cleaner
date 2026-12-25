@@ -1,6 +1,5 @@
 /* The result of a race: the average, large, and the five stops with their hour and points. */
 import { clockText, courseOf, raceName, raceResult, STOP_COUNT } from '../race/course.ts';
-import { trackInfo } from '../track/list.ts';
 import type { TrackId } from '../track/list.ts';
 import { button, element } from './press.ts';
 import { SIGNS } from './signs.ts';
@@ -31,11 +30,11 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
   const again = button('primary', row, 'New race', () => actions.again());
 
   return {
-    /** The five stops' points on a track, which is `named` where there is more than one; null takes the screen away. */
-    show(result: { points: readonly number[]; best: boolean; track: TrackId; named: boolean } | null): void {
+    /** The five stops' points on a track, `named` with track and class where there is a choice; null takes the screen away. */
+    show(result: { points: readonly number[]; best: boolean; track: TrackId; named: string } | null): void {
       screen.hidden = !result;
       if (!result) return;
-      heading.textContent = result.named ? `${raceName(result.track)} \u00b7 ${trackInfo(result.track).name}` : raceName(result.track);
+      heading.textContent = [raceName(result.track), result.named].filter(Boolean).join(' \u00b7 ');
       average.textContent = String(raceResult(result.points));
       fresh.hidden = !result.best;
       courseOf(result.track).stops.forEach((stop, i) => {

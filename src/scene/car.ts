@@ -18,7 +18,9 @@ import type { Field } from './cut.ts';
 import { creasedNormals } from './normals.ts';
 import { aimReflections, createGlassMaterial } from './glass.ts';
 import { box, colored, limb, prism, ribbon } from './geo.ts';
-import { HOOD_Z, NOSE_Z, TIP_STATIONS, hoodSection } from './hood.ts';
+import { onShape } from '../cars/current.ts';
+import { HOOD_Z, NOSE_Z, TIP_STATIONS } from '../cars/lmp2.ts';
+import { hoodSection } from './hood.ts';
 import { archBottom, cutBelow, loft, resample, resampleParts, roundedPath, samples, sectionProfile, sectionTrack, track } from './loft.ts';
 import type { LoftStation, P2, Section } from './loft.ts';
 import { PANELS, createLiveryTexture, createRoughnessTexture, panelUv, swatchUv } from './textures.ts';
@@ -44,9 +46,13 @@ import {
 
 const LAMP_BOOST = 2.4;
 
-/** Where the fuel nozzle meets the car: its left flank behind the door, and the outward direction there. */
-export const FUEL_PORT: [number, number, number] = [GARAGE * 0.337, 0.78, 0.3];
-const FUEL_PORT_NORMAL: [number, number, number] = [GARAGE * 0.86, 0.49, 0.13];
+/** Where the fuel nozzle meets the car: the flank towards the garages, and the outward direction there. */
+export const FUEL_PORT: [number, number, number] = [0, 0, 0];
+const FUEL_PORT_NORMAL: [number, number, number] = [0, 0, 0];
+onShape(({ port: { at, normal } }) => {
+  FUEL_PORT.splice(0, 3, GARAGE * at.x, at.y, at.z);
+  FUEL_PORT_NORMAL.splice(0, 3, GARAGE * normal.x, normal.y, normal.z);
+});
 
 const CARBON = 0x15181a;
 const TEAL_DARK = 0x0a4a52;

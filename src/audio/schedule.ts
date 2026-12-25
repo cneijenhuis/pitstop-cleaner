@@ -2,6 +2,7 @@
  * What happens around the pit box and when: single events in the background and groups of cars on the main
  * straight, handed out one after the other by a seeded generator. Times in seconds from the start. Pure.
  */
+import type { ClassId } from '../cars/shape.ts';
 import { mulberry32 } from '../dirt/random.ts';
 
 export type EventKind = 'gun' | 'clank' | 'putdown' | 'cheer';
@@ -22,8 +23,10 @@ export type EngineKind = 'v6' | 'flat6' | 'v8' | 'v6rough';
 export interface PassingCar {
   /** When it is level with the box. */
   at: number;
+  /** Its class: all of them share the road, whatever is played. */
+  cls: ClassId;
   kind: EngineKind;
-  /** Metres per second, 60 to 80. */
+  /** Metres per second, 60 to 80: the faster the class, the faster. */
   speed: number;
   /** Its revs against the usual of its engine. */
   tune: number;
@@ -41,6 +44,10 @@ export const CAR_GAP = { least: 0.6, most: 1.5 };
 export const GROUP_MOST = 5;
 
 const KINDS: readonly EngineKind[] = ['v6', 'flat6', 'v8', 'v6rough'];
+/** The turbo V6s are Hypercars and the flat six is a GT3; a V8 is an LMP2 or, as often, a GT3. */
+const CLASS_OF: Record<EngineKind, ClassId> = { v6: 'hypercar', v6rough: 'hypercar', flat6: 'gt3', v8: 'lmp2' };
+/** The least metres per second of each class; up to 4 more. */
+export const CLASS_SPEED: Record<ClassId, number> = { gt3: 60, lmp2: 68, hypercar: 74 };
 const GARAGE: readonly EventKind[] = ['gun', 'clank', 'putdown', 'gun', 'clank'];
 
 /** The events of the background in order of time. */
@@ -70,16 +77,18 @@ export function trafficSchedule(seed: number): () => PassingCar[] {
     // The first one soon: the player should not wait for it.
     let at = last === null ? between(3, 5) : last + between(GROUP_GAP.least, GROUP_GAP.most);
     const size = random() < 0.45 ? 1 : 2 + Math.floor(random() * (GROUP_MOST - 1));
-    const speed = between(60, 76);
     return Array.from({ length: size }, (_, i) => {
       if (i) at += between(CAR_GAP.least, CAR_GAP.most);
       last = at;
       // Never the same engine twice running: cars close together are told apart.
       kind = (kind + 1 + Math.floor(random() * (KINDS.length - 1))) % KINDS.length;
+      const motor = KINDS[kind]!;
+      const cls = motor === 'v8' && random() < 0.5 ? 'gt3' : CLASS_OF[motor];
       return {
         at,
-        kind: KINDS[kind]!,
-        speed: speed + between(0, 4),
+        cls,
+        kind: motor,
+        speed: CLASS_SPEED[cls] + between(0, 4),
         tune: between(0.93, 1.07),
         strength: between(0.75, 1),
         shift: random() < 0.4 ? between(-1.4, -0.6) : null,

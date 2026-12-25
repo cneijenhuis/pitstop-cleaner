@@ -3,6 +3,9 @@
  * towards the garages, the car points along -z); they are data, checked against the real scene in angles.test.ts.
  * Pure.
  */
+import { onShape } from '../cars/current.ts';
+import { fitOf, wider } from '../cars/fit.ts';
+import { LMP2 } from '../cars/lmp2.ts';
 import { STEP } from '../engine/loop.ts';
 import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
@@ -53,7 +56,7 @@ const ON_WAY: readonly ShotKind[] = ['jump', 'hopOff'];
 const ALL: readonly ShotKind[] = ['stumble', 'jump', 'clean', 'wait', 'overrun', 'hopOff'];
 const AT_WHEELS: readonly ShotKind[] = ['tyres'];
 
-export const CAMERAS: readonly Camera[] = [
+const PLANNED: readonly Camera[] = [
   // The car.
   { id: 'low', subject: 'car', kinds: ['arrival'], from: [-4.2, 0.8, -4.6], to: [-4, 0.85, -4.3], look: 'car', frame: [5, 2.6] },
   { id: 'long', subject: 'car', kinds: ['arrival', 'departure'], from: [1.2, 1.5, -19], to: [1.2, 1.55, -18], look: 'car', frame: [3.6, 2.6] },
@@ -82,6 +85,27 @@ export const CAMERAS: readonly Camera[] = [
   { id: 'hand-front', subject: 'crew', pair: 0, kinds: ['signal'], from: [2.2, 2.3, 0.7], to: [2, 2.3, 0.6], look: 'hand', frame: [1.5, 1.8] },
   { id: 'hand-rear', subject: 'crew', pair: 1, kinds: ['signal'], from: [2.2, 1.85, -0.7], to: [2, 1.9, -0.6], look: 'hand', frame: [1.5, 1.8] },
 ];
+
+/** The cameras as they stand for the car there is: planned round the LMP2, and moved as the car differs from it. */
+export const CAMERAS: readonly Camera[] = PLANNED.map((camera) => ({ ...camera }));
+onShape((shape) => {
+  const { wide, long } = fitOf(shape);
+  const eye = shape.eye;
+  CAMERAS.forEach((camera, i) => {
+    const planned = PLANNED[i]!;
+    const moved = ([x, y, z]: V3): V3 => {
+      // Inside the car it keeps its place by the driver's eye.
+      if (planned.inside) return [x + (eye.x - LMP2.eye.x), y + (eye.y - LMP2.eye.y), z + (eye.z - LMP2.eye.z)];
+      // A pair's gun mechanic: its place is given from him.
+      if (planned.look === 'hand') return [x, y, z];
+      // Those on the cleaner stay where they are: he moves by a few centimetres, and the crew who raise their hands there
+      // not at all. A pair is by an end of the car.
+      if (planned.pair !== undefined) return [wider(x, wide), y, z + (planned.pair === 0 ? -long : long)];
+      return [x, y, z];
+    };
+    Object.assign(camera, { from: moved(planned.from), to: moved(planned.to) });
+  });
+});
 
 /** The camera's place, what it looks at, and its vertical field of view (degrees). */
 export interface View {

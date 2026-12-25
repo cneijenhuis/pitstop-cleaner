@@ -101,7 +101,7 @@ export class CameraController {
   private prev: Pose;
   private curr: Pose;
 
-  private readonly glass: Glass;
+  private glass: Glass;
 
   constructor(glass: Glass) {
     this.glass = glass;
@@ -128,6 +128,14 @@ export class CameraController {
     this.leaving = this.taken = false;
     this.clock = this.settled = this.board = this.prevBoard = 0;
     this.curr = this.prev = this.compute();
+  }
+
+  /** The glass of another car: for the hood views from now on. To be called between stops. */
+  frame(glass: Glass): void {
+    this.glass = glass;
+    this.hood = hoodPoseFor(glass, this.aspect);
+    this.standing = standingPose(this.aspect);
+    this.reset();
   }
 
   setAspect(aspect: number): void {

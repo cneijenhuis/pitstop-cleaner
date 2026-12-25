@@ -27,9 +27,12 @@ export function revs(car: PassingCar, t: number): number {
   return car.tune * (climb + (t < car.shift ? 0.06 : -0.07 * ramp(1 - (t - car.shift) / 1.5)));
 }
 
+/** How short the crest of a car is against that of one at 70 m/s: a fast one is by sooner, more so than by speed alone. */
+export const quickness = (speed: number) => (speed / 70) ** 2;
+
 /** Loudness, 0 to 1: a sharp crest at the pass on a longer swell; silent at both ends. */
-export function loudness(t: number): number {
-  const near = 0.76 * bell(t, 0.33) ** 1.3;
+export function loudness(t: number, quick = 1): number {
+  const near = 0.76 * bell(t, 0.33 / quick) ** 1.3;
   const far = 0.24 * Math.exp(-Math.abs(t) / (t < 0 ? 1.5 : 1.8));
   return (near + far) * ramp((t + LEAD) / 0.6) * ramp((TAIL - t) / 1);
 }
@@ -37,7 +40,7 @@ export function loudness(t: number): number {
 /** Cutoff (Hz) of what the air lets through: it opens as the car comes near. */
 export const brightness = (t: number) => 1000 + 5000 * bell(t, 0.6);
 /** Tyres and wind, heard close by only. */
-export const rush = (t: number) => bell(t, 0.28) * ramp((t + LEAD) / 0.6) * ramp((TAIL - t) / 1);
+export const rush = (t: number, quick = 1) => bell(t, 0.28 / quick) * ramp((t + LEAD) / 0.6) * ramp((TAIL - t) / 1);
 
 /** For the stereo: 1 far up the straight, -1 far down it (see `straightPan`), and how level it is. */
 export function place(speed: number, t: number): { along: number; abeam: number } {

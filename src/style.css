@@ -571,6 +571,35 @@ body {
   height: 100%;
 }
 
+/* The choice of class: the names side by side under the track, the chosen one filled. */
+.class-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 26px;
+}
+
+#overlay .screen .class-bar button {
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 15px;
+}
+
+#overlay .screen .class-bar button[aria-pressed='true'] {
+  background: #ffd23f;
+  color: #101418;
+}
+
+/* The smallest phones upright: close up, so that all of it fits. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .menu .panel {
+    gap: 6px;
+    padding: 10px 12px;
+  }
+}
+
 /* The two ways to play: name and what it is on the left, the best of it on the right. */
 #overlay .menu .mode {
   display: flex;
@@ -823,5 +852,14 @@ body {
   #overlay .menu .new-race,
   #overlay .menu .update {
     min-height: 44px;
+  }
+
+  /* No room in the panel for it as well: a new version is offered in the corner under the name. */
+  #overlay .menu .update {
+    position: absolute;
+    left: calc(env(safe-area-inset-left) + 2vw);
+    bottom: calc(var(--below) + 12px);
+    padding: 0 18px;
+    background: rgba(10, 14, 18, 0.88);
   }
 }

@@ -2,6 +2,8 @@ import type { Vec3 } from './math.ts';
 import type { Pose } from './pose.ts';
 import { clamp, lerp, smoothstep } from './math.ts';
 import { GARAGE } from '../sides.ts';
+import { onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 
 /*
  * The way onto the hood and back: two steps between the standing place and the front corner of the car, and a low hop
@@ -19,8 +21,13 @@ export const JUMP_WAIT = 0.6;
 const SLOW: Readonly<Record<JumpTo, readonly [number, number]>> = { hood: [0.05, 0.33], standing: [0, 0.22] };
 
 /** Where the eyes are when the feet leave the ground, and the point the hop is bent towards: outside the board that is held before the nose. */
-const TAKE_OFF = { x: GARAGE * 1.22, y: 1.6, z: -2.62 };
-const BEND = { x: GARAGE * 0.78, z: -1.85 };
+const TAKE_OFF = { x: 0, y: 1.6, z: 0 };
+const BEND = { x: 0, z: 0 };
+onShape((shape) => {
+  const { wide, long } = fitOf(shape);
+  Object.assign(TAKE_OFF, { x: GARAGE * (1.22 + wide), z: -2.62 - long });
+  Object.assign(BEND, { x: GARAGE * (0.78 + wide), z: -1.85 - long });
+});
 /** Share of the length of the way that is walked, and of its time spent on getting going and on stopping. */
 const WALKED = 0.42;
 const RAMP = 0.16;

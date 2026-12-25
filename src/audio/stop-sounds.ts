@@ -4,6 +4,8 @@
  * when the moment jumps (a new round, a stall, sound that slept) everything is dropped and taken up afresh.
  */
 import { STAND_POSITION } from '../camera/pose.ts';
+import { carShape } from '../cars/current.ts';
+import type { Engine } from '../cars/shape.ts';
 import { SLIP, SLIP_BLOWS, blowForce, lastPat, stopPlan } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
@@ -35,6 +37,17 @@ const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, start
 /** Gain of the own engine at level 1, and of its tyres. */
 const ENGINE = 0.65;
 const TYRES = 0.2;
+/** Gain of the electric motor at level 1: soft. Its second tone, so much higher, and so much weaker. */
+const WHINE = 0.16;
+const OVERTONE = 1.5;
+const OVER_LEVEL = 0.35;
+
+/** The electric motor: two pure tones. */
+interface Whine {
+  tones: OscillatorNode[];
+  level: GainNode;
+  pan: AudioParam | null;
+}
 
 interface Running {
   cue: LastingCue;
@@ -55,6 +68,8 @@ export class StopSounds {
   private cues = crewCues(this.plan);
   private stop = 30;
   private seed = 0;
+  /** The car the cues were laid out around. */
+  private shape = carShape();
   private phase: RoundPhase | null = null;
   private t = 0;
   /** The last pat on the car that was due. */
@@ -64,10 +79,19 @@ export class StopSounds {
   private ear: Ear = STAND_POSITION;
   private readonly heard = { x: 0, z: 0 };
   private motor: MotorVoice | null = null;
-  private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, x: 0, z: 0 };
+  private whine: Whine | null = null;
+  private readonly car: OwnEngine = { rpm: 0, level: 0, bright: 0, rush: 0, whine: 0, whineHz: 0, x: 0, z: 0 };
   private readonly sent = { rpm: 0, level: -1, bright: 0, rush: -1, pan: 2 };
+  private readonly humming = { level: -1, hz: 0, pan: 2 };
 
-  constructor(private readonly ctx: BaseAudioContext, private readonly parts: MotorParts, private readonly out: AudioNode, kept?: Kept) {
+  /** `engine`: of the car there is; asked whenever needed, as the class may be changed between stops. */
+  constructor(
+    private readonly ctx: BaseAudioContext,
+    private readonly parts: MotorParts,
+    private readonly out: AudioNode,
+    kept?: Kept,
+    private readonly engine: () => Readonly<Engine> = () => carShape().engine,
+  ) {
     const rate = ctx.sampleRate;
     const make = (name: string, sample: (rate: number) => Float32Array<ArrayBuffer>) => keep(kept, ctx, name, () => sample(rate));
     this.shots = {
@@ -83,7 +107,7 @@ export class StopSounds {
 
   /** Lasting sounds and engine under way: none once the box is quiet. */
   get count(): number {
-    return this.running.length + (this.motor ? 1 : 0);
+    return this.running.length + (this.motor ? 1 : 0) + (this.whine ? 1 : 0);
   }
 
   /** Drop everything now; the next moment takes it up again. */
@@ -102,6 +126,8 @@ export class StopSounds {
     this.motor?.level.setTargetAtTime(0, now, 0.01);
     this.motor?.stop(now + 0.08);
     this.motor = null;
+    this.whine?.level.gain.cancelScheduledValues(0);
+    this.still(now, 0.01);
     this.phase = null;
   }
 
@@ -120,7 +146,8 @@ export class StopSounds {
       for (const r of this.running) r.pan?.setTargetAtTime(this.side(r.cue.place, yaw, ear), now, 0.05);
     }
     this.ear = ear;
-    if (stop !== this.stop || seed !== this.seed) {
+    if (stop !== this.stop || seed !== this.seed || carShape() !== this.shape) {
+      this.shape = carShape();
       this.stop = stop;
       this.seed = seed;
       this.plan = stopPlan(stop, seed);
@@ -142,7 +169,9 @@ export class StopSounds {
     this.t = t;
 
     if (phase === 'stopped') {
-      for (const cue of this.cues.shots) if (cue.at > after && cue.at <= t && t - cue.at <= LATE) this.shot(cue, now, yaw, ear);
+      // An electric car has no starter to be heard.
+      const silent = this.engine().electric ? 'starter' : null;
+      for (const cue of this.cues.shots) if (cue.sound !== silent && cue.at > after && cue.at <= t && t - cue.at <= LATE) this.shot(cue, now, yaw, ear);
       const pat = lastPat(moment);
       if (pat !== null && pat !== this.pat && t - pat <= LATE) this.shot(PAT_CUE, now, yaw, ear);
       this.pat = pat;
@@ -232,9 +261,13 @@ export class StopSounds {
 
   /** The engine follows the moment; it is made when it fires and taken away once it is off. */
   private drive(now: number, moment: RoundMoment, yaw: number): void {
-    const car = ownEngine(moment, this.plan, this.car);
+    const { motor: kind, electric } = this.engine();
+    const car = ownEngine(moment, this.plan, this.car, electric);
+    const pan = panAt(car.x - this.ear.x, car.z - this.ear.z, yaw, 1.5);
+    this.hum(now, car, pan);
     const sent = this.sent;
-    if (car.level <= 0) {
+    // Without its engine an electric car still has tyres.
+    if (car.level <= 0 && !(electric && car.rush > 0)) {
       if (this.motor) {
         this.motor.level.setTargetAtTime(0, now, 0.03);
         this.motor.stop(now + 0.2);
@@ -242,18 +275,59 @@ export class StopSounds {
       }
       return;
     }
+    const motor = MOTORS[kind];
     if (!this.motor) {
-      this.motor = motorVoice(this.ctx, this.parts, MOTORS.v8, this.out, now, 7);
+      this.motor = motorVoice(this.ctx, this.parts, motor, this.out, now, 7);
       sent.rpm = sent.bright = 0;
       sent.level = sent.rush = -1;
       sent.pan = 2;
     }
     const m = this.motor;
-    if (Math.abs(car.rpm - sent.rpm) > 15) m.pitch.setTargetAtTime(cycleHz((sent.rpm = car.rpm)), now, 0.03);
+    // The revs are those of the deep V8; another engine turns as much faster as it does at speed.
+    if (Math.abs(car.rpm - sent.rpm) > 15) m.pitch.setTargetAtTime(cycleHz((sent.rpm = car.rpm) * (motor.rpm / MOTORS.v8.rpm)), now, 0.03);
     if (Math.abs(car.level - sent.level) > 0.01) m.level.setTargetAtTime(ENGINE * (sent.level = car.level), now, 0.02);
     if (Math.abs(car.bright - sent.bright) > 40) m.bright.setTargetAtTime((sent.bright = car.bright), now, 0.05);
     if (Math.abs(car.rush - sent.rush) > 0.02) m.rush.setTargetAtTime(TYRES * (sent.rush = car.rush), now, 0.05);
-    const pan = panAt(car.x - this.ear.x, car.z - this.ear.z, yaw, 1.5);
     if (Math.abs(pan - sent.pan) > 0.03) m.pan?.setTargetAtTime((sent.pan = pan), now, 0.05);
+  }
+
+  private hum(now: number, car: OwnEngine, pan: number): void {
+    if (car.whine <= 0) return this.still(now, 0.05);
+    const sent = this.humming;
+    if (!this.whine) {
+      const to = panner(this.ctx, pan, this.out);
+      const level = gain(this.ctx, 0, to.input);
+      const over = gain(this.ctx, OVER_LEVEL, level);
+      const tones = [level, over].map((into) => {
+        const tone = this.ctx.createOscillator();
+        tone.connect(into);
+        return tone;
+      });
+      tones[0]!.frequency.value = car.whineHz;
+      tones[1]!.frequency.value = car.whineHz * OVERTONE;
+      for (const tone of tones) tone.start(now);
+      release(tones[1]!, over);
+      release(tones[0]!, level, to.input);
+      this.whine = { tones, level, pan: to.pan };
+      sent.level = -1;
+      sent.hz = car.whineHz;
+      sent.pan = pan;
+    }
+    const w = this.whine;
+    if (Math.abs(car.whine - sent.level) > 0.01) w.level.gain.setTargetAtTime(WHINE * (sent.level = car.whine), now, 0.03);
+    if (Math.abs(car.whineHz - sent.hz) > 5) {
+      sent.hz = car.whineHz;
+      w.tones[0]!.frequency.setTargetAtTime(sent.hz, now, 0.03);
+      w.tones[1]!.frequency.setTargetAtTime(sent.hz * OVERTONE, now, 0.03);
+    }
+    if (Math.abs(pan - sent.pan) > 0.03) w.pan?.setTargetAtTime((sent.pan = pan), now, 0.05);
+  }
+
+  /** Lets the electric motor die away. */
+  private still(now: number, over: number): void {
+    if (!this.whine) return;
+    this.whine.level.gain.setTargetAtTime(0, now, over);
+    for (const tone of this.whine.tones) tone.stop(now + over * 8);
+    this.whine = null;
   }
 }

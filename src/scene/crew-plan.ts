@@ -1,3 +1,7 @@
+import { onShape } from '../cars/current.ts';
+import { fitOf, wider } from '../cars/fit.ts';
+import { LMP2 } from '../cars/lmp2.ts';
+import type { Fit } from '../cars/fit.ts';
 import type { Span, StopPlan } from '../round/stop-plan.ts';
 import { CHANNELS, CLOSED, CURL, FLARE, GRASP, HAND, HIP, LEAN, LOOK, SIDE, SPREAD, STEP, STEP_SIZE, TWIST } from './crew-body.ts';
 import type { Person } from './crew-shape.ts';
@@ -232,15 +236,22 @@ function track(figure: number, first: Partial<Key> & Spot) {
   return { keys, add, go };
 }
 
+/*
+ * How the car there differs from the LMP2, for which the places below were found: so much is each of them further out,
+ * further towards an end or higher (see `cars/fit.ts`). The axles are taken from the car itself.
+ */
+let fit: Fit;
+/** A place beside the car. */
+const out = (x: number) => wider(x, fit.wide);
 /** Distance of somebody at work from the middle of the car. */
-const WORK_X = 1.7;
+let WORK_X: number;
 /** Wheels are this far in front of whoever puts them on the ground or picks them up. */
 export const REACH = 0.7;
 /** Seconds a crew member takes to step up to the car. */
 const STEP_UP = 0.8;
 /** The nose of the car, or its tail, and the middle of the way round it. */
-const END = -2.39;
-const ROUND = END - 0.46;
+let END: number;
+let ROUND: number;
 
 /*
  * The pairs. Both are planned as if they worked at the front of the car: the rear one is the same turned over, back to
@@ -265,25 +276,25 @@ export function places(tyre: number): Places {
   const none = { x: 0, z: 0, yaw: 0 };
   if (tyre < 4) {
     // Rolled towards the middle of the car, out of the way round it; later on laid down with the back to the car.
-    return { stood: { x: side * 1.4, z: z0 + 0.78, yaw: base }, flat: { x: GARAGE * 2.88, z: z0 + (garage ? 0.28 : -0.45), yaw: -facing(GARAGE) } };
+    return { stood: { x: out(side * 1.4), z: z0 + 0.78, yaw: base }, flat: { x: out(GARAGE * 2.88), z: z0 + (garage ? 0.28 : -0.45), yaw: -facing(GARAGE) } };
   }
-  return garage ? { stood: { x: GARAGE * 2.64, z: z0 + 0.2, yaw: base }, flat: none } : { stood: none, flat: { x: GARAGE * 2.88, z: z0 - 0.45, yaw: -facing(GARAGE) } };
+  return garage ? { stood: { x: out(GARAGE * 2.64), z: z0 + 0.2, yaw: base }, flat: none } : { stood: none, flat: { x: out(GARAGE * 2.88), z: z0 - 0.45, yaw: -facing(GARAGE) } };
 }
 /** Where one stands to handle a wheel on the ground. */
 const before = ({ x, z, yaw }: Spot, reach = REACH): Spot => ({ x: x - Math.sin(yaw) * reach, z: z - Math.cos(yaw) * reach, yaw });
 
 /** Where the gun mechanics stand with a hand up: clear of the car, the first one where even an upright phone shows him. */
-const RAISED = [{ x: TRACK * 2.1, z: 0.1 }, { x: TRACK * 2.7, z: -1.75 }] as const;
+const RAISED: [{ x: number; z: number }, { x: number; z: number }] = [{ x: 0, z: 0.1 }, { x: 0, z: -1.75 }];
 
 /**
  * The air hoses hang from the booms, far enough beside the car that the front one is at the edge of what the player sees,
  * and lie on the ground close to the car where the gun mechanic has gone round it.
  */
-export const AIR_TOP = { x: GARAGE * 1.4, y: 2.78, z: -0.75 };
+export const AIR_TOP = { x: 0, y: 2.78, z: -0.75 };
 /** On the side of the garages, along the car past the hub; and round to the other side, and past the hub there. */
 export const airWays = (z0: number): readonly [Via, Via] => [
-  [[1.13, END + 0.03], [1.07, z0 - 0.35], [1.06, z0 + 0.1], [1.14, z0 + 0.5]],
-  [[1.13, END + 0.03], [1.05, END - 0.12], [-1.05, END - 0.12], [-1.24, END + 0.08], [-1.16, z0 - 0.4], [-1.06, z0 - 0.1], [-1.06, z0 + 0.1], [-1.14, z0 + 0.5]],
+  [[out(1.13), END + 0.03], [out(1.07), z0 - 0.35], [out(1.06), z0 + 0.1], [out(1.14), z0 + 0.5]],
+  [[out(1.13), END + 0.03], [out(1.05), END - 0.12], [out(-1.05), END - 0.12], [out(-1.24), END + 0.08], [out(-1.16), z0 - 0.4], [out(-1.06), z0 - 0.1], [out(-1.06), z0 + 0.1], [out(-1.14), z0 + 0.5]],
 ];
 
 /** Somebody waits between two moments, and stands as in the beginning at the end: his weight goes from one leg to the other now and then, and his arms with it. */
@@ -305,7 +316,7 @@ export function gunnerKeys(which: 0 | 1, plan: StopPlan): Key[] {
   const pair = plan.pairs[which];
   const figure = GUNNERS[which];
   const z0 = axleZ(pair.first);
-  const { keys, add, go } = track(figure, { x: GARAGE * 1.98, z: z0 - 0.88, yaw: facing(GARAGE) + 0.15, right: 'gun' });
+  const { keys, add, go } = track(figure, { x: out(GARAGE * 1.98), z: z0 - 0.88, yaw: facing(GARAGE) + 0.15, right: 'gun' });
 
   const wheel = (corner: number) => {
     const { side } = CORNERS[corner]!;
@@ -344,7 +355,7 @@ export function gunnerKeys(which: 0 | 1, plan: StopPlan): Key[] {
   wheel(pair.first);
   // Up at once, and round the car with the gun, to the other side.
   add(pair.round.from, { gun: 'side', left: 'pose', pose: 'rest' });
-  go(pair.round.to, { x: TRACK * WORK_X, z: z0 + 0.03, yaw: facing(TRACK), pose: 'kneel', left: 'gun', gun: 'near', gait: 'jog' }, [[1.84, z0 - 0.62], [1.7, END - 0.18], [0.75, ROUND], [-0.7, ROUND], [-1.35, END - 0.3], [-1.62, z0 - 0.6]], false, 0.95);
+  go(pair.round.to, { x: TRACK * WORK_X, z: z0 + 0.03, yaw: facing(TRACK), pose: 'kneel', left: 'gun', gun: 'near', gait: 'jog' }, [[out(1.84), z0 - 0.62], [out(1.7), END - 0.18], [out(0.75), ROUND], [out(-0.7), ROUND], [out(-1.35), END - 0.3], [out(-1.62), z0 - 0.6]], false, 0.95);
   wheel(pair.second);
   // Up from the knee with a hand in the air, the gun in the other one; then back, once the carrier has passed behind him.
   add(pair.hand.from, { gun: 'near' });
@@ -380,14 +391,14 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
     go(w.on.from, { x: side * (WORK_X - 0.1), z: z0, yaw: facing(side), pose: 'mount', at: 'hub', gait: 'haul' }, via, false, long);
     add(w.seated, { at: 'car' });
     add(w.seated + 0.24, { ...none, pose: 'mount' });
-    go(w.lifted.from, { ...before(places(corner).stood, 0.66), pose: 'low', ...both, tyre: corner, at: 'stood', gait: 'jog' }, [[side * 2.1, z0 - 0.42], [side * 2.65, z0 - 0.3], [side * 2.85, z0 + 0.25], [side * 2.65, z0 + 0.8]], true, 0.55);
+    go(w.lifted.from, { ...before(places(corner).stood, 0.66), pose: 'low', ...both, tyre: corner, at: 'stood', gait: 'jog' }, [[out(side * 2.1), z0 - 0.42], [out(side * 2.65), z0 - 0.3], [out(side * 2.85), z0 + 0.25], [out(side * 2.65), z0 + 0.8]], true, 0.55);
     add(w.lifted.to, { pose: 'haul', at: 'belly' });
   };
 
   add(garage.on.from - 1.95);
   add(garage.on.from - 1.1, { ...both, pose: 'haul', at: 'belly' });
   // Past the arm of the gun mechanic, who still has a hand on the old one.
-  mount(pair.first, [[GARAGE * 2.35, z0 - 0.3]]);
+  mount(pair.first, [[out(GARAGE * 2.35), z0 - 0.3]]);
   // He turns round with it on the side away from the gun mechanic.
   const old = before(places(pair.first).flat);
   go(garage.laid - 0.4, { ...old, yaw: old.yaw - 0.05, pose: 'haul', gait: 'haul' }, [], true);
@@ -396,11 +407,11 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   const next = places(pair.second + 4).flat;
   const spot = before(next);
   const { pick, back } = pair;
-  go(pick.from, { ...spot, pose: 'low' }, [[GARAGE * 2.32, z0 - 0.08]], true);
+  go(pick.from, { ...spot, pose: 'low' }, [[out(GARAGE * 2.32), z0 - 0.08]], true);
   Object.assign(keys.at(-1)!, both, { tyre: pair.second + 4, at: 'flat' });
   add(pick.to, { pose: 'haul', at: 'belly' });
-  mount(pair.second, [[1.85, z0 - 1.05], [1.55, END - 0.3], [0.7, ROUND], [-0.7, ROUND], [-1.5, END - 0.36], [-1.95, z0 - 0.5]], 0.8);
-  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[TRACK * 2.62, z0 + 0.72], [TRACK * 2.78, z0 + 0.2], [TRACK * 2.6, z0 - 0.35], [-1.5, END - 0.36], [-0.7, ROUND], [0.7, ROUND], [1.5, END - 0.33]], false, 0.8);
+  mount(pair.second, [[out(1.85), z0 - 1.05], [out(1.55), END - 0.3], [out(0.7), ROUND], [out(-0.7), ROUND], [out(-1.5), END - 0.36], [out(-1.95), z0 - 0.5]], 0.8);
+  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[out(TRACK * 2.62), z0 + 0.72], [out(TRACK * 2.78), z0 + 0.2], [out(TRACK * 2.6), z0 - 0.35], [out(-1.5), END - 0.36], [out(-0.7), ROUND], [out(0.7), ROUND], [out(1.5), END - 0.33]], false, 0.8);
   add(lane.laid, { pose: 'low', at: 'flat' });
   add(lane.laid + 0.12, { ...none });
   // And turns round to the car, and waits.
@@ -416,11 +427,11 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
  * The fuel man, beside the door of the car. Written as if the garages were on the left of the car (-x); `crew.ts`
  * turns him over if they are not. What he does once all is done follows from the round.
  */
-export const FUEL_WAIT = { x: -1.86, z: 0.05, yaw: Math.PI / 2 };
-const FUEL_WORK = { x: -1.445, z: 0.06, yaw: Math.PI / 2 + 0.05 };
+export const FUEL_WAIT = { x: 0, z: 0, yaw: Math.PI / 2 };
+const FUEL_WORK = { x: 0, z: 0, yaw: Math.PI / 2 + 0.05 };
 /** Where he pats the car: he stands beside the windscreen, and his palm meets the edge of the roof. */
-export const FUEL_PAT = { x: -1.215, z: -0.36, yaw: Math.PI / 2 };
-export const PAT_POINT = { x: -0.34, y: 0.82, z: -0.58 };
+export const FUEL_PAT = { x: 0, z: 0, yaw: Math.PI / 2 };
+export const PAT_POINT = { x: 0, y: 0, z: 0 };
 
 export function fuelKeys(plan: StopPlan): Key[] {
   const { fuel, done } = plan;
@@ -443,12 +454,12 @@ export function fuelKeys(plan: StopPlan): Key[] {
  * his board, to let them pass. When it goes up, only the round knows; then he steps away, clear of the way out.
  */
 /** Where the car controller holds the board while the car comes in and the player looks after it, and closer to its nose once it stands. */
-const CONTROL_WAIT = { x: TRACK * 0.78, z: -3.68, yaw: TRACK * -0.78 };
-export const CONTROL_STOP = { x: TRACK * 1.17, z: -3.41, yaw: TRACK * -0.78 };
-const MAKES_ROOM = { x: TRACK * 1.3, z: -4.4, yaw: TRACK * -0.78 };
+const CONTROL_WAIT = { x: TRACK * 0.78, z: 0, yaw: TRACK * -0.78 };
+export const CONTROL_STOP = { x: 0, z: 0, yaw: TRACK * -0.78 };
+const MAKES_ROOM = { x: 0, z: 0, yaw: TRACK * -0.78 };
 /** Seconds of the step back, and of the one forward. */
 const AWAY = 0.55;
-export const CONTROL_OUT = { x: TRACK * 2.55, z: -3.9, yaw: TRACK * -0.45 };
+export const CONTROL_OUT = { x: 0, z: 0, yaw: TRACK * -0.45 };
 export function controlKeys({ done, pairs: [{ round, bring, back }] }: StopPlan): Key[] {
   const { keys, add } = track(5, { ...CONTROL_WAIT, left: 'board', right: 'board' });
   add(0.1);
@@ -475,3 +486,27 @@ export const WATCHERS = [
   { x: GARAGE * 4.1, z: -1.1, yaw: GARAGE * -0.6 },
   { x: GARAGE * 4.25, z: -1.95, yaw: GARAGE * -1.15 },
 ] as const;
+
+onShape((shape) => {
+  fit = fitOf(shape);
+  const { long } = fit;
+  /** How much further back the fuel filler is. */
+  const port = shape.port.at.z - LMP2.port.at.z;
+  WORK_X = 1.7 + fit.wide;
+  END = -2.39 - long;
+  ROUND = END - 0.46;
+  // Well clear of any car, and near enough the middle for an upright picture.
+  RAISED[0].x = TRACK * 2.1;
+  RAISED[1].x = TRACK * 2.7;
+  AIR_TOP.x = out(GARAGE * 1.4);
+  Object.assign(FUEL_WAIT, { x: out(-1.86), z: 0.05 });
+  // As far from the filler, and from where he pats, as his arms were found to reach.
+  Object.assign(FUEL_WORK, { x: -1.445 - (shape.port.at.x - LMP2.port.at.x), z: 0.06 + port });
+  Object.assign(PAT_POINT, { x: -shape.pat.x, y: shape.pat.y, z: shape.pat.z });
+  Object.assign(FUEL_PAT, { x: -1.215 - 0.6 * fit.wide, z: -0.36 + (shape.pat.z - LMP2.pat.z) });
+  CONTROL_WAIT.z = -3.68 - long;
+  // Before the nose, which is narrow on any car: they go forward with it, not out, where an upright picture ends.
+  Object.assign(CONTROL_STOP, { x: TRACK * (1.17 - fit.wide - fit.long / 4), z: -3.41 - long });
+  Object.assign(MAKES_ROOM, { x: TRACK * 1.3, z: -4.4 - long });
+  Object.assign(CONTROL_OUT, { x: TRACK * 2.55, z: -3.9 - long });
+});

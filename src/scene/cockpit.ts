@@ -1,5 +1,8 @@
 import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 import type { BufferGeometry, Texture } from 'three';
+import { onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
+import type { Fit } from '../cars/fit.ts';
 import { canopyHeight, canopyProfile, inGlass } from './canopy.ts';
 import { curve, daylight, join, paint, sheet, tube } from './cockpit-mesh.ts';
 import type { Shade } from './cockpit-mesh.ts';
@@ -32,9 +35,19 @@ const GREY = 0x454e54;
 const YELLOW = 0xf0b322;
 const TEAL = 0x139aa0;
 
-const FLOOR = 0.2;
-const FRONT = -1.142;
-const REAR = -0.1;
+/*
+ * Measures for the class there is: what belongs to the glass moves with its foot, what belongs to the driver with
+ * the eyes, what stands at the flanks with the width.
+ */
+let fit: Fit;
+let FLOOR: number, FRONT: number, REAR: number, DASH_REAR: number;
+onShape((shape) => {
+  fit = fitOf(shape);
+  FLOOR = 0.2 + fit.eyeY;
+  FRONT = -1.142 + fit.glassZ;
+  REAR = -0.1 + fit.eyeZ;
+  DASH_REAR = -0.985 + fit.glassZ;
+});
 
 /** Half-profile of the tub's inside: the canopy, moved inwards by its thickness, down to the floor. */
 function insideProfile(z: number): P2[] {
@@ -57,7 +70,7 @@ function tub(): BufferGeometry[] {
   const wall = sheet(samples(FRONT, REAR, 0.115).map(ring), true, true);
   const cap = (z: number, flip: boolean) => {
     const r = ring(z);
-    return sheet([r, r.map((): V3 => [0, 0.45, z])], true, flip);
+    return sheet([r, r.map((): V3 => [0, 0.45 + fit.eyeY, z])], true, flip);
   };
   return [paint(cutHole(wall.toNonIndexed(), inGlass), TUB), paint(cap(REAR, true), TUB), paint(cap(FRONT, false), CARBON)];
 }
@@ -81,11 +94,10 @@ function band(): BufferGeometry[] {
 }
 
 /** Highest point of the dashboard at x: a low shelf with a hump in front of the driver. */
-const dashTop = (x: number) => 0.648 + 0.016 * Math.exp(-(((x - DRIVER_EYE.x) / 0.13) ** 2));
-const DASH_REAR = -0.985;
+const dashTop = (x: number) => 0.648 + fit.glassY + 0.016 * Math.exp(-(((x - DRIVER_EYE.x) / 0.13) ** 2));
 
 function dashboard(): BufferGeometry[] {
-  const xs = Array.from({ length: 21 }, (_, i) => -0.4 + i * 0.04);
+  const xs = Array.from({ length: 21 }, (_, i) => -0.4 + i * 0.04 + fit.wide * ((i - 10) / 10));
   /** The lower edge of the glass curves back towards the sides; the shelf starts just behind it. */
   const front = (x: number) => {
     let z = FRONT;
@@ -100,8 +112,8 @@ function dashboard(): BufferGeometry[] {
     (x: number): V3 => [x, dashTop(x), lip(x) - 0.012],
     (x: number): V3 => [x, dashTop(x) - 0.004, lip(x)],
     (x: number): V3 => [x, dashTop(x) - 0.02, lip(x) + 0.004],
-    (x: number): V3 => [x, 0.5, lip(x) - 0.03],
-    (x: number): V3 => [x, 0.24, lip(x) - 0.06],
+    (x: number): V3 => [x, 0.5 + fit.glassY, lip(x) - 0.03],
+    (x: number): V3 => [x, 0.24 + fit.eyeY, lip(x) - 0.06],
   ].map((f) => xs.map(f));
   const [edge0, edge1] = [rows[3] as V3[], rows[4] as V3[]];
   const lift = (r: V3[], y: number): V3[] => r.map((p) => add(p, [0, y, 0]));
@@ -110,7 +122,7 @@ function dashboard(): BufferGeometry[] {
     // A lighter edge draws the outline of the dashboard.
     paint(sheet([lift(edge0, 0.0015), lift(edge1, 0.0015), lift(rows[5] as V3[], 0).map((p) => add(p, [0, 0, 0.0015]))], false, true), DASH_EDGE),
     // Air vents on the shelf and a small sensor box.
-    ...[0.08, 0.19].map((x) => paint(box(0.075, 0.008, 0.022, x, dashTop(x) - 0.002, -1.045), 0x0d1012)),
+    ...[0.08, 0.19].map((x) => paint(box(0.075, 0.008, 0.022, x, dashTop(x) - 0.002, -1.045 + fit.glassZ), 0x0d1012)),
   ];
 }
 
@@ -148,10 +160,12 @@ function cage(): BufferGeometry[] {
   };
   const hoop = (z: number): V3[] => {
     const h = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9].map((k) => inside(z, k, 1));
-    return [[(h[0] as V3)[0], 0.26, z], ...h, ...h.slice(0, -1).reverse().map(([x, y]): V3 => [-x, y, z]), [-(h[0] as V3)[0], 0.26, z]];
+    const foot = 0.26 + fit.eyeY;
+    return [[(h[0] as V3)[0], foot, z], ...h, ...h.slice(0, -1).reverse().map(([x, y]): V3 => [-x, y, z]), [-(h[0] as V3)[0], foot, z]];
   };
   const bar = (path: V3[], hex = TUBE) => paint(tube(path, r, 6, [0.3, 0.1, 1]), hex);
-  const main = hoop(-0.27);
+  const { wide, high, glassZ, eyeY, eyeZ } = fit;
+  const main = hoop(-0.27 + eyeZ);
   const left = main.at(-3) as V3;
   const right = main[2] as V3;
   /** Along the edge of the glass, from the dashboard up and across under the front edge of the roof. */
@@ -160,7 +174,7 @@ function cage(): BufferGeometry[] {
     return [p.x, p.y, p.z];
   };
   /** Hidden behind the front edge of the roof, clear of the helmet. */
-  const roof = (x: number): V3 => [x, canopyHeight(x, -0.61) - 0.032, -0.61];
+  const roof = (x: number): V3 => [x, canopyHeight(x, -0.61 + eyeZ) - 0.032, -0.61 + eyeZ];
   const pillar = (e: number): V3[] => {
     const up = [0.02, 0.35, 0.7, 0.92].map((t) => edge(e, t));
     // Its foot stands outside the driver's arm.
@@ -169,10 +183,10 @@ function cage(): BufferGeometry[] {
   return [
     bar([...pillar(0.045), ...[0.27, 0.14, 0, -0.14, -0.27].map(roof), ...pillar(0.955).reverse()]),
     bar(main),
-    bar([right, [-0.02, 0.24, -0.25]]),
-    bar([[0.03, 0.9, -0.27], [0.34, 0.24, -0.25]]),
-    bar([left, [left[0], 0.3, -0.62]]),
-    bar([right, [right[0], 0.34, -0.95]]),
+    bar([right, [-0.02, 0.24 + eyeY, -0.25 + eyeZ]]),
+    bar([[0.03, 0.9 + high, -0.27 + eyeZ], [0.34 + wide, 0.24 + eyeY, -0.25 + eyeZ]]),
+    bar([left, [left[0], 0.3 + eyeY, -0.62 + eyeZ]]),
+    bar([right, [right[0], 0.34 + eyeY, -0.95 + glassZ]]),
   ];
 }
 
@@ -196,6 +210,10 @@ function passengerSide(): { parts: BufferGeometry[]; glow: BufferGeometry[] } {
     const k = Math.floor(i / 2) / 2;
     glow.push(colored(box(0.013, 0.008, 0.013, 0.052 + (i % 2) * 0.026, 0.472 + 0.055 * k, -0.846 - 0.08 * k), hex));
   });
+  // All of it is where the driver can reach it, on the other side of them.
+  const { eyeX, eyeY, eyeZ } = fit;
+  // Not moved by nothing: that would still work the normals over.
+  if (eyeX || eyeY || eyeZ) for (const g of [...parts, ...glow]) g.translate(-eyeX, eyeY, eyeZ);
   return { parts, glow };
 }
 

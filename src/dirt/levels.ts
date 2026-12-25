@@ -21,3 +21,9 @@ export const LEVELS: Readonly<Record<Level, Difficulty>> = {
   normal: { bugs: 1, grip: { dust: 1, rubber: 1, bugs: 1 } },
   hard: { bugs: 1.7, grip: { dust: 0.9, rubber: 0.45, bugs: 0.33 } },
 };
+
+/** A level on a car whose own dirt is `car`: more of it and holding more, as both say. */
+export const levelOn = (level: Difficulty, car: Difficulty): Difficulty => ({
+  bugs: level.bugs * car.bugs,
+  grip: { dust: level.grip.dust * car.grip.dust, rubber: level.grip.rubber * car.grip.rubber, bugs: level.grip.bugs * car.grip.bugs },
+});

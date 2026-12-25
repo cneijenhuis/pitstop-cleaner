@@ -3,13 +3,20 @@ import { ARRIVE_TIME, LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
 import { SLIP, SLIP_BLOWS, blowForce, stopPlan, carLift, DROOP, touchdown, PAT_EVERY, PAT_FIRST, PAT_SECOND } from '../round/stop-plan.ts';
 import { limiterCurve, CEILING } from './balance.ts';
-import { crewCues, PAT_CUE } from './crew-cues.ts';
+import { crewCues, PAT_CUE, WHEEL_PLACES } from './crew-cues.ts';
 import { firingHz, FIRING_MOST, MOTORS } from './motors.ts';
 import { motorParts } from './motor-voice.ts';
-import { ownEngine } from './own-car.ts';
+import { FIRE_AT, ownEngine } from './own-car.ts';
 import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
 import { PitSounds } from './pit.ts';
 import { clank, clunk, fuel, gun, knock, putDown, ratchet, starter, thud } from './samples.ts';
+import type { ClassId } from '../cars/shape.ts';
+import { useShape } from '../cars/current.ts';
+import { LMP2 } from '../cars/lmp2.ts';
+import { TEST_SHAPE } from '../cars/test-shape.ts';
+import { HYPERCAR_ENGINE } from '../cars/hypercar-engine.ts';
+import { quickness } from './pass.ts';
+import type { PassingCar } from './schedule.ts';
 import { CAR_GAP, CHEER_GAP, eventSchedule, EVENT_GAP, GROUP_GAP, GROUP_MOST, trafficSchedule } from './schedule.ts';
 import { GUN_LEVEL, LATE, SLIP_LEVEL, StopSounds } from './stop-sounds.ts';
 import { panAt, sidePan, straightPan } from './stereo.ts';
@@ -60,6 +67,21 @@ describe('schedule', () => {
       expect(gap).toBeGreaterThanOrEqual(GROUP_GAP.least - 1e-9);
       expect(gap).toBeLessThanOrEqual(GROUP_GAP.most + 1e-9);
     });
+  });
+
+  it('has each class several times in ten minutes, a Hypercar faster than an LMP2 and that than a GT3', () => {
+    for (const seed of [1, 3, 9]) {
+      const next = trafficSchedule(seed);
+      const cars: PassingCar[] = [];
+      while ((cars.at(-1)?.at ?? 0) < 600) cars.push(...next());
+      const of = (cls: ClassId) => cars.filter((c) => c.at < 600 && c.cls === cls).map((c) => c.speed);
+      for (const cls of ['gt3', 'lmp2', 'hypercar'] as const) expect(of(cls).length, `${cls} of seed ${seed}`).toBeGreaterThanOrEqual(4);
+      expect(Math.max(...of('gt3'))).toBeLessThan(Math.min(...of('lmp2')));
+      expect(Math.max(...of('lmp2'))).toBeLessThan(Math.min(...of('hypercar')));
+    }
+    // The fast one is by sooner.
+    const half = (speed: number) => Array.from({ length: 200 }, (_, i) => loudness(i / 100 - 1, quickness(speed))).filter((v) => v > 0.5).length;
+    expect(half(76)).toBeLessThan(0.75 * half(62));
   });
 
   it('never has more cars in hearing than a group holds', () => {
@@ -164,6 +186,69 @@ describe('own car', () => {
     expect(engine('leaving', LEAVE_TIME).level).toBeLessThan(engine('leaving', 0.5).level);
     expect(engine('over', 2).level).toBe(0);
     expect(engine('ready', 0).level).toBe(0);
+  });
+});
+
+describe('where the crew is heard', () => {
+  it('is where the car of the class has its wheels, fuel port and roof', () => {
+    const places = () => {
+      const { shots, lasting } = crewCues(stopPlan(30));
+      return { wheels: WHEEL_PLACES.map((p) => [p.x, p.z]), fuel: { ...lasting.find((c) => c.sound === 'fuel')!.place }, pat: { ...PAT_CUE.place }, laid: Math.max(...shots.map((c) => c.place.x)) };
+    };
+    const lmp2 = places();
+    expect([lmp2.wheels, lmp2.fuel, lmp2.pat, lmp2.laid]).toEqual([[[-0.85, -1.5], [0.85, -1.5], [-0.85, 1.5], [0.85, 1.5]], { x: 0.9, z: 0.6 }, { x: 0.4, z: -0.5 }, 2.7]);
+    useShape(TEST_SHAPE);
+    const other = places();
+    expect(other.wheels[0]![0]).toBeLessThan(-0.89);
+    expect(other.wheels[0]![1]).toBeCloseTo(-1.5 + TEST_SHAPE.front.z - LMP2.front.z);
+    expect(other.wheels[3]![1]).toBeCloseTo(1.5 + TEST_SHAPE.rear.z - LMP2.rear.z);
+    for (const [now, was] of [[other.fuel.x, lmp2.fuel.x], [other.fuel.z, lmp2.fuel.z], [other.pat.x, lmp2.pat.x], [other.laid, lmp2.laid]]) expect(now).not.toBe(was);
+    useShape(LMP2);
+    expect(places()).toEqual(lmp2);
+  });
+});
+
+describe('own car with an electric motor', () => {
+  const plan = stopPlan(30);
+  const engine = (phase: RoundPhase, t: number) => ({ ...ownEngine(moment(phase, t), plan, undefined, true) });
+
+  it('hums up where the others start, and no engine is heard', () => {
+    expect([engine('stopped', 10).whine, engine('stopped', 30).level]).toEqual([0, 0]);
+    expect(engine('stopped', 30).whine).toBeGreaterThan(0.1);
+  });
+
+  it('rolls away with a rising whine, and the engine fires while it is still seen', () => {
+    expect(engine('leaving', FIRE_AT - 0.1).level).toBe(0);
+    expect(engine('leaving', FIRE_AT - 0.1).whine).toBeGreaterThan(0.4);
+    expect(engine('leaving', 1).whineHz).toBeGreaterThan(engine('leaving', 0.1).whineHz + 300);
+    expect(FIRE_AT).toBeLessThan(0.5 * LEAVE_TIME);
+    expect(engine('leaving', FIRE_AT + 0.2).level).toBeGreaterThan(0.3);
+    expect(engine('leaving', FIRE_AT + 0.6).whine).toBe(0);
+  });
+
+  it('is heard so from the sounds of the stop, with no starter, and leaves nothing behind', () => {
+    const fake = fakeContext();
+    const stop = new StopSounds(fake.ctx, motorParts({ duration: 23 } as AudioBuffer), fake.ctx.createGain(), undefined, () => HYPERCAR_ENGINE);
+    let now = 1;
+    const run = (phase: RoundPhase, from: number, to: number) => {
+      for (let i = 0; from + i / 60 <= to; i++) {
+        fake.advance((now += 1 / 60));
+        stop.update(now, moment(phase, from + i / 60), 0);
+      }
+    };
+    run('stopped', 29.5, 30.5);
+    // Two tones, and no engine.
+    expect(stop.count).toBe(1);
+    run('leaving', 0, LEAVE_TIME);
+    expect(stop.count).toBe(1);
+    run('over', 0, 3);
+    fake.advance((now += 2));
+    stop.update(now, moment('over', 5), 0);
+    expect([stop.count, fake.playing().length]).toEqual([0, 0]);
+    // The V6 at its highest is below what sounds synthetic.
+    let most = 0;
+    for (let t = 0; t < 5; t += 0.01) most = Math.max(most, engine('leaving', t).rpm);
+    expect(firingHz(MOTORS.v6, most * (MOTORS.v6.rpm / MOTORS.v8.rpm))).toBeLessThan(FIRING_MOST);
   });
 });
 

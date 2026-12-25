@@ -1,14 +1,21 @@
 import { DROOP } from '../round/stop-plan.ts';
+import { carShape, onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
+import type { Axle } from '../cars/shape.ts';
 import { BufferAttribute, LatheGeometry, MeshStandardMaterial, Vector2 } from 'three';
 import type { BufferGeometry } from 'three';
 import { boneMesh, hideBone, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
 import { box, colored, cylinderY, limb, merge } from './geo.ts';
 
-/** Axles: z position, tyre radius and width, wheel centre. The loaded tyres sit 15 mm flat. */
-export const FRONT_AXLE = { z: -1.375, y: 0.325, r: 0.34, w: 0.29, x: 0.775 };
-export const REAR_AXLE = { z: 1.63, y: 0.34, r: 0.355, w: 0.31, x: 0.765 };
-export type Axle = typeof FRONT_AXLE;
+/** The axles of the class there is: the same two objects for every class, so that who holds one holds the right one. */
+export const FRONT_AXLE: Axle = { ...carShape().front };
+export const REAR_AXLE: Axle = { ...carShape().rear };
+onShape(({ front, rear }) => {
+  Object.assign(FRONT_AXLE, front);
+  Object.assign(REAR_AXLE, rear);
+});
+export type { Axle };
 
 /** The four places of the car, in the order of the stop plan: front left, front right, rear left, rear right. */
 export const CORNERS: readonly { axle: Axle; side: 1 | -1 }[] = [
@@ -27,8 +34,6 @@ const STEEL = 0x5d656a;
 const CALIPER = 0x9a7a1c;
 const RIM_R = 0.229; // 18 inch
 
-/** The jacks: under the sills, ahead of and behind the doors. */
-const JACKS: readonly [x: number, z: number][] = [[-0.84, -0.72], [0.84, -0.72], [-0.84, 1.08], [0.84, 1.08]];
 /** Height of their feet when they are drawn in. */
 const JACK_IN = 0.06;
 
@@ -68,14 +73,16 @@ function wheel({ r, w }: Axle): BufferGeometry[] {
 /** What a removed wheel leaves: brake disc with its caliper, axle stub and the wishbones. Part of the car. */
 export function hub({ x, y, z }: Axle, side: 1 | -1): BufferGeometry[] {
   const at = (a: number) => side * a;
+  /** Where the wishbones leave the body, further out on a wider one. */
+  const inner = at(0.42 + fitOf(carShape()).wide);
   return [
     plain(limb([at(x - 0.075), y, z], [at(x - 0.045), y, z], 0.178, 20), STEEL),
     plain(limb([at(x - 0.05), y, z], [at(x - 0.02), y, z], 0.085, 14), RIM),
     plain(limb([at(x - 0.03), y, z], [at(x + 0.06), y, z], 0.028, 10), STEEL),
     plain(box(0.075, 0.17, 0.075, at(x - 0.06), y + 0.02, z + 0.15), CALIPER),
-    plain(limb([at(0.42), y + 0.09, z - 0.12], [at(x - 0.08), y + 0.1, z], 0.014, 6), RIM),
-    plain(limb([at(0.42), y - 0.12, z + 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
-    plain(limb([at(0.42), y - 0.12, z - 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
+    plain(limb([inner, y + 0.09, z - 0.12], [at(x - 0.08), y + 0.1, z], 0.014, 6), RIM),
+    plain(limb([inner, y - 0.12, z + 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
+    plain(limb([inner, y - 0.12, z - 0.14], [at(x - 0.08), y - 0.12, z], 0.014, 6), RIM),
   ];
 }
 
@@ -118,7 +125,7 @@ export function buildWheels(): Wheels {
     parts.push(g);
   };
   for (let k = 0; k < 8; k++) for (const g of wheel(CORNERS[k % 4]!.axle)) rigged(g, k);
-  for (const [x, z] of JACKS) {
+  for (const [x, z] of carShape().jacks) {
     rigged(plain(cylinderY(0.022, 0.022, 0.13, x, 0.075, z, 10), 0xaab2b6), 8);
     rigged(plain(cylinderY(0.045, 0.05, 0.014, x, 0.007, z, 12), STEEL), 8);
   }

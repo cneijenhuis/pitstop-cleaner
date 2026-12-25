@@ -1,3 +1,5 @@
+import { onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 import { aimBottle, bottleFrame, clothFrames, handOnBottle, handOnCloth, kneel, newBottle, newHand, newTrunk, setHand, setLook } from './cleaner-pose.ts';
 import type { HandGoal } from './cleaner-pose.ts';
 import { STAND, WAY, newNow } from './cleaner-track.ts';
@@ -30,9 +32,9 @@ const smooth = (a: number, b: number, v: number) => {
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** Beside the car, facing the way onto the hood. */
-export const PLACE: Spot = { x: STAND_POSITION.x, z: STAND_POSITION.z, yaw: -0.4 };
+export const PLACE: Spot = { x: 0, z: 0, yaw: -0.4 };
 /** Where he goes when the car leaves, looking after it. */
-const BACK: Spot = { x: 2.15, z: -3.35, yaw: -1.55 };
+const BACK: Spot = { x: 0, z: 0, yaw: -1.55 };
 const BACK_TIME = 1.7;
 const BACK_AFTER = 0.3;
 /** On his way he draws his arms in when somebody of the front pair is nearer than this, and fully at the second (m). */
@@ -54,7 +56,9 @@ const BODY = [
   [1.07, 1.05, 0.485, 0.4, 0],
 ] as const;
 /** time, x, y, z, lean, curl, twist, yaw */
-const KEYS: readonly (readonly number[])[] = WAY.map(([t, x, z], i) => [t, x, BODY[i]![0], z, ...BODY[i]!.slice(1)]);
+let KEYS: readonly (readonly number[])[];
+/** How much further back the foot of the glass is than the LMP2's. */
+let glassBack = 0;
 const COLUMNS = 7;
 
 /** Where a foot is set down on the way: from `down` until `off` of it, on the ground (x, z, heading). */
@@ -68,10 +72,20 @@ interface Plant {
   peel: number;
 }
 /** Left and right; the last place, on the hood, is the one of `kneel`. */
-const PLANTS: readonly (readonly Plant[])[] = [
-  [{ down: -9, off: 0.13, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: 0.36, off: 0.55, x: 1.22, z: -2.78, yaw: -0.6, peel: 0.8 }, { down: 0.93, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
-  [{ down: -9, off: 0.07, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: 0.25, off: 0.39, x: 1.4, z: -3.22, yaw: -0.5, peel: 0.8 }, { down: 0.84, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
-];
+let PLANTS: readonly (readonly Plant[])[];
+/** How far along the way the hip is as high as the hood has it, for the places of `WAY`. */
+const ON_HOOD = [0, 0, 0, 0, 0.5, 1, 1] as const;
+onShape((shape) => {
+  const { wide, long, glassY, glassZ } = fitOf(shape);
+  glassBack = glassZ;
+  Object.assign(PLACE, { x: STAND_POSITION.x, z: STAND_POSITION.z });
+  Object.assign(BACK, { x: 2.15 + wide, z: -3.35 - long });
+  KEYS = WAY.map(([t, x, z], i) => [t, x, BODY[i]![0] + ON_HOOD[i]! * glassY, z, ...BODY[i]!.slice(1)]);
+  PLANTS = [
+    [{ down: -9, off: 0.13, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: 0.36, off: 0.55, x: 1.22 + wide, z: -2.78 - long, yaw: -0.6, peel: 0.8 }, { down: 0.93, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
+    [{ down: -9, off: 0.07, x: 0, z: 0, yaw: 0, peel: 0.6 }, { down: 0.25, off: 0.39, x: 1.4 + wide, z: -3.22 - long, yaw: -0.5, peel: 0.8 }, { down: 0.84, off: 9, x: 0, z: 0, yaw: 0, peel: 0 }],
+  ];
+});
 
 export interface Figure {
   /** Pose, and where its root is. */
@@ -234,7 +248,7 @@ export function cleanerMoves(track: CleanerTrack) {
 
     // How he kneels, or would.
     trunk.x = mix(now.x, now.x * 0.4, now.idle);
-    trunk.z = mix(now.z, -1.47, now.idle) + 0.004 * Math.sin(time * 1.9);
+    trunk.z = mix(now.z, glassBack - 1.47, now.idle) + 0.004 * Math.sin(time * 1.9);
     trunk.twist = mix(now.twist, 0.15, now.idle);
     trunk.knees[0]!.x = now.kneeL;
     trunk.knees[0]!.lift = now.liftL;
@@ -365,7 +379,7 @@ export function cleanerMoves(track: CleanerTrack) {
     // Eyes: on the car as it comes and goes, on the way ahead, on the glass where he works.
     carPlace(moment, plan, place);
     const coming = moment.phase === 'arriving' ? 1 - smooth(ARRIVE_TIME - 0.9, ARRIVE_TIME, moment.t) : moment.phase === 'leaving' ? 1 : moment.phase === 'over' ? 1 - smooth(1, 2, moment.t) : 0;
-    const eye = { x: mix(0.1, place.x, coming), z: mix(-1.3, place.z + (moment.phase === 'arriving' ? -2 : 1), coming) };
+    const eye = { x: mix(0.1, place.x, coming), z: mix(glassBack - 1.3, place.z + (moment.phase === 'arriving' ? -2 : 1), coming) };
     let yaw = Math.atan2(eye.x - hx, eye.z - hz) - figure.yaw;
     yaw = clamp(yaw - Math.round(yaw / (2 * Math.PI)) * 2 * Math.PI, -1.25, 1.25);
     surfaceAt(now.lookX, now.lookY, 0, look);

@@ -2,6 +2,8 @@
  * Who is in the way when the player gets onto the car or off it: the front pair goes round the nose. How long the
  * player takes follows from the timetable alone, so that the same settings and inputs give the same round on any screen.
  */
+import { carShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 import { JUMP_HURRY, JUMP_TIME, JUMP_WAIT, jumpPose, jumpProgress } from '../camera/jump.ts';
 import type { JumpTo } from '../camera/jump.ts';
 import { STAND_POSITION, standingPose } from '../camera/pose.ts';
@@ -21,10 +23,13 @@ const TICK = 0.04;
 const EXTRA = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, 0.5, 0.6];
 
 /** Both ends of the way on a narrow and on a wide screen (see `standingPose`, `hoodPoseFor`). */
-const WAYS: readonly (readonly [Pose, Pose])[] = [
-  [standingPose(0.46), { position: { x: 0, y: 1.3, z: -1.41 }, yaw: 0, pitch: 0 }],
-  [{ ...standingPose(1), position: STAND_POSITION }, { position: { x: 0, y: 1.16, z: -1.26 }, yaw: 0, pitch: 0 }],
-];
+export function ways(): readonly (readonly [Pose, Pose])[] {
+  const { glassY, glassZ } = fitOf(carShape());
+  return [
+    [standingPose(0.46), { position: { x: 0, y: 1.3 + glassY, z: -1.41 + glassZ }, yaw: 0, pitch: 0 }],
+    [{ ...standingPose(1), position: STAND_POSITION }, { position: { x: 0, y: 1.16 + glassY, z: -1.26 + glassZ }, yaw: 0, pitch: 0 }],
+  ];
+}
 
 /** Where somebody is at `t`, into `out`. */
 function placeAt(keys: readonly Key[], t: number, out: Spot): void {
@@ -43,6 +48,7 @@ function placeAt(keys: readonly Key[], t: number, out: Spot): void {
 export function passing(plan: StopPlan): (to: JumpTo, t: number) => number {
   const people = [gunnerKeys(0, plan), carrierKeys(0, plan)];
   const spot: Spot = { x: 0, z: 0, yaw: 0 };
+  const both = ways();
   return (to, t) => {
     const longest = JUMP_TIME[to] + JUMP_WAIT;
     // Their places first: x and z, of both and of the wheel.
@@ -57,7 +63,7 @@ export function passing(plan: StopPlan): (to: JumpTo, t: number) => number {
       const duration = JUMP_TIME[to] + extra;
       if (duration < JUMP_HURRY[to] - 1e-9) continue;
       let room = Infinity;
-      for (const [ground, hood] of WAYS) for (let n = 0; n * TICK <= duration; n++) {
+      for (const [ground, hood] of both) for (let n = 0; n * TICK <= duration; n++) {
         const p = jumpProgress(to, n * TICK, duration);
         const { x, z } = (to === 'hood' ? jumpPose(ground, hood, p) : jumpPose(hood, ground, p)).position;
         for (let k = 0; k < 6; k += 2) room = Math.min(room, Math.hypot(others[n * 6 + k]! - x, others[n * 6 + k + 1]! - z));

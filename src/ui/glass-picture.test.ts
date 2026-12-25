@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { useShape } from '../cars/current.ts';
+import { LMP2 } from '../cars/lmp2.ts';
+import { TEST_SHAPE } from '../cars/test-shape.ts';
+import { isOnVisibleGlass } from '../scene/windscreen.ts';
 import { generate } from '../dirt/generate.ts';
 import { CELL_COUNT, GLASS_CELLS, GRID_H, GRID_W } from '../dirt/grid.ts';
 import { PICTURE_COLORS, PICTURE_H, PICTURE_W, glassPixels } from './glass-picture.ts';
@@ -59,5 +63,23 @@ describe('the picture of the windscreen', () => {
   it('shows a windscreen as made, without smears', () => {
     const { dust, bugs, rubber } = generate(7, 0.6);
     expect(changed(clean, glassPixels({ dust, bugs, rubber })).count).toBeGreaterThan(20000);
+  });
+});
+
+describe('the picture of another glass', () => {
+  it('has its height and its outline, and those of the former one again', () => {
+    const was = { height: PICTURE_H, pixels: glassPixels(empty()) };
+    useShape(TEST_SHAPE);
+    const pixels = glassPixels(empty());
+    expect(PICTURE_H).not.toBe(was.height);
+    expect(pixels.length).toBe(PICTURE_W * PICTURE_H * 4);
+    // Glass is where this glass is, not where the former was.
+    let astray = 0;
+    for (let y = 2; y < PICTURE_H; y += 5) for (let x = 2; x < PICTURE_W; x += 5) {
+      if (pixels[(y * PICTURE_W + x) * 4 + 3] !== (isOnVisibleGlass((x + 0.5) / PICTURE_W, 1 - (y + 0.5) / PICTURE_H) ? 255 : 0)) astray++;
+    }
+    expect(astray).toBe(0);
+    useShape(LMP2);
+    expect([PICTURE_H, glassPixels(empty())]).toEqual([was.height, was.pixels]);
   });
 });

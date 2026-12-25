@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AWAY_KEY, STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
+import { AWAY_KEY, CLASS_KEY, STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
 
 function memory(text?: string) {
   const kept = new Map<string, string>(text === undefined ? [] : [[STORAGE_KEY, text]]);
@@ -11,7 +11,7 @@ describe('what is kept on the device', () => {
     const store = memory();
     const storage = createStorage(() => store);
     expect(storage.load()).toEqual(defaults());
-    const saved = { sound: false, seen: true, track: 'spank' as const, best: { hard: { points: 71 }, race: { points: 64 } }, away: { spank: { normal: { points: 55 } } }, race: { track: 'spank' as const, seed: 5, points: [70, 80], counts: true } };
+    const saved = { sound: false, seen: true, track: 'spank' as const, car: 'lmp2' as const, raceCar: 'lmp2' as const, others: {}, best: { hard: { points: 71 }, race: { points: 64 } }, away: { spank: { normal: { points: 55 } } }, race: { track: 'spank' as const, seed: 5, points: [70, 80], counts: true } };
     storage.save(saved);
     expect(createStorage(() => store).load()).toEqual(saved);
   });
@@ -31,7 +31,7 @@ describe('what is kept on the device', () => {
     const store = memory('{"level":"hard","sound":true,"seen":true,"best":{"normal":{"points":88},"hard":{"points":51}}}');
     const storage = createStorage(() => store);
     const saved = storage.load();
-    expect(saved).toEqual({ sound: true, seen: true, track: 'lons', best: { normal: { points: 88 }, hard: { points: 51 } }, away: {} });
+    expect(saved).toEqual({ ...defaults(), seen: true, best: { normal: { points: 88 }, hard: { points: 51 } } });
     storage.save(saved);
     expect(storage.load()).toEqual(saved);
   });
@@ -94,5 +94,59 @@ describe('what is kept on the device', () => {
     expect(improve(saved, 'spank', 'race', 20)).toBe(true);
     expect(saved.best).toEqual({ normal: { points: 60 }, hard: { points: 40 } });
     expect(saved.away).toEqual({ spank: { normal: { points: 30 }, race: { points: 20 } } });
+  });
+});
+
+describe('classes', () => {
+  const race = { track: 'spank' as const, seed: 5, points: [70], counts: true };
+
+  /** What a version without classes does: reads its two keys, knows only its own fields, and writes them back. */
+  function older(store: Pick<Storage, 'getItem' | 'setItem'>, change: (data: Record<string, unknown>) => void): void {
+    const { sound, seen, track, best, race: left } = JSON.parse(store.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
+    const kept = left as typeof race | undefined;
+    const data = { sound, seen, track, best, race: kept && { track: kept.track, seed: kept.seed, points: kept.points, counts: kept.counts } };
+    change(data);
+    store.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+
+  it('keeps bests by track and class, those of before being the LMP2\u2019s', () => {
+    const store = memory(JSON.stringify({ seen: true, best: { normal: { points: 88 } } }));
+    const storage = createStorage(() => store);
+    const saved = storage.load();
+    expect([saved.car, bestsOf(saved, 'lons').normal, bestsOf(saved, 'lons', 'gt3').normal]).toEqual(['lmp2', { points: 88 }, undefined]);
+    expect(improve(saved, 'lons', 'normal', 40, 'hypercar')).toBe(true);
+    saved.car = 'hypercar';
+    storage.save(saved);
+    const again = storage.load();
+    expect([again.car, bestsOf(again, 'lons', 'hypercar').normal, bestsOf(again, 'lons').normal]).toEqual(['hypercar', { points: 40 }, { points: 88 }]);
+  });
+
+  it('keeps a race of another class, and the bests of the classes, over a version without them', () => {
+    const store = memory();
+    const storage = createStorage(() => store);
+    storage.save({ ...defaults(), car: 'hypercar', others: { hypercar: { spank: { race: { points: 30 } } } }, race, raceCar: 'hypercar' });
+    // The older version does not see the race, so it cannot drive it on with an LMP2.
+    older(store, (data) => {
+      expect(data.race).toBeUndefined();
+      data.best = { normal: { points: 77 } };
+    });
+    const saved = storage.load();
+    expect([saved.race, saved.raceCar, saved.car, saved.others.hypercar, saved.best.normal]).toEqual([race, 'hypercar', 'hypercar', { spank: { race: { points: 30 } } }, { points: 77 }]);
+    // A race begun there is the newer one, and an LMP2's.
+    older(store, (data) => (data.race = { ...race, seed: 9 }));
+    const newer = storage.load();
+    expect([newer.race?.seed, newer.raceCar]).toEqual([9, 'lmp2']);
+    storage.save(newer);
+    expect(storage.load().race?.seed).toBe(9);
+    expect(store.getItem(CLASS_KEY)).not.toContain('"race":{"track"');
+  });
+
+  it('starts with the LMP2 on damaged text of the classes, and keeps the rest', () => {
+    for (const text of ['{', 'null', '{"car":"f1","others":7,"race":{"car":"f1"}}']) {
+      const store = memory();
+      createStorage(() => store).save({ ...defaults(), seen: true });
+      store.setItem(CLASS_KEY, text);
+      expect(createStorage(() => store).load()).toEqual({ ...defaults(), seen: true });
+    }
   });
 });

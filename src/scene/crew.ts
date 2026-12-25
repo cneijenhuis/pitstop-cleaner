@@ -1,3 +1,4 @@
+import { onShape } from '../cars/current.ts';
 import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
@@ -192,11 +193,15 @@ function buildCrew(): BoneMesh & { turn: ((mirrored: boolean) => void) | undefin
 const within = (s: Span, t: number) => t > s.from && t < s.to;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** The ways of an air hose on the ground, each with its length up to every one of its points. */
-const AIR_WAYS = GUNNERS.map((figure) => airWays(axleZ(figure)).map((points) => {
+function airRoutes() {
+  return GUNNERS.map((figure) => airWays(axleZ(figure)).map((points) => {
   const at = [0];
   for (let i = 1; i < points.length; i++) at.push(at[i - 1]! + Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]));
   return { points, at };
-}));
+}));}
+let AIR_WAYS: ReturnType<typeof airRoutes>;
+onShape(() => (AIR_WAYS = airRoutes()));
+
 const eased = (k: number) => k * k * (3 - 2 * k);
 const smooth = (a: number, b: number, v: number) => eased(clamp((v - a) / (b - a), 0, 1));
 
@@ -226,7 +231,8 @@ const SIDES = [0, 1] as const;
 const GUN_RIGHT = [0.3, 0.1, -0.036] as const;
 const GUN_LEFT = [0.13, 0.08, 0.02] as const;
 
-export function createCrew(wheels: Wheels) {
+export function createCrew(first: Wheels) {
+  let wheels = first;
   const { mesh, bones, turn } = buildCrew();
   let plan: StopPlan;
   /** When the car went, or would go now (s): the pairs finish what they are doing, however long that takes. */
@@ -246,7 +252,8 @@ export function createCrew(wheels: Wheels) {
   const goal = { x: 0, z: 0, yaw: 0 };
   let car: CarNow;
   /** Where each wheel lies or stands that nobody holds. */
-  const PLACES = Array.from({ length: 8 }, (_, tyre) => places(tyre));
+  const allPlaces = () => Array.from({ length: 8 }, (_, tyre) => places(tyre));
+  let PLACES = allPlaces();
 
   /** Puts a point of the figure's own frame into `o`. */
   function local(o: { x: number; y: number; z: number }, x: number, y: number, z: number): void {
@@ -1068,6 +1075,12 @@ export function createCrew(wheels: Wheels) {
       if (mirrored === inMirror) return;
       inMirror = mirrored;
       turn?.(mirrored);
+    },
+    /** The wheels of another car: `setPlan` has to follow. */
+    setWheels(next: Wheels): void {
+      wheels = next;
+      // Where the wheels lie and stand goes with the axles of the car.
+      PLACES = allPlaces();
     },
     setPlan(next: StopPlan): void {
       plan = next;

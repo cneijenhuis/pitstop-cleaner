@@ -1,3 +1,4 @@
+import { onShape } from '../cars/current.ts';
 import { GLASS_CELLS, cellCentre } from '../dirt/grid.ts';
 import type { DirtGrid } from '../dirt/grid.ts';
 import { LEVELS } from '../dirt/levels.ts';
@@ -18,8 +19,13 @@ const DT = 1 / 60;
 /** Seconds from one squirt to the next: two per second, as fast as the pump allows. */
 export const PUMP_PERIOD = 1 / 2;
 
-const POINTS = Array.from(GLASS_CELLS, cellCentre);
-const TOP = Math.max(...POINTS.map((p) => p[1]));
+/** The visible glass of the car there is, and how far up it goes. */
+let POINTS: [number, number][];
+let TOP: number;
+onShape(() => {
+  POINTS = Array.from(GLASS_CELLS, cellCentre);
+  TOP = Math.max(...POINTS.map((p) => p[1]));
+});
 
 /** Corner points of rows `spacing` mm apart over the whole glass, starting at the bottom. */
 export function rows(spacing: number): GlassPoint[] {
@@ -94,11 +100,13 @@ export function play(
   return { coverage: coverage(grid), quality: quality(grid) };
 }
 
-/** Pump over the whole glass, then wipe it, and again for the bugs. */
-export const GOOD_STOP: Pass[] = [
+/** Pump over the whole glass, then wipe it, and again for the bugs: laid out on the glass of the car there is. */
+export const goodStop = (): Pass[] => [
   { action: 'spray', path: spots(190, 180) },
   { action: 'wipe', path: rows(170) },
 ];
+/** That for the LMP2's glass, as it is when this is loaded. */
+export const GOOD_STOP: Pass[] = goodStop();
 
 /** Wiping without ever spraying. */
 export const CARELESS_STOP: Pass[] = [{ action: 'wipe', path: rows(170) }];

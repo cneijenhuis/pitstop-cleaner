@@ -1,3 +1,5 @@
+import { carShape } from '../cars/current.ts';
+import { LMP2 } from '../cars/lmp2.ts';
 import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial } from 'three';
 
 const SEG = 20;
@@ -33,17 +35,28 @@ export function createHeadlights() {
       }
     }
   };
-  for (const x of [-0.72, 0.72]) {
-    spot(x, 0.5, -2.4, 0.75, 0.75, 0, 1.6);
-    spot(x * 1.1, 0.014, -6.2, 1.3, 0, 3.6, 0.16);
-  }
-  const front = index.length;
-  // Behind the car: the rear lights, and their light on the road.
-  tint = AMBER;
-  for (const x of [-0.88, 0.88]) {
-    spot(x, 0.44, 2.36, 0.5, 0.5, 0, 0.9);
-    spot(x, 0.014, 3.9, 1, 0, 1.9, 0.12);
-  }
+  let front = 0;
+  /** Lays the spots out for the lamps of the class there is; how many there are does not change. */
+  const layOut = () => {
+    position.length = color.length = index.length = 0;
+    const { lamps } = carShape();
+    // The light on the road keeps its distance from the lamps.
+    const ahead = -6.2 + (lamps.front.z - LMP2.lamps.front.z);
+    const behind = 3.9 + (lamps.rear.z - LMP2.lamps.rear.z);
+    tint = WHITE;
+    for (const x of [-lamps.front.x, lamps.front.x]) {
+      spot(x, lamps.front.y, lamps.front.z, 0.75, 0.75, 0, 1.6);
+      spot(x * 1.1, 0.014, ahead, 1.3, 0, 3.6, 0.16);
+    }
+    front = index.length;
+    // Behind the car: the rear lights, and their light on the road.
+    tint = AMBER;
+    for (const x of [-lamps.rear.x, lamps.rear.x]) {
+      spot(x, lamps.rear.y, lamps.rear.z, 0.5, 0.5, 0, 0.9);
+      spot(x, 0.014, behind, 1, 0, 1.9, 0.12);
+    }
+  };
+  layOut();
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(color, 3));
@@ -54,6 +67,16 @@ export function createHeadlights() {
   mesh.visible = false;
   return {
     mesh,
+    /** Puts the glare where the lamps of the class there is now are. */
+    place(): void {
+      layOut();
+      for (const [name, values] of [['position', position], ['color', color]] as const) {
+        const a = geometry.getAttribute(name);
+        (a.array as Float32Array).set(values);
+        a.needsUpdate = true;
+      }
+      geometry.computeBoundingSphere();
+    },
     /** Headlights or rear lights: 0 off, 1 full. Off costs no draw call. */
     shine(strength: number, rear = false): void {
       geometry.setDrawRange(rear ? front : 0, rear ? index.length - front : front);

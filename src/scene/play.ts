@@ -23,6 +23,8 @@ export interface Play {
   apply(alpha: number): void;
   /** Whether the shadow map has to be rendered again for the picture just placed. */
   readonly shadowsChanged: boolean;
+  /** Another car in place of the one there, in the same box with the same crew. */
+  setCar(car: Car): void;
   /** How bright the headlights are at this hour: 1 at dusk. */
   headlights: number;
   /** Glow of the rear lights as it leaves: 0 at dusk. */
@@ -33,7 +35,8 @@ export interface Play {
  * Moves the car and the crew. Everything they show follows from the moment of the round, except for the small
  * motion of people who wait, and for the board, which goes up when the player is off.
  */
-export function createPlay(car: Car, pit: PitScene): Play {
+export function createPlay(first: Car, pit: PitScene): Play {
+  let car = first;
   const crew = createCrew(car.wheels);
   // The wheels are placed in the world: those on the ground stay when the car is away.
   pit.group.add(crew.mesh, car.wheels.mesh);
@@ -128,6 +131,19 @@ export function createPlay(car: Car, pit: PitScene): Play {
   crew.setPlan(plan);
   draw();
   return {
+    setCar(next) {
+      pit.group.remove(car.wheels.mesh);
+      car = next;
+      pit.group.add(car.wheels.mesh);
+      car.group.add(headlights.mesh);
+      // Its glare is where the car's lamps are.
+      headlights.place();
+      crew.setWheels(car.wheels);
+      // Laid out anew around it, for the same stop.
+      plan = stopPlan(now.stop || 30, now.seed);
+      crew.setPlan(plan);
+      draw();
+    },
     step(dt, moment) {
       if (moment.stop !== now.stop || moment.seed !== now.seed) {
         plan = stopPlan(moment.stop, moment.seed);

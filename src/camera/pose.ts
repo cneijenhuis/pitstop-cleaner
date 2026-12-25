@@ -1,5 +1,7 @@
 import type { Vec3 } from './math.ts';
 import { GARAGE } from '../sides.ts';
+import { onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 import { DEG, directionOf } from './math.ts';
 
 export interface Pose {
@@ -21,14 +23,20 @@ export function mirrorPose(pose: Pose, out: Pose): Pose {
 /** Eye height of the standing pose in metres. */
 export const EYE_HEIGHT = 1.7;
 /** The car's extents: half its width over the wheels, half its length, its height. */
-export const CAR_HALF_WIDTH = 0.95;
-export const CAR_HALF_LENGTH = 2.39;
-export const CAR_HEIGHT = 1.1;
+export let CAR_HALF_WIDTH: number;
+export let CAR_HALF_LENGTH: number;
+export let CAR_HEIGHT: number;
 
 /** Where the standing player looks at: the foot of the windscreen, with the front tyre on one side and the way onto the hood on the other. */
-export const STAND_TARGET: Vec3 = { x: GARAGE * 0.52, y: 0.95, z: -1.1 };
+export const STAND_TARGET: Vec3 = { x: 0, y: 0, z: 0 };
 /** On the side of the garages, beside the way of the car and a step ahead of the front tyre there. */
-export const STAND_POSITION: Vec3 = { x: GARAGE * 1.65, y: EYE_HEIGHT, z: -3.75 };
+export const STAND_POSITION: Vec3 = { x: 0, y: EYE_HEIGHT, z: 0 };
+onShape((shape) => {
+  ({ halfWidth: CAR_HALF_WIDTH, halfLength: CAR_HALF_LENGTH, height: CAR_HEIGHT } = shape);
+  const { wide, long, glassY, glassZ } = fitOf(shape);
+  Object.assign(STAND_TARGET, { x: GARAGE * (0.52 + wide), y: 0.95 + glassY, z: -1.1 + glassZ });
+  Object.assign(STAND_POSITION, { x: GARAGE * (1.65 + wide), z: -3.75 - long });
+});
 
 /**
  * The resting standing pose: eye height, well clear of the lane the car drives in, facing where it stops. On

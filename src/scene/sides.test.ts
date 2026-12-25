@@ -16,7 +16,7 @@ import { createRecorder } from '../replay/recording.ts';
 import { Round } from '../round/round.ts';
 import { STEP } from '../engine/loop.ts';
 import { Tools } from '../tools/tools.ts';
-import { buildCar } from './car.ts';
+import { buildCurrentCar } from './test-class.ts';
 import { surfaceAt, newSurface } from './glass-surface.ts';
 import { buildPit } from './pit.ts';
 import { createPlay } from './play.ts';
@@ -38,7 +38,7 @@ const STOP = 12;
 function world(mirrored: boolean) {
   const scene = new Scene();
   const pit = buildPit({ ...trackOf('lons'), mirrored });
-  const car = buildCar();
+  const car = buildCurrentCar();
   scene.add(pit.group, car.group);
   const play = createPlay(car, pit);
   return { scene, pit, car, play };

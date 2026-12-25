@@ -1,5 +1,7 @@
 import type { Vec3 } from '../camera/math.ts';
 import { DEG } from '../camera/math.ts';
+import { carShape, onShape } from '../cars/current.ts';
+import type { GlassShape } from '../cars/shape.ts';
 import { hoodSection } from './hood.ts';
 import { topAt } from './loft.ts';
 
@@ -12,28 +14,17 @@ import { topAt } from './loft.ts';
  * angle around the section (0 on the centreline, positive towards +x), `m` scales the distance from the
  * apex (1 at the base of the centreline, smaller towards the roof).
  */
-export const GLASS = {
-  /** Lower end of the centreline, where the glass meets the hood. */
-  base: { x: 0, y: 0.668, z: -1.145 } as Vec3,
-  /** Rake of the centreline above horizontal. */
-  rake: 30 * DEG,
-  /** Length of the centreline. */
-  length: 0.53,
-  /** Section radius at the base and distance from the base to the apex (sets the taper). */
-  radius: 0.48,
-  /** Height of the round section relative to its width: below 1 the glass is flatter across. */
-  flat: 0.85,
-  apex: 3.0,
-  /** Angle around the section at the lower and upper corners. */
-  phiBottom: 61 * DEG,
-  phiTop: 47 * DEG,
-  /** How much further back the upper corners sit than the middle of the upper edge. */
-  topSweep: 0.035,
-};
+export const GLASS = { ...carShape().glass } as GlassShape;
 
-const along: Vec3 = { x: 0, y: Math.sin(GLASS.rake), z: Math.cos(GLASS.rake) };
-const out: Vec3 = { x: 0, y: Math.cos(GLASS.rake), z: -Math.sin(GLASS.rake) };
-const APEX: Vec3 = { x: 0, y: GLASS.base.y + along.y * GLASS.apex, z: GLASS.base.z + along.z * GLASS.apex };
+const along: Vec3 = { x: 0, y: 0, z: 0 };
+const out: Vec3 = { x: 0, y: 0, z: 0 };
+const APEX: Vec3 = { x: 0, y: 0, z: 0 };
+onShape(({ glass }) => {
+  Object.assign(GLASS, glass);
+  Object.assign(along, { y: Math.sin(GLASS.rake), z: Math.cos(GLASS.rake) });
+  Object.assign(out, { y: Math.cos(GLASS.rake), z: -Math.sin(GLASS.rake) });
+  Object.assign(APEX, { y: GLASS.base.y + along.y * GLASS.apex, z: GLASS.base.z + along.z * GLASS.apex });
+});
 
 /** Vector from the apex to the cone's base section at `phi`. */
 function ray(phi: number): Vec3 {
@@ -111,7 +102,8 @@ export function glassPoint(s: number, t: number, lift = 0): Vec3 {
 const STEPS = 256;
 const PHI_MAX = 80 * DEG;
 const unroll: number[] = [0];
-{
+onShape(() => {
+  unroll.length = 1;
   const unit = (phi: number) => {
     const r = ray(phi);
     const l = Math.hypot(r.x, r.y, r.z);
@@ -122,7 +114,7 @@ const unroll: number[] = [0];
     const b = unit((PHI_MAX * i) / STEPS);
     unroll.push((unroll[i - 1] as number) + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
   }
-}
+});
 
 /** Position in the flat pattern, metres: x to the right seen from the hood (-x of the car), y up the glass. */
 function flat(phi: number, m: number): [number, number] {
@@ -149,15 +141,11 @@ function edge(n: number): [number, number][] {
   return e;
 }
 
-const FLAT_EDGE = edge(48).map(([s, t]) => flatAt(s, t));
-const FLAT = {
-  half: Math.max(...FLAT_EDGE.map((p) => p[0])),
-  y0: Math.min(...FLAT_EDGE.map((p) => p[1])),
-  y1: Math.max(...FLAT_EDGE.map((p) => p[1])),
-};
+let FLAT_EDGE: [number, number][] = [];
+const FLAT = { half: 0, y0: 0, y1: 0 };
 
 /** Size of the UV square on the glass in metres: the width that u spans and the length that v spans. */
-export const GLASS_UV_SIZE = { u: 2 * FLAT.half, v: FLAT.y1 - FLAT.y0 };
+export const GLASS_UV_SIZE = { u: 0, v: 0 };
 
 const toUv = ([x, y]: [number, number]): [number, number] => [0.5 + x / (2 * FLAT.half), (y - FLAT.y0) / (FLAT.y1 - FLAT.y0)];
 
@@ -166,7 +154,15 @@ export function glassUv(s: number, t: number): [number, number] {
   return toUv(flatAt(s, t));
 }
 
-const UV_EDGE = FLAT_EDGE.map(toUv);
+let UV_EDGE: [number, number][] = [];
+onShape(() => {
+  FLAT_EDGE = edge(48).map(([s, t]) => flatAt(s, t));
+  FLAT.half = Math.max(...FLAT_EDGE.map((p) => p[0]));
+  FLAT.y0 = Math.min(...FLAT_EDGE.map((p) => p[1]));
+  FLAT.y1 = Math.max(...FLAT_EDGE.map((p) => p[1]));
+  Object.assign(GLASS_UV_SIZE, { u: 2 * FLAT.half, v: FLAT.y1 - FLAT.y0 });
+  UV_EDGE = FLAT_EDGE.map(toUv);
+});
 
 /**
  * Whether (u, v) lies on the glass. The glass tapers and its lower edge is curved, so it does not fill
@@ -215,7 +211,10 @@ export function sealOutline(grow: number): [s: number, t: number][] {
   return e;
 }
 
-const VISIBLE_EDGE = sealOutline(-SEAL_LIP).map(([s, t]) => glassUv(s, t));
+let VISIBLE_EDGE: [number, number][] = [];
+onShape(() => {
+  VISIBLE_EDGE = sealOutline(-SEAL_LIP).map(([s, t]) => glassUv(s, t));
+});
 
 /**
  * Whether (u, v) lies on the glass that the player can see and clean: inside the lip of the seal, which is

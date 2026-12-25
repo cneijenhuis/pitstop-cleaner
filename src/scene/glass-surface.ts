@@ -1,4 +1,5 @@
 import type { Matrix4, Vector3 } from 'three';
+import { onShape } from '../cars/current.ts';
 import { GLASS, GLASS_LIFT, GLASS_UV_SIZE, conePoint, glassCone, glassNormal, glassUv } from './windscreen.ts';
 
 /*
@@ -8,13 +9,16 @@ import { GLASS, GLASS_LIFT, GLASS_UV_SIZE, conePoint, glassCone, glassNormal, gl
  */
 const STEPS = 512;
 const PHI_MAX = (80 * Math.PI) / 180;
-const APEX = conePoint(0, 0);
-const APEX_LENGTH = GLASS.apex * 1000;
+let APEX = conePoint(0, 0);
 
 /** Per step of the unrolled angle: unit vector from the apex along the glass, and the outward normal. */
 const rows = new Float64Array((STEPS + 1) * 6);
 let psiMax = 0;
-{
+/** Height of the flat pattern's lower edge: millimetres from the apex. */
+let BASE = 0;
+let HALF = 0;
+onShape(() => {
+  APEX = conePoint(0, 0);
   const unit = (phi: number) => {
     const p = conePoint(phi, 1);
     const r = [p.x - APEX.x, p.y - APEX.y, p.z - APEX.z] as const;
@@ -38,11 +42,9 @@ let psiMax = 0;
     const n = glassNormal(phi);
     rows.set([u[0], u[1], u[2], n.x, n.y, n.z], k * 6);
   }
-}
-
-/** Height of the flat pattern's lower edge: millimetres from the apex. */
-const BASE = -glassCone(0.5, 0).m * APEX_LENGTH - glassUv(0.5, 0)[1] * GLASS_UV_SIZE.v * 1000;
-const HALF = GLASS_UV_SIZE.u * 500;
+  BASE = -glassCone(0.5, 0).m * (GLASS.apex * 1000) - glassUv(0.5, 0)[1] * GLASS_UV_SIZE.v * 1000;
+  HALF = GLASS_UV_SIZE.u * 500;
+});
 
 /** A place on the glass: the point (metres), the outward normal and the direction up the glass. */
 export interface Surface {
