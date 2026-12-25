@@ -4,7 +4,7 @@ import type { OwnSigns } from '../../pit/signs.ts';
 
 /* The pictures that only Nightona has. All brands are invented. */
 
-const FLAG = ['#f2f1ec', '#1d2024'] as const;
+const FLAG = ['#e6e5e0', '#30353c'] as const;
 const SEATS = ['#dcae40', '#4584bd', '#d8d5ca', '#5a9a6c', '#c97d45', '#3a5684'] as const;
 const CLOTHES = ['#e6e2d8', '#2b3440', '#c98a3a', '#3f6ea6', '#8a8f94', '#55704a', '#1d2024'] as const;
 
@@ -27,7 +27,7 @@ export const nightonaSigns: OwnSigns = (into, ctx) => {
       const high = h / rows;
       const n = 68;
       const wide = w / n;
-      rect('#6d7074', -8, -8, w + 16, h + 16);
+      rect('#808488', -8, -8, w + 16, h + 16);
       for (let r = 0; r < rows; r++) {
         const y = h - (r + 1) * high;
         for (let k = 0; k < n; k++) {
@@ -37,14 +37,14 @@ export const nightonaSigns: OwnSigns = (into, ctx) => {
           rect(CLOTHES[Math.floor(rnd() * CLOTHES.length)]!, k * wide + 2, y - high * 0.1, wide - 4, high * 0.8);
           rect(rnd() < 0.4 ? '#4b372a' : '#c09478', k * wide + wide * 0.3, y - high * 0.42, wide * 0.4, high * 0.4);
         }
-        rect('rgba(30,32,36,0.5)', -8, y + high * 0.9, w + 16, high * 0.14);
+        rect('rgba(30,32,36,0.3)', -8, y + high * 0.9, w + 16, high * 0.14);
       }
-      for (const x of [32, 66]) rect('#b9bab8', x * wide, -8, wide * 2, h + 16);
+      for (const x of [32, 66]) rect('#9a9d9e', x * wide, -8, wide * 2, h + 16);
     });
-  // The upper seats make waving flags in chequers, large enough to be seen from the lane.
-  const waving = (shift: number) => (u: number, v: number) => FLAG[(Math.floor((u + shift) * 5 + 0.35 * Math.sin(v * 5)) + Math.floor(v * 4 + 0.4 * Math.sin((u + shift) * Math.PI * 2))) & 1]!;
-  seats('seatsFlag0', 16, 0.2, waving(0));
-  seats('seatsFlag1', 16, 0.34, waving(0.2));
+  // The upper seats make chequers, large and plain enough to be seen from the lane.
+  const chequers = (shift: number) => (u: number, v: number) => FLAG[(Math.floor((u + shift) * 5) + Math.floor(v * 4)) & 1]!;
+  seats('seatsFlag0', 16, 0.1, chequers(0));
+  seats('seatsFlag1', 16, 0.16, chequers(0.2));
   seats('seatsBright', 16, 0.36, () => SEATS[Math.floor(rnd() * SEATS.length)]!);
   // Between them: boxes behind glass, many of them lit.
   into('suites', (w, h) => {
@@ -82,10 +82,15 @@ export const nightonaSigns: OwnSigns = (into, ctx) => {
     write(ctx, 'NIGHTONA', w * 0.5, h * 0.5, h * 0.66, w * 0.8, '#f4f2e8', '900');
     for (const x of [0.05, 0.95]) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) rect((i + j) % 2 ? '#f4f2e8' : '#e8a21c', w * x + (i - 2) * h * 0.17, h * 0.5 + (j - 2) * h * 0.17, h * 0.17, h * 0.17);
   });
-  // The numbers of 16 boxes, black on the white wall.
+  into('nameBoard', (w, h) => {
+    rect('#14488a', -8, -8, w + 16, h + 16);
+    rect('#e8a21c', -8, h * 0.9, w + 16, h * 0.1 + 8);
+    write(ctx, 'NIGHTONA', w * 0.5, h * 0.45, h * 0.62, w * 0.93, '#f7f5ee', '900');
+  });
+  // The numbers of 16 boxes, black on the white wall: that of ours is that of the car.
   into('boxNumbers', (w, h) => {
     rect('#efece4', -8, -8, w + 16, h + 16);
-    for (let k = 0; k < 16; k++) write(ctx, String(20 + k), ((k + 0.5) * w) / 16, h * 0.5, h * 0.72, w / 18, '#1b1c1e', '800');
+    for (let k = 0; k < 16; k++) write(ctx, String(19 + k), ((k + 0.5) * w) / 16, h * 0.5, h * 0.72, w / 18, '#1b1c1e', '800');
   });
   into('blueWall', (w, h) => {
     rect('#1f74bc', -8, -8, w + 16, h + 16);
@@ -98,7 +103,7 @@ export const nightonaSigns: OwnSigns = (into, ctx) => {
     rect('#12161b', -8, -8, w + 16, h + 16);
     rect('#1f74bc', -8, -8, w + 16, h * 0.075 + 8);
     write(ctx, 'LAP', w * 0.5, h * 0.04, h * 0.032, w * 0.7, '#f4f2ea', '800');
-    const order = [27, 61, 14, 8, 97, 62, 28, 9, 131, 78, 84, 15, 28];
+    const order = [27, 61, 14, 8, 97, 62, 28, 9, 131, 78, 84, 15, 33];
     order.forEach((no, k) => {
       const y = h * (0.12 + 0.068 * k);
       write(ctx, String(k + 1), w * 0.2, y, h * 0.026, w * 0.2, '#9aa4aa', '700');

@@ -99,7 +99,7 @@ export const SIGNS = {
   litRooms: [1024, 1460, 1016, 80],
   /*
    * Nightona, in the same places: 20 m of seats that make chequered flags, of bright ones, of the boxes between them and of
-   * the house on top; the dark house of the infield; a word on the grass; numbers for the pit wall; the wall above the
+   * the house on top; the dark house of the infield; a word on the grass, and on a board that stands on it; numbers for the pit wall; the wall above the
    * turns; the tall board and a screen; and what stands behind the pit wall and in the infield.
    */
   seatsFlag0: [0, 0, 1016, 192],
@@ -110,6 +110,7 @@ export const SIGNS = {
   darkHouse: [0, 784, 1016, 200],
   grassWord: [0, 992, 1016, 100],
   boxNumbers: [0, 1100, 1016, 48],
+  nameBoard: [0, 1288, 1016, 200],
   blueWall: [0, 1156, 1016, 48],
   sheds: [0, 1212, 1016, 68],
   pylon: [1024, 784, 160, 752],

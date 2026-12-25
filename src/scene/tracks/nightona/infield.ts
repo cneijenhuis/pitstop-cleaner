@@ -6,8 +6,10 @@ import { bar } from '../../pit/paint.ts';
 import type { Paint, V3 } from '../../pit/paint.ts';
 import { fence, ringOf, tent } from '../../pit/strips.ts';
 import type { Sign } from '../../pit/signs.ts';
+import { around } from '../../../round/bends.ts';
+import { FIRST_TURN, LAST_TURN } from '../../../track/nightona.ts';
 import { lampBank } from './lights.ts';
-import { HOUSE, PYLON, WALL, WHEEL } from './layout.ts';
+import { ENTRY_TO, EXIT_TO, highEdge, HOUSE, lowEdge, PYLON, WALL, WHEEL } from './layout.ts';
 
 /*
  * Behind the canopies, inside the oval: palms, the tall board with the order of the race, a house of dark glass, rows of
@@ -117,13 +119,23 @@ function houses(paint: Paint, lamps: Paint): void {
   for (const [px, pz] of [[13.8, -74], [24, -84], [21, 30], [13.8, 118], [30, 112], [46, 100], [22, 152]] as const) tent(paint, px, pz, 5, 9, 2.7);
 }
 
+/** Is there track, or a stand, or something so near that a tree would reach over it? */
+function onTrack(): (x: number, z: number) => boolean {
+  const places: (readonly [number, number])[] = [];
+  for (const [bend, from, to] of [[FIRST_TURN, -EXIT_TO, 0], [LAST_TURN, 0, ENTRY_TO]] as const) {
+    for (let z = from; z <= to; z += 8) for (const x of [lowEdge(z) + 8, (lowEdge(z) + highEdge(z)) / 2, highEdge(z)]) places.push(around(bend, x, z));
+  }
+  return (x, z) => places.some(([px, pz]) => Math.hypot(x - px, z - pz) < 13);
+}
+
 function wheel(paint: Paint, lamps: Paint): void {
   const { x, z, r } = WHEEL;
   const y = r + 3;
   const N = 20;
   const rim = (k: number, q: number): V3 => [x + q * Math.cos((k / N) * Math.PI * 2), y + q * Math.sin((k / N) * Math.PI * 2), z];
   for (let k = 0; k < N; k++) {
-    // Full of lamps, which are white by day.
+    // Blue steel full of lamps: by day only the steel stands out against the sky.
+    paint.solid(bar(rim(k, r + 0.35), rim(k + 1, r + 0.35), 0.6, 4), 0x2873bd);
     lamps.solid(bar(rim(k, r), rim(k + 1, r), 0.3, 3), k % 2 ? 0xd8f4ff : 0x9fdcff, 0.95);
     lamps.solid(bar(rim(k, r * 0.62), rim(k + 1, r * 0.62), 0.18, 3), 0xffe2a8, 0.95);
     if (k % 2) continue;
@@ -165,11 +177,12 @@ export function buildInfield(paint: Paint, lamps: Paint): void {
   palms.done();
   paint.night = 0.03;
   const grove = new Grove(random);
+  const taken = onTrack();
   for (let k = 0; k < 330; k++) {
     const a = random() * Math.PI * 2;
     const r = 205 + 70 * random();
     const [x, z] = [r * Math.cos(a), r * Math.sin(a)];
-    if (Math.hypot(x - WHEEL.x, z - WHEEL.z) < 40) continue;
+    if (Math.hypot(x - WHEEL.x, z - WHEEL.z) < 40 || taken(x, z)) continue;
     // The great stand hides these.
     if (x < -40 && Math.abs(z - 20) < 190) continue;
     grove.tree(x, -0.4, z, 7 + 6 * random(), random() < 0.3);

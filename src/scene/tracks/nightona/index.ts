@@ -27,7 +27,7 @@ export const nightona: Track = {
   lanePicture: () => createLaneTexture(),
   layGround,
   matt: true,
-  flood: 0.8,
+  flood: 0.95,
   build(paint, lamps) {
     buildPitWall(paint, lamps);
     buildWorkplaces(paint, lamps, 60, 'wall');

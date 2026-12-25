@@ -31,7 +31,7 @@ function createLampMap({ reach: [from, to], garages, flood = 0 }: Track): DataTe
     const own = Math.exp(-((z / 6.5) ** 4));
     for (let i = 0; i < w; i++) {
       const x = EDGE.wall + ((GARAGE > 0 ? i + 0.5 : w - i - 0.5) / w) * (EDGE.garage - EDGE.wall);
-      const lamps = row * lampLight(x) * (1 - 0.8 * own) * (0.92 + 0.08 * Math.cos((z / 5) * Math.PI * 2)) + flood * (1 - 0.8 * own);
+      const lamps = row * lampLight(x) * (1 - 0.8 * own) * (0.92 + 0.08 * Math.cos((z / 5) * Math.PI * 2)) + flood * (1 - (0.8 * own) / (1 + Math.exp((EDGE.bandIn - 1.2 - x) / 0.5)));
       const rgb = [0.1 + 0.88 * lamps, 0.1 + 0.76 * lamps, 0.1 + 0.47 * lamps];
       rgb.forEach((v, n) => (data[(j * w + i) * 4 + n] = Math.min(255, Math.round(255 * v))));
       data[(j * w + i) * 4 + 3] = 255;

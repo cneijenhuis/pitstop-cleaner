@@ -7,7 +7,7 @@ import type { Paint, V3 } from '../../pit/paint.ts';
 import { strip } from '../../pit/strips.ts';
 import type { Sign } from '../../pit/signs.ts';
 import { lampBank } from './lights.ts';
-import { APART, bankOf, ENTRY_TO, EXIT_TO, highEdge, innerEdge, LANE_FROM, LANE_TO, lowEdge, STAND, topOf, WALL, WIDE } from './layout.ts';
+import { APART, bankOf, ENTRY_TO, EXIT_TO, highEdge, innerEdge, LANE_FROM, LANE_TO, lowEdge, NAMES, STAND, topOf, WALL, WIDE } from './layout.ts';
 
 /*
  * Across the lane: bright mown grass that runs out to a point at both ends, the banked track with its wall and fence, and
@@ -80,6 +80,24 @@ function grass(paint: Paint): void {
   for (const [a, b] of [[-EXIT_TO, WALL.from], [WALL.to, ENTRY_TO]] as const) {
     along(paint, a, b, (from, to) => paint.solid(strip(innerEdge, (z) => innerEdge(z) + 30, 0.07, from, to, 9), GRASS));
     along(paint, a, b, (from, to) => paint.solid(strip((z) => innerEdge(z) - 0.3, (z) => innerEdge(z) - 0.08, 0.075, Math.max(from, LANE_FROM), Math.min(to, LANE_TO), 9), LINE));
+  }
+}
+
+/** The name in tall letters on a board on two feet, both ways along the lane: on the grass it is too flat to be read. */
+function names(paint: Paint): void {
+  for (const { x, z, wide } of NAMES) {
+    // Turned to our box.
+    const a = Math.atan2(x, z);
+    const [ux, uz] = [Math.cos(a), -Math.sin(a)];
+    const half = wide / 2;
+    const high = wide / 5;
+    const quad = (s: number, off: number): [V3, V3, V3, V3] => {
+      const at = (e: number, y: number): V3 => [x + e * half * ux + Math.sin(a) * off, y, z + e * half * uz + Math.cos(a) * off];
+      return [at(-s, 0.6), at(s, 0.6), at(s, 0.6 + high), at(-s, 0.6 + high)];
+    };
+    paint.sign('nameBoard', quad(-1, -0.12), 0.6);
+    paint.sign('plain', quad(1, 0.12), undefined, 0x14488a);
+    for (const e of [-0.7, 0.7]) paint.solid(bar([x + e * half * ux, 0, z + e * half * uz], [x + e * half * ux, 0.6 + high, z + e * half * uz], 0.1, 4), STEEL);
   }
 }
 
@@ -189,10 +207,11 @@ function turns(paint: Paint, lamps: Paint): void {
 export function buildTrackSide(paint: Paint, lamps: Paint): void {
   paint.lamps = false;
   // Masts all around light it at night as if it were day.
-  paint.night = 0.62;
+  paint.night = 0.85;
   grass(paint);
+  names(paint);
   track(paint);
-  paint.night = 0.66;
+  paint.night = 0.8;
   stand(paint, lamps);
   turns(paint, lamps);
   paint.night = 0;

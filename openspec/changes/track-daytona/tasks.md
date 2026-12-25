@@ -4,5 +4,5 @@
 - [x] 1.2 Plan from satellite and photographs. Verify: plan beside the pictures.
 - [x] 1.3 Wall, canopies, carts, grass, stand, masts, pylon, banking, palms, both ends. Verify: contact sheet, both formats, all hours.
 - [x] 1.4 Replay angles, dirt contrast, budget, holes. Verify: measured.
-- [ ] 1.5 Review in rounds, README. Verify: score.
+- [x] 1.5 Review in rounds, README. Verify: score.
 - [ ] 1.6 Seen by the user on the phone.

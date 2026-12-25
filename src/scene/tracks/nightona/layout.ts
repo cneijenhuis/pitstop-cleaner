@@ -27,7 +27,9 @@ export const innerEdge = (z: number): number => 4.6 - 9.6 * (z > 0 ? smooth(WALL
 
 /** The great stand: how far along it goes, and its section from the lower edge on, as metres behind the track's wall and above it. */
 export const STAND = { from: -160, to: 196, low: [5, 1.5], deck: [23, 12.5], high: [27, 17.5], top: [51, 35] } as const;
-/** In the infield; but the wheel stands outside of the last turn, in the gap between the stand and the board. */
-export const PYLON = { x: 5.8, z: 152, high: 38 } as const;
+/** On the grass between lane and track, where nothing of the boxes hides it; the wheel stands outside of the last turn, right of it. */
+export const PYLON = { x: -17.2, z: 118, high: 40 } as const;
 export const WHEEL = { x: -14, z: 268, r: 22 } as const;
+/** Boards with the name on the grass, turned to who stands at our box: middle, and width. */
+export const NAMES = [{ x: -20, z: 56, wide: 14 }, { x: -17.6, z: -52, wide: 11 }] as const;
 export const HOUSE = { x: 24, from: 36, to: 88, high: 15 } as const;

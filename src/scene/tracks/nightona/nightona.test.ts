@@ -28,10 +28,10 @@ afterAll(() => driveOn(LONS));
 describe('Nightona', () => {
   it('has its box on the left', () => expect(nightona.mirrored).toBe(true));
 
-  it.each([[390, 844], [844, 390]] as const)('shows board, wall, big wheel and stand side by side to who waits, at %ix%i', (w, h) => {
+  it.each([[390, 844], [844, 390]] as const)('shows wall, big wheel, board and the end of the stand side by side to who waits, at %ix%i', (w, h) => {
     const pose = { ...standingPose(w / h), fovY: fovFor(w / h), aspect: w / h };
     const at = (x: number, y: number, z: number) => project(pose, { x, y, z })!;
-    const places = [at(PYLON.x, PYLON.high, PYLON.z), at(WALL.x, WALL.high, 60), at(WHEEL.x, WHEEL.r + 3, WHEEL.z), at(highEdge(100) - STAND.top[0], topOf(100) + STAND.top[1], 100)];
+    const places = [at(WALL.x, WALL.high, 60), at(WHEEL.x, WHEEL.r + 3, WHEEL.z), at(PYLON.x, PYLON.high, PYLON.z), at(highEdge(100) - STAND.top[0], topOf(100) + STAND.top[1], 100)];
     const row = places.map((p) => p.x);
     // The plan has the box on +x, which is on the left for who looks at the arriving car.
     expect(row).toEqual([...row].sort((a, b) => a - b));
@@ -39,7 +39,7 @@ describe('Nightona', () => {
     expect(row[3]!).toBeLessThan(1);
     if (h > w) for (const p of places) expect(p.y).toBeLessThan(0.98);
     // The board stands out above the booms of the next boxes.
-    expect(places[0]!.y).toBeGreaterThan(at(-0.35, 3.4, 12.9).y);
+    expect(places[2]!.y).toBeGreaterThan(at(-0.35, 3.4, 12.9).y);
   });
 
   it('gives crew and wheels nothing that stands before the wall but the pipe of the fuel, overhead', () => {
