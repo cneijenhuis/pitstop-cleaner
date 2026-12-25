@@ -1,5 +1,5 @@
 /*
- * The plain model of the GT3: its glass, how it is looked at and its dirt, against the limits of the spec.
+ * The GT3: its glass, how it is looked at and its dirt, against the limits of the spec.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fovFor, hoodPoseFor } from '../camera/controller.ts';
@@ -16,7 +16,7 @@ import { screenToGlass } from '../tools/glass-hit.ts';
 import { BRISK_SPEED, briskStop, goodStop, play } from '../tools/scripted-stop.ts';
 import type { Pass } from '../tools/scripted-stop.ts';
 import { useShape } from './current.ts';
-import { GT3_ROUGH } from './gt3-rough.ts';
+import { GT3 } from './gt3.ts';
 import { LMP2 } from './lmp2.ts';
 import type { CarShape } from './shape.ts';
 
@@ -56,12 +56,12 @@ function points(shape: CarShape, seed: number, passes: () => Pass[], speed?: num
 const SEEDS = Array.from({ length: 20 }, (_, n) => n + 1);
 const mean = (shape: CarShape, passes: () => Pass[], speed?: number) => SEEDS.reduce((sum, s) => sum + points(shape, s, passes, speed), 0) / SEEDS.length;
 
-describe('the glass of the plain GT3', () => {
+describe('the glass of the GT3', () => {
   let lmp2 = 0;
   beforeAll(() => {
     useShape(LMP2);
     lmp2 = glassArea();
-    useShape(GT3_ROUGH);
+    useShape(GT3);
   });
   afterAll(() => useShape(LMP2));
 
@@ -84,14 +84,14 @@ describe('the glass of the plain GT3', () => {
     useShape(LMP2);
     const [grid, small] = [generate(1, 0.6), CELL_COUNT];
     const copy = copyDirt(grid);
-    useShape(GT3_ROUGH);
+    useShape(GT3);
     soil(grid, 1, 0.6);
     expect(grid.dust.length).toBe(CELL_COUNT);
     expect(copyDirt(grid, copy).dust).toEqual(grid.dust);
     useShape(LMP2);
     soil(grid, 1, 0.6);
     expect(grid.dust.length).toBe(small);
-    useShape(GT3_ROUGH);
+    useShape(GT3);
   });
 
   it('can be touched at every point of it, in both formats', () => {
@@ -118,22 +118,22 @@ describe('the glass of the plain GT3', () => {
   });
 });
 
-describe('the dirt of the plain GT3', () => {
+describe('the dirt of the GT3', () => {
   afterAll(() => useShape(LMP2));
 
   it('holds less firmly than that of the LMP2, of every kind, with at most 60% of the bugs for its area', () => {
-    expect(Math.min(...Object.values(GT3_ROUGH.dirt.grip))).toBeGreaterThan(Math.max(...Object.values(LMP2.dirt.grip)));
-    expect(GT3_ROUGH.dirt.bugs).toBeLessThanOrEqual(0.6 * LMP2.dirt.bugs);
+    expect(Math.min(...Object.values(GT3.dirt.grip))).toBeGreaterThan(Math.max(...Object.values(LMP2.dirt.grip)));
+    expect(GT3.dirt.bugs).toBeLessThanOrEqual(0.6 * LMP2.dirt.bugs);
   });
 
   it('is the easiest: at least 97 points for the good stop, and 4 more than on the LMP2 for the brisk one', () => {
-    const good = mean(GT3_ROUGH, goodStop);
+    const good = mean(GT3, goodStop);
     expect(good).toBeGreaterThanOrEqual(97);
-    expect(mean(GT3_ROUGH, briskStop, BRISK_SPEED)).toBeGreaterThanOrEqual(mean(LMP2, briskStop, BRISK_SPEED) + 4);
+    expect(mean(GT3, briskStop, BRISK_SPEED)).toBeGreaterThanOrEqual(mean(LMP2, briskStop, BRISK_SPEED) + 4);
   }, 120000);
 
   it('gives more for the whole glass than for the sight zone alone', () => {
-    useShape(GT3_ROUGH);
+    useShape(GT3);
     const zone = (): Pass[] => {
       const { inside } = driverZone();
       const cells = Array.from(GLASS_CELLS).filter((c) => inside[c] === 1).map(cellCentre);
@@ -146,6 +146,6 @@ describe('the dirt of the plain GT3', () => {
       });
       return [{ action: 'spray', path: [{ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, ...path] }, { action: 'wipe', path }];
     };
-    for (const seed of [1, 2, 7]) expect(points(GT3_ROUGH, seed, zone)).toBeLessThan(points(GT3_ROUGH, seed, goodStop));
+    for (const seed of [1, 2, 7]) expect(points(GT3, seed, zone)).toBeLessThan(points(GT3, seed, goodStop));
   });
 });
