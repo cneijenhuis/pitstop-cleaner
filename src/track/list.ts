@@ -42,7 +42,7 @@ export const TRACKS: readonly TrackInfo[] = [
 ];
 
 /** The tracks whose scenery is built. */
-export const BUILT: readonly TrackId[] = ['lons', 'spank'];
+export const BUILT: readonly TrackId[] = ['lons', 'spank', 'neubuerger'];
 
 export const trackInfo = (id: TrackId): TrackInfo => TRACKS.find((t) => t.id === id)!;
 
