@@ -38,10 +38,12 @@ export function createTrackRow(parent: HTMLElement, tracks: readonly TrackId[], 
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (!step) return;
     e.preventDefault();
-    go(step);
+    // A held key is one change: each builds a pit lane.
+    if (!e.repeat) go(step);
   });
   let from: number | null = null;
-  // A swipe that begins on an arrow is that arrow's press.
+  // A swipe that begins on an arrow is that arrow's press. A mouse released outside leaves no start behind.
+  row.addEventListener('pointerdown', () => (from = null), true);
   shown.addEventListener('pointerdown', (e) => {
     from = (e as PointerEvent).clientX;
   });

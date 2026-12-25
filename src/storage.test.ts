@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
+import { AWAY_KEY, STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
 
 function memory(text?: string) {
   const kept = new Map<string, string>(text === undefined ? [] : [[STORAGE_KEY, text]]);
@@ -49,9 +49,29 @@ describe('what is kept on the device', () => {
   });
 
   it('is not disturbed by damaged tracks', () => {
-    for (const more of ['"track":"monza","away":7', '"track":3,"away":null', '"track":"nightona","away":{"spank":"x","monza":{"normal":{"points":5}},"nightona":{"normal":{"points":101}}}']) {
-      expect(createStorage(() => memory(`{"seen":true,${more}}`)).load()).toEqual({ ...defaults(), seen: true });
+    for (const [track, away] of [['"monza"', '7'], ['3', 'null'], ['"nightona"', '{"spank":"x","monza":{"normal":{"points":5}},"nightona":{"normal":{"points":101}}}']] as const) {
+      const store = memory(`{"seen":true,"track":${track}}`);
+      store.setItem(AWAY_KEY, away);
+      expect(createStorage(() => store).load()).toEqual({ ...defaults(), seen: true });
     }
+  });
+
+  it('keeps the bests of other tracks through a version from before the tracks', () => {
+    const store = memory();
+    const storage = createStorage(() => store);
+    storage.save({ ...defaults(), best: { normal: { points: 88 } }, away: { spank: { normal: { points: 55 } } } });
+    // What that version writes back: only what it knows.
+    store.setItem(STORAGE_KEY, '{"sound":true,"seen":true,"best":{"normal":{"points":90}}}');
+    expect(storage.load()).toEqual({ ...defaults(), seen: true, best: { normal: { points: 90 } }, away: { spank: { normal: { points: 55 } } } });
+  });
+
+  it('loses only the damaged one of its two keys', () => {
+    const store = memory('{"seen":true}');
+    store.setItem(AWAY_KEY, '{');
+    expect(createStorage(() => store).load()).toEqual({ ...defaults(), seen: true });
+    store.setItem(STORAGE_KEY, '{');
+    store.setItem(AWAY_KEY, '{"spank":{"race":{"points":30}}}');
+    expect(createStorage(() => store).load()).toEqual({ ...defaults(), away: { spank: { race: { points: 30 } } } });
   });
 
   it('goes on where storage is refused', () => {

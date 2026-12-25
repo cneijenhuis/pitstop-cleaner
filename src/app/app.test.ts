@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoundRecord } from '../round/round.ts';
-import { STORAGE_KEY } from '../storage.ts';
+import { AWAY_KEY, STORAGE_KEY } from '../storage.ts';
 import type { TrackId } from '../track/list.ts';
 import { createApp } from './app.ts';
 
@@ -35,7 +35,8 @@ class Fake extends EventTarget {
 }
 
 function setup({ search = '', stored = undefined as object | undefined, tracks = undefined as readonly TrackId[] | undefined, lay = true } = {}) {
-  const kept = new Map<string, string>(stored ? [[STORAGE_KEY, JSON.stringify(stored)]] : []);
+  const { away, ...rest } = (stored ?? {}) as { away?: object };
+  const kept = new Map<string, string>(stored ? [[STORAGE_KEY, JSON.stringify(rest)], [AWAY_KEY, JSON.stringify(away ?? {})]] : []);
   const page = Object.assign(new EventTarget(), { createElement: () => new Fake(), hidden: false, activeElement: null });
   const win = Object.assign(new EventTarget(), {
     localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
@@ -102,7 +103,7 @@ function setup({ search = '', stored = undefined as object | undefined, tracks =
     game.round.phase = 'arriving';
     game.record = null;
   };
-  const read = () => JSON.parse(kept.get(STORAGE_KEY)!) as { track: string; best: Record<string, { points: number }>; away: Record<string, Record<string, { points: number }>>; race?: { track: string; points: number[]; counts: boolean } };
+  const read = () => ({ ...(JSON.parse(kept.get(STORAGE_KEY)!) as object), away: JSON.parse(kept.get(AWAY_KEY) ?? '{}') as object }) as { track: string; best: Record<string, { points: number }>; away: Record<string, Record<string, { points: number }>>; race?: { track: string; points: number[]; counts: boolean } };
   return { paint, total, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
 }
 
@@ -460,6 +461,13 @@ describe('the choice of track', () => {
     expect(arrows(s).name()).toBe('Spank-Old-Champs');
   });
 
+  it('shows the best of the track of the race to continue beside it, not of the one chosen', () => {
+    const s = setup({ stored: { ...best, race: { track: 'spank', seed: 3, points: [80], counts: true } } });
+    const card = (name: string) => words(s.find(s.menu, name));
+    expect(card('Quick Stop')).toContain('Best 88');
+    expect(card('Continue race')).toContain('Best 30');
+  });
+
   it('starts a new race on the track chosen, and says no name for one there', () => {
     const s = setup({ stored: { ...seen, track: 'spank' } });
     s.press(s.find(s.menu, 'Race'));
@@ -478,5 +486,22 @@ describe('the choice of track', () => {
     const changed = setup({ search: '?track=spank&seed=2', stored: seen });
     changed.play();
     expect(changed.app.best(60)).toBe(false);
+  });
+});
+
+describe('a pit lane that cannot be built', () => {
+  afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks()));
+
+  it('leaves the game usable on the one there, and keeps a race of that track waiting', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = setup({ stored: { seen: true, race: { track: 'spank', seed: 3, points: [80], counts: true } } });
+    s.game.setTrack.mockImplementation(() => {
+      throw new Error('no memory');
+    });
+    s.press(s.find(s.menu, 'Continue race'));
+    expect([s.menu.hidden, s.game.begin.mock.calls.length, s.read().track]).toEqual([false, 0, 'lons']);
+    expect(s.read().race!.track).toBe('spank');
+    s.play();
+    expect(s.game.begin).toHaveBeenCalledTimes(1);
   });
 });

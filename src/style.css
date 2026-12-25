@@ -550,7 +550,7 @@ body {
 
 .track-row .name {
   font: 800 16px/1.15 system-ui, -apple-system, sans-serif;
-  font-size: min(20px, 5.6cqi);
+  font-size: min(20px, 5.2cqi);
 }
 
 .track-row .country {
@@ -802,4 +802,26 @@ body {
 /* Screens focus their main button; the ring is for those who use keys. */
 #overlay:not(.keys) button:focus-visible {
   outline: none;
+}
+
+/* Phones on their side: everything the menu can hold fits without scrolling. */
+@media (orientation: landscape) and (max-height: 420px) {
+  /* Wide enough for the longest line, a race elsewhere, to stay one line. */
+  .menu .panel {
+    width: min(360px, 55%);
+    gap: 6px;
+    padding: 10px 16px;
+  }
+
+  #overlay .menu .mode {
+    min-height: 52px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  #overlay .menu .row button,
+  #overlay .menu .new-race,
+  #overlay .menu .update {
+    min-height: 44px;
+  }
 }
