@@ -22,7 +22,7 @@ export const spankSigns: OwnSigns = (into, ctx) => {
   /** A pane that mirrors the sky above and the woods below, or shows a lit room. */
   const pane = (x: number, y: number, w: number, h: number, lit: number) => {
     if (rnd() < lit) {
-      shade(x, y, w, h, '#d9b878', '#a87e46');
+      shade(x, y, w, h, '#e8c586', '#b98a4c');
       if (rnd() < 0.7) rect('#fff0cc', x + w * 0.1, y + h * 0.1, w * 0.5, h * 0.06);
       if (rnd() < 0.55) {
         ctx.fillStyle = 'rgba(30,24,22,0.85)';
@@ -33,7 +33,7 @@ export const spankSigns: OwnSigns = (into, ctx) => {
         ctx.fill();
       }
     } else {
-      shade(x, y, w, h, '#a9bccb', '#7f93a2');
+      shade(x, y, w, h, '#8fa3b3', '#64788a');
       ctx.fillStyle = '#3c4a3e';
       ctx.beginPath();
       ctx.moveTo(x, y + h);
@@ -55,7 +55,7 @@ export const spankSigns: OwnSigns = (into, ctx) => {
       const at = k * bay;
       for (const [from, to] of [[0.03, 0.14], [0.16, 0.43], [0.45, 0.55], [0.57, 0.84], [0.86, 0.97]] as const) {
         const [x, wide] = [at + from * bay, (to - from) * bay];
-        pane(x, h * 0.19, wide, h * 0.54, 0.24);
+        pane(x, h * 0.19, wide, h * 0.54, 0.42);
         if (to - from > 0.2) rect(FRAME, x, h * 0.31, wide, 5);
       }
     }
@@ -85,11 +85,11 @@ export const spankSigns: OwnSigns = (into, ctx) => {
     shade(-8, h * 0.8, w + 16, h * 0.24, 'rgba(70,60,50,0)', 'rgba(70,60,50,0.55)');
   };
   into('blocks', wall);
-  // A door of dark brownish slats, closed, between two piers.
+  // A door of slats in the dull dark red of old paint, closed, between two piers.
   into('door', (w, h) => {
     wall(w, h);
-    rect('#2a2222', w * 0.14, h * 0.08, w * 0.72, h);
-    for (let r = 0; r < 12; r++) rect(r % 2 ? '#51392d' : '#483228', w * 0.155, h * (0.1 + 0.075 * r), w * 0.69, h * 0.067);
+    rect('#241c1c', w * 0.14, h * 0.08, w * 0.72, h);
+    for (let r = 0; r < 12; r++) rect(r % 2 ? '#5e2b26' : '#532420', w * 0.155, h * (0.1 + 0.075 * r), w * 0.69, h * 0.067);
     for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) if (r === 1) rect('#31434e', w * (0.19 + 0.16 * k), h * 0.41, w * 0.13, h * 0.1);
   });
   // The front of a glazed gable: black frame, lit storey.
@@ -106,8 +106,8 @@ export const spankSigns: OwnSigns = (into, ctx) => {
     rect('#5b4030', -8, -8, w + 16, h + 16);
     for (let k = 0; k < 12; k++) {
       const x = (k * w) / 12;
-      shade(x + 4, h * 0.14, w / 12 - 8, h * 0.72, '#33434f', '#8296a2');
-      if (rnd() < 0.4) rect('#e8c888', x + 10, h * 0.3, w / 12 - 22, h * 0.16);
+      shade(x + 4, h * 0.14, w / 12 - 8, h * 0.72, '#33434f', '#6f8592');
+      if (rnd() < 0.6) rect('#ffdf9c', x + 10, h * 0.3, w / 12 - 22, h * 0.16);
     }
   });
   into('towerSign', (w, h) => {
