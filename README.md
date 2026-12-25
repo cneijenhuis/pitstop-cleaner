@@ -19,7 +19,7 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 ## Menu, pause and offline
 
 - The menu lies over the empty pit box: the track (arrows, arrow keys or a swipe; only tracks that are built are
-  offered, `src/track/list.ts`), the class of the car as a bar of names LMP2 or Hypercar, "Quick Stop"
+  offered, `src/track/list.ts`), the class of the car (LMP2 or Hypercar) as a bar of names, "Quick Stop"
   (one pit stop) and "Race", each with its best points there, the sound
   switch and "How to play". Before the first stop the instructions come by themselves, once. On a low screen a
   new version is offered in the bottom left corner.
@@ -246,7 +246,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
 - `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`, `nightona`, `loosail`); by itself it changes no best.
-- `?class=lmp2`: chooses the class of the car, LMP2 or Hypercar (`src/cars/list.ts`).
+- `?class=hypercar`: chooses the class of the car, `lmp2` or `hypercar` (`src/cars/list.ts`).
 - `?mirror`: in the development server only, the box of the chosen track on the left of the car (scenery roughly mirrored).
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
