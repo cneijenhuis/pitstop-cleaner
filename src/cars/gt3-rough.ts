@@ -12,7 +12,7 @@ export const GT3_ROUGH: CarShape = {
   id: 'gt3',
   name: 'GT3',
   /** Flatter across than a prototype's bubble, and a little more upright. */
-  glass: { base: { x: 0, y: 0.89, z: -0.4 }, rake: 33 * DEG, length: 0.55, radius: 1.0, flat: 0.36, apex: 3.6, phiBottom: 35.5 * DEG, phiTop: 32.5 * DEG, topSweep: 0.035 },
+  glass: { base: { x: 0, y: 0.89, z: -0.4 }, rake: 33 * DEG, length: 0.55, radius: 0.95, flat: 0.62, apex: 3.6, phiBottom: 35.5 * DEG, phiTop: 32.5 * DEG, topSweep: 0.035 },
   hood: {
     hw: [[GT3_NOSE_Z, 0.62], [-2.3, 0.72], [-2.0, 0.78], [-0.4, 0.8], [0.0, 0.78]],
     yt: [[GT3_NOSE_Z, 0.5], [-2.3, 0.6], [-2.0, 0.72], [-1.5, 0.82], [-1.0, 0.87], [-0.4, 0.9], [0.0, 0.9]],
@@ -28,7 +28,7 @@ export const GT3_ROUGH: CarShape = {
     deck: 0.9,
   },
   /* As the spec has it: dust and rubber as on the LMP2 for each area, half the bugs, all holding less firmly. */
-  dirt: { bugs: 0.5, grip: { dust: 1.2, rubber: 1.3, bugs: 1.3 } },
+  dirt: { bugs: 0.45, grip: { dust: 2, rubber: 2.5, bugs: 2.5 } },
   /** On the left, further from the glass and lower in it than in a prototype. */
   eye: { x: -0.34, y: 1.02, z: 0.12 },
   driver: {

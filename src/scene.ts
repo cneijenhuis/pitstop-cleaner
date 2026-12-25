@@ -415,6 +415,8 @@ export function createScene(
       zone = sight;
       grid.weight = sight.weight;
       camRig.frame({ outline: glassOutline(), center: glassCenter() });
+      // Where the hands rest also depends on the car.
+      hands.resize(size.width / size.height, size.fovY);
       // Its reflections and lamps, as the hour has them.
       light(hour);
       prepare(round.settings.seed, current());

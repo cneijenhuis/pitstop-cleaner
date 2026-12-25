@@ -59,11 +59,11 @@ export function standingPose(aspect = 1): Pose {
 export const HOOD_PITCH = -45 * DEG;
 
 /** Position that looks at `target` along the hood view direction from `distance` metres away. */
-export function hoodPoseAt(target: Vec3, distance: number): Pose {
-  const d = directionOf(0, HOOD_PITCH);
+export function hoodPoseAt(target: Vec3, distance: number, pitch = HOOD_PITCH): Pose {
+  const d = directionOf(0, pitch);
   return {
     position: { x: target.x - d.x * distance, y: target.y - d.y * distance, z: target.z - d.z * distance },
     yaw: 0,
-    pitch: HOOD_PITCH,
+    pitch,
   };
 }

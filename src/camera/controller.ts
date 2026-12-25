@@ -9,7 +9,10 @@ import { applyDrag } from './look.ts';
 import { DEG, lerp, smoothstep } from './math.ts';
 import type { Vec3 } from './math.ts';
 import type { Pose } from './pose.ts';
-import { STAND_TARGET, hoodPoseAt, standingPose } from './pose.ts';
+import { HOOD_PITCH, STAND_TARGET, hoodPoseAt, standingPose } from './pose.ts';
+import { carShape } from '../cars/current.ts';
+import { hoodViewOf } from './hood-view.ts';
+import type { HoodView } from './hood-view.ts';
 
 export type Phase = 'standing' | 'hood' | 'jumping';
 
@@ -43,14 +46,20 @@ export interface Glass {
 }
 
 /** Hood pose for a screen aspect: looks down at the glass from far enough to frame all of it. */
-export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect)): Pose {
-  const base = (d: number) => hoodPoseAt(glass.center, d);
+export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect), view: HoodView = hoodViewOf(carShape())): Pose {
+  const { rise } = view;
+  // Only an upright screen has room above and below the glass.
+  const low = aspect < 1 ? view.low : 0;
   const tanHalf = Math.tan((fovY * DEG) / 2);
   // The position follows from the distance along the hood view direction; the camera is then tilted by
   // `tilt` so the projected glass is centred vertically (perspective shifts it off the screen centre).
   let tilt = 0;
   let distance = 1;
-  for (let i = 0; i < 4; i++) {
+  let pitch = HOOD_PITCH;
+  const base = (d: number) => hoodPoseAt(glass.center, d, pitch);
+  for (let i = 0; i < (rise === undefined ? 4 : 8); i++) {
+    // Never steeper than lying on the nose.
+    if (rise !== undefined) pitch = Math.max(HOOD_PITCH, -Math.asin(Math.min(1, rise / distance)));
     const viewAt = (d: number) => {
       const p = base(d);
       return { position: p.position, yaw: p.yaw, pitch: p.pitch + tilt, fovY, aspect };
@@ -65,7 +74,7 @@ export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect))
         hi = Math.max(hi, q.y);
       }
     }
-    if (Number.isFinite(lo)) tilt += Math.atan(((lo + hi) / 2) * tanHalf);
+    if (Number.isFinite(lo)) tilt += Math.atan(((lo + hi) / 2 + low) * tanHalf);
   }
   const p = base(distance);
   return { position: p.position, yaw: p.yaw, pitch: p.pitch + tilt };
