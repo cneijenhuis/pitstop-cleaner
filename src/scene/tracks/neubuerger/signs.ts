@@ -51,6 +51,25 @@ export const ringSigns: OwnSigns = (into, ctx) => {
     }
     rect('#c9d2d2', -8, -8, w + 16, 14);
   });
+  // Four rooms behind the same panes with their lamps on, for those that are lit: no sky is mirrored in them.
+  into('litRooms', (w, h) => {
+    for (let k = 0; k < 4; k++) {
+      const x = (k * w) / 4;
+      shade(x - 2, -8, w / 4 + 4, h + 16, k % 2 ? ['#9fc4ff', '#5f8fe0', '#2c4f96'] : ['#e8fff6', '#a4dcc8', '#4c8478']);
+      for (const at of [0.06, 0.4, 0.74]) rect('#f8fcff', x + at * (w / 4), h * 0.1, w * 0.045, h * 0.05);
+      for (let i = 0; i < 4; i++) {
+        const px = x + w * (0.03 + 0.055 * i + 0.02 * rnd());
+        // Somebody at the window: shoulders and head.
+        ctx.fillStyle = '#1c3038';
+        ctx.beginPath();
+        ctx.roundRect(px, h * 0.56, w * 0.022, h * 0.5, w * 0.007);
+        ctx.ellipse(px + w * 0.011, h * 0.46, w * 0.0062, h * 0.09, 0, 0, 7);
+        ctx.fill();
+      }
+      rect('#1c3a40', x - 2, h * 0.86, w / 4 + 4, h * 0.2);
+      for (const at of [0, 0.35, 0.68]) rect('#23413f', x + at * (w / 4) - 2, -8, 4, h + 16);
+    }
+  });
   into('boards', (w, h) => {
     rect('#f1f4f5', -8, -8, w + 16, h + 16);
     const names = [['KORVELUND', '#17324f', '#f1f4f5'], ['lumedo', '#f1f4f5', '#0f6fae'], ['HALBRITT', '#0d7a62', '#f4f8f6'], ['Ostrelle', '#f1f4f5', '#23292f']] as const;

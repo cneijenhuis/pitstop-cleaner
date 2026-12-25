@@ -96,6 +96,7 @@ export const SIGNS = {
   greySeats0: [1024, 1144, 1016, 46],
   greySeats1: [1024, 1198, 1016, 46],
   hall: [1024, 1252, 1016, 200],
+  litRooms: [1024, 1460, 1016, 80],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Sign = keyof typeof SIGNS;
 

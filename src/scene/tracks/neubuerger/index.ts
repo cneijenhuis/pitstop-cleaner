@@ -24,6 +24,7 @@ export const neubuerger: Track = {
   signs: () => createSignTexture(ringSigns),
   lanePicture: () => createLaneTexture(),
   layGround,
+  matt: true,
   build(paint, lamps) {
     buildBuilding(paint, lamps);
     buildWorkplaces(paint, lamps, 60, false);

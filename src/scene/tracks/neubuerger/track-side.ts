@@ -140,7 +140,7 @@ function stand(paint: Paint, lamps: Paint): void {
   // The walk: dark glass, lit here and there.
   for (let z = from, k = 0; z < to - 1; z += 20, k++) {
     const end = Math.min(to, z + 20);
-    paint.sign('glass', [[top, 10.2, end], [top, 10.2, z], [top, 13, z], [top, 13, end]], 0.2, 0x8fa4ac, [0, (end - z) / 20, 0, 1]);
+    paint.sign('glass', [[top, 10.2, end], [top, 10.2, z], [top, 13, z], [top, 13, end]], 0.04, 0x8fa4ac, [0, (end - z) / 20, 0, 1]);
   }
   const f = front + 1.5;
   const [y0, y1] = [16.6, 13.6];
@@ -164,7 +164,7 @@ function stand(paint: Paint, lamps: Paint): void {
 function beyond(paint: Paint, lamps: Paint): void {
   // The hall.
   const [x, z0, z1] = [-38, 112, 176];
-  paint.sign('hall', [[x, 0, z1], [x, 0, z0], [x, 13, z0], [x, 13, z1]], 0.12);
+  paint.sign('hall', [[x, 0, z1], [x, 0, z0], [x, 13, z0], [x, 13, z1]], 0.06);
   paint.sign('hall', [[x - 50, 0, z0], [x, 0, z0], [x, 13, z0], [x - 50, 13, z0]].reverse().map((_, i, all) => all[(i + 2) % 4]!) as unknown as [V3, V3, V3, V3], 0.12);
   paint.solid(box(50, 12.8, z1 - z0 - 0.4, x - 25.2, 6.4, (z0 + z1) / 2), 0xd9dfe1);
   // The white stand, along the way to the first turn.
@@ -200,7 +200,7 @@ function beyond(paint: Paint, lamps: Paint): void {
 function turn(paint: Paint, lamps: Paint, way: 1 | -1): void {
   paint.bend = lamps.bend = way < 0 ? FIRST_TURN : LAST_TURN;
   paint.lamps = false;
-  paint.night = 0.16;
+  paint.night = 0.3;
   /** Metres beyond our box, as places along the lane in rising order. */
   const span = (near: number, far: number): readonly [number, number] => (way < 0 ? [-far, -near] : [near, far]);
   const end = way < 0 ? EXIT_TO : ENTRY_TO;
@@ -248,14 +248,18 @@ function facingIn(edge: (z: number) => number, z: number, half: number, [y0, y1]
 }
 
 export function buildTrackSide(paint: Paint, lamps: Paint): void {
+  // At night the light of lane and stands also reaches the wall, the canopies and the track.
+  paint.night = 0.1;
   wall(paint);
+  paint.night = 0.15;
   stalls(paint, lamps);
-  paint.night = 0.08;
+  paint.night = 0.14;
   track(paint);
   paint.lamps = false;
   opposite(paint);
-  paint.night = 0.1;
+  paint.night = 0.2;
   stand(paint, lamps);
+  paint.night = 0.16;
   beyond(paint, lamps);
   paint.night = 0;
   paint.lamps = true;

@@ -94,8 +94,11 @@ function upperFloor(paint: Paint, lamps: Paint, z: number, k: number): void {
     }
   } else {
     // A few rooms are lit blue; the others only mirror, and are dark at night.
-    const lit = k % 7 === 1;
-    paint.sign('glass', towardsLane(z, end, [OUT, GLASS], [OUT, BAND]), lit ? [0.5, 0.75] : 0.09, lit ? 0xa8c4ff : 0xffffff, part);
+    const lit = k % 5 === 1 || k % 7 === 4;
+    // No lamp of the lane shines into them.
+    paint.lamps = false;
+    paint.sign(lit ? 'litRooms' : 'glass', towardsLane(z, end, [OUT, GLASS], [OUT, BAND]), lit ? 1.1 : 0.025, 0xffffff, part);
+    paint.lamps = true;
     paint.solid(prism([[OUT, SILL], [OUT, GLASS], [FRONT + 0.2, GLASS], [FRONT + 0.2, 3.72]], 'z', z, end), GREEN);
     if (z > -20 && z < 65) figures(paint, 30 - k, middle);
     // A white frame between two bays.
@@ -104,7 +107,7 @@ function upperFloor(paint: Paint, lamps: Paint, z: number, k: number): void {
     for (const [at, s] of [[z, -1], [end, 1]] as const) {
       if (!isBalcony(k + s)) continue;
       const [a, b] = s > 0 ? [OUT, FRONT + 0.3] : [FRONT + 0.3, OUT];
-      paint.sign('glass', [[a, GLASS, at], [b, GLASS, at], [b, BAND, at], [a, BAND, at]], 0.09, 0xffffff, [0, 0.07, 0, 1]);
+      paint.sign('glass', [[a, GLASS, at], [b, GLASS, at], [b, BAND, at], [a, BAND, at]], 0.03, 0xffffff, [0, 0.07, 0, 1]);
     }
     lamps.solid(box(0.05, 0.05, BAY - 0.3, OUT + 0.05, SILL - 0.04, middle), BLUE_LIGHT, 0.9);
   }
@@ -141,11 +144,16 @@ type Tower = { readonly x: number; readonly z: number; readonly r: number };
 const FACES = 14;
 /** Glass around a round floor. */
 function round(paint: Paint, { x, z }: Tower, r: number, y0: number, y1: number, glow: number, sign: Sign = 'ringGlass', hex = 0xffffff): void {
+  paint.lamps = false;
   const at = (k: number, y: number): V3 => {
     const a = (k / FACES) * Math.PI * 2;
     return [x + r * Math.cos(a), y, z + r * Math.sin(a)];
   };
-  for (let k = 0; k < FACES; k++) paint.sign(sign, [at(k + 1, y0), at(k, y0), at(k, y1), at(k + 1, y1)], sign === 'plain' ? undefined : k % 5 === 2 ? glow * 4 : glow, hex);
+  for (let k = 0; k < FACES; k++) {
+    const lit = sign === 'ringGlass' && (k * 5 + Math.round(y0)) % 7 < 4;
+    paint.sign(lit ? 'litRooms' : sign, [at(k + 1, y0), at(k, y0), at(k, y1), at(k + 1, y1)], sign === 'plain' ? undefined : lit ? glow : 0.025, hex, lit ? [0.25 * (k % 4), 0.25 * (k % 4) + 0.25, 0, 1] : undefined);
+  }
+  paint.lamps = true;
 }
 const plate = ({ x, z }: Tower, r: number, y: number, thick: number): BufferGeometry => new CylinderGeometry(r, r, thick, 2 * FACES, 1).translate(x, y, z);
 
@@ -158,8 +166,10 @@ function tower(paint: Paint, lamps: Paint, place: Tower, foot: number, floors: n
   for (let k = 0; k < floors; k++) {
     const top = k === floors - 1;
     const [wide, high] = [top ? r - 2.6 : r, top ? 2.5 : 3.1];
+    paint.night = 0.3;
     paint.solid(plate(place, wide + 0.55, y, 0.45), WHITE);
-    round(paint, place, wide, y + 0.2, y + high, 0.16);
+    paint.night = 0;
+    round(paint, place, wide, y + 0.2, y + high, 1.1);
     // A rail around each.
     if (!top) round(paint, place, wide + 0.5, y + 1.12, y + 1.2, 0, 'plain', STEEL);
     y += high;
@@ -181,7 +191,7 @@ function bridge(paint: Paint): void {
   for (const s of [1, -1] as const) {
     const at = BRIDGE + s * 1.2;
     const [l, r] = s > 0 ? [x1, x0] : [x0, x1];
-    paint.sign('banner2', [[l, y0, at], [r, y0, at], [r, y1, at], [l, y1, at]], 0.42);
+    paint.sign('banner2', [[l, y0, at], [r, y0, at], [r, y1, at], [l, y1, at]], 1.05);
   }
   paint.solid(box(x0 - x1, 0.1, 2.4, (x0 + x1) / 2, y0, BRIDGE), GREY, 0.08);
   paint.solid(box(x0 - x1, 0.1, 2.5, (x0 + x1) / 2, y1, BRIDGE), WHITE);
@@ -216,7 +226,7 @@ export function buildBuilding(paint: Paint, lamps: Paint): void {
   for (let z = BOARD_ARM.z - 2 * PLACE; z < 90; z += PLACE) arm(paint, z);
   // Its ends.
   for (const [z, s] of [[GARAGES_FROM, -1], [GARAGES_TO, 1]] as const) paint.solid(box(8.6, ROOF, 0.3, 8.9, ROOF / 2, z + 0.15 * s), WHITE);
-  tower(paint, lamps, TOWERS.south, 5.4, 5);
+  tower(paint, lamps, TOWERS.south, 5.4, 7);
   tower(paint, lamps, TOWERS.north, 3.8, 4);
   bridge(paint);
   pumps(paint, lamps);

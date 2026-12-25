@@ -15,7 +15,7 @@ export const EXIT_TO = 252;
 /** Edges of the track beside the lane, and the wall before the stand. */
 export const TRACK = { near: -15.4, far: -27.2, rail: -29.6 } as const;
 /** The round towers at both ends of the building: the southern one leans out over the lane. */
-export const TOWERS = { south: { x: 6.6, z: 112, r: 9 }, north: { x: 11.4, z: -50, r: 7.4 } } as const;
+export const TOWERS = { south: { x: 6.2, z: 112, r: 9 }, north: { x: 11.4, z: -50, r: 7.4 } } as const;
 export const BRIDGE = 74;
 export const STAND = { from: -46, to: 104, front: -31, back: -57 } as const;
 /** The hill with the ruin. */

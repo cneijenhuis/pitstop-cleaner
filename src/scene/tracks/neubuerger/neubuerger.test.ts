@@ -41,6 +41,17 @@ describe('the Neubürgerring', () => {
     expect(at(-2.4, 7.7, BRIDGE).y).toBeLessThan(at(-2.4, 3.42, 4.9).y);
   });
 
+  it('shows its round tower above the gear over the boxes when the player holds the phone upright', () => {
+    const pose = { ...standingPose(390 / 844), fovY: fovFor(390 / 844), aspect: 390 / 844 };
+    const { x, z, r } = TOWERS.south;
+    const top = project(pose, { x: x - r, y: 23.5, z })!;
+    expect(top.x).toBeGreaterThan(-1);
+    // The booms end below 3.4 m, two boxes away.
+    expect(top.y).toBeGreaterThan(project(pose, { x: -0.35, y: 3.4, z: 12.9 })!.y);
+    expect(top.y).toBeLessThan(0.8);
+    expect(all.some((face) => face.some((v) => Math.hypot(v.x - x, v.z - z) < r + 1 && v.y > 23.5))).toBe(true);
+  });
+
   it('leaves the car its way out, and has the track through both turns, with no hill on it', () => {
     const hit = new Vector3();
     const way = wayPoint();
