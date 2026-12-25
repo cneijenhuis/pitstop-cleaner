@@ -30,6 +30,8 @@ export interface Track {
   signs(): Texture;
   lanePicture(): Texture;
   layGround(piece: Piece): void;
+  /** The ground does not shine in a low sun, which would wash out the paint on it. */
+  readonly matt?: boolean;
   /** Everything that stands around, and the lamps that shine. */
   build(paint: Paint, lamps: Paint): void;
   glow(halo: Halo, spark: Spark): void;

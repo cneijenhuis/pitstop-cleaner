@@ -28,6 +28,7 @@ export const spank: Track = {
   signs: () => createSignTexture(spankSigns),
   lanePicture: () => createLaneTexture(),
   layGround,
+  matt: true,
   build(paint, lamps) {
     buildBuilding(paint, lamps);
     buildWorkplaces(paint, lamps, 75, false);
