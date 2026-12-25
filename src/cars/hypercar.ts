@@ -12,21 +12,22 @@ export const HYPER_NOSE_Z = -2.47;
 export const HYPERCAR: CarShape = {
   id: 'hypercar',
   name: 'Hypercar',
-  /** Narrower at the foot than it is long along the round: the most curved glass of all classes. */
+  /** As wide as the LMP2's, a little longer and rounder. */
   glass: {
     base: { x: 0, y: 0.648, z: -1.32 },
     rake: 33 * DEG,
-    length: 0.565,
-    radius: 0.44,
-    flat: 0.95,
+    length: 0.568,
+    radius: 0.47,
+    flat: 0.88,
     apex: 2.9,
-    phiBottom: 69 * DEG,
-    phiTop: 55 * DEG,
+    phiBottom: 64 * DEG,
+    phiTop: 52 * DEG,
     topSweep: 0.06,
   },
-  /* Only the middle of the nose: the arches rise from it on both sides (see `scene/hypercar/form.ts`). */
+  /* Only the middle of the nose: the arches rise from it on both sides (see `scene/hypercar/form.ts`), and beside the
+     glass it narrows and rolls down to the deck. */
   hood: {
-    hw: [[HYPER_NOSE_Z, 0.9], [-0.45, 0.9]],
+    hw: [[HYPER_NOSE_Z, 0.9], [-1.4, 0.9], [-1.28, 0.53], [-1.15, 0.525], [-1.0, 0.515], [-0.85, 0.39], [-0.45, 0.36]],
     yt: [
       [HYPER_NOSE_Z, 0.3], [-2.455, 0.33], [-2.42, 0.36], [-2.35, 0.395], [-2.2, 0.448], [-2.0, 0.505], [-1.8, 0.553], [-1.6, 0.594], [-1.4, 0.628],
       [-1.2, 0.654], [-1.0, 0.664], [-0.8, 0.66], [-0.45, 0.6],
@@ -43,13 +44,13 @@ export const HYPERCAR: CarShape = {
     deck: 0.5,
   },
   dirt: HYPERCAR_DIRT,
-  eye: { x: -0.155, y: 0.738, z: -0.79 },
+  eye: { x: -0.17, y: 0.738, z: -0.79 },
   driver: {
     head: { y: -0.115, z: 0.125 },
     neck: { y: -0.135, z: 0.15 },
     hips: { y: -0.53, z: -0.13 },
     knee: { x: 0.11, y: 0.413, z: -1.175 },
-    wheel: { centre: { x: -0.155, y: 0.596, z: -1.027 }, half: [0.128, 0.068], rim: 0.015, tilt: 0.12 },
+    wheel: { centre: { x: -0.17, y: 0.596, z: -1.027 }, half: [0.128, 0.068], rim: 0.015, tilt: 0.12 },
   },
   cleanerPose: 'lie',
   /* The loaded tyres sit 15 mm flat. */
@@ -58,10 +59,10 @@ export const HYPERCAR: CarShape = {
   halfWidth: 1.0,
   halfLength: 2.55,
   height: 1.18,
-  pat: { x: 0.33, y: 0.85, z: -0.7 },
+  pat: { x: 0.33, y: 0.855, z: -0.7 },
   /* Under the sills, ahead of and behind the doors. */
   jacks: [[-0.87, -0.78], [0.87, -0.78], [-0.87, 1.0], [0.87, 1.0]],
   lamps: { front: { x: 0.82, y: 0.36, z: -2.29 }, rear: { x: 0.8, y: 0.628, z: 2.54 } },
   engine: HYPERCAR_ENGINE,
-  port: { at: { x: 0.36, y: 0.79, z: 0.3 }, normal: { x: 0.85, y: 0.52, z: 0.09 } },
+  port: { at: { x: 0.335, y: 0.79, z: 0.25 }, normal: { x: 0.85, y: 0.52, z: 0.09 } },
 };

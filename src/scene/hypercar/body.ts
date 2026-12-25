@@ -8,8 +8,8 @@ import type { P2 } from '../loft.ts';
 import { creasedNormals } from '../normals.ts';
 import { FRONT_AXLE, REAR_AXLE } from '../wheels.ts';
 import {
-  CREST, FRONT_CUT, FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOOD_OUTLET, REAR_OPENING, REAR_START, TAIL_END,
-  frontSkin, openingField, rearFloor, rearSkin, smooth, tailEnd,
+  CREST, FRONT_CUT, FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOLLOW, HOOD_OUTLET, REAR_OPENING, REAR_START, TAIL_END,
+  frontSkin, hollowAt, openingField, rearFloor, rearSkin, smooth, tailEnd,
 } from './form.ts';
 import type { Skin, V3 } from './form.ts';
 import { BAND, carbonUv, project, sideUv } from './livery.ts';
@@ -120,14 +120,17 @@ function shell(): BufferGeometry {
   const rear = halves(REAR_ROWS.map((w) => row(rearSkin, w, REAR_COLUMNS)));
   const cheeks = wall(frontRimLine(CHEEK), () => FRONT_FLOOR, 4);
   const flank = wall(REAR_ROWS.map((w) => rearSkin.at(1, w)), rearFloor, 4);
+  const hollow = halves(samples(HOLLOW.start, HOLLOW.end, 0.055).map((z) => [0, 0.2, 0.36, 0.44, 0.48, 0.515, 0.545, 0.575, HOLLOW.half].map((x) => hollowAt(x, z))));
   const g = mergeAll([front, hood, tail, rear, cheeks, flank, ...nose()]);
   g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
   let s = creasedNormals(g, 40);
   s = cutHole(s, underCanopy(0));
   for (const o of [FRONT_OPENING, REAR_OPENING, HOOD_OUTLET]) s = cutHole(s, [openingField(o), (_, y) => y - 0.3]);
+  s = cutHole(s, [(x) => HOLLOW.half - Math.abs(x), (_, __, z) => z - HOLLOW.start, (_, __, z) => HOLLOW.lip - z]);
   s = cutHole(s, [(x) => Math.abs(x) - 0.9, arch(FRONT_AXLE.z, FRONT_AXLE.y + 0.012, FRONT_ARCH)]);
   s = cutHole(s, [(x) => Math.abs(x) - 0.9, arch(REAR_AXLE.z, REAR_AXLE.y + 0.012, REAR_ARCH)]);
-  return s;
+  hollow.setAttribute('uv', new Float32BufferAttribute(new Float32Array(hollow.getAttribute('position').count * 2), 2));
+  return mergeAll([s, creasedNormals(hollow, 40)]);
 }
 
 /** The inside of the arches: the same skin seen from below, a little further in. */
@@ -179,7 +182,8 @@ function plateGeometry(side: 1 | -1): BufferGeometry {
     const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
     for (const p of face && nx * face < 0 ? [a, c, b] : [a, b, c]) {
       pos.push(...p);
-      uv.push(...sideUv(side, p[2], p[1]));
+      // The side towards the other plate is read from there.
+      uv.push(...sideUv(face === -side ? (-side as 1 | -1) : side, p[2], p[1]));
     }
   };
   const [xi, xo] = [side * (PLATE_X - 0.006), side * (PLATE_X + 0.006)];

@@ -89,7 +89,7 @@ const PLANNED: readonly Camera[] = [
 /** The cameras as they stand for the car there is: planned round the LMP2, and moved as the car differs from it. */
 export const CAMERAS: readonly Camera[] = PLANNED.map((camera) => ({ ...camera }));
 onShape((shape) => {
-  const { wide, long } = fitOf(shape);
+  const { wide, long, high } = fitOf(shape);
   const eye = shape.eye;
   CAMERAS.forEach((camera, i) => {
     const planned = PLANNED[i]!;
@@ -101,6 +101,8 @@ onShape((shape) => {
       // Those on the cleaner stay where they are: he moves by a few centimetres, and the crew who raise their hands there
       // not at all. A pair is by an end of the car.
       if (planned.pair !== undefined) return [wider(x, wide), y, z + (planned.pair === 0 ? -long : long)];
+      // Over the whole box: a higher car hides less of those behind it from higher up.
+      if (planned.subject === 'crew') return [x, y + 2 * high, z];
       return [x, y, z];
     };
     Object.assign(camera, { from: moved(planned.from), to: moved(planned.to) });

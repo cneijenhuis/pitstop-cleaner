@@ -55,7 +55,7 @@ LMP2 SHALL be the car, the windscreen, the dirt and the effort of the game befor
 - **THEN** pictures and record are the same
 
 ### Requirement: Hypercar
-The Hypercar SHALL be a closed prototype, lower and wider than the LMP2, with higher wheel arches on both sides of the player, a sharper nose, a fin on the back and lights of its own. Its windscreen SHALL be strongly curved and no more than 25% larger. It SHALL carry at least 1.2 times as many bugs as LMP2, and they SHALL hold more firmly. It SHALL be modelled on a real Hypercar, without its names, badges and livery.
+The Hypercar SHALL be a closed prototype, wider and longer than the LMP2, with higher wheel arches on both sides of the player, a sharper nose, a fin on the back and lights of its own. Its windscreen SHALL be strongly curved and no more than 25% larger. It SHALL carry at least 1.2 times as many bugs as LMP2, and they SHALL hold more firmly. It SHALL be modelled on a real Hypercar, without its names, badges and livery.
 
 #### Scenario: Told apart
 - **WHEN** pictures of the Hypercar and the LMP2 from the standing pose are laid side by side

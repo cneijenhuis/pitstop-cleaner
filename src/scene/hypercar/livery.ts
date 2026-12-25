@@ -134,12 +134,10 @@ export function createHyperLivery(): CanvasTexture {
     // The flash from the flank runs over the deck to the cabin.
     fill(ctx, LIVERY.yellow, at([[1.02, 0.085], [0.78, 0.02], [0.3, -0.14], [0.3, 0.1], [0.78, 0.26], [1.02, 0.325]], s));
     fill(ctx, LIVERY.yellow, at([[1.02, 0.365], [0.78, 0.3], [0.3, 0.14], [0.3, 0.175], [0.78, 0.335], [1.02, 0.4]], s));
-    // Bare carbon between the rear arches.
-    fill(ctx, CARBON, at([[0, 1.66], [0.44, 1.66], [0.49, 1.76], [0.5, 2.14], [0, 2.14]], s));
-    round(ctx, CARBON, at(COWL, s), 0.04 * m);
+    round(ctx, '#060809', at(COWL, s), 0.04 * m);
     fill(ctx, LIVERY.grey, at([[0, 2.515], [1, 2.515], [1, 2.6], [0, 2.6]], s));
     // Louvres in the deck.
-    for (let k = 0; k < 3; k++) fill(ctx, '#070809', at([[0.52, -0.42 + k * 0.055], [0.83, -0.36 + k * 0.055], [0.83, -0.332 + k * 0.055], [0.52, -0.39 + k * 0.055]], s));
+    for (let k = 0; k < 3; k++) fill(ctx, '#070809', at([[0.51, -0.47 + k * 0.078], [0.84, -0.41 + k * 0.078], [0.84, -0.355 + k * 0.078], [0.51, -0.415 + k * 0.078]], s));
     // Panel gaps: hood to arch, and across the deck.
     ctx.strokeStyle = LIVERY.tealDark;
     ctx.lineWidth = 0.006 * m;
@@ -227,8 +225,7 @@ export function createHyperRoughness(): CanvasTexture {
   ctx.fillRect(0, 0, Z(-1.2), 2 * HALF * k);
   const X = (x: number) => (HALF - x) * k;
   for (const s of [-1, 1]) {
-    fill(ctx, grey(0.7), COWL.map(([x, z]) => [Z(z), X(s * x)]));
-    fill(ctx, grey(0.8), [[Z(1.66), X(0)], [Z(1.66), X(s * 0.45)], [Z(2.14), X(s * 0.5)], [Z(2.14), X(0)]]);
+    fill(ctx, grey(0.92), COWL.map(([x, z]) => [Z(z), X(s * x)]));
   }
   ctx.fillStyle = grey(0.6);
   for (const s of [1, -1] as const) ctx.fillRect(Z(1.35), (SIDE_Y[s] * size) / SIZE, size, 0.34 * k);

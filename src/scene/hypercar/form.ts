@@ -11,7 +11,8 @@ import type { P2 } from '../loft.ts';
 
 export type V3 = [number, number, number];
 
-const hoodSection = sectionTrack(HYPERCAR.hood);
+/** The middle of the nose, on under the arches at its sides. */
+const hoodSection = sectionTrack({ ...HYPERCAR.hood, hw: [[HYPER_NOSE_Z, 0.9], [-0.45, 0.9]] });
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
@@ -107,7 +108,7 @@ const rearCrest = track([
   [REAR_START, 0.44], [-1.08, 0.472], [-0.9, 0.49], [-0.4, 0.494], [0.1, 0.497], [0.4, 0.515], [0.7, 0.5697], [0.95, 0.6508], [1.15, 0.7242],
   [1.35, 0.779], [1.52, 0.8], [1.68, 0.792], [1.85, 0.757], [2.0, 0.7115], [2.15, 0.6703], [2.3, 0.645], [TAIL_END, 0.64],
 ]);
-const rearMiddle = track([[REAR_START, 0.44], [-1.08, 0.468], [-0.9, 0.482], [0.1, 0.487], [0.6, 0.485], [1.0, 0.47], [1.5, 0.45], [1.8, 0.465], [2.0, 0.52], [2.15, 0.575], [2.32, 0.622], [TAIL_END, 0.64]]);
+const rearMiddle = track([[REAR_START, 0.44], [-1.08, 0.468], [-0.9, 0.482], [0.1, 0.487], [0.6, 0.485], [1.0, 0.47], [1.5, 0.45], [1.96, 0.45], [2.06, 0.5], [2.16, 0.575], [2.32, 0.622], [TAIL_END, 0.64]]);
 const rearRim = track([[REAR_START, 0.36], [-0.9, 0.4], [0.1, 0.4], [0.6, 0.45], [1.1, 0.53], [1.5, 0.57], [1.8, 0.58], [2.0, 0.59], [2.15, 0.605], [2.3, 0.618], [TAIL_END, 0.622]]);
 const rearFoot = track([[REAR_START, 0.6], [0.2, 0.55], [0.7, 0.44], [1.2, 0.46], [1.6, 0.5], [2.0, 0.42], [TAIL_END, 0.3]]);
 
@@ -127,6 +128,15 @@ export const rearFloor = track([
   [REAR_START, 0.195], [-0.45, 0.2], [-0.25, 0.235], [-0.08, 0.292], [0.1, 0.305], [0.7, 0.3], [0.86, 0.25], [1.02, 0.17], [2.0, 0.165],
   [2.04, 0.3], [2.08, 0.42], [2.13, 0.53], [2.19, 0.596], [2.26, 0.61], [TAIL_END, 0.618],
 ]);
+
+/** Between the rear arches the skin is open: the tail lip bridges a hollow, whose floor falls to the tail. */
+export const HOLLOW = { half: 0.6, start: 1.97, lip: 2.36, end: 2.3 };
+export function hollowAt(x: number, z: number): V3 {
+  const { half, start } = HOLLOW;
+  const floor = 0.45 - 0.05 * smooth(0, 0.5, x) * smooth(start, start + 0.2, z) + (rearSkin.top(half, z) - 0.45) * smooth(0.43, half, x);
+  const k = smooth(start, start + 0.12, z);
+  return [x, floor * k + rearSkin.top(x, start) * (1 - k), z];
+}
 
 // ---------------------------------------------------------------------------------------------------
 // Openings

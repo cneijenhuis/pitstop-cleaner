@@ -138,7 +138,9 @@ engine fires on the way down the lane. All of it steps back a little while a too
   (named imports only, so it tree-shakes). Reports draw calls for the `?debug` readout.
 - `src/cars/`: the classes of car, pure. `shape.ts` says what everyone but its builder knows of a car: glass, hood,
   driver's eyes and posture, wheels, size, fuel port, lamps, jacks, engine, pose of the cleaner and how much dirt it
-  brings; `lmp2.ts` is the LMP2, `hypercar-dirt.ts` and `hypercar-engine.ts` are ready for the Hypercar, `test-shape.ts`
+  brings; `lmp2.ts` is the LMP2, `hypercar.ts` the Hypercar with
+  `hypercar-dirt.ts` and `hypercar-engine.ts` (its body is in `src/scene/hypercar/`: `form.ts` its skin as functions, `body.ts`
+  the painted parts, `trim.ts` carbon and lamps, `livery.ts` the paint; not offered yet), `test-shape.ts`
   is a shape for tests only. `current.ts` holds the one there is: a module that works anything out from the measures
   hands that work to `onShape`, which does it again for every other car. `fit.ts` is how far a car differs from the
   LMP2, around which crew, player and replay were planned; `list.ts` the classes, those offered and their names.

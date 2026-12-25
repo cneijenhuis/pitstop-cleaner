@@ -8,7 +8,7 @@ import { loft, samples, track } from '../loft.ts';
 import type { P2 } from '../loft.ts';
 import { FRONT_AXLE, REAR_AXLE, hub } from '../wheels.ts';
 import { CHEEK, PLATE_X, chin, chinRow, frontRimLine, halves, noseAt } from './body.ts';
-import { FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOOD_OUTLET, REAR_OPENING, TAIL_END, frontSkin, outline, rearSkin, smooth } from './form.ts';
+import { FRONT_FLOOR, FRONT_OPENING, FRONT_START, HOLLOW, HOOD_OUTLET, REAR_OPENING, TAIL_END, frontSkin, hollowAt, outline, rearSkin, smooth } from './form.ts';
 import type { Opening, Skin, V3 } from './form.ts';
 
 /* Everything of the Hypercar that is not painted: carbon, floor, wells, lenses, mirrors, the wing. And its lamps. */
@@ -151,12 +151,12 @@ const FIN: P2[][] = [
   [[0.25, 1.05], [0.25, 1.125], [0.7, 1.095], [0.7, 0.95]],
   [[0.7, 0.9], [0.7, 1.095], [1.34, 1.03], [1.34, 0.6]],
   [[1.34, 0.5], [1.34, 1.03], [1.62, 1.16], [1.62, 0.45]],
-  [[1.62, 0.45], [1.62, 1.16], [2.3, 1.165], [2.36, 1.15], [2.36, 1.0], [2.1, 0.9], [1.95, 0.5]],
+  [[1.62, 0.45], [1.62, 1.16], [2.3, 1.165], [2.36, 1.15], [2.36, 1.0], [2.28, 0.44]],
 ];
 
 /** Upper face of a wing: its section (z, y), closed. */
-const MAIN: P2[] = [[2.06, 0.925], [2.1, 0.938], [2.2, 0.942], [2.33, 0.952], [2.33, 0.946], [2.2, 0.92], [2.1, 0.913]];
-const FLAP: P2[] = [[2.335, 0.958], [2.36, 0.966], [2.48, 0.996], [2.485, 0.99], [2.37, 0.95], [2.345, 0.948]];
+const MAIN: P2[] = [[2.06, 0.9], [2.1, 0.914], [2.2, 0.92], [2.33, 0.93], [2.33, 0.924], [2.2, 0.897], [2.1, 0.888]];
+const FLAP: P2[] = [[2.335, 0.934], [2.36, 0.941], [2.48, 0.96], [2.485, 0.952], [2.37, 0.926], [2.345, 0.924]];
 
 // ---------------------------------------------------------------------------------------------------
 
@@ -258,7 +258,7 @@ export function trimmings(): BufferGeometry[] {
     const line = (z: (x: number) => number) => [0.05, 0.1, 0.15, 0.2, 0.24].map((x): V3 => [s * x, frontSkin.top(x, z(x)) + 0.002, z(x)]);
     const [a, b] = [line((x) => -1.395 + 0.9 * x * x), line((x) => -1.352 + 0.9 * x * x)];
     return s > 0 ? ribbon(b, a) : ribbon(a, b);
-  }, 0x343b3f));
+  }, WELL));
   add(trim(new SphereGeometry(1, 12, 6, 0, 2 * Math.PI, 0, Math.PI / 2).scale(0.022, 0.02, 0.07).translate(0, frontSkin.top(0, -1.4), -1.395), WIPER));
   add(trim(box(0.13, 0.022, 0.006, 0, 0.287, FRONT_START + 0.001), 0x050607));
 
@@ -302,20 +302,41 @@ export function trimmings(): BufferGeometry[] {
 
   // Wing: main plane and flap between the end plates, with low fences on it.
   add(trim(prism(MAIN, 'x', -PLATE_X, PLATE_X), CARBON), trim(prism(FLAP, 'x', -PLATE_X, PLATE_X), CARBON));
-  add(trim(prism([[2.474, 0.996], [2.482, 1.0], [2.488, 0.994], [2.48, 0.988]], 'x', -PLATE_X, PLATE_X), YELLOW));
-  add(...[-0.5, -0.25, 0.25, 0.5].flatMap((x) => [trim(prism([[2.2, 0.94], [2.24, 0.99], [2.47, 1.03], [2.47, 0.99]], 'x', x - 0.003, x + 0.003), CARBON)]));
+  add(trim(prism([[2.48, 0.956], [2.487, 0.956], [2.489, 0.944], [2.482, 0.944]], 'x', -PLATE_X, PLATE_X), YELLOW));
+  add(...[-0.5, -0.25, 0.25, 0.5].flatMap((x) => [trim(prism([[2.2, 0.915], [2.24, 0.955], [2.47, 0.985], [2.47, 0.95]], 'x', x - 0.003, x + 0.003), CARBON)]));
 
-  // Tail: the underside of its lip, plates closing the corners down to the floor, the diffuser and what is between them.
-  const lip = (z: number, dy: number) => [0, 0.25, 0.5, 0.75, 1].map((u): V3 => { const p = rearSkin.at(u, z); return [p[0], (u < 1 ? p[1] - 0.02 : p[1]) + dy, z]; });
+  // Tail: the underside of its lip, the carbon edge of the hollow, the dark panel below it, the diffuser with its keel.
+  const lip = (z: number, dy: number) => [0, 0.25, 0.5, HOLLOW.half / 0.94, 0.8, 1].map((u): V3 => { const p = rearSkin.at(u, z); return [p[0], (u < 1 ? p[1] - 0.02 : p[1]) + dy, z]; });
+  const xs = [0, 0.12, 0.25, 0.36, 0.44, 0.5, 0.55, HOLLOW.half];
+  const edge = (dy: number, z: number) => xs.map((x): V3 => { const p = hollowAt(x, HOLLOW.end); return [x, p[1] + dy, z]; });
+  const across = [0, 0.05, 0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.58, 0.63, 0.66, 0.675];
+  const brim = track([[0, 0.302], [0.12, 0.3], [0.28, 0.28], [0.44, 0.238], [0.58, 0.192], [0.63, 0.172], [0.66, 0.14], [0.675, 0.062]]);
+  const keel = track([[0, 0.052], [0.05, 0.057], [0.12, 0.08], [0.2, 0.103], [0.28, 0.11], [0.675, 0.11]]);
+  const back = (y: (x: number) => number, dy: number, z: number) => across.map((x): V3 => [x, y(x) + dy, z]);
   add(
-    mirrored([lip(2.12, -0.03), lip(2.3, -0.004), lip(TAIL_END, 0)], WELL, true),
-    trim(box(1.6, 0.3, 0.02, 0, 0.42, 2.08), WELL),
-    trim(box(0.24, 0.1, 0.4, 0, 0.35, 2.28), CARBON),
-    trim(prism([[1.95, 0.05], [2.5, 0.235], [2.5, 0.255], [1.95, 0.075]], 'x', -0.84, 0.84), CARBON),
-    trim(prism([[2.1, 0.44], [2.42, 0.5], [2.42, 0.515], [2.1, 0.47]], 'x', -0.55, 0.55), WEAVE),
+    mirrored([lip(HOLLOW.lip, -0.012), lip(TAIL_END, 0)], WELL, true),
+    mirrored([lip(HOLLOW.lip, -0.012), lip(HOLLOW.lip, 0.02)], CARBON),
+    mirrored([edge(0.003, HOLLOW.end - 0.012), edge(0.003, HOLLOW.end + 0.012), edge(-0.012, HOLLOW.end + 0.012)], WEAVE),
+    mirrored([edge(-0.012, HOLLOW.end + 0.01), xs.map((x): V3 => [x, 0.2, HOLLOW.end - 0.03])], CARBON),
+    // Diffuser: from the panel out to its brim, the brim, and the hollow under it down to the keel.
+    mirrored([back(brim, -0.03, 2.2), back(brim, 0, 2.5)], CARBON),
+    mirrored([back(brim, 0, 2.5), back(brim, 0, 2.512), back(brim, -0.012, 2.512)], WEAVE),
+    mirrored([back(brim, -0.012, 2.512), back((x) => Math.min(keel(x), brim(x) - 0.01), 0, 2.4)], WELL),
+    trim(prism([[2.1, 0.07], [2.5, 0.055], [2.505, 0.29], [2.1, 0.2]], 'x', -0.004, 0.004), WEAVE),
+    trim(box(0.1, 0.05, 0.03, 0, 0.335, 2.31), CARBON),
   );
-  for (const x of [-0.62, -0.42, -0.2, 0.2, 0.42, 0.62]) add(trim(prism([[1.95, 0.045], [2.46, 0.09], [2.5, 0.24], [1.95, 0.07]], 'x', x - 0.006, x + 0.006), CARBON));
-  add(...pair((s) => prism([[2.0, 0.13], [2.42, 0.13], [2.47, 0.17], [2.47, 0.5], [2.2, 0.6], [2.05, 0.6]], 'x', s * 0.93, s * 0.944), CARBON));
+  for (const s of [1, -1] as const) {
+    add(
+      // The closed corners behind the wheels, and the outer plates.
+      trim(prism(([[0.58, 0.13], [0.93, 0.13], [0.93, 0.6], [0.58, 0.6]] as P2[]).map(([x, y]): P2 => [s * x, y]), 'z', 2.1, 2.115), WELL),
+      trim(prism([[2.0, 0.09], [2.42, 0.09], [2.49, 0.17], [2.47, 0.45], [2.28, 0.6], [2.05, 0.6]], 'x', s * 0.93, s * 0.944), CARBON),
+      trim(prism([[2.1, 0.09], [2.42, 0.09], [2.42, 0.1], [2.1, 0.1]], 'x', s * 0.675, s * 0.93), CARBON),
+      trim(prism([[2.1, 0.062], [2.505, 0.062], [2.505, 0.14], [2.1, 0.12]], 'x', s * 0.667, s * 0.677), CARBON),
+      // The exhausts, out of the end of the engine cover.
+      trim(limb([s * 0.085, 0.47, 1.5], [s * 0.085, 0.512, 1.85], 0.046, 14), 0x767e83),
+      trim(limb([s * 0.085, 0.5118, 1.848], [s * 0.085, 0.5122, 1.8515], 0.039, 14), 0x050607),
+    );
+  }
 
   add(...hub(FRONT_AXLE, 1), ...hub(FRONT_AXLE, -1), ...hub(REAR_AXLE, 1), ...hub(REAR_AXLE, -1));
   add(filler(1));
@@ -335,11 +356,12 @@ export function lamps(): { geometry: BufferGeometry; hex: number }[] {
         out.push({ geometry: limb([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], 0.0095, 8), hex: 0xfff3dc });
       }
     }
-    // A thin line along the edge of the tail, brighter at the corners, and a block in each lower plate.
-    out.push({ geometry: box(0.018, 0.16, 0.01, s * 0.937, 0.38, 2.472), hex: 0xffb030 });
   }
-  const line = (dy: number) => [0.35, 0.5, 0.65, 0.8, 0.87, 0.93, 0.97].map((u): V3 => { const [x, y] = rearSkin.at(u, TAIL_END); return [x, y + dy, TAIL_END + 0.002]; });
-  out.push({ geometry: halves([line(-0.001), line(-0.014)]), hex: 0xffb030 });
-  out.push({ geometry: box(0.09, 0.03, 0.01, 0, 0.36, 2.482), hex: 0xffb030 });
+  const line = (dy: number) => [0, 0.25, 0.5, 0.65, 0.8, 0.87, 0.93, 0.97].map((u): V3 => { const [x, y] = rearSkin.at(u, TAIL_END); return [x, y + dy, TAIL_END + 0.002]; });
+  out.push({ geometry: halves([line(-0.004), line(-0.012)]), hex: 0xffb030 });
+  // Its ends are brighter.
+  const bright = (dy: number) => [0.68, 0.74, 0.8, 0.86, 0.9, 0.94].map((u): V3 => { const [x, y] = rearSkin.at(u, TAIL_END); return [x, y + dy, TAIL_END + 0.004]; });
+  out.push({ geometry: halves([bright(0.001), bright(-0.018)]), hex: 0xffc866 });
+  out.push({ geometry: box(0.05, 0.03, 0.006, 0, 0.335, 2.328), hex: 0xffb030 });
   return out;
 }
