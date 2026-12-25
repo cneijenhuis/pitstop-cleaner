@@ -7,7 +7,12 @@ export class CameraRig {
   readonly camera = new PerspectiveCamera(FOV_Y, 1, 0.05, 400);
   readonly controller: CameraController;
   /** -1 where the box is on the left of the car: the controller's pose is mirrored into the world. */
-  side: 1 | -1 = 1;
+  get side(): 1 | -1 {
+    return this.controller.side;
+  }
+  set side(side: 1 | -1) {
+    this.controller.side = side;
+  }
 
   constructor(glass: Glass) {
     this.controller = new CameraController(glass);

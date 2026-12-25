@@ -33,6 +33,20 @@ describe('the lights of an hour', () => {
     expect(rig.sun.intensity).toBeGreaterThan(0);
   });
 
+  it('moves the lamps to the other side with the box, and not the sun', () => {
+    const p = lightingFor(1.5);
+    applyLighting(p, rig, scene, renderer);
+    const lamps = () => [rig.spot.position.x, rig.warm.position.x, rig.cool.position.x, rig.sun.position.x];
+    const usual = lamps();
+    applyLighting(p, rig, scene, renderer, -1);
+    expect(lamps()).toEqual(usual.map((x) => -x));
+    applyLighting(lightingFor(12.5), rig, scene, renderer, 1);
+    const sun = rig.spot.position.toArray();
+    applyLighting(lightingFor(12.5), rig, scene, renderer, -1);
+    expect(rig.spot.position.toArray()).toEqual(sun);
+    at(DUSK);
+  });
+
   it('takes nothing from a sun below the horizon', () => {
     at(1.5);
     expect(rig.sun.position.x).toBeCloseTo(GARAGE * 34);

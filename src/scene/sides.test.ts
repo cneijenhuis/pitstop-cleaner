@@ -11,6 +11,7 @@ import { CameraRig } from '../camera/rig.ts';
 import { glassCenter, glassOutline } from './windscreen.ts';
 import { generate } from '../dirt/generate.ts';
 import { createStage } from '../replay/stage.ts';
+import { CAMERAS } from '../replay/angles.ts';
 import { createRecorder } from '../replay/recording.ts';
 import { Round } from '../round/round.ts';
 import { STEP } from '../engine/loop.ts';
@@ -79,6 +80,16 @@ describe('a box on the left of the car', () => {
       expect(b.matrixWorld.determinant()).toBeGreaterThan(0);
     }
     expect(worst).toBeLessThan(1e-6);
+  }, 60_000);
+
+  it('lays its signs on backwards, so that they read in the mirror, and asks for the ground painted so', () => {
+    const uv = (w: ReturnType<typeof world>) => Array.from((w.pit.group.getObjectByName('surroundings') as Mesh).geometry.getAttribute('uv').array);
+    const [a, b] = [uv(usual), uv(left)];
+    expect(b).toHaveLength(a.length);
+    expect(b).not.toEqual(a);
+    const asked: unknown[] = [];
+    buildPit({ ...trackOf('lons'), mirrored: true, lanePicture: (mirrored) => (asked.push(mirrored), new Texture()) });
+    expect(asked).toEqual([true]);
   }, 60_000);
 
   it('has its second fuel filler only there', () => {
@@ -153,5 +164,32 @@ describe('a box on the left of the car', () => {
       expect(Math.abs(middle.z - on.pz)).toBeLessThan(0.1);
     }
     expect(cameras[1]).toBeCloseTo(-cameras[0]!);
-  }, 60_000);
+
+    // Through several cuts: every camera is mirrored and looks the mirrored way, but the one in the car stays in its seat.
+    const inside = new Set<boolean>();
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const [a, b] = [usual, left].map((w) => {
+        const stage = createStage(w.scene, w.pit, w.play, generate(3, 0.6), () => 0);
+        stage.start(recorder.recording!, seed);
+        const shots: { angle: string; at: Vector3; to: Vector3 }[] = [];
+        for (let i = 0; i < 60 * 30; i++) {
+          stage.step(STEP);
+          if (i < 3 || i % 30) continue;
+          stage.apply(1, 1, false);
+          shots.push({ angle: stage.show!.shot.angle, at: stage.camera.position.clone(), to: stage.camera.getWorldDirection(new Vector3()) });
+        }
+        return shots;
+      });
+      a!.forEach((u, i) => {
+        const v = b![i]!;
+        expect(v.angle).toBe(u.angle);
+        const held = u.angle === 'screen';
+        inside.add(held);
+        expect(v.at.x, u.angle).toBeCloseTo(held ? u.at.x : -u.at.x, 6);
+        // What is on the glass is not mirrored, so only those that look at the car are sure to look the mirrored way.
+        if (CAMERAS.find((c) => c.id === u.angle)!.subject === 'car') expect(apart(u.to, v.to), u.angle).toBeLessThan(1e-6);
+      });
+    }
+    expect([...inside].sort()).toEqual([false, true]);
+  }, 120_000);
 });

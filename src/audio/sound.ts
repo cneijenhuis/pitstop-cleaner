@@ -83,7 +83,7 @@ export function createSound(host: SoundHost = browser()) {
     engine = new SoundEngine(fresh, paused ? 0 : volume * level, kept);
     if (mirrored) engine.mirrored = true;
     try {
-      pit = new PitSounds(fresh, engine.master, Math.floor(Math.random() * 2 ** 32), kept);
+      pit = new PitSounds(fresh, engine.master, Math.floor(Math.random() * 2 ** 32), kept, engine.out);
     } catch {
       // Then the tools alone are heard.
     }

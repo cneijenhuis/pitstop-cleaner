@@ -41,6 +41,8 @@ export function noise(length: number): Float32Array<ArrayBuffer> {
 export class SoundEngine {
   /** The master volume: everything heard goes through it. */
   readonly master: GainNode;
+  /** The last before the speakers: what follows `master` leads here, so that left and right change places behind all of it. */
+  readonly out: GainNode;
   private readonly gains: Record<keyof typeof GAIN, GainNode>;
   private readonly filters: { rub: BiquadFilterNode; scratch: BiquadFilterNode; swish: BiquadFilterNode };
   private last: Levels = SILENT;
@@ -76,7 +78,6 @@ export class SoundEngine {
     };
 
     this.master = gain(volume);
-    this.master.connect(ctx.destination);
     this.gains = { hiss: gain(0), rub: gain(0), scratch: gain(0), swish: gain(0) };
     this.filters = {
       rub: filter('lowpass', SILENT.rubHz),
@@ -107,25 +108,30 @@ export class SoundEngine {
     chain(slow, filter('lowpass', 90), amount);
     amount.connect(grains.gain);
     chain(white, this.filters.scratch, grains, this.gains.scratch, this.master);
+
+    // Made last: the order of the gains before it stays.
+    this.out = gain(1);
+    this.out.connect(ctx.destination);
+    this.master.connect(this.out);
   }
 
   /** Left and right changed about on the way out, for a box on the left of the car: all that is heard at once. */
   set mirrored(on: boolean) {
     if (on === !!this.swapped) return;
-    const { ctx, master } = this;
-    master.disconnect();
+    const { ctx, out } = this;
+    out.disconnect();
     for (const node of this.swapped ?? []) node.disconnect();
     // A sound that is nowhere in particular has to reach both sides before they change places.
-    master.channelCount = 2;
-    master.channelCountMode = on ? 'explicit' : 'max';
+    out.channelCount = 2;
+    out.channelCountMode = on ? 'explicit' : 'max';
     if (!on) {
       this.swapped = null;
-      master.connect(ctx.destination);
+      out.connect(ctx.destination);
       return;
     }
     const apart = ctx.createChannelSplitter(2);
     const together = ctx.createChannelMerger(2);
-    master.connect(apart);
+    out.connect(apart);
     apart.connect(together, 0, 1);
     apart.connect(together, 1, 0);
     together.connect(ctx.destination);

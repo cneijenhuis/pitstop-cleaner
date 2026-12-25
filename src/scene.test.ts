@@ -7,7 +7,7 @@ import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import type { Controls } from './tools/controls.ts';
 
-const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), show: vi.fn(), maps: [] as { hours: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, mirrored: false, controls: null as unknown, results: (_: unknown) => {} }));
+const seen = vi.hoisted(() => ({ renderer: null as unknown as { shadowMap: { needsUpdate?: boolean } }, lit: vi.fn(), show: vi.fn(), maps: [] as { hours: number; side?: number; dispose(): void }[], reflect: vi.fn(), hands: null as unknown as { environment: unknown }, update: vi.fn(), use: vi.fn(), apply: vi.fn(), play: vi.fn(), player: null as unknown, mirrored: false, controls: null as unknown, results: (_: unknown) => {} }));
 
 // Everything that needs WebGL or a canvas is replaced; the camera and the wiring are real.
 vi.mock('three', async (original) => ({
@@ -40,8 +40,8 @@ vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ get mirrored() { return se
 vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, shadowsChanged: false }) }));
 vi.mock('./scene/lighting.ts', () => ({
   applyLighting: seen.lit,
-  createEnvironment: (_: unknown, p: { time: number }) => {
-    const map = { hours: p.time, dispose: vi.fn() };
+  createEnvironment: (_: unknown, p: { time: number }, side: number) => {
+    const map = { hours: p.time, side, dispose: vi.fn() };
     seen.maps.push(map);
     return map;
   },
@@ -559,5 +559,57 @@ describe('a box on the left of the car', () => {
     seen.mirrored = false;
     expect(yaws[0]).not.toBe(0);
     expect(yaws[1]).toBeCloseTo(-yaws[0]!);
+  });
+
+  it('tells the hands where the view really points', () => {
+    seen.mirrored = true;
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
+    (seen.player as InputTarget).drag(40, 0, 400);
+    game.update(1 / 60);
+    seen.mirrored = false;
+    expect(game.yaw).not.toBe(0);
+    expect(seen.update.mock.lastCall![2]).toBeCloseTo(-game.yaw);
+  });
+
+  it('lights the box and its reflections anew when the other track has it on the other side', () => {
+    seen.mirrored = false;
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 });
+    seen.lit.mockClear();
+    seen.maps.length = 0;
+    seen.show.mockImplementationOnce(() => (seen.mirrored = true));
+    game.setTrack('spank');
+    expect(seen.lit.mock.lastCall![4]).toBe(-1);
+    // The same hour, but the lamps are on the other side.
+    expect(seen.maps.map((m) => [m.hours, m.side])).toEqual([[20.5, -1]]);
+    seen.show.mockImplementationOnce(() => (seen.mirrored = false));
+    game.setTrack('lons');
+    expect(seen.lit.mock.lastCall![4]).toBe(1);
+    expect(seen.maps).toHaveLength(1);
+  });
+});
+
+describe('the same finger on either side', () => {
+  it('touches the very same place of the glass, however the head sways', () => {
+    const [usual, left] = [false, true].map((mirrored) => {
+      seen.mirrored = mirrored;
+      const { game, player, controls, steps } = arrived();
+      game.resize({ width: 390, height: 844, aspect: 390 / 844, pixelRatio: 1 });
+      player.tap();
+      steps(70);
+      return [0, 1, 2, 3].map(() => {
+        steps(37);
+        controls.press(1, { x: 140, y: 420 });
+        steps(1);
+        controls.move(1, { x: 250, y: 430 });
+        steps(1);
+        const { aim } = game.tools;
+        const at = aim && { x: aim.x, y: aim.y };
+        controls.lift(1, false);
+        return at;
+      });
+    });
+    seen.mirrored = false;
+    expect(usual!.every((at) => at !== null)).toBe(true);
+    expect(left).toEqual(usual);
   });
 });

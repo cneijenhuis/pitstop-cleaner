@@ -503,6 +503,17 @@ describe('where the stop is heard from', () => {
 });
 
 describe('everything together', () => {
+  it('lets its limiter lead where it is told, behind which left and right can change places', () => {
+    const fake = fakeContext();
+    const to: unknown[] = [];
+    Object.assign(fake.ctx, { createWaveShaper: () => ({ curve: null, connect: (n: unknown) => to.push(n), disconnect() {} }) });
+    const master = fake.ctx.createGain();
+    const out = fake.ctx.createGain();
+    new PitSounds(fake.ctx, master, 9, undefined, out);
+    expect(to).toContain(out);
+    expect(to).not.toContain(fake.ctx.destination);
+  });
+
   it('keeps the number of sources bounded over ten minutes', () => {
     const fake = fakeContext();
     const pit = new PitSounds(fake.ctx, fake.ctx.createGain(), 9);

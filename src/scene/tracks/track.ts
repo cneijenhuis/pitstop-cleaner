@@ -21,8 +21,13 @@ export type Spark = (x: number, y: number, z: number, r: number, bright: number,
 export interface Track {
   readonly id: TrackId;
   /**
-   * The box is on the left of the car. The track is described as every other, with its garage side towards +x, and
-   * shown mirrored (see `sides.ts`): what has words must not carry them over two faces.
+   * The box is on the left of the car. The track is described as every other and shown mirrored (see `sides.ts`).
+   * For its scenery:
+   * - The garages are towards +x. Mirror nothing yourself: sun blocks, glow and sparks neither.
+   * - One word to a face of `paint.sign`: each face is turned by itself.
+   * - `lanePicture(mirrored)` turns each word about its own centre.
+   * - Text painted any other way is not turned.
+   * - The sun is not mirrored.
    */
   readonly mirrored?: boolean;
   readonly lane: Lane;

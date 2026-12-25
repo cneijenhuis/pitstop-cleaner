@@ -1,5 +1,5 @@
 import { Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
-import type { MeshStandardMaterial } from 'three';
+import { MeshStandardMaterial } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { standingPose } from '../camera/pose.ts';
 import { hoodPoseFor } from '../camera/controller.ts';
@@ -85,6 +85,24 @@ function skeleton(moves: CleanerMoves) {
 /** Two minutes are covered by the others. */
 const KINDS = Object.entries(STOPS).filter(([name]) => name !== 'long');
 const spot = newSurface();
+
+describe('the moves that are kept', () => {
+  it('are worked out anew for the other side, though the stop is the same', () => {
+    const cleaner = createCleaner(new MeshStandardMaterial());
+    const { recording } = played(STOPS.usual!, calm);
+    const kept = (mirrored?: boolean) => {
+      cleaner.prepare(recording, mirrored);
+      return cleaner.moves;
+    };
+    const usual = kept(false);
+    expect(kept(false)).toBe(usual);
+    const left = kept(true);
+    expect(left).not.toBe(usual);
+    // Left as it is when a step only asks for the stop.
+    expect(kept()).toBe(left);
+    expect(kept(false)).not.toBe(left);
+  });
+});
 
 describe('the cleaner on the hood', () => {
   it('reaches the whole glass with both hands, knees on the hood', () => {

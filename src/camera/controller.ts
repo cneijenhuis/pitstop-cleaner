@@ -234,6 +234,12 @@ export class CameraController {
     };
   }
 
+  /**
+   * -1 where the box is on the left of the car and the pose is mirrored on its way into the world. The head's sway is
+   * not to be mirrored: the glass is not, and the same finger has to touch the same place of it.
+   */
+  side: 1 | -1 = 1;
+
   /** Pose without head bob. */
   private basePose(): Pose {
     if (this.phase === 'jumping') return jumpPose(this.jumpFrom, this.jumpTo, this.jumpT, this.calm);
@@ -248,6 +254,6 @@ export class CameraController {
     if (this.stumble !== null) return stumbled(base, this.stumble);
     const weight = Math.min(1, this.settled / BOB_FADE_IN);
     const o = bobOffset(this.clock, this.phase === 'hood' ? HOOD_BOB : STAND_BOB, weight);
-    return { position: { x: base.position.x + o.x, y: base.position.y + o.y, z: base.position.z + o.z }, yaw: base.yaw, pitch: base.pitch };
+    return { position: { x: base.position.x + this.side * o.x, y: base.position.y + o.y, z: base.position.z + o.z }, yaw: base.yaw, pitch: base.pitch };
   }
 }

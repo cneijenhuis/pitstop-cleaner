@@ -20,7 +20,7 @@ export class PitSounds {
   private ducking = false;
 
   /** `master` is the master volume; it is led through the limiter from now on. */
-  constructor(private readonly ctx: BaseAudioContext, master: AudioNode, seed = 1, kept?: Kept) {
+  constructor(private readonly ctx: BaseAudioContext, master: AudioNode, seed = 1, kept?: Kept, out: AudioNode = ctx.destination) {
     const limiter = ctx.createWaveShaper();
     limiter.curve = limiterCurve();
     const noise = noiseBuffer(ctx, kept);
@@ -35,7 +35,7 @@ export class PitSounds {
       { group: background, full: GROUPS.background, low: GROUPS.background * DUCK.background },
       { group: cars, full: GROUPS.cars, low: GROUPS.cars * DUCK.cars },
     ];
-    limiter.connect(ctx.destination);
+    limiter.connect(out);
     master.disconnect();
     master.connect(limiter);
   }
