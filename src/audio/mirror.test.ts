@@ -7,7 +7,7 @@ function context() {
   /** Names are read when asked for, so that a node can be named after it was wired. */
   const wires: { from: { name: string }; to: { name?: string }; ports: string }[] = [];
   const list = () => wires.map((w) => `${w.from.name}>${w.to.name}${w.ports}`);
-  const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setValueCurveAtTime() {}, cancelScheduledValues() {} });
+  const param = () => ({ value: 0, setTargetAtTime(this: { value: number }, to: number) { this.value = to; }, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setValueCurveAtTime() {}, cancelScheduledValues() {} });
   const node = (name: string) => {
     const n = {
       name,
@@ -25,54 +25,85 @@ function context() {
     };
     return n;
   };
-    const ctx = {
+  const gains: ReturnType<typeof node>[] = [];
+  const ctx = {
     sampleRate: 100,
+    currentTime: 0,
     destination: node('out'),
     createBuffer: () => ({ copyToChannel() {}, getChannelData: () => new Float32Array(200) }),
     createBufferSource: () => node('source'),
     createBiquadFilter: () => node('filter'),
     createOscillator: () => node('beat'),
-    createGain: () => node('gain'),
+    createGain: () => {
+      const made = node('gain');
+      gains.push(made);
+      return made;
+    },
     createChannelSplitter: () => node('apart'),
     createChannelMerger: () => node('together'),
   };
-  return { ctx: ctx as unknown as BaseAudioContext, list };
+  return { ctx: ctx as unknown as BaseAudioContext, list, gains: () => gains };
+}
+
+/** What each ear hears of a sound on the left, through the wires and gains behind `out`. */
+function ears(engine: SoundEngine) {
+  const { straight, crossed } = engine as unknown as Record<'straight' | 'crossed', GainNode>;
+  return { left: straight.gain.value, right: crossed.gain.value };
 }
 
 describe('the sound for a box on the left of the car', () => {
-  it('changes ears on the way out, both of them, and back', () => {
+  it('changes ears on the way out, and back', () => {
+    const { ctx } = context();
+    const engine = new SoundEngine(ctx);
+    expect(ears(engine)).toEqual({ left: 1, right: 0 });
+    engine.mirrored = true;
+    expect(ears(engine)).toEqual({ left: 0, right: 1 });
+    engine.mirrored = false;
+    expect(ears(engine)).toEqual({ left: 1, right: 0 });
+  });
+
+  it('has both ways to the speakers wired: one straight, one with the sides changed about', () => {
+    const { ctx, list } = context();
+    const engine = new SoundEngine(ctx) as unknown as Record<'master' | 'out' | 'straight' | 'crossed', { name: string }>;
+    for (const key of ['master', 'out', 'straight', 'crossed'] as const) engine[key].name = key === 'out' ? 'past' : key;
+    expect(list().filter((w) => /^(master|past|straight|crossed|apart|together)>/.test(w)).sort()).toEqual([
+      'apart>together 0>1', 'apart>together 1>0', 'crossed>apart', 'master>past', 'past>crossed', 'past>straight', 'straight>out', 'together>out',
+    ]);
+  });
+
+  // Safari silences a node for good when its channel settings change while it plays (seen in WebKit, not in Chromium).
+  it('neither rewires anything nor touches the channel settings of a playing sound', () => {
     const { ctx, list } = context();
     const engine = new SoundEngine(ctx);
-    (engine.master as unknown as { name: string }).name = 'master';
-    (engine.out as unknown as { name: string }).name = 'past';
-    const out = () => list().filter((w) => /^(master|past|apart|together)>/.test(w));
-    expect(out().sort()).toEqual(['master>past', 'past>out']);
-    engine.mirrored = true;
-    expect(out()).toEqual(['master>past', 'past>apart', 'apart>together 0>1', 'apart>together 1>0', 'together>out']);
-    expect([engine.out.channelCount, engine.out.channelCountMode]).toEqual([2, 'explicit']);
-    engine.mirrored = true;
-    expect(out()).toHaveLength(5);
-    engine.mirrored = false;
-    expect(out()).toEqual(['master>past', 'past>out']);
-    expect(engine.out.channelCountMode).toBe('max');
+    const before = list();
+    const { straight, crossed } = engine as unknown as Record<'straight' | 'crossed', GainNode>;
+    for (const node of [engine.master, engine.out, straight, crossed]) {
+      for (const key of ['channelCount', 'channelCountMode', 'channelInterpretation']) {
+        Object.defineProperty(node, key, { set: () => { throw new Error(`${key} changed while playing`); } });
+      }
+    }
+    for (const on of [true, true, false, true, false]) engine.mirrored = on;
+    expect(list()).toEqual(before);
   });
 });
 
 describe('the sound switch for the sides', () => {
   it('holds for a context made later, and changes the one there', () => {
-    const { ctx, list } = context();
+    const { ctx, gains } = context();
     Object.assign(ctx, { state: 'running', currentTime: 0, resume: async () => {}, suspend: async () => {}, close: async () => {} });
     const events = new EventTarget();
     const page = Object.assign(new EventTarget(), { hidden: false });
     const sound = createSound({ createContext: () => ctx as unknown as AudioContext, events, page: page as unknown as Document, vibrate: () => {} });
-    const swapped = () => list().some((w) => w.startsWith('apart>together'));
     sound.mirrored = true;
     events.dispatchEvent(new Event('pointerdown'));
-    expect(swapped()).toBe(true);
+    // The two gains made last lead straight on and across.
+    const swapped = () => gains().slice(-2).map((g) => g.gain.value);
+    // The pit sounds need more than this context has, so the engine's gains are the last.
+    expect(swapped()).toEqual([0, 1]);
     sound.mirrored = false;
-    expect(swapped()).toBe(false);
+    expect(swapped()).toEqual([1, 0]);
     sound.mirrored = true;
-    expect(swapped()).toBe(true);
+    expect(swapped()).toEqual([0, 1]);
   });
 });
 
@@ -85,5 +116,5 @@ it('leads the limiter of the pit sounds through the swap, not past it', () => {
   sound.mirrored = true;
   events.dispatchEvent(new Event('pointerdown'));
   expect(list().filter((w) => w.startsWith('limiter>'))).toEqual(['limiter>gain']);
-  expect(list().filter((w) => w.includes('>out'))).toEqual(['together>out']);
+  expect(list().filter((w) => w.includes('>out'))).toEqual(['gain>out', 'together>out']);
 });

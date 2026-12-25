@@ -38,6 +38,9 @@ This file only holds how we work and what is easy to get wrong.
   press keeps `--below` from the bottom (src/style.css).
 - iOS leaves an audio context dead after the browser or app was left, whatever `resume()` says. `src/audio/sound.ts`
   closes it when the page is hidden and makes a new one in the next gesture (confirmed on the user's iPhone).
+- WebKit silences an audio node for good when its `channelCount`/`channelCountMode` change while it plays; Chromium does
+  not show it. Never rewire a playing graph: build every way at the start and change gains. Check sound changes in
+  WebKitGTK too (apt `gir1.2-webkit2-4.1`, `/usr/bin/python3.12`, xvfb, a pulseaudio null sink).
 
 ## Preferences
 - Red is only for errors (never a fill elsewhere; the one exception is the arrow of the car controller's board). Short answers. When a sensible default exists, state

@@ -46,6 +46,8 @@ function fakeContext(resume: (ctx: { state: string }) => Promise<void>) {
     createBufferSource: node,
     createBiquadFilter: node,
     createOscillator: node,
+    createChannelSplitter: node,
+    createChannelMerger: node,
     createGain: () => {
       // Gains start at 0 here, so that an untouched sound reads as silent.
       const n = { ...node(), disconnect() {}, gain: param() };

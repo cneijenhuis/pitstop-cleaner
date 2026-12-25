@@ -47,7 +47,9 @@ export class SoundEngine {
   private readonly filters: { rub: BiquadFilterNode; scratch: BiquadFilterNode; swish: BiquadFilterNode };
   private last: Levels = SILENT;
   private readonly ctx: BaseAudioContext;
-  private swapped: AudioNode[] | null = null;
+  private readonly straight: GainNode;
+  private readonly crossed: GainNode;
+  private swapped = false;
   private puffed = 0;
 
   constructor(ctx: BaseAudioContext, volume = 1, kept?: Kept) {
@@ -109,33 +111,34 @@ export class SoundEngine {
     amount.connect(grains.gain);
     chain(white, this.filters.scratch, grains, this.gains.scratch, this.master);
 
-    // Made last: the order of the gains before it stays.
+    // Made last: the order of the gains before it stays. Both ways to the speakers, straight and changed about, stand
+    // from the start and only their gains change: Safari silences a node for good whose channel settings are changed
+    // once it plays, and Chromium does not show it.
     this.out = gain(1);
-    this.out.connect(ctx.destination);
+    // A sound that is nowhere in particular has to reach both sides before they change places.
+    this.out.channelCount = 2;
+    this.out.channelCountMode = 'explicit';
+    this.straight = gain(1);
+    this.crossed = gain(0);
+    const apart = ctx.createChannelSplitter(2);
+    const together = ctx.createChannelMerger(2);
+    this.crossed.channelCount = 2;
+    this.crossed.channelCountMode = 'explicit';
+    chain(this.out, this.straight, ctx.destination);
+    chain(this.out, this.crossed, apart);
+    apart.connect(together, 0, 1);
+    apart.connect(together, 1, 0);
+    together.connect(ctx.destination);
     this.master.connect(this.out);
   }
 
   /** Left and right changed about on the way out, for a box on the left of the car: all that is heard at once. */
   set mirrored(on: boolean) {
-    if (on === !!this.swapped) return;
-    const { ctx, out } = this;
-    out.disconnect();
-    for (const node of this.swapped ?? []) node.disconnect();
-    // A sound that is nowhere in particular has to reach both sides before they change places.
-    out.channelCount = 2;
-    out.channelCountMode = on ? 'explicit' : 'max';
-    if (!on) {
-      this.swapped = null;
-      out.connect(ctx.destination);
-      return;
-    }
-    const apart = ctx.createChannelSplitter(2);
-    const together = ctx.createChannelMerger(2);
-    out.connect(apart);
-    apart.connect(together, 0, 1);
-    apart.connect(together, 1, 0);
-    together.connect(ctx.destination);
-    this.swapped = [apart, together];
+    if (on === this.swapped) return;
+    this.swapped = on;
+    const at = this.ctx.currentTime;
+    this.straight.gain.setTargetAtTime(on ? 0 : 1, at, ATTACK);
+    this.crossed.gain.setTargetAtTime(on ? 1 : 0, at, ATTACK);
   }
 
   /** Master volume, 0 to 1: for the sound switch to come. */
