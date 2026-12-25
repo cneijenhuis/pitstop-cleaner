@@ -9,6 +9,7 @@ import { LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { STAND_POSITION } from '../camera/pose.ts';
 import { SQUIRT_TIME } from '../tools/values.ts';
+import { GLASS_UV_SIZE } from './windscreen.ts';
 
 /*
  * What the cleaner does all through a recorded stop, worked out once from the recording: where he is on his way onto
@@ -52,6 +53,9 @@ const smooth = (a: number, b: number, v: number) => {
   const k = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a);
   return k * k * (3 - 2 * k);
 };
+
+/** Of the unrolled glass (mm). */
+const GLASS_WIDTH = GLASS_UV_SIZE.u * 1000;
 
 /** The same without the ends drawn out: the hands do that themselves. */
 const linear = (a: number, b: number, v: number) => (v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a));
@@ -189,7 +193,11 @@ function wayAt({ on, duration }: Leap, t: number): number {
   return wayAlong(to, (t - (duration - usual)) / usual);
 }
 
-export function cleanerTrack(recording: Recording): CleanerTrack {
+/**
+ * `mirrored`: he will be seen in a mirror (a box on the left of the car), and the glass, which is not, has to be
+ * worked where it was: all his places on it are planned from left to right. He is then left-handed.
+ */
+export function cleanerTrack(recording: Recording, mirrored = false): CleanerTrack {
   const n = stepsOf(recording);
   const v = Object.fromEntries(NAMES.map((name) => [name, new Float32Array(n)])) as Record<Name, Float32Array>;
 
@@ -234,6 +242,7 @@ export function cleanerTrack(recording: Recording): CleanerTrack {
   for (let i = 0; i < recording.steps; i++) {
     const action = recording.action(i);
     if (!action || !recording.aim(i, at)) continue;
+    if (mirrored) at.x = GLASS_WIDTH - at.x;
     if (action === 'wipe') {
       v.clothX[i] = at.x;
       v.clothY[i] = at.y;

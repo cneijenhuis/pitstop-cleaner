@@ -18,6 +18,8 @@ const corners = () => value([new Vector3(), new Vector3()] as const);
 
 export const hour = {
   hourSun: value(new Vector3(0, 1, 0)),
+  /** -1 where the surroundings and the ground are shown mirrored: the sun is where it is, they are not. */
+  hourSide: value(1),
   hourSunlight: value(new Color(0, 0, 0)),
   hourSky: value(new Color(0, 0, 0)),
   hourBounce: value(0),
@@ -52,12 +54,13 @@ export const hour = {
 /** Below the ground, where it is in nobody's way. */
 const NOWHERE: Block = [[0, -9, 0], [0, -9, 0]];
 /** The buildings of a track, which keep the sun off all that is painted. */
-export function keepSunOff({ sun: { garages, roof, stands }, lane }: Track): void {
+export function keepSunOff({ sun: { garages, roof, stands }, lane, mirrored }: Track): void {
   for (const [corner, block] of [[hour.sunGarages, garages], [hour.sunRoof, roof ?? NOWHERE], [hour.sunStands, stands]] as const) {
     const [low, high] = block;
     corner.value[0].set(Math.min(GARAGE * low[0], GARAGE * high[0]), low[1], low[2]);
     corner.value[1].set(Math.max(GARAGE * low[0], GARAGE * high[0]), high[1], high[2]);
   }
+  hour.hourSide.value = mirrored ? -1 : 1;
   // Buildings go up and down with the lane: here as far as it takes to get steep, and then on.
   const rise = riseOf(lane);
   const [near, far] = [14, 50];
@@ -123,13 +126,15 @@ function withHour(material: Material, change: (shader: Shader) => void): void {
 /** Whether the sun reaches a place past the large buildings: the garages with their roof, and the grandstands beyond the track. */
 const SUNLIGHT = `
 uniform vec3 hourSun;
+uniform float hourSide;
 uniform float hourShade;
 uniform vec3 sunGarages[ 2 ], sunRoof[ 2 ], sunStands[ 2 ];
 uniform vec4 sunRise;
 varying vec3 vPlace;
 float past( vec3 p, vec3 low, vec3 high ) {
-	vec3 a = ( low - p ) / hourSun;
-	vec3 b = ( high - p ) / hourSun;
+	vec3 sun = hourSun * vec3( hourSide, 1.0, 1.0 );
+	vec3 a = ( low - p ) / sun;
+	vec3 b = ( high - p ) / sun;
 	vec3 near = min( a, b );
 	vec3 far = max( a, b );
 	float out_ = min( far.x, min( far.y, far.z ) );
@@ -154,7 +159,7 @@ export function lightSurroundings(material: Material): void {
 attribute vec4 lit;
 attribute vec3 face;
 uniform vec3 hourSun, hourSunlight, hourSky, hourLamp;
-uniform float hourBounce, hourLamps, hourGlow, hourWindows, hourNight, hourDay;
+uniform float hourBounce, hourLamps, hourGlow, hourWindows, hourNight, hourDay, hourSide;
 varying vec3 vSunlight, vPlace;
 varying float vGrey;`);
     patch(shader, 'vertexShader', '#include <color_vertex>', `#include <color_vertex>
@@ -164,7 +169,7 @@ varying float vGrey;`);
 	// By day everything shines a little, dark asphalt most of all for what it is.
 	float shine = 0.045 * hourDay;
 	vColor.rgb = color * ( sky + vec3( ${LAMP.join(', ')} ) * hourLamp * lit.x * hourLamps + lit.y * mix( hourGlow, hourWindows, window ) + vec3( 1.0, 0.84, 0.58 ) * lit.w * hourNight ) + shine * sky;
-	vSunlight = ( color + shine ) * hourSunlight * day * max( 0.0, dot( face, hourSun ) );
+	vSunlight = ( color + shine ) * hourSunlight * day * max( 0.0, dot( face, hourSun * vec3( hourSide, 1.0, 1.0 ) ) );
 	vPlace = position;
 	vGrey = 0.8 * window * hourDay;`);
     patch(shader, 'fragmentShader', '#include <common>', `#include <common>

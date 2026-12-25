@@ -15,6 +15,8 @@ export interface PitScene {
   backs: Group;
   lampMaterial: MeshBasicMaterial;
   ground: MeshStandardMaterial;
+  /** The box of the track shown is on the left of the car: `group` is mirrored. */
+  readonly mirrored: boolean;
   /** Another track in place of the one that is there, of which nothing is kept. Throws if it cannot be built; the old one stays then. */
   show(track: Track): void;
 }
@@ -152,6 +154,7 @@ export function buildPit(first: Track): PitScene {
       const lamps = new Paint(true);
       const rise = riseOf(next.lane);
       around.rise = lamps.rise = rise;
+      around.mirrored = lamps.mirrored = !!next.mirrored;
       next.build(around, lamps);
       const floor = groundOf(next);
       shapes.push(floor.geometry);
@@ -171,8 +174,19 @@ export function buildPit(first: Track): PitScene {
       mesh.geometry = shapes[i]!;
     });
     keepSunOff(next);
+    // All that is in it, crew and wheels too.
+    group.scale.x = next.mirrored ? -1 : 1;
     track = next;
   }
   show(first);
-  return { group, backs, lampMaterial, ground: ground.material, show };
+  return {
+    group,
+    backs,
+    lampMaterial,
+    ground: ground.material,
+    get mirrored() {
+      return !!track?.mirrored;
+    },
+    show,
+  };
 }

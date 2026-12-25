@@ -133,7 +133,8 @@ function drawFolds(ctx: Ctx, [x, y, w, h]: Area, list: readonly Fold[], scale: n
   ctx.restore();
 }
 
-function paintKit(ctx: Ctx, left: number, c: Colours, kit: Kit): void {
+/** `mirrored`: the crew will be seen in a mirror, so words are painted backwards. */
+function paintKit(ctx: Ctx, left: number, c: Colours, kit: Kit, mirrored: boolean): void {
   const piece = (name: 'torso' | 'leg' | 'arm', [y0, y1]: readonly [number, number], draw: (rect: (colour: string, u0: number, u1: number, from: number, to: number) => void, X: (u: number) => number, Y: (y: number) => number) => void) => {
     const [x, y, w, h] = AREA[name];
     const X = (u: number) => left + x + u * w;
@@ -165,7 +166,11 @@ function paintKit(ctx: Ctx, left: number, c: Colours, kit: Kit): void {
     ctx.font = `800 ${h / 0.72}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillStyle = colour;
-    ctx.fillText(words, x, y + h / 2);
+    ctx.save();
+    ctx.translate(x, y + h / 2);
+    if (mirrored) ctx.scale(-1, 1);
+    ctx.fillText(words, 0, 0);
+    ctx.restore();
   };
 
   piece('torso', TORSO_Y, (rect, X, Y) => {
@@ -274,7 +279,7 @@ function paintKit(ctx: Ctx, left: number, c: Colours, kit: Kit): void {
   });
 }
 
-function paintRest(ctx: Ctx): void {
+function paintRest(ctx: Ctx, mirrored: boolean): void {
   const into = (area: Area, draw: (w: number, h: number) => void) => {
     ctx.save();
     ctx.beginPath();
@@ -304,6 +309,11 @@ function paintRest(ctx: Ctx): void {
     for (const u of [0.25, 0.75]) rect('rgba(20,28,30,0.35)', w * u, -9, 1.4, h + 18);
   });
   into(AREA.board, (w, h) => {
+    // All of it, so that the board in the mirror is the board as it is.
+    if (mirrored) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
     // The board of the car controller: the name in one corner, and the number as large as it goes.
     rect('#0b0d0e', -4, -4, w + 8, h + 8);
     const words = (what: string, right: number, y: number, tall: number, wide: number, colour: string) => {
@@ -453,19 +463,24 @@ export interface CrewSheet {
   map: CanvasTexture;
   normalMap: CanvasTexture;
   roughnessMap: CanvasTexture;
+  /** Paints the words for a crew that is seen as it is, or in a mirror. */
+  turn(mirrored: boolean): void;
 }
 
 /** Draws all clothes, how they rise, and how rough they are. */
 export function createCrewSheet(): CrewSheet {
   const [c, ctx] = canvas(SHEET_W, SHEET_H);
-  ctx.fillStyle = '#14181a';
-  ctx.fillRect(0, 0, SHEET_W, SHEET_H);
-  KITS.forEach((colours, k) => {
-    paintKit(ctx, k * AREA.kitWidth, colours, k as Kit);
-    const over = ([x, y, w, h]: Area): Area => [x + k * AREA.kitWidth, y, w, h];
-    for (const [area, list] of [[AREA.torso, TORSO_FOLDS], [AREA.leg, LEG_FOLDS], [AREA.arm, ARM_FOLDS]] as const) drawFolds(ctx, over(area), list, 1, 0.34, 0.09);
-  });
-  paintRest(ctx);
+  const paint = (mirrored: boolean) => {
+    ctx.fillStyle = '#14181a';
+    ctx.fillRect(0, 0, SHEET_W, SHEET_H);
+    KITS.forEach((colours, k) => {
+      paintKit(ctx, k * AREA.kitWidth, colours, k as Kit, mirrored);
+      const over = ([x, y, w, h]: Area): Area => [x + k * AREA.kitWidth, y, w, h];
+      for (const [area, list] of [[AREA.torso, TORSO_FOLDS], [AREA.leg, LEG_FOLDS], [AREA.arm, ARM_FOLDS]] as const) drawFolds(ctx, over(area), list, 1, 0.34, 0.09);
+    });
+    paintRest(ctx, mirrored);
+  };
+  paint(false);
 
   // Half as fine: heights of one kit, turned into slopes, and used for all four.
   const [W, H] = [AREA.kitWidth / 2, 380];
@@ -518,5 +533,10 @@ export function createCrewSheet(): CrewSheet {
   const normalMap = finish(nc, 4);
   const roughnessMap = finish(rc, 1);
   normalMap.colorSpace = roughnessMap.colorSpace = NoColorSpace;
-  return { map: finish(c, 8), normalMap, roughnessMap };
+  const map = finish(c, 8);
+  const turn = (mirrored: boolean) => {
+    paint(mirrored);
+    map.needsUpdate = true;
+  };
+  return { map, normalMap, roughnessMap, turn };
 }

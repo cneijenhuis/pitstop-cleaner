@@ -58,6 +58,7 @@ export function createSound(host: SoundHost = browser()) {
   let failed = false;
   let on = true;
   let paused = false;
+  let mirrored = false;
   const kept: Kept = new Map();
   const now = host.now ?? (() => performance.now());
   /** When the context was last expected to run, and what its clock said. */
@@ -80,6 +81,7 @@ export function createSound(host: SoundHost = browser()) {
     made = true;
     // Made while paused, it is unlocked but not heard.
     engine = new SoundEngine(fresh, paused ? 0 : volume * level, kept);
+    if (mirrored) engine.mirrored = true;
     try {
       pit = new PitSounds(fresh, engine.master, Math.floor(Math.random() * 2 ** 32), kept);
     } catch {
@@ -186,6 +188,12 @@ export function createSound(host: SoundHost = browser()) {
       on = value;
       if (on) wake();
       else sleep();
+    },
+    /** The box is on the left of the car: every sound changes ears. */
+    set mirrored(value: boolean) {
+      if (value === mirrored) return;
+      mirrored = value;
+      if (engine) engine.mirrored = value;
     },
     /** The pause. Ending it, too, has to come from a gesture. */
     set paused(value: boolean) {

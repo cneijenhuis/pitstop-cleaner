@@ -142,7 +142,10 @@ for the departure. All of it steps back a little while a tool is used.
   the lamp over the box otherwise. At noon the garages are counted lower than they are (`paint.shade`), or the box would lie in their shade, `textures.ts` (canvas
   livery), `geo.ts` (loft and merge helpers).
 - `src/sides.ts`: which side the garages are on (`GARAGE`, on the car's right) and which the lane, the pit wall and the main
-  straight (`TRACK`). The fuel port, the fuel man, the player's place, lights and the direction of sounds follow it.
+  straight (`TRACK`). The fuel port, the fuel man, the player's place, lights and the direction of sounds follow it. A track may have its box on the other side (`mirrored` in its description):
+  the stop is still planned with the box on the right, and the results are mirrored where they are handed out (the pit's
+  group, the car's place, the camera, the replay's figure and camera, the two channels of sound). The car, the driver,
+  anything written and the player's hands are not mirrored; the car has a fuel filler on the far side for it.
 - `src/scene/tracks/`: the tracks, modelled on photographs of famous ones, with invented names only. `track.ts` says what a
   track is: the shape of its lane, the picture on the ground, what stands around, its signs, the glow at night and what
   shades the lane. `index.ts` finds one by its id. `lons/`: garages with gallery and grandstand roof, track side, both ends.
@@ -222,6 +225,7 @@ for the departure. All of it steps back a little while a tool is used.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
 - `?track=spank`: chooses the track (`lons`, `spank`); by itself it changes no best.
+- `?mirror`: in the development server only, the box of the chosen track on the left of the car (scenery roughly mirrored).
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).

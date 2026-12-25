@@ -84,8 +84,12 @@ export function createPlay(car: Car, pit: PitScene): Play {
     const { phase, t } = shown;
     carPlace(shown, plan, place);
     car.group.visible = place.visible;
-    car.group.position.set(place.x, place.y + place.lift, place.z);
-    car.group.rotation.set(place.pitch + place.climb, place.yaw, 0, 'YXZ');
+    // The car itself is never mirrored, only where it is: everything else of the stop is in the pit's mirrored group.
+    const side = pit.mirrored ? -1 : 1;
+    car.group.position.set(side * place.x, place.y + place.lift, place.z);
+    car.group.rotation.set(place.pitch + place.climb, side * place.yaw, 0, 'YXZ');
+    car.farPort.visible = side < 0;
+    crew.mirror(side < 0);
     // Where a slope begins the road ahead is higher than the car's plane.
     headlights.mesh.position.y = place.climb === 0 ? 0 : 0.04;
     // Up close the glare would only hide the car.

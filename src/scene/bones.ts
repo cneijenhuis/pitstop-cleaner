@@ -1,9 +1,9 @@
-import { Bone, Matrix4, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { Bone, DetachedBindMode, Matrix4, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import type { BufferGeometry, MeshStandardMaterial } from 'three';
 
 /*
  * Many moving parts in one mesh, and so in one draw call: every vertex follows a bone (or two), and the bones
- * are placed directly in the world, without a tree of nodes.
+ * are placed directly in the world, without a tree of nodes. A mirrored parent of the mesh mirrors the whole of it.
  */
 
 export interface BoneMesh {
@@ -24,6 +24,8 @@ export function boneMesh(name: string, geometry: BufferGeometry, material: MeshS
   const mesh = new SkinnedMesh(geometry, material);
   mesh.name = name;
   mesh.bind(new Skeleton(bones, origins.map(([x, y, z]) => new Matrix4().makeTranslation(-x, -y, -z))), new Matrix4());
+  // Otherwise the mesh's own place, and so its parents', would be taken out of the bones' again.
+  mesh.bindMode = DetachedBindMode;
   // The parts are spread over the whole box and beyond.
   mesh.frustumCulled = false;
   mesh.boundingSphere = new Sphere(new Vector3(), Infinity);

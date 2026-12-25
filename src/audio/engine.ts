@@ -44,9 +44,12 @@ export class SoundEngine {
   private readonly gains: Record<keyof typeof GAIN, GainNode>;
   private readonly filters: { rub: BiquadFilterNode; scratch: BiquadFilterNode; swish: BiquadFilterNode };
   private last: Levels = SILENT;
+  private readonly ctx: BaseAudioContext;
+  private swapped: AudioNode[] | null = null;
   private puffed = 0;
 
   constructor(ctx: BaseAudioContext, volume = 1, kept?: Kept) {
+    this.ctx = ctx;
     const buffer = keep(kept, ctx, 'tools', () => noise(NOISE_SECONDS * ctx.sampleRate));
     const source = (rate = 1, offset = 0) => {
       const s = ctx.createBufferSource();
@@ -104,6 +107,29 @@ export class SoundEngine {
     chain(slow, filter('lowpass', 90), amount);
     amount.connect(grains.gain);
     chain(white, this.filters.scratch, grains, this.gains.scratch, this.master);
+  }
+
+  /** Left and right changed about on the way out, for a box on the left of the car: all that is heard at once. */
+  set mirrored(on: boolean) {
+    if (on === !!this.swapped) return;
+    const { ctx, master } = this;
+    master.disconnect();
+    for (const node of this.swapped ?? []) node.disconnect();
+    // A sound that is nowhere in particular has to reach both sides before they change places.
+    master.channelCount = 2;
+    master.channelCountMode = on ? 'explicit' : 'max';
+    if (!on) {
+      this.swapped = null;
+      master.connect(ctx.destination);
+      return;
+    }
+    const apart = ctx.createChannelSplitter(2);
+    const together = ctx.createChannelMerger(2);
+    master.connect(apart);
+    apart.connect(together, 0, 1);
+    apart.connect(together, 1, 0);
+    together.connect(ctx.destination);
+    this.swapped = [apart, together];
   }
 
   /** Master volume, 0 to 1: for the sound switch to come. */
