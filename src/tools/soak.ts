@@ -1,11 +1,11 @@
 import type { DirtGrid } from '../dirt/grid.ts';
-import { CELL_COUNT, CELL_MM, GRID_W } from '../dirt/grid.ts';
+import { MAX_H, MAX_W, CELL_COUNT, CELL_MM, GRID_W } from '../dirt/grid.ts';
 import { SOAK_TIME } from './values.ts';
 
 /** The cells that hold fluid or soak: the only ones that time changes. */
 export class WetCells {
-  private readonly cells = new Uint16Array(CELL_COUNT);
-  private readonly listed = new Uint8Array(CELL_COUNT);
+  private readonly cells = new Uint16Array(MAX_W * MAX_H);
+  private readonly listed = new Uint8Array(MAX_W * MAX_H);
   count = 0;
 
   constructor(grid: DirtGrid) {

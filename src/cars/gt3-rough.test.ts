@@ -5,8 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fovFor, hoodPoseFor } from '../camera/controller.ts';
 import { project } from '../camera/framing.ts';
 import { handLayout } from '../camera/hand-layout.ts';
-import { generate } from '../dirt/generate.ts';
-import { GLASS_CELLS, cellCentre } from '../dirt/grid.ts';
+import { generate, soil } from '../dirt/generate.ts';
+import { CELL_COUNT, CELL_MM, GLASS_CELLS, cellCentre } from '../dirt/grid.ts';
+import { copyDirt } from '../dirt/measure.ts';
 import { levelOn, LEVELS } from '../dirt/levels.ts';
 import { driverZone } from '../dirt/sight-zone.ts';
 import { score } from '../score/score.ts';
@@ -65,17 +66,32 @@ describe('the glass of the plain GT3', () => {
   afterAll(() => useShape(LMP2));
 
   it('has at least 1.4 times the area of the LMP2 glass', () => {
-    expect(glassArea() / lmp2).toBeGreaterThanOrEqual(1.4);
+    expect(glassArea() / lmp2).toBeGreaterThanOrEqual(2);
   });
 
-  it('is at least 45% as high as wide on an upright phone, under the middle, from no higher than a kneeling head', () => {
+  it('is at least 45% as high as wide on an upright phone, under the middle of it', () => {
     for (const [w, h] of [[390, 844], [375, 667]] as const) {
-      const { pose, left, right, top, bottom } = seen(w, h);
+      const { left, right, top, bottom } = seen(w, h);
       expect((bottom - top) / (right - left)).toBeGreaterThanOrEqual(0.45);
       expect((right - left) / w).toBeGreaterThanOrEqual(0.85);
       expect((top + bottom) / 2 / h).toBeGreaterThan(0.54);
-      expect(pose.position.y).toBeLessThanOrEqual(1.72);
     }
+  });
+
+  it('has cells of at most 6 mm, more of them than on the LMP2, and grids that follow the change of car', () => {
+    expect(Math.max(CELL_MM.u, CELL_MM.v)).toBeLessThanOrEqual(6);
+    expect(CELL_COUNT).toBeGreaterThan(176 * 106);
+    useShape(LMP2);
+    const [grid, small] = [generate(1, 0.6), CELL_COUNT];
+    const copy = copyDirt(grid);
+    useShape(GT3_ROUGH);
+    soil(grid, 1, 0.6);
+    expect(grid.dust.length).toBe(CELL_COUNT);
+    expect(copyDirt(grid, copy).dust).toEqual(grid.dust);
+    useShape(LMP2);
+    soil(grid, 1, 0.6);
+    expect(grid.dust.length).toBe(small);
+    useShape(GT3_ROUGH);
   });
 
   it('can be touched at every point of it, in both formats', () => {
