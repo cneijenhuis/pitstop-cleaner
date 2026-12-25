@@ -55,12 +55,14 @@ export function handLayout(aspect: number, fovY: number, wide = carShape().clean
   const halfW = halfH * aspect;
   const portrait = aspect < 1;
   const scale = Math.min(portrait ? 1 : 0.88, (halfW * 2 * HAND_SHARE) / HAND_WIDTH);
+  const usual = { x: Math.min((portrait ? 0.5 : 0.7) * halfW, MAX_REACH), ny: portrait ? -0.6 : -0.45 };
+  // Out at the edges only on the hood: beside the car they are where they always are, or they would hide the board.
   const out = wide && !portrait;
-  const ny = portrait ? -0.6 : out ? -0.66 : -0.45;
-  const x = out ? 0.86 * halfW : Math.min((portrait ? 0.5 : 0.7) * halfW, MAX_REACH);
+  const x = out ? 0.86 * halfW : usual.x;
+  const ny = out ? -0.66 : usual.ny;
   return {
     left: { x: -x, y: ny * halfH, z: -HAND_DEPTH, scale },
     right: { x: portrait ? 0.56 * halfW : x, y: (ny - 0.02) * halfH, z: -HAND_DEPTH, scale },
-    aside: portrait ? { x: 0, y: -0.12 * halfH } : { x: 0.12 * halfH, y: -0.05 * halfH },
+    aside: portrait ? { x: 0, y: -0.12 * halfH } : { x: 0.12 * halfH + usual.x - x, y: (usual.ny - ny - 0.05) * halfH },
   };
 }

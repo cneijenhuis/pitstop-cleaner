@@ -34,7 +34,10 @@ export const STAND_POSITION: Vec3 = { x: 0, y: EYE_HEIGHT, z: 0 };
 onShape((shape) => {
   ({ halfWidth: CAR_HALF_WIDTH, halfLength: CAR_HALF_LENGTH, height: CAR_HEIGHT } = shape);
   const { wide, long, glassY, glassZ } = fitOf(shape);
-  Object.assign(STAND_TARGET, { x: GARAGE * (0.52 + wide), y: 0.95 + glassY, z: -1.1 + glassZ });
+  // A glass one kneels at starts far behind the front wheel and high above it: the look stays on the wheel's side of
+  // it and lower, or the car controller's board ends up behind the hands.
+  const [back, up] = shape.cleanerPose === 'kneel' ? [0, 0] : [glassZ, glassY];
+  Object.assign(STAND_TARGET, { x: GARAGE * (0.52 + wide), y: 0.95 + up, z: -1.1 + back });
   Object.assign(STAND_POSITION, { x: GARAGE * (1.65 + wide), z: -3.75 - long });
 });
 
