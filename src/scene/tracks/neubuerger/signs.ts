@@ -143,11 +143,29 @@ export const ringSigns: OwnSigns = (into, ctx) => {
   into('stall', (w, h) => {
     rect('#2a3036', -8, -8, w + 16, h + 16);
     rect('#f4f8ff', w * 0.06, h * 0.04, w * 0.88, h * 0.035);
-    for (let k = 0; k < 4; k++) {
-      const x = w * (0.05 + 0.235 * k);
-      rect('#0c1014', x, h * 0.18, w * 0.2, h * 0.34);
-      rect(['#2f7fc4', '#d6e6ee', '#2a9a70', '#2f7fc4'][k]!, x + 4, h * 0.2, w * 0.2 - 8, h * 0.29);
-      for (let r = 0; r < 4; r++) rect('rgba(240,248,255,0.8)', x + 9, h * (0.23 + 0.06 * r), w * (0.05 + 0.1 * rnd()), 4);
+    // Eight fields, of which each stand shows five: maps, times, curves, a shelf with helmets.
+    for (let k = 0; k < 8; k++) {
+      const [x, y, sw, sh] = [w * (0.012 + 0.125 * k), h * (k % 3 ? 0.19 : 0.23), w * 0.1, h * (k % 3 ? 0.32 : 0.25)];
+      if (k === 2 || k === 6) {
+        rect('#59626a', x, h * 0.5, sw, h * 0.03);
+        for (const [at, c] of [[0.27, '#e6eaec'], [0.73, k === 2 ? '#e2b41c' : '#1668ba']] as const) {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.ellipse(x + sw * at, h * 0.44, sw * 0.2, h * 0.075, 0, 0, 7);
+          ctx.fill();
+          rect('#14181c', x + sw * (at - 0.13), h * 0.41, sw * 0.26, h * 0.04);
+        }
+        continue;
+      }
+      rect('#0c1014', x, y, sw, sh);
+      rect(['#17456e', '#c4d6de', '', '#1d2a33', '#1b6b50', '#17456e', '', '#1d2a33'][k]!, x + 3, y + 3, sw - 6, sh - 6);
+      if (k % 4 === 3) {
+        ctx.strokeStyle = k === 3 ? '#5affb4' : '#ffb03a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i <= 8; i++) ctx.lineTo(x + sw * (0.08 + 0.105 * i), y + sh * (0.25 + 0.5 * rnd()));
+        ctx.stroke();
+      } else for (let r = 0; r < 5; r++) rect(k === 1 ? '#33434e' : 'rgba(240,248,255,0.75)', x + 7, y + sh * (0.14 + 0.16 * r), sw * (0.3 + 0.5 * rnd()), 3);
     }
     rect('#c8ced2', -8, h * 0.62, w + 16, h * 0.05);
     for (let k = 0; k < 6; k++) rect(k % 2 ? '#1668ba' : '#59626a', w * (0.03 + 0.163 * k), h * 0.72, w * 0.13, h * 0.3);
@@ -164,8 +182,10 @@ export const ringSigns: OwnSigns = (into, ctx) => {
   const row = (sign: 'greySeats0' | 'greySeats1', share: number) =>
     into(sign, (w, h) => {
       const m = w / 20;
-      rect('#4c5257', -8, -8, w + 16, h + 16);
-      for (let x = 0; x < w; x += 0.5 * m) rect('#c3cacd', x + 2, h - 0.62 * m, 0.42 * m, 0.42 * m);
+      rect('#5b6267', -8, -8, w + 16, h + 16);
+      // The seats run together to a band with thin joints: pale fields between dark ones look like bricks.
+      rect('#8d969a', -8, h - 0.6 * m, w + 16, 0.36 * m);
+      for (let x = 0; x < w; x += 0.5 * m) rect('rgba(70,76,82,0.6)', x, h - 0.6 * m, 2, 0.36 * m);
       for (let x = 0.25 * m; x < w; x += 0.5 * m) {
         if (rnd() > share * (0.4 + 1.1 * Math.abs(Math.sin(x * 0.013 + share * 9)))) continue;
         const top = h - (0.74 + 0.12 * rnd()) * m;
@@ -173,8 +193,8 @@ export const ringSigns: OwnSigns = (into, ctx) => {
         rect(rnd() < 0.3 ? '#4a382c' : '#a5846a', x - 0.1 * m, top, 0.21 * m, 0.22 * m);
       }
     });
-  row('greySeats0', 0.62);
-  row('greySeats1', 0.2);
+  row('greySeats0', 0.75);
+  row('greySeats1', 0.34);
   into('hall', (w, h) => {
     rect('#e4e9eb', -8, -8, w + 16, h + 16);
     for (let k = 0; k <= 20; k++) rect('rgba(120,130,136,0.45)', (k * w) / 20, -8, 3, h + 16);

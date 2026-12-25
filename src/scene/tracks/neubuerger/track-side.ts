@@ -22,6 +22,8 @@ const GRASS = 0x66713a;
 const GRAVEL = 0xb7a98a;
 const BLUE = 0x1668ba;
 const WHITE = 0xe9edee;
+/** White canopies: a little blue, as the light at night is warm. */
+const CANOPY = 0xd6e4f2;
 const TYRES = 0x1d2023;
 
 /** Lays what `draw` adds along the lane, around its turns, once towards the south and once towards the north. */
@@ -58,8 +60,8 @@ function stalls(paint: Paint, lamps: Paint): void {
     if (Math.abs(z - 74) < 3) continue;
     const [x0, x1] = [-14.3, -12.3];
     const wide = 2.4 + 0.35 * (k % 3);
-    const colour = [WHITE, BLUE, DARK, WHITE, 0x0b8f63][k % 5]!;
-    paint.sign('stall', [[x0, 0.3, z + wide], [x0, 0.3, z - wide], [x0, 2.9, z - wide], [x0, 2.9, z + wide]], [0.5, 0.95]);
+    const colour = [CANOPY, BLUE, DARK, CANOPY, 0x0b8f63][k % 5]!;
+    paint.sign('stall', [[x0, 0.3, z + wide], [x0, 0.3, z - wide], [x0, 2.9, z - wide], [x0, 2.9, z + wide]], [0.5, 0.95], 0xffffff, [0.125 * ((k * 2) % 4), 0.125 * ((k * 2) % 4) + 0.625, 0, 1]);
     for (const s of [-1, 1]) paint.solid(box(x1 - x0, 2.6, 0.08, (x0 + x1) / 2, 1.6, z + s * wide), colour);
     paint.solid(box(0.08, 2.6, 2 * wide, x0 - 0.06, 1.6, z), colour);
     // A board on either side.
@@ -67,7 +69,7 @@ function stalls(paint: Paint, lamps: Paint): void {
     for (const [at, a, b] of [[z + wide + 0.05, x0 + 0.1, x1 - 0.1], [z - wide - 0.05, x1 - 0.1, x0 + 0.1]] as const) paint.sign('boards', [[a, 1.9, at], [b, 1.9, at], [b, 2.55, at], [a, 2.55, at]], 0.3, 0xffffff, part);
     paint.solid(prism([[x0 - 0.2, 2.9], [x0 - 0.2, 3.1], [x1 + 0.75, 3.36], [x1 + 0.75, 3.12]], 'z', z - wide - 0.12, z + wide + 0.12), colour);
     paint.solid(box(0.6, 0.06, 2 * wide - 0.3, x1 - 0.1, 1.02, z), 0xc8ced2);
-    paint.solid(box(0.05, 0.7, 2 * wide - 0.3, x1 + 0.12, 0.66, z), colour === WHITE ? 0xd5dadc : colour);
+    paint.solid(box(0.05, 0.7, 2 * wide - 0.3, x1 + 0.12, 0.66, z), colour === CANOPY ? 0xd5dadc : colour);
     lamps.solid(box(0.08, 0.05, 2 * wide - 0.6, x0 + 0.6, 2.84, z), 0xe8f2ff, 0.9);
     // A coloured line along the canopy's edge.
     lamps.solid(box(0.05, 0.06, 2 * wide, x1 + 0.78, 3.2, z), [0x3a86ff, 0x5affb4, 0xffb03a][k % 3]!, 0.8);

@@ -3,7 +3,7 @@ import type { BufferGeometry } from 'three';
 import { box, prism } from '../../geo.ts';
 import { furnish, towardsLane } from '../../pit/furniture.ts';
 import { PLACE, teamAt } from '../../pit/layout.ts';
-import { bar, hose } from '../../pit/paint.ts';
+import { bar, hose, person } from '../../pit/paint.ts';
 import type { Paint, V3 } from '../../pit/paint.ts';
 import type { Sign } from '../../pit/signs.ts';
 import { BOARD_ARM } from '../../pit/workplace.ts';
@@ -89,12 +89,11 @@ function upperFloor(paint: Paint, lamps: Paint, z: number, k: number): void {
     for (let r = 0; r < (near ? 6 : 3); r++) paint.solid(bar([OUT + 0.05, SILL + 0.2 + r * (near ? 0.18 : 0.45), z], [OUT + 0.05, SILL + 0.2 + r * (near ? 0.18 : 0.45), end], near ? 0.016 : 0.03, 3), STEEL);
     for (let r = 0; r <= (near ? 4 : 2); r++) paint.solid(bar([OUT + 0.05, SILL, z + (r * BAY) / (near ? 4 : 2)], [OUT + 0.05, SILL + 1.12, z + (r * BAY) / (near ? 4 : 2)], 0.025, 3), STEEL);
     for (const dz of near ? [1.3, 1.95, 3.7] : [2]) {
-      paint.solid(box(0.3, 0.72, 0.44, OUT + 0.42, SILL + 1.2, z + dz), [0x2f5a8a, 0x23282e, 0x8a9298][Math.round(dz) % 3]!);
-      paint.solid(box(0.22, 0.24, 0.2, OUT + 0.4, SILL + 1.7, z + dz), 0x9a7a62);
+      person(paint, OUT + 0.45, z + dz, -Math.PI / 2 + 0.5 * (dz - 2), [[0x2f5a8a, 0x23282e, 0x8a9298][Math.round(dz) % 3]!, 0x23282e, 0x9a7a62], dz > 3 ? 'stand' : 'arms', SILL + 0.1);
     }
   } else {
-    // A few rooms are lit blue; the others only mirror, and are dark at night.
-    const lit = k % 5 === 1 || k % 7 === 4;
+    // Some rooms are lit; the others only mirror, and are dark at night.
+    const lit = k % 3 === 1 || k % 7 === 4;
     // No lamp of the lane shines into them.
     paint.lamps = false;
     paint.sign(lit ? 'litRooms' : 'glass', towardsLane(z, end, [OUT, GLASS], [OUT, BAND]), lit ? 1.1 : 0.025, 0xffffff, part);

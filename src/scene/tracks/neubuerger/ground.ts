@@ -73,7 +73,8 @@ export function createLaneTexture(): CanvasTexture {
   for (const turn of [-1, 0, 1]) {
     ctx.save();
     ctx.translate(X(middle), (6 + turn * PLACE) * kz);
-    ctx.rotate((GARAGE * Math.PI) / 2);
+    // To be read from the garages, where the player stands.
+    ctx.rotate((-GARAGE * Math.PI) / 2);
     ctx.scale(kz / 100, kx / 100);
     write(ctx, 'NEUBÜRGERRING', 0, 0, 68, 980, WHITE, '800');
     // Behind the name a ring, cut open.
