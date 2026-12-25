@@ -14,23 +14,33 @@ import { topAt } from './loft.ts';
  * angle around the section (0 on the centreline, positive towards +x), `m` scales the distance from the
  * apex (1 at the base of the centreline, smaller towards the roof).
  */
-export const GLASS = { ...carShape().glass } as GlassShape;
+export const GLASS = { square: 2, ...carShape().glass } as GlassShape & { square: number };
 
 const along: Vec3 = { x: 0, y: 0, z: 0 };
 const out: Vec3 = { x: 0, y: 0, z: 0 };
 const APEX: Vec3 = { x: 0, y: 0, z: 0 };
 onShape(({ glass }) => {
-  Object.assign(GLASS, glass);
+  Object.assign(GLASS, { square: 2 }, glass);
   Object.assign(along, { y: Math.sin(GLASS.rake), z: Math.cos(GLASS.rake) });
   Object.assign(out, { y: Math.cos(GLASS.rake), z: -Math.sin(GLASS.rake) });
   Object.assign(APEX, { y: GLASS.base.y + along.y * GLASS.apex, z: GLASS.base.z + along.z * GLASS.apex });
 });
 
+/** The section in the direction `phi`, for a radius of 1: how far it reaches, and how that changes with `phi`. */
+function reach(phi: number): [k: number, slope: number] {
+  const n = GLASS.square;
+  if (n === 2) return [1, 0];
+  const [s, c] = [Math.sin(phi), Math.cos(phi)];
+  const sum = Math.abs(s) ** n + Math.abs(c) ** n;
+  return [sum ** (-1 / n), -(sum ** (-1 / n - 1)) * (Math.abs(s) ** (n - 2) - Math.abs(c) ** (n - 2)) * s * c];
+}
+
 /** Vector from the apex to the cone's base section at `phi`. */
 function ray(phi: number): Vec3 {
-  const sag = GLASS.radius * GLASS.flat * (1 - Math.cos(phi));
+  const [k] = reach(phi);
+  const sag = GLASS.radius * GLASS.flat * (1 - k * Math.cos(phi));
   return {
-    x: GLASS.radius * Math.sin(phi),
+    x: GLASS.radius * k * Math.sin(phi),
     y: -along.y * GLASS.apex - out.y * sag,
     z: -along.z * GLASS.apex - out.z * sag,
   };
@@ -50,8 +60,9 @@ export function coneAtZ(phi: number, z: number): number {
 /** Outward unit normal of the cone at `phi`. */
 export function glassNormal(phi = 0): Vec3 {
   const r = ray(phi);
-  const c = Math.cos(phi);
-  const s = Math.sin(phi);
+  const [k, d] = reach(phi);
+  const c = k * Math.cos(phi) + d * Math.sin(phi);
+  const s = k * Math.sin(phi) - d * Math.cos(phi);
   // Tangent around the section x ray, both lying in the surface.
   const t = { x: c, y: -out.y * GLASS.flat * s, z: -out.z * GLASS.flat * s };
   const n = { x: t.y * r.z - t.z * r.y, y: t.z * r.x - t.x * r.z, z: t.x * r.y - t.y * r.x };
@@ -249,6 +260,7 @@ function coneHit(origin: Vec3, dir: Vec3): { phi: number; m: number } | null {
   const [m0, m1] = [-dot(along, q) / GLASS.apex, -dot(along, dir) / GLASS.apex];
   const [w0, w1] = [dot(out, q) / GLASS.flat, dot(out, dir) / GLASS.flat];
   const R = GLASS.radius;
+  if (GLASS.square !== 2) return squareHit([q.x, m0 * R + w0, m0 * R], [dir.x, m1 * R + w1, m1 * R]);
   const a = dir.x * dir.x + w1 * w1 + 2 * R * m1 * w1;
   const b = 2 * (q.x * dir.x + w0 * w1 + R * (m0 * w1 + m1 * w0));
   const c = q.x * q.x + w0 * w0 + 2 * R * m0 * w0;
@@ -261,6 +273,28 @@ function coneHit(origin: Vec3, dir: Vec3): { phi: number; m: number } | null {
     const phi = Math.atan2((q.x + dir.x * t) / (m * R), 1 + (w0 + w1 * t) / (m * R));
     // The far side of the section is not glass.
     if (Math.abs(phi) <= PHI_MAX) return { phi, m };
+  }
+  return null;
+}
+
+/**
+ * The same for a squarer section: |x|^n + |y|^n = r^n, where all three are linear along the ray. The distance from it is
+ * convex, so Newton's steps from outside end on the first hit, or run past the lowest point: a miss.
+ */
+function squareHit([x0, y0, r0]: number[] & { length: 3 }, [x1, y1, r1]: number[] & { length: 3 }): { phi: number; m: number } | null {
+  const n = GLASS.square;
+  let t = 0;
+  for (let i = 0; i < 40; i++) {
+    const [x, y, r] = [x0! + x1! * t, y0! + y1! * t, r0! + r1! * t];
+    const l = (Math.abs(x) ** n + Math.abs(y) ** n) ** (1 / n);
+    const f = l - r;
+    if (Math.abs(f) < 1e-10) {
+      const phi = Math.atan2(x, y);
+      return t > 0 && r > 0 && Math.abs(phi) <= PHI_MAX ? { phi, m: r / GLASS.radius } : null;
+    }
+    const slope = (Math.sign(x) * Math.abs(x) ** (n - 1) * x1! + Math.sign(y) * Math.abs(y) ** (n - 1) * y1!) / l ** (n - 1) - r1!;
+    if (f < 0 || slope >= 0) return null;
+    t -= f / slope;
   }
   return null;
 }

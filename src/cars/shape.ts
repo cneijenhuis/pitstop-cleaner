@@ -24,6 +24,8 @@ export interface GlassShape {
   radius: number;
   /** Height of the round section relative to its width: below 1 the glass is flatter across. */
   flat: number;
+  /** Squareness of the section: 2 (or nothing) is an ellipse, more has a flatter top and steeper sides. */
+  square?: number;
   apex: number;
   /** Angle around the section at the lower and upper corners. */
   phiBottom: number;

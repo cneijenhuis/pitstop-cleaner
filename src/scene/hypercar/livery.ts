@@ -56,13 +56,23 @@ export function project(g: BufferGeometry, view?: 'band'): BufferGeometry {
 }
 
 /** The dark panel in front of the glass, half its width by z. */
-const COWL: P2[] = [[0.17, -1.735], [0.225, -1.715], [0.385, -1.4], [0.43, -1.28], [0.41, -1.1], [0.38, -0.9], [0, -0.9], [0, -1.735]];
+const COWL: P2[] = [[0.17, -1.735], [0.225, -1.715], [0.385, -1.4], [0.43, -1.28], [0.41, -1.1], [0.38, -0.8], [0.25, -0.8], [0.25, -0.9], [0, -0.9], [0, -1.735]];
 /** The dark glasshouse on the flank of the cabin (z, y), and the window in its door. */
 const HOUSE: P2[] = [
   [-1.35, 0.6], [-0.95, 0.605], [-0.5, 0.612], [-0.12, 0.632], [0.02, 0.665], [0.17, 0.735], [0.2, 0.775], [0.14, 0.82], [0.05, 0.885], [-0.02, 0.905], [-0.5, 0.905],
   [-0.7, 0.9], [-0.84, 0.98], [-1.35, 0.98],
 ];
 const WINDOW: P2[] = [[-0.5, 0.665], [-0.53, 0.7], [-0.5, 0.79], [-0.44, 0.87], [-0.4, 0.882], [-0.04, 0.882], [-0.015, 0.865], [-0.015, 0.76], [-0.05, 0.72], [-0.14, 0.672], [-0.18, 0.665]];
+
+/**
+ * The flash: one straight slant from the roof down over the flank to the sill, by its front edge at a height, and the
+ * same edge in the view from above on the deck and on the roof. Both views meet on it, so that it has no step.
+ */
+const slant = (y: number) => 0.06 + 0.75 * (0.8 - y);
+const DECK: P2[] = [[0.36, slant(0.58)], [0.45, slant(0.545)], [0.6, slant(0.5)], [0.84, slant(0.49)], [0.92, slant(0.465)], [1.02, slant(0.4)]];
+const ROOF: P2[] = [[0, -0.24], [0.16, -0.21], [0.26, -0.11], [0.32, slant(0.88)], [0.4, slant(0.78)]];
+/** The band and the stripe behind it. */
+const FLASH = [[0, 0.28], [0.315, 0.35]] as const;
 
 type Paint = CanvasRenderingContext2D;
 
@@ -130,18 +140,18 @@ export function createHyperLivery(): CanvasTexture {
     // Two stripes over hood, roof and engine cover, as on the team's other car.
     fill(ctx, LIVERY.yellow, at([[0.045, Z0], [0.085, Z0], [0.085, 2.6], [0.045, 2.6]], s));
     // A line along the crest of the front arch, fading out over the lamps.
-    fill(ctx, LIVERY.yellow, at([[0.888, -2.16], [0.9, -1.9], [0.902, -1.55], [0.895, -1.25], [0.875, -1.03], [0.884, -1.25], [0.888, -1.55], [0.884, -1.9]], s));
+    fill(ctx, LIVERY.yellow, at([[0.888, -2.16], [0.9, -1.9], [0.902, -1.55], [0.898, -1.35], [0.888, -1.19], [0.886, -1.35], [0.888, -1.55], [0.884, -1.9]], s));
     // The flash from the flank runs over the deck to the cabin.
-    fill(ctx, LIVERY.yellow, at([[1.02, 0.085], [0.78, 0.02], [0.3, -0.14], [0.3, 0.1], [0.78, 0.26], [1.02, 0.325]], s));
-    fill(ctx, LIVERY.yellow, at([[1.02, 0.365], [0.78, 0.3], [0.3, 0.14], [0.3, 0.175], [0.78, 0.335], [1.02, 0.4]], s));
-    round(ctx, '#060809', at(COWL, s), 0.04 * m);
+    for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, at([...DECK.map(([x, z]): P2 => [x, z + a]), ...[...DECK].reverse().map(([x, z]): P2 => [x, z + b])], s));
+    // A dark panel along the light bar.
+    fill(ctx, LIVERY.tealDark, at([[0.43, -2.41], [0.55, -2.375], [0.7, -2.305], [0.82, -2.235], [0.9, -2.175], [0.9, -2.03], [0.82, -2.09], [0.7, -2.16], [0.55, -2.235], [0.46, -2.275]], s));
+    round(ctx, '#04080b', at(COWL, s), 0.04 * m);
     // Mesh vents in it, along the foot of the glass.
     const vent = [0.05, 0.1, 0.15, 0.2, 0.24];
     fill(ctx, '#1b2226', at([...vent.map((x): P2 => [x, -1.395 + 0.9 * x * x]), ...[...vent].reverse().map((x): P2 => [x, -1.352 + 0.9 * x * x])], s));
     fill(ctx, LIVERY.grey, at([[0, 2.515], [1, 2.515], [1, 2.6], [0, 2.6]], s));
     // And on over the roof, up to the intake.
-    fill(ctx, LIVERY.yellow, at([[0.37, 0.245], [0.33, 0.198], [0.16, -0.02], [0.16, -0.25], [0.37, -0.25]], s));
-    fill(ctx, LIVERY.yellow, at([[0.37, 0.29], [0.33, 0.243], [0.16, 0.02], [0.16, 0.055], [0.33, 0.285], [0.37, 0.332]], s));
+    for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, at([...ROOF.map(([x, z]): P2 => [x, z + a]), ...[...ROOF].reverse().map(([x, z]): P2 => [x, z + b])], s));
     // Louvres in the deck.
     for (let k = 0; k < 3; k++) fill(ctx, '#070809', at([[0.51, -0.47 + k * 0.078], [0.84, -0.41 + k * 0.078], [0.84, -0.355 + k * 0.078], [0.51, -0.415 + k * 0.078]], s));
     // Panel gaps: hood to arch, and across the deck.
@@ -152,7 +162,7 @@ export function createHyperLivery(): CanvasTexture {
       at(line, s).forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p)));
       ctx.stroke();
     }
-    words(ctx, 'TIDEWAY', Z(-2.17), X(s * 0.62), 0.05 * m, LIVERY.white, Math.PI / 2 + s * 0.35, 1.1);
+    words(ctx, 'TIDEWAY', Z(-2.222), X(s * 0.675), 0.05 * m, LIVERY.white, Math.PI / 2 + s * 0.44, 1.15);
   }
   // Upright for someone in front of the car.
   plateNumber(ctx, Z(-2.145), X(0), 0.3 * m, 0.262 * m, Math.PI / 2);
@@ -168,10 +178,7 @@ export function createHyperLivery(): CanvasTexture {
     ctx.rect(0, SIDE_Y[s], SIZE, HIGH * m);
     ctx.clip();
     // The flash: from the cabin's edge down over the shoulder, and back along the sill.
-    fill(ctx, LIVERY.yellow, on([[-0.1, 0.72], [-0.1, 0.49], [0.14, 0.49], [0.14, 0.64], [0.27, 0.79], [0.0, 1.0], [-0.25, 1.0], [-0.25, 0.72]]));
-    fill(ctx, LIVERY.yellow, on([[0.055, 0.49], [0.06, 0.455], [0.42, 0.13], [0.7, 0.13], [0.3, 0.455], [0.295, 0.49]]));
-    fill(ctx, LIVERY.yellow, on([[0.18, 0.64], [0.18, 0.49], [0.215, 0.49], [0.215, 0.63], [0.352, 0.79], [0.072, 1.01], [0.03, 1.01], [0.31, 0.79]]));
-    fill(ctx, LIVERY.yellow, on([[0.335, 0.49], [0.34, 0.455], [0.75, 0.13], [0.8, 0.13], [0.375, 0.455], [0.37, 0.49]]));
+    for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, on([[slant(1.05) + a, 1.05], [slant(0.1) + a, 0.1], [slant(0.1) + b, 0.1], [slant(1.05) + b, 1.05]]));
     round(ctx, CARBON, on(HOUSE), 0.03 * m);
     round(ctx, LIVERY.grey, on(WINDOW.map(([z, y]): P2 => [z + (z + 0.26) * 0.05, y + (y - 0.77) * 0.1])), 0.04 * m);
     const pane = ctx.createLinearGradient(Z(-0.5), Y(0.66), Z(-0.3), Y(0.9));
@@ -194,7 +201,7 @@ export function createHyperLivery(): CanvasTexture {
     ctx.scale(way, 1);
     plateNumber(ctx, 0, 0, 0.165 * m, 0.118 * m, 0);
     ctx.restore();
-    write('TIDEWAY', 0.78, 0.385, 0.058, LIVERY.white, 1.1);
+    write('TIDEWAY', 0.95, 0.4, 0.054, LIVERY.white, 1.1);
     // End plate of the wing: carbon with a yellow band.
     fill(ctx, CARBON, on([[1.35, 1.2], [2.6, 1.2], [2.6, 0.79], [1.35, 0.79]]));
     fill(ctx, LIVERY.yellow, on([[1.62, 0.92], [1.74, 1.0], [2.6, 1.0], [2.6, 0.92]]));
@@ -231,7 +238,7 @@ export function createHyperRoughness(): CanvasTexture {
   ctx.fillRect(0, 0, Z(-1.2), 2 * HALF * k);
   const X = (x: number) => (HALF - x) * k;
   for (const s of [-1, 1]) {
-    fill(ctx, grey(0.92), COWL.map(([x, z]) => [Z(z), X(s * x)]));
+    fill(ctx, grey(0.76), COWL.map(([x, z]) => [Z(z), X(s * x)]));
   }
   ctx.fillStyle = grey(0.6);
   for (const s of [1, -1] as const) ctx.fillRect(Z(1.35), (SIDE_Y[s] * size) / SIZE, size, 0.34 * k);
