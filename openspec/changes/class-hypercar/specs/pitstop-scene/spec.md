@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Original procedural car
-The scene SHALL contain the race car of the chosen class, built in code from primitives and curves (no model files): closed cockpit with a raked windscreen, four wheels, headlights, rear wing, and the livery and race number of the one team of the game. It SHALL NOT resemble a real team, sponsor or car model, and SHALL NOT use red as a fill colour.
+The scene SHALL contain the race car of the chosen class, built in code from primitives and curves (no model files): closed cockpit with a raked windscreen, four wheels, headlights, rear wing, and the livery and race number of the one team of the game. Its shape SHALL be modelled on a real car of the class. It SHALL NOT carry a real name, badge, sponsor or livery, and SHALL NOT use red as a fill colour.
 
 #### Scenario: Car in the box
 - **WHEN** the scene loads

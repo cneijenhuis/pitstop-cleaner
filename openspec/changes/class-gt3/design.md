@@ -2,7 +2,7 @@
 
 ## Decisions
 
-- **Shape**: front engine, long and fairly high hood, upright cabin with roof, wide arches, front splitter, large rear wing. A mixture of our own; no grille, light or line that belongs to a make.
+- **Shape**: front engine, long and fairly high hood, upright cabin with roof, wide arches, front splitter, large rear wing. Modelled closely on one real GT3 car, to be chosen with the user's pictures; no badge, name or team livery.
 - **Pose**: the cleaner kneels on the hood instead of lying on the nose, and hops off to the side as before. Standing pose, jump and landing get new heights; their times stay.
 - **Large glass on a narrow phone** is the main risk. Fitted to the width of an upright phone, a wide screen becomes a low strip, and a finger covers much of it. Therefore the camera sits high and looks at the glass squarely, and the glass itself is tall for its width: at least 45% as high as wide in the picture. This is tried with a plain model before the car is built.
 - **Dirt**: dust and rubber as on LMP2 for each area, about half the bugs for each area, all with a looser grip. First values are tuned with the scripts so that the scripted good stop lies above LMP2 although the area is larger. A perfect result stays rare: reaching all of the glass takes nearly the whole stop.

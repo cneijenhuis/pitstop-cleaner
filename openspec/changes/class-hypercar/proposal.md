@@ -18,7 +18,7 @@ There is one car, modelled on an LMP2. Endurance races are driven by several cla
 - GT3 as a car to clean (`class-gt3`).
 - Other classes seen in the neighbouring boxes; other teams, liveries or crews.
 - Another length of the stop, other rules of points, a choice of difficulty beside the class.
-- Real cars, makers or their recognisable shapes.
+- Names, badges, sponsors and liveries of real cars and teams.
 
 ## Capabilities
 

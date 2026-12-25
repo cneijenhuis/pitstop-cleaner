@@ -6,7 +6,7 @@ GT3 cars are the slowest and most numerous class of the 24-hour races, and the o
 
 ## What Changes
 
-- **GT3** as a third class in the menu, first in the list, built in code to a design of its own.
+- **GT3** as a third class in the menu, first in the list, built in code after a real car of the class.
 - **A large windscreen**: at least 1.4 times the glass of the LMP2, flatter and more upright, seen from a pose of its own on a long hood.
 - **Loose dirt**: mostly dust and rubber, few bugs, nearly all gone in one soaked wipe.
 - **Crew, jump, replay and sound** follow the taller car with its front engine.
