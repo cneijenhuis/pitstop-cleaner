@@ -37,7 +37,7 @@ export const loosail: Track = {
   },
   glow(halo, spark) {
     for (let z = 5; z < 60; z += 5) halo(3.9, 3.6, z, 0.5, 0.3, 0.06 + 0.001 * z);
-    for (const [x, z] of MASTS) halo(x, MAST, z, 5, 4, 0.05);
+    for (const [x, z] of MASTS) halo(x, MAST, z, 9, 7, 0.13);
     halo(1.6, 2.4, 84, 7, 4, 0.03);
     const random = mulberry32(57);
     // Telephones in the stand, and the lights of the town on the horizon.
@@ -46,6 +46,6 @@ export const loosail: Track = {
       const z = STAND.from + 1 + (STAND.to - STAND.from - 2) * random();
       spark(STAND.front - 0.1 - 1.6 * row, 3.2 + 0.7 * row, z, 0.07 + 0.0011 * Math.abs(z), 0.6 + random() ** 2, random);
     }
-    for (let k = 0; k < 60; k++) spark(-170 + 150 * random(), 1 + 9 * random() ** 2, 236, 0.35, 0.8 + random(), random);
+    for (let k = 0; k < 40; k++) spark(-170 + 80 * random(), 1 + 9 * random() ** 2, 226, 0.35, 0.8 + random(), random);
   },
 };

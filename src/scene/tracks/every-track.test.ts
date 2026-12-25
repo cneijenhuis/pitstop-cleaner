@@ -88,7 +88,8 @@ describe.each(BUILT.filter((id) => id !== 'lons'))('%s', (id) => {
   it('closes the view all around for the player, and for the cameras of the replay', () => {
     const large = (all: Vector3[][]) => all.filter(([a, b, c]) => Math.max(a!.distanceTo(b!), b!.distanceTo(c!), c!.distanceTo(a!)) > 3);
     const [seen, all] = [large(faces), large([...faces, ...facesOf(pit, true).faces])];
-    for (const tilt of [-0.02, -0.004, 0.012, 0.05]) {
+    // Over the flat desert there is only sky higher up.
+    for (const tilt of [-0.02, -0.004, 0.012, ...(id === 'loosail' ? [] : [0.05])]) {
       for (const [x, z] of [[-0.4, -4.5], [1.9, -0.9]] as const) expect(closed(new Vector3(x, 1.7, z), tilt, seen), `player, ${tilt}`).toEqual([]);
       for (const { id: camera, from } of CAMERAS.filter(({ subject }) => subject === 'car')) expect(closed(new Vector3(...from), tilt, all), `${camera}, ${tilt}`).toEqual([]);
     }

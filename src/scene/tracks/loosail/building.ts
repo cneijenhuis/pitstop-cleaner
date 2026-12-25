@@ -121,8 +121,10 @@ function block(paint: Paint, lamps: Paint, z0: number, z1: number): void {
   paint.solid(prism([[ROOF.x, ROOF.y + 0.2], [ROOF.x, ROOF.y + 0.38], [5.5, ROOF.y + 0.75], [BACK, ROOF.y + 0.75], [BACK, ROOF.y], [1.6, ROOF.y]], 'z', z0 - 1.5, z1 + 1.5), WHITE);
   paint.night = 0;
   paint.solid(box(4.8, 0.02, long - 1, 4.2, ROOF.y - 0.03, middle), 0xffffff, 0.34, WASH[1]);
+  // Also under its edge, the only part of it that is seen from the box.
+  paint.sign(WASH[1], [[ROOF.x + 0.1, ROOF.y + 0.18, z0 - 1.4], [1.7, ROOF.y - 0.02, z0 - 1.4], [1.7, ROOF.y - 0.02, z1 + 1.4], [ROOF.x + 0.1, ROOF.y + 0.18, z1 + 1.4]], 0.34);
   paint.solid(box(3, 0.02, long - 1, 4.8, UPPER.y - 0.03, middle), 0xffffff, 0.3, WASH[2]);
-  for (let z = z0 + 2.5; z < z1; z += 5) lamps.solid(box(0.8, 0.04, 0.8, 0.75, ROOF.y + 0.05, z), 0xffffff, 1);
+  for (let z = z0 + 2.5; z < z1; z += 5) lamps.solid(box(0.8, 0.04, 0.8, 0.75, ROOF.y + 0.04, z), 0xffffff, 1);
   // Its ends: walls of sandstone behind the galleries.
   for (const [z, s] of [[z0, -1], [z1, 1]] as const) {
     paint.solid(box(BACK - 6.6, ROOF.y - low, 0.3, (BACK + 6.6) / 2, (ROOF.y + low) / 2, z - 0.15 * s), STONE);
@@ -174,7 +176,7 @@ function pavilion(paint: Paint, lamps: Paint, z0: number, z1: number): void {
   for (let z = z0 + 2.5; z < z1; z += 5) lamps.solid(box(0.8, 0.04, 0.8, ROOF.x + 2, ROOF.y - 0.03, z), 0xffffff, 1);
 }
 
-/** The arm that holds a team's board, black like the booms; and at the neighbours' the bright yellow hoses that hang from theirs. */
+/** The arm that holds a team's board, black like the booms; and at the neighbours' the bright yellow hoses that hang down from theirs. */
 function arms(paint: Paint): void {
   for (let z = BOARD_ARM.z - 2 * PLACE; z < 60; z += PLACE) {
     const { x, y } = BOARD_ARM;
@@ -185,7 +187,7 @@ function arms(paint: Paint): void {
     if (place === 0) continue;
     for (const [dz, x0] of [[-1.6, 0.4], [2.2, 0.7]] as const) {
       const at = place + dz;
-      const way: V3[] = [[3.4, 3.1, at], [2.4, 2.5, at + 0.2], [1.5, 3.05, at + 0.1], [x0 + 0.5, 2.3, at - 0.15], [x0 + 1.1, 1.5, at - 0.3], [x0 + 1.5, 1.9, at - 0.1]];
+      const way: V3[] = [[x0 + 1.7, 3.12, at], [x0 + 1.3, 2.72, at + 0.06], [x0 + 1.12, 2.1, at], [x0 + 1.1, 1.5, at - 0.04], [x0 + 1.22, 1.16, at - 0.06], [x0 + 1.42, 1.24, at - 0.04]];
       paint.solid(hose(way, 0.026, place > 0 && place < 40 ? 40 : 14, place > 0 && place < 20 ? 6 : 3), 0xf2cf12, 0.75);
     }
   }

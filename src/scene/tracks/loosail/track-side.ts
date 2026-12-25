@@ -129,9 +129,11 @@ function stand(paint: Paint, lamps: Paint): void {
   }
   paint.sign('plain', [[top, 9.4, to], [top, 9.4, from], [top, 12, from], [top, 12, to]], 0.04, 0x4a5358);
   const f = front + 2;
-  // The roof: thin and level, its edge with the name of the place.
-  paint.sign('plain', [[f, roof - 0.2, to + 3], [f, roof - 0.2, from - 3], [back, roof - 1, from - 3], [back, roof - 1, to + 3]], 0.16, 0xd9d6cd);
-  paint.sign('plain', [[f, roof + 0.7, from - 3], [f, roof + 0.7, to + 3], [back, roof, to + 3], [back, roof, from - 3]], undefined, 0xf0eee8);
+  // The roof: thin and level, its edge with the name of the place, its underside lit blue at night.
+  paint.sign('washBlue', [[f, roof - 0.2, from - 3], [f, roof - 0.2, to + 3], [back, roof - 1, to + 3], [back, roof - 1, from - 3]], 0.26);
+  // A line of light along its edge.
+  paint.solid(box(0.16, 0.24, to - from + 6, f + 0.1, roof - 0.34, middle), 0xffffff, 1, 'washViolet');
+  paint.sign('plain', [[f, roof + 0.7, to + 3], [f, roof + 0.7, from - 3], [back, roof, from - 3], [back, roof, to + 3]], undefined, 0xf0eee8);
   paint.sign('plain', [[f, roof - 0.2, to + 3], [f, roof - 0.2, from - 3], [f, roof + 0.7, from - 3], [f, roof + 0.7, to + 3]], 0.2, WHITE);
   for (const z of [-28, 24, 76]) paint.sign('standName', [[f + 0.05, roof - 0.9, z + 11], [f + 0.05, roof - 0.9, z - 11], [f + 0.05, roof + 0.8, z - 11], [f + 0.05, roof + 0.8, z + 11]], 0.55);
   for (let z = from; z <= to + 0.1; z += 13.5) {

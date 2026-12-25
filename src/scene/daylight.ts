@@ -177,7 +177,8 @@ varying float vGrey;`);
 	vColor.rgb = color * ( sky + vec3( ${LAMP.join(', ')} ) * hourLamp * lit.x * hourLamps + lit.y * mix( hourGlow, hourWindows, window ) + hourMasts * lit.w * hourNight ) + shine * sky;
 	vSunlight = ( color + shine ) * hourSunlight * day * max( 0.0, dot( face, hourSun * vec3( hourSide, 1.0, 1.0 ) ) );
 	vPlace = position;
-	vGrey = 0.8 * window * hourDay;`);
+	// White that is washed in coloured light at night keeps nothing of the colour.
+	vGrey = mix( 0.8, 1.0, step( 0.9, lit.z ) ) * window * hourDay;`);
     patch(shader, 'fragmentShader', '#include <common>', `#include <common>
 ${SUNLIGHT}
 uniform float hourDay;
