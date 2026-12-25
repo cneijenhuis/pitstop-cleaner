@@ -431,9 +431,9 @@ describe('the choice of track', () => {
       s.press(arrows(s).after);
       return arrows(s).name();
     });
-    expect(round).toEqual(['Neubürgerring', 'Me Lons', 'Spank-Old-Champs']);
+    expect(round).toEqual(['Neubürgerring', 'Nightona', 'Me Lons', 'Spank-Old-Champs']);
     vi.unstubAllGlobals();
-    const other = setup({ stored: { ...seen, track: 'nightona' } });
+    const other = setup({ stored: { ...seen, track: 'imola' as 'lons' } });
     expect(arrows(other).name()).toBe('Me Lons');
     vi.unstubAllGlobals();
     const one = setup({ stored: seen, tracks: ['lons'] });

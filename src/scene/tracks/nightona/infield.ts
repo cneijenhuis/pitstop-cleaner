@@ -6,6 +6,7 @@ import { bar } from '../../pit/paint.ts';
 import type { Paint, V3 } from '../../pit/paint.ts';
 import { fence, ringOf, tent } from '../../pit/strips.ts';
 import type { Sign } from '../../pit/signs.ts';
+import { lampBank } from './lights.ts';
 import { HOUSE, PYLON, WALL, WHEEL } from './layout.ts';
 
 /*
@@ -32,17 +33,17 @@ class Palms {
     const [tx, tz] = [x + (random() - 0.5) * 0.9, z + (random() - 0.5) * 0.9];
     const near = Math.hypot(x, z) < 90;
     this.paint.solid(bar([x, -0.2, z], [tx, high, tz], 0.17, near ? 5 : 3), 0x8d7f68);
-    const n = near ? 11 : 7;
+    const n = near ? 14 : 9;
     const c = new Color();
     const turn = random() * 6;
     for (let k = 0; k < n; k++) {
       const a = turn + (k / n) * Math.PI * 2;
-      const long = (2.5 + 0.7 * random()) * (high / 9) ** 0.5;
-      const up = [0.95, 0.35, 0.7][k % 3]!;
+      const long = (2.9 + 0.8 * random()) * (high / 9) ** 0.5;
+      const up = [1.05, 0.3, 0.7][k % 3]!;
       const [dx, dz] = [Math.cos(a), Math.sin(a)];
       const at = (out: number, y: number, side: number) => [tx + dx * out * long - dz * side, high + y * long * 0.5, tz + dz * out * long + dx * side] as const;
-      const w = 0.42;
-      const [root, l, r, tip] = [at(0, 0, 0), at(0.55, up, w), at(0.55, up, -w), at(1, up - 1.05, 0)];
+      const w = near ? 0.27 : 0.36;
+      const [root, l, r, tip] = [at(0, 0, 0), at(0.55, up, w), at(0.55, up, -w), at(1, up - 1.25, 0)];
       c.setHex([0x4f7a32, 0x5f8a38, 0x41682c][k % 3]!);
       // Seen from above and from below: only one of them is kept for the player.
       for (const [p, q, s] of [[root, l, r], [l, tip, r], [root, r, l], [l, r, tip]] as const) {
@@ -116,16 +117,17 @@ function houses(paint: Paint, lamps: Paint): void {
   for (const [px, pz] of [[13.8, -74], [24, -84], [21, 30], [13.8, 118], [30, 112], [46, 100], [22, 152]] as const) tent(paint, px, pz, 5, 9, 2.7);
 }
 
-function wheel(paint: Paint): void {
+function wheel(paint: Paint, lamps: Paint): void {
   const { x, z, r } = WHEEL;
   const y = r + 3;
-  const N = 18;
+  const N = 20;
   const rim = (k: number, q: number): V3 => [x + q * Math.cos((k / N) * Math.PI * 2), y + q * Math.sin((k / N) * Math.PI * 2), z];
   for (let k = 0; k < N; k++) {
-    paint.solid(bar(rim(k, r), rim(k + 1, r), 0.2, 3), WHITE);
-    paint.solid(bar(rim(k, r * 0.66), rim(k + 1, r * 0.66), 0.12, 3), WHITE);
+    // Full of lamps, which are white by day.
+    lamps.solid(bar(rim(k, r), rim(k + 1, r), 0.3, 3), k % 2 ? 0xd8f4ff : 0x9fdcff, 0.95);
+    lamps.solid(bar(rim(k, r * 0.62), rim(k + 1, r * 0.62), 0.18, 3), 0xffe2a8, 0.95);
     if (k % 2) continue;
-    paint.solid(bar(rim(k, 0.8), rim(k, r), 0.1, 3), 0xd8dcdc);
+    lamps.solid(bar(rim(k, 0.8), rim(k, r), 0.13, 3), 0xc6ecff, 0.7);
     const [gx, gy] = rim(k, r);
     paint.solid(box(1.7, 1.5, 1.5, gx, gy - 1.3, z), [0x2873bd, 0xe8b32a, 0x2f9a6a, 0xe07a28][(k / 2) % 4]!);
   }
@@ -135,10 +137,10 @@ function wheel(paint: Paint): void {
 function masts(paint: Paint, lamps: Paint): void {
   for (const [x, y, z] of LIGHTS) {
     paint.solid(bar([x, 0, z], [x, y, z], 0.22, 5), 0xdfe2e0);
-    paint.solid(box(6.4, 3, 0.4, x, y, z), STEEL);
+    paint.solid(box(6.4, 3, 0.4, x, y, z), 0x5a6064);
     const face = z < 0 ? 1 : -1;
     const [l, r] = face > 0 ? [x - 3.1, x + 3.1] : [x + 3.1, x - 3.1];
-    lamps.sign('lampBank', [[l, y - 1.4, z + 0.25 * face], [r, y - 1.4, z + 0.25 * face], [r, y + 1.4, z + 0.25 * face], [l, y + 1.4, z + 0.25 * face]], 1);
+    lampBank(paint, lamps, [[l, y - 1.4, z + 0.25 * face], [r, y - 1.4, z + 0.25 * face], [r, y + 1.4, z + 0.25 * face], [l, y + 1.4, z + 0.25 * face]]);
   }
 }
 
@@ -155,7 +157,7 @@ export function buildInfield(paint: Paint, lamps: Paint): void {
   screen(paint, 14.6, 72, 9.5, -1);
   screen(paint, 14.4, -72, 9.5, 1);
   houses(paint, lamps);
-  wheel(paint);
+  wheel(paint, lamps);
   masts(paint, lamps);
   const palms = new Palms(paint, random);
   for (let z = -76; z < 150; z += 13) palms.plant(12.3 + 0.8 * random(), z + 3 * random(), 7.6 + 3.4 * random());
@@ -167,6 +169,7 @@ export function buildInfield(paint: Paint, lamps: Paint): void {
     const a = random() * Math.PI * 2;
     const r = 205 + 70 * random();
     const [x, z] = [r * Math.cos(a), r * Math.sin(a)];
+    if (Math.hypot(x - WHEEL.x, z - WHEEL.z) < 40) continue;
     // The great stand hides these.
     if (x < -40 && Math.abs(z - 20) < 190) continue;
     grove.tree(x, -0.4, z, 7 + 6 * random(), random() < 0.3);

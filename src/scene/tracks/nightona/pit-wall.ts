@@ -31,7 +31,7 @@ function wall(paint: Paint): void {
   const { x, high, from, to } = WALL;
   upright(paint, x, 0, high, from, to, 15, WHITE, 1);
   paint.solid(box(WALL.wide, high, to - from, x + WALL.wide / 2, high / 2, (from + to) / 2), WHITE);
-  paint.solid(box(WALL.wide + 0.08, 0.05, to - from, x + WALL.wide / 2, high + 0.02, (from + to) / 2), BLUE);
+  paint.solid(box(WALL.wide + 0.02, 0.05, to - from, x + WALL.wide / 2, high + 0.02, (from + to) / 2), BLUE);
   // A dark foot, and the number of the box on either side of its middle.
   paint.sign('plain', [[x - 0.012, 0, from], [x - 0.012, 0, to], [x - 0.012, 0.11, to], [x - 0.012, 0.11, from]], undefined, 0x3a3d40);
   for (const [k, z] of PLACES.entries()) {

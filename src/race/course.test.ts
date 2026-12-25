@@ -52,7 +52,7 @@ describe('the course of a race', () => {
     const at = (track?: unknown) => parseRace({ track, seed: 1, points: [50], counts: true });
     expect(at('spank')).toEqual({ track: 'spank', seed: 1, points: [50], counts: true });
     expect(at()).toEqual({ track: 'lons', seed: 1, points: [50], counts: true });
-    expect([at('monza'), at(7), at('nightona')].map((r) => [r!.track, r!.counts])).toEqual(Array(3).fill(['lons', false]));
+    expect([at('monza'), at(7), at('imola')].map((r) => [r!.track, r!.counts])).toEqual(Array(3).fill(['lons', false]));
     expect(recordStop(startRace(1, true, 'spank'), 0, 9).track).toBe('spank');
   });
 });

@@ -6,6 +6,7 @@ import { bar } from '../../pit/paint.ts';
 import type { Paint, V3 } from '../../pit/paint.ts';
 import { strip } from '../../pit/strips.ts';
 import type { Sign } from '../../pit/signs.ts';
+import { lampBank } from './lights.ts';
 import { APART, bankOf, ENTRY_TO, EXIT_TO, highEdge, innerEdge, LANE_FROM, LANE_TO, lowEdge, STAND, topOf, WALL, WIDE } from './layout.ts';
 
 /*
@@ -55,12 +56,12 @@ function sheet(low: Across, high: Across, from: number, to: number, step: number
 const onTrack = (share: number, above = 0): Across => (z) => [lowEdge(z) - WIDE * share, WIDE * share * bankOf(z) + above];
 
 /** Pictures along the lane between two lines, each `step` long. */
-function pictures(paint: Paint, signs: (k: number) => Sign, low: Across, high: Across, from: number, to: number, step: number, glow: number | readonly [number, number] | undefined, k0 = 0): void {
+function pictures(paint: Paint, signs: (k: number, z: number) => Sign, low: Across, high: Across, from: number, to: number, step: number, glow: number | readonly [number, number] | undefined, k0 = 0): void {
   const n = Math.max(1, Math.round((to - from) / step));
   for (let k = 0; k < n; k++) {
     const [a, b] = [from + ((to - from) * k) / n, from + ((to - from) * (k + 1)) / n];
     const p = (f: Across, z: number): V3 => [f(z)[0], f(z)[1], z];
-    paint.sign(signs(k + k0), [p(low, b), p(low, a), p(high, a), p(high, b)], glow);
+    paint.sign(signs(k + k0, a), [p(low, b), p(low, a), p(high, a), p(high, b)], glow);
   }
 }
 
@@ -72,9 +73,10 @@ function grass(paint: Paint): void {
   });
   // Painted on it, to be read from the lane.
   const y = 0.05;
-  for (const [z, x, wide, long] of [[29, -14.5, 9.5, 34], [-34, -14.5, 8, 30]] as const) {
-    paint.sign('grassWord', [[x, y, z + long / 2], [x, y, z - long / 2], [x - wide, y, z - long / 2], [x - wide, y, z + long / 2]]);
-  }
+  const [x, wide, a0, b0] = [-14.5, 8, -49, -19];
+  paint.sign('grassWord', [[x, y, b0], [x, y, a0], [x - wide, y, a0], [x - wide, y, b0]]);
+  // And one to be read from our box, as far as it is from there.
+  paint.sign('grassWord', [[-13, y, 16], [-32.5, y, 16], [-32.5, y, 37], [-13, y, 37]]);
   // Inside of the lane, where it runs into the track.
   for (const [a, b] of [[-EXIT_TO, WALL.from], [WALL.to, ENTRY_TO]] as const) {
     along(paint, a, b, (from, to) => paint.solid(strip(innerEdge, (z) => innerEdge(z) + 30, 0.07, from, to, 9), GRASS));
@@ -97,7 +99,7 @@ function track(paint: Paint): void {
   // Its wall, white and blue, with a fence that leans over the track.
   const wallTop = 1.25;
   along(paint, -EXIT_TO, ENTRY_TO, (from, to) => {
-    pictures(paint, (k) => (k % 3 ? 'plain' : 'blueWall'), onTrack(1), onTrack(1, wallTop), from, to, 12, undefined);
+    pictures(paint, (k, z) => (z > APART.north && z < APART.south && k % 3 ? 'plain' : 'blueWall'), onTrack(1), onTrack(1, wallTop), from, to, 12, undefined);
     paint.solid(sheet(onTrack(1, wallTop), (z) => [highEdge(z) - 0.5, topOf(z) + wallTop], from, to, 12), CONCRETE);
     paint.solid(sheet(onTrack(1.002, wallTop - 0.2), onTrack(1.002, wallTop), from, to, 12), 0x1f74bc);
     const n = Math.round((to - from) / 8);
@@ -151,15 +153,15 @@ function stand(paint: Paint, lamps: Paint): void {
       paint.sign('plain', [[front + 0.03, up + 2, z + 3.4], [front + 0.03, up + 2, z - 3.4], [front + 0.03, up + 3.6, z - 3.4], [front + 0.03, up + 3.6, z + 3.4]], 0.16, 0xe8a21c);
     }
   });
-  for (const mesh of [paint, lamps]) {
-    along(mesh, from + 8, to, (a, b) => {
-      for (let z = Math.ceil(a / 26) * 26; z < b; z += 26) {
-        const [x, y] = [highEdge(z) - top[0] - 1, topOf(z) + top[1]];
-        if (mesh === paint) for (const s of [-2.4, 2.4]) paint.solid(bar([x, y - 1, z + s], [x, y + 13, z + s], 0.22, 4), 0xdfe2e0);
-        else lamps.sign('lampBank', [[x + 0.4, y + 9.6, z + 4], [x + 0.4, y + 9.6, z - 4], [x + 0.9, y + 13.4, z - 4], [x + 0.9, y + 13.4, z + 4]], 1);
-      }
-    });
-  }
+  along(paint, from + 8, to, (a, b) => {
+    lamps.bend = paint.bend;
+    for (let z = Math.ceil(a / 26) * 26; z < b; z += 26) {
+      const [x, y] = [highEdge(z) - top[0] - 1, topOf(z) + top[1]];
+      for (const s of [-2.4, 2.4]) paint.solid(bar([x, y - 1, z + s], [x, y + 13, z + s], 0.22, 4), 0xdfe2e0);
+      lampBank(paint, lamps, [[x + 0.4, y + 9.2, z + 4.6], [x + 0.4, y + 9.2, z - 4.6], [x + 0.9, y + 13.8, z - 4.6], [x + 0.9, y + 13.8, z + 4.6]]);
+    }
+  });
+  lamps.bend = null;
   // Both ends.
   for (const [z, bend] of [[from, FIRST_TURN], [to, LAST_TURN]] as const) {
     paint.bend = bend;
@@ -179,7 +181,7 @@ function turns(paint: Paint, lamps: Paint): void {
       // Towards our box.
       const [l, r] = z > 0 ? [x + 2.6, x - 2.6] : [x - 2.6, x + 2.6];
       const at = z - Math.sign(z) * 0.5;
-      lamps.sign('lampBank', [[l, 19.4, at], [r, 19.4, at], [r, 22, at], [l, 22, at]], 1);
+      lampBank(paint, lamps, [[l, 19.2, at], [r, 19.2, at], [r, 22.2, at], [l, 22.2, at]]);
       paint.solid(box(5.4, 2.8, 0.4, x, 20.7, z), STEEL);
     }
   }
@@ -189,10 +191,10 @@ function turns(paint: Paint, lamps: Paint): void {
 export function buildTrackSide(paint: Paint, lamps: Paint): void {
   paint.lamps = false;
   // Masts all around light it at night as if it were day.
-  paint.night = 0.5;
+  paint.night = 0.62;
   grass(paint);
   track(paint);
-  paint.night = 0.42;
+  paint.night = 0.66;
   stand(paint, lamps);
   turns(paint, lamps);
   paint.night = 0;

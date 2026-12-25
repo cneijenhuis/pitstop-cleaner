@@ -14,7 +14,7 @@ describe('the tracks', () => {
 
   it('offers only what is built', () => {
     expect(BUILT[0]).toBe('lons');
-    expect([isTrack('spank'), isTrack('nightona'), isTrack('monza'), isTrack(undefined)]).toEqual([true, false, false, false]);
+    expect([isTrack('spank'), isTrack('nightona'), isTrack('monza'), isTrack(undefined)]).toEqual([true, true, false, false]);
   });
 
   it('goes round those offered, both ways', () => {

@@ -51,8 +51,8 @@ export const nightonaSigns: OwnSigns = (into, ctx) => {
     rect('#22282e', -8, -8, w + 16, h + 16);
     for (let k = 0; k < 14; k++) {
       const x = (k * w) / 14;
-      const lit = rnd() < 0.62;
-      shade(x + 4, h * 0.14, w / 14 - 8, h * 0.6, lit ? ['#ffe9b8', '#d9a860', '#8a6236'] : ['#53707e', '#2b3c48']);
+      const lit = rnd() < 0.42;
+      shade(x + 4, h * 0.14, w / 14 - 8, h * 0.6, lit ? ['#ffefcc', '#cfa870', '#7c5c3a'] : ['#53707e', '#2b3c48']);
       if (lit) for (let i = 0; i < 2; i++) rect('#2a2420', x + 10 + rnd() * (w / 14 - 26), h * 0.44, 9, h * 0.32);
     }
     rect('#e8e6de', -8, h * 0.84, w + 16, h * 0.3);
@@ -90,7 +90,7 @@ export const nightonaSigns: OwnSigns = (into, ctx) => {
   into('blueWall', (w, h) => {
     rect('#1f74bc', -8, -8, w + 16, h + 16);
     rect('#f0eee6', -8, -8, w + 16, h * 0.14 + 8);
-    ['PALMERO', 'SUNDEKKER', 'PALMERO', 'ORLINGA'].forEach((name, k) => write(ctx, name, ((k + 0.5) * w) / 4, h * 0.58, h * 0.44, w * 0.16, '#f4f2ea', '800'));
+    ['PALMQUELL', 'SUNVELKER', 'PALMQUELL', 'ORLINGA'].forEach((name, k) => write(ctx, name, ((k + 0.5) * w) / 4, h * 0.58, h * 0.44, w * 0.16, '#f4f2ea', '800'));
   });
 
   // The tall board with the order of the race, as it is read from both sides of it.
