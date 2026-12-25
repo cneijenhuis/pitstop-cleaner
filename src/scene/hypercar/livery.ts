@@ -75,7 +75,10 @@ const WINDOW: P2[] = [[-0.5, 0.665], [-0.53, 0.7], [-0.5, 0.79], [-0.44, 0.87], 
  * same edge in the view from above on the deck and on the roof. Both views meet on it, so that it has no step.
  */
 const slant = (y: number) => 0.06 + 0.75 * (0.8 - y);
-const DECK: P2[] = [[0.36, slant(0.58)], [0.45, slant(0.545)], [0.6, slant(0.5)], [0.84, slant(0.49)], [0.92, slant(0.465)], [1.02, slant(0.4)]];
+// The heights are those of the deck (`rearSkin`) with the hollow fold at the cabin, at its front edge and further back.
+const onDeck = (heights: P2[]) => heights.map(([x, y]): P2 => [x, slant(y)]);
+const DECK = onDeck([[0.36, 0.58], [0.41, 0.544], [0.42, 0.524], [0.43, 0.511], [0.445, 0.499], [0.47, 0.489], [0.6, 0.488], [0.8, 0.5], [0.88, 0.495], [0.92, 0.474], [1.02, 0.4]]);
+const DECK_BACK = onDeck([[0.36, 0.58], [0.4, 0.516], [0.42, 0.498], [0.44, 0.489], [0.47, 0.486], [0.55, 0.494], [0.7, 0.515], [0.8, 0.522], [0.88, 0.513], [0.92, 0.492], [0.95, 0.46], [1.02, 0.44]]);
 const ROOF: P2[] = [[0, -0.24], [0.16, -0.21], [0.26, -0.11], [0.32, slant(0.88)], [0.4, slant(0.78)]];
 /** The band and the stripe behind it. */
 const FLASH = [[0, 0.28], [0.315, 0.35]] as const;
@@ -148,7 +151,7 @@ export function createHyperLivery(): CanvasTexture {
     // A line along the crest of the front arch, fading out over the lamps.
     fill(ctx, LIVERY.yellow, at([[0.888, -2.16], [0.9, -1.9], [0.902, -1.55], [0.898, -1.35], [0.888, -1.19], [0.886, -1.35], [0.888, -1.55], [0.884, -1.9]], s));
     // The flash from the flank runs over the deck to the cabin.
-    for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, at([...DECK.map(([x, z]): P2 => [x, z + a]), ...[...DECK].reverse().map(([x, z]): P2 => [x, z + b])], s));
+    for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, at([...(a ? DECK_BACK : DECK).map(([x, z]): P2 => [x, z + a]), ...[...DECK_BACK].reverse().map(([x, z]): P2 => [x, z + b])], s));
     // A dark panel along the light bar.
     fill(ctx, LIVERY.tealDark, at([[0.43, -2.41], [0.55, -2.375], [0.7, -2.305], [0.82, -2.235], [0.9, -2.175], [0.9, -2.03], [0.82, -2.09], [0.7, -2.16], [0.55, -2.235], [0.46, -2.275]], s));
     round(ctx, COWL_BLACK, at(COWL, s), 0.04 * m);
@@ -218,18 +221,21 @@ export function createHyperLivery(): CanvasTexture {
   ctx.fillRect(0, y, w + 4, (z1 - z0) * scale);
   words(ctx, 'TIDEWAY', w / 2, y + (-0.785 - z0) * scale, 0.052 * scale, LIVERY.yellow, Math.PI, 1.15, '900');
 
-  // The mesh: light wires crossing on black.
+  // The mesh: wires crossing on black, a little deeper towards the glass. Any lighter and it is a pale sheet from afar.
   const { x: mx, y: my, wide, high, scale: ms } = MESH_BOX;
   const [mw, mh] = [wide * ms, high * ms];
   ctx.save();
   ctx.beginPath();
   ctx.rect(mx, my, mw, mh);
   ctx.clip();
-  ctx.fillStyle = '#05080a';
+  ctx.fillStyle = '#010203';
   ctx.fillRect(mx, my, mw, mh);
-  ctx.strokeStyle = '#4a585f';
-  ctx.lineWidth = 0.0011 * ms;
-  const step = 0.0052 * ms;
+  const wire = ctx.createLinearGradient(0, my, 0, my + mh);
+  wire.addColorStop(0.1, '#2b373e');
+  wire.addColorStop(0.75, '#10171b');
+  ctx.strokeStyle = wire;
+  ctx.lineWidth = 0.0012 * ms;
+  const step = 0.0066 * ms;
   ctx.beginPath();
   for (let d = -mh; d < mw; d += step) {
     ctx.moveTo(mx + d, my);
@@ -266,6 +272,9 @@ export function createHyperRoughness(): CanvasTexture {
   ctx.fillStyle = grey(0.6);
   for (const s of [1, -1] as const) ctx.fillRect(Z(1.35), (SIDE_Y[s] * size) / SIZE, size, 0.34 * k);
   ctx.fillRect(0, (BAND_BOX.y * size) / SIZE, size, size);
+  // The mesh has no sheen of its own.
+  ctx.fillStyle = grey(1);
+  ctx.fillRect((MESH_BOX.x * size) / SIZE, (MESH_BOX.y * size) / SIZE, (MESH_BOX.wide * MESH_BOX.scale * size) / SIZE, (MESH_BOX.high * MESH_BOX.scale * size) / SIZE);
   const t = finish(c, 1);
   t.colorSpace = NoColorSpace;
   return t;
