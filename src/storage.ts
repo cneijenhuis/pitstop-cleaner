@@ -9,6 +9,11 @@ import { isTrack, TRACKS } from './track/list.ts';
 import type { TrackId } from './track/list.ts';
 
 export const STORAGE_KEY = 'pitstop-cleaner';
+/**
+ * The bests of the tracks other than Me Lons, apart: a version from before the tracks, opened again, rewrites the
+ * first key with only what it knows.
+ */
+export const AWAY_KEY = 'pitstop-cleaner-tracks';
 
 export interface Best {
   points: number;
@@ -55,33 +60,44 @@ function parse(text: string): Saved {
   if (data.seen === true) saved.seen = true;
   if (isTrack(data.track)) saved.track = data.track;
   saved.best = parseBests(data.best);
-  // Also those of tracks that this version does not offer: they are kept.
-  for (const { id } of TRACKS) {
-    if (id === 'lons') continue;
-    const bests = parseBests((data.away as Partial<Record<TrackId, unknown>> | null | undefined)?.[id]);
-    if (Object.keys(bests).length) saved.away[id] = bests;
-  }
   const race = parseRace(data.race);
   if (race) saved.race = race;
   return saved;
+}
+
+function parseAway(text: string): Saved['away'] {
+  const data = JSON.parse(text) as Partial<Record<TrackId, unknown>> | null;
+  const away: Saved['away'] = {};
+  // Also those of tracks that this version does not offer: they are kept.
+  for (const { id } of TRACKS) {
+    if (id === 'lons') continue;
+    const bests = parseBests(data?.[id]);
+    if (Object.keys(bests).length) away[id] = bests;
+  }
+  return away;
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** `store` is asked for each time: merely touching `localStorage` can throw. */
 export function createStorage(store: () => Store = () => window.localStorage) {
+  /** What is under a key, or the fallback: damage to one does not take the other with it. */
+  const read = <T>(key: string, parsed: (text: string) => T, fallback: () => T): T => {
+    try {
+      const text = store().getItem(key);
+      return text ? parsed(text) : fallback();
+    } catch {
+      return fallback();
+    }
+  };
   return {
     load(): Saved {
-      try {
-        const text = store().getItem(STORAGE_KEY);
-        return text ? parse(text) : defaults();
-      } catch {
-        return defaults();
-      }
+      return { ...read(STORAGE_KEY, parse, defaults), away: read(AWAY_KEY, parseAway, () => ({})) };
     },
-    save(saved: Saved): void {
+    save({ away, ...rest }: Saved): void {
       try {
-        store().setItem(STORAGE_KEY, JSON.stringify(saved));
+        store().setItem(STORAGE_KEY, JSON.stringify(rest));
+        store().setItem(AWAY_KEY, JSON.stringify(away));
       } catch {
         // Then it is forgotten with the page.
       }

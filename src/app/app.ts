@@ -94,10 +94,22 @@ export function createApp(options: AppOptions) {
   const afterPaint = options.afterPaint ?? ((run: () => void) => requestAnimationFrame(() => setTimeout(run)));
   /** A track chosen whose scenery is still to be built. */
   let unbuilt: TrackId | null = null;
+  /** The track the scene shows. It comes with Me Lons. */
+  let there: TrackId = 'lons';
   const build = () => {
-    if (unbuilt === null) return;
-    game.setTrack?.(unbuilt);
+    const id = unbuilt;
     unbuilt = null;
+    if (id === null || id === there) return;
+    try {
+      game.setTrack?.(id);
+      there = id;
+    } catch (error) {
+      // A build that fails must not stop the game, now or at every start: stay where the scene is.
+      console.error(error);
+      saved.track = there;
+      storage.save(saved);
+      if (flow.screen === 'menu') menu.show(saved);
+    }
   };
   /** The menu names it at once; building takes a moment, after that has been painted. */
   const choose = (id: TrackId) => {
@@ -109,6 +121,7 @@ export function createApp(options: AppOptions) {
     show();
   };
   const newRace = () => {
+    build();
     saved.race = startRace(options.seed(), counts, saved.track);
     storage.save(saved);
     send('race');
@@ -116,8 +129,11 @@ export function createApp(options: AppOptions) {
   /** A race goes on at its track, which the menu shows from then on. */
   const race = () => {
     if (!saved.race) return newRace();
-    choose(saved.race.track);
-    send('race');
+    const { track } = saved.race;
+    choose(track);
+    build();
+    // Not to be had: the race waits, rather than go on elsewhere.
+    if (saved.track === track) send('race');
   };
   const menu = createMenu(overlay, {
     quick: () => send('quick'),
@@ -260,8 +276,8 @@ export function createApp(options: AppOptions) {
     },
     attach(scene: Game): void {
       game = scene;
-      // The scene comes with Me Lons.
-      if (saved.track !== 'lons') game.setTrack?.(saved.track);
+      unbuilt = saved.track;
+      build();
       show();
       focus();
     },

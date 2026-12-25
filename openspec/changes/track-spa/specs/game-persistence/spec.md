@@ -24,3 +24,7 @@ For each track the best points of Quick Stop and of a race, and the chosen track
 #### Scenario: Best of the time with one track
 - **WHEN** the device holds best results or an unfinished race from a version without tracks
 - **THEN** they belong to Me Lons, and the other tracks have none yet
+
+#### Scenario: An older version in between
+- **WHEN** a version from before the tracks has been used after bests were set on other tracks
+- **THEN** those bests are still there

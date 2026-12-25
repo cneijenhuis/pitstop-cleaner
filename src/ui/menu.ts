@@ -56,8 +56,9 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
   return {
     show(saved: Saved): void {
       chooser?.show(saved.track);
-      const bests = bestsOf(saved, saved.track);
-      for (const [{ best }, top] of [[quick, bests.normal], [race, bests.race]] as const) {
+      // A race to continue counts for its own track, so it is that best which stands beside it.
+      const raced = saved.race?.track ?? saved.track;
+      for (const [{ best }, top] of [[quick, bestsOf(saved, saved.track).normal], [race, bestsOf(saved, raced).race]] as const) {
         best.textContent = top ? `Best ${top.points}` : 'No best yet';
       }
       going = !!saved.race;
