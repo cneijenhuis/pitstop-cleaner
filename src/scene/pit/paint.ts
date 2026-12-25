@@ -22,6 +22,8 @@ const LAMP_Y = 3.3;
 /** Pictures of what shines by itself, and how much of the daylight falls on it: rooms, windows, the lit side of the roof, screens. */
 const WINDOWS: Partial<Record<Sign, number>> = {
   upper: 0.3, lower: 0.3, soffit: 0.3, room0: 0.3, room1: 0.3, room2: 0.3, room3: 0.3, racks: 0.3, bench: 0.3, screens: 0.15, totemHead: 0.15,
+  warmRooms: 0.3, blueRooms: 0.3, doorScreen0: 0.15, doorScreen1: 0.15, doorScreen2: 0.15, doorScreen3: 0.15, roofScreen0: 0.15, roofScreen1: 0.15,
+  washBlue: 0.95, washViolet: 0.95, washWarm: 0.95,
 };
 
 const smooth = (a: number, b: number, v: number) => {
@@ -67,14 +69,17 @@ export class Paint {
   /** `lamp`: a mesh of lamps, whose colours are simply as bright as they shine. */
   constructor(private readonly lamp = false) {}
 
-  /** A plain body of one colour. `glow`: it shines by itself with that strength, instead of being lit. */
-  solid(g: BufferGeometry, hex: number, glow?: number): this {
-    const [x, y, w, h] = SIGNS.plain;
+  /**
+   * A plain body of one colour. `glow`: it shines by itself with that strength, instead of being lit. `picture`: one that
+   * is all of one colour, for what has another by day than at night (see `WINDOWS`).
+   */
+  solid(g: BufferGeometry, hex: number, glow?: number, picture: Sign = 'plain'): this {
+    const [x, y, w, h] = SIGNS[picture];
     const n = g.getAttribute('position').count;
     const uv = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) uv.set([(x + w / 2) / SIGN_SIZE, 1 - (y + h / 2) / SIGN_SIZE], i * 2);
     g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-    this.add(g, hex, glow);
+    this.add(g, hex, glow, WINDOWS[picture]);
     return this;
   }
 

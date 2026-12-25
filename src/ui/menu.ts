@@ -1,7 +1,7 @@
 /* The start menu, over the idle pit lane: the track, the class, and the two ways to play with them. */
 import { CLASS_NAMES } from '../cars/list.ts';
 import type { ClassId } from '../cars/shape.ts';
-import { dueStop, stopName } from '../race/course.ts';
+import { dueStop, raceName, stopName } from '../race/course.ts';
 import { bestsOf } from '../storage.ts';
 import type { Saved } from '../storage.ts';
 import { trackInfo } from '../track/list.ts';
@@ -78,7 +78,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
       const others = named.filter(Boolean);
       // With both named it takes two lines on a phone: the stop is not to be torn apart.
       const due = saved.race ? stopName(dueStop(saved.race)) : '';
-      race.about.textContent = saved.race ? [...others, others.length > 1 ? due.replaceAll(' ', '\u00a0') : due].join(' \u00b7 ') : '24 hours, five stops';
+      race.about.textContent = saved.race ? [...others, others.length > 1 ? due.replaceAll(' ', '\u00a0') : due].join(' \u00b7 ') : `${raceName(saved.track)}, five stops`;
       fresh.hidden = !going;
       atRisk = !!saved.race?.points.length;
       asked = null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { STOPS } from '../race/course.ts';
+import { courseOf } from '../race/course.ts';
 import { isSunny } from './daylight.ts';
-import { DUSK, duskLighting, lightingFor, towardsSun } from './time-of-day.ts';
+import { DUSK, duskLighting, lightAt, lightingFor, towardsSun } from './time-of-day.ts';
 
 describe('lightingFor', () => {
   it('is deterministic', () => {
@@ -33,8 +33,18 @@ describe('lightingFor', () => {
   });
 });
 
+describe('a track with lights of its own', () => {
+  it('has them at their hours, and that of every track at all others', () => {
+    const own = [{ ...lightingFor(18), time: 14.5, exposure: 0.5 }];
+    expect(lightAt(14.5, own)).toEqual(own[0]);
+    expect(lightAt(14.5, own)).not.toBe(own[0]);
+    for (const hours of [DUSK, 18, 14.4]) expect(lightAt(hours, own)).toEqual(lightingFor(hours));
+    expect(lightAt(14.5)).toEqual(lightingFor(14.5));
+  });
+});
+
 describe('the hours of a race', () => {
-  const [afternoon, dusk, night, dawn, noon] = STOPS.map((stop) => lightingFor(stop.time));
+  const [afternoon, dusk, night, dawn, noon] = courseOf('lons').stops.map((stop) => lightingFor(stop.time));
 
   it('has the sun where it stands at that place in June', () => {
     const near = (hours: number, height: number, compass: number) => {

@@ -27,7 +27,7 @@ const TYRE = 0x1b1c1e;
 
 const TEAM_COLOURS = [0x0c6a72, 0x16305e, 0x2b3037, 0x1d3a78] as const;
 
-/** What is over the places: trusses, or arms of the building with cabinets below it, or arms that stand behind a wall. */
+/** What is over the places: trusses, or arms of the building with cabinets below it, or arms alone: nothing to hang a cabinet on. */
 export type Over = 'trusses' | 'arms' | 'wall';
 
 /** How much of a thing is drawn: all of it only near our box. */

@@ -65,12 +65,16 @@ the nose goes up and down with it.
 
 24 hours from 16:00 with five stops: 18:00 (afternoon), 21:45 (dusk), 1:30 (night), 6:20 (dawn) and 12:30 (noon).
 Each is a stop as above with a windscreen of its own and starts at once, without a screen before it; the light tells
-the hour, the results name stop and time. It cannot be done a second time. The replay
+the hour, the results name stop and time.
+It cannot be done a second time. The replay
 works as in Quick Stop. After the fifth, "Result of the race" shows the average of the five and each stop's points;
 that average is the race's best. A race that is left is continued from the menu with the first stop not finished (a
 stop broken off starts again with the same windscreen; its points count once the car has been let go), and "New race"
 starts over (a race with a finished stop is dropped only by a second tap). "Menu" on the way out of the fifth stop
 shows the race's result first. The course is pure logic in `src/race/course.ts`.
+
+A track may have a race of its own: Loosail has 10 hours from 14:00, from a white afternoon at 14:30 over sunset (17:15), dusk
+(18:10) and nightfall (19:15) into the night (23:30). `src/race/course.ts` holds the hours and words, the track its lights.
 
 ## Results
 
@@ -167,7 +171,8 @@ engine fires on the way down the lane. All of it steps back a little while a too
   and woods (`hills.ts`). `neubuerger/`: white building with glass bays and lit panels over its doors, round towers, broad
   blue band, white bridge, teams' stands at the wall, long dark stand, a ruin far off (`country.ts`).
   `nightona/`: a mirrored track without garages: low wall with canopies behind it (`pit-wall.ts`), banked track and great
-  stand (`track-side.ts`), and what stands inside the oval (`infield.ts`); masts light its lane at night (`flood`). `setTrack(id)` on the scene changes it: the new one is built completely, then the old one is
+  stand (`track-side.ts`), and what stands inside the oval (`infield.ts`); masts light its lane at night (`flood`). `loosail/`: white roofs in blocks over sandstone with screens over the doors, pavilions on slanting columns, wire fence, desert
+  (`desert.ts`), and the five lights of its race (`hours.ts`); all other tracks share those of `time-of-day.ts`. `setTrack(id)` on the scene changes it: the new one is built completely, then the old one is
   given back; meshes and materials stay, so no shader is compiled. If building fails, the old one stays and the error is thrown.
 - `src/track/`: the list of tracks, and the way of each lane: turns at both ends, and heights (`lane.ts`), level at the box.
 - `src/scene/pit.ts` and `src/scene/pit/`: what the tracks share. `layout.ts` (lines and edges), `ground.ts` and
@@ -241,7 +246,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
-- `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`, `nightona`); by itself it changes no best.
+- `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`, `nightona`, `loosail`); by itself it changes no best.
 - `?class=lmp2`: chooses the class of the car, once more than one is offered (`src/cars/list.ts`).
 - `?mirror`: in the development server only, the box of the chosen track on the left of the car (scenery roughly mirrored).
 - `?hard`: for tests only, the harder dirt that is not offered at present.

@@ -119,6 +119,35 @@ export const SIGNS = {
   tentBack: [1192, 1016, 400, 200],
   lampBank: [1600, 1032, 216, 108],
   lorry: [1192, 1224, 848, 88],
+  /*
+   * Loosail, in the same places: 20 m of both open floors with their rooms, and of the boards on the ledge; a door, its
+   * figures and the sandstone between two; 10 m of a glass railing, of the low wall, and the name on the pavilion; screens
+   * over the doors and on the roofs; light in three colours; boards along track, turns and stand, the one over the track; and 20 m of a row of seats.
+   */
+  warmRooms: [0, 0, 2048, 144],
+  blueRooms: [0, 152, 2048, 144],
+  ledgeBoards: [0, 304, 2048, 96],
+  rollDoor: [0, 784, 336, 216],
+  stone: [344, 784, 160, 208],
+  numbers: [512, 784, 480, 68],
+  railing: [512, 860, 504, 40],
+  wallJoint: [512, 908, 504, 44],
+  houseName: [512, 960, 504, 76],
+  doorScreen0: [0, 1044, 504, 92],
+  doorScreen1: [512, 1044, 504, 92],
+  doorScreen2: [0, 1144, 504, 92],
+  doorScreen3: [512, 1144, 504, 92],
+  gantryName: [0, 1244, 1016, 168],
+  roofScreen0: [1024, 784, 232, 324],
+  roofScreen1: [1264, 784, 232, 324],
+  turnBoards: [1504, 784, 320, 64],
+  washBlue: [1504, 856, 56, 56],
+  washViolet: [1568, 856, 56, 56],
+  washWarm: [1632, 856, 56, 56],
+  farBoards: [1024, 1116, 1016, 60],
+  standName: [1024, 1184, 1016, 80],
+  sandSeats0: [1024, 1272, 1016, 46],
+  sandSeats1: [1024, 1326, 1016, 46],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Sign = keyof typeof SIGNS;
 

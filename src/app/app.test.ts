@@ -434,7 +434,7 @@ describe('the choice of track', () => {
       s.press(arrows(s).after);
       return arrows(s).name();
     });
-    expect(round).toEqual(['Neubürgerring', 'Nightona', 'Me Lons', 'Spank-Old-Champs']);
+    expect(round).toEqual(['Neubürgerring', 'Nightona', 'Loosail', 'Me Lons', 'Spank-Old-Champs']);
     vi.unstubAllGlobals();
     const other = setup({ stored: { ...seen, track: 'imola' as 'lons' } });
     expect(arrows(other).name()).toBe('Me Lons');
@@ -465,6 +465,25 @@ describe('the choice of track', () => {
     s.app.follow(0.5);
     s.press(s.find(s.total, 'Menu'));
     expect(arrows(s).name()).toBe('Spank-Old-Champs');
+  });
+
+  it('names length and hours of a race at Loosail, which goes from day into night, and keeps to them when continued', () => {
+    const s = setup({ stored: { ...seen, track: 'loosail' } });
+    expect(words(s.menu)).toContain('10 hours, five stops');
+    s.press(s.find(s.menu, 'Race'));
+    expect(s.game.setTime.mock.lastCall).toEqual([14.5]);
+    const later = setup({ stored: { ...seen, track: 'spank', race: { track: 'loosail', seed: 3, points: [80, 90, 70, 60], counts: true } } });
+    later.press(later.find(later.menu, 'Continue race'));
+    expect(later.game.setTime.mock.lastCall).toEqual([23.5]);
+    expect(later.game.setTrack.mock.invocationCallOrder[0]).toBeLessThan(later.game.setTime.mock.invocationCallOrder.at(-1)!);
+    later.finish();
+    expect(later.app.race()!.title).toBe('Stop 5 of 5 \u00b7 23:30');
+    later.onward();
+    expect(words(later.total)).toContain('10 hours \u00b7 Loosail');
+    for (const word of ['14:30', 'Sunset', 'Nightfall']) expect(words(later.total)).toContain(word);
+    later.app.follow(0.5);
+    later.press(later.find(later.total, 'Menu'));
+    expect(words(later.menu)).toContain('10 hours, five stops');
   });
 
   it('shows the best of the track of the race to continue beside it, not of the one chosen', () => {

@@ -40,7 +40,7 @@ import { buildPit } from './scene/pit.ts';
 import { trackOf } from './scene/tracks/index.ts';
 import { carPlace, newPlace } from './scene/drive.ts';
 import { createPlay } from './scene/play.ts';
-import { DUSK, lightingFor } from './scene/time-of-day.ts';
+import { DUSK, lightAt } from './scene/time-of-day.ts';
 import { addDirt } from './scene/windscreen-material.ts';
 import { Controls } from './tools/controls.ts';
 import { glassSegments, screenToGlass } from './tools/glass-hit.ts';
@@ -105,16 +105,17 @@ export function createScene(
 
   const hands = createHands(null);
   const rig = createLightRig(scene, pit.lampMaterial);
-  /** One map of reflections for each time of day and side that has been shown. */
+  /** One map of reflections for each time of day and side that has been shown, and for each light that only one track has. */
   const environments = new Map<string, ReturnType<typeof createEnvironment>>();
   let hour = NaN;
   /** -1 where the box of the track is on the left of the car. All that is planned is mirrored by it on the way out. */
   let side: Side = pit.mirrored ? -1 : 1;
   /** Lights the box, and all that moves in it, for a time of day. */
   function light(hours: number): void {
-    const params = lightingFor(hours);
+    const own = trackOf(track).hours?.some((k) => k.time === hours);
+    const params = lightAt(hours, trackOf(track).hours);
     applyLighting(params, rig, scene, renderer, side);
-    const key = `${side} ${hours}`;
+    const key = `${side} ${own ? track : ''} ${hours}`;
     let env = environments.get(key);
     if (env === undefined) environments.set(key, (env = createEnvironment(renderer, params, side)));
     scene.environment = env;
@@ -377,12 +378,11 @@ export function createScene(
       pit.show(next);
       stage.stop();
       const turned = pit.mirrored ? -1 : 1;
-      if (turned !== side) {
-        side = camRig.side = turned;
-        light(hour);
-      }
-      driveOn(next.lane);
+      const relit = turned !== side || !!(next.hours ?? trackOf(track).hours);
+      side = camRig.side = turned;
       track = id;
+      if (relit) light(hour);
+      driveOn(next.lane);
       prepare(round.settings.seed, current());
       ui?.cover();
     },

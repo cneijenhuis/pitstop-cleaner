@@ -5,7 +5,7 @@ import page from '../../index.html?raw';
 import manifest from '../../public/manifest.webmanifest?raw';
 
 const REAL =
-  /le ?mans|lemans|francorchamps|spa-|n(ü|ue|u)rburg|nordschleife|daytona|mulsanne|arnage|raidillon|eau rouge|\b(dunlop|michelin|rolex|porsche|ferrari|toyota)\b/i;
+  /le ?mans|lemans|francorchamps|spa-|n(ü|ue|u)rburg|nordschleife|daytona|l[ou]sail|mulsanne|arnage|raidillon|eau rouge|\b(dunlop|michelin|rolex|porsche|ferrari|toyota|qatar airways|dhl)\b/i;
 /** As a word, and written as a name: inside other words it is harmless. */
 const SPA = /\bSpa\b/;
 

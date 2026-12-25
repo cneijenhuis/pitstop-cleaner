@@ -5,7 +5,7 @@
 import { CLASS_NAMES, isClass, OFFERED } from '../cars/list.ts';
 import type { ClassId } from '../cars/shape.ts';
 import type { Level } from '../dirt/levels.ts';
-import { clockText, dueStop, finished, raceResult, recordStop, startRace, stopName, STOPS, windscreen } from '../race/course.ts';
+import { clockText, courseOf, dueStop, finished, raceResult, recordStop, startRace, STOP_COUNT, stopName, windscreen } from '../race/course.ts';
 import { registerServiceWorker } from '../pwa/register.ts';
 import type { RoundRecord } from '../round/round.ts';
 import { CARD_GUARD } from '../round/round.ts';
@@ -90,7 +90,7 @@ export function createApp(options: AppOptions) {
   /** How long the race's result has been up. */
   let shown = 0;
   /** The race just finished, for its result. */
-  let done: { points: readonly number[]; best: boolean; track: string } | null = null;
+  let done: Parameters<ReturnType<typeof createRaceResult>['show']>[0] = null;
 
   /** The race is over and its result has not been shown yet. */
   let owed = false;
@@ -240,7 +240,7 @@ export function createApp(options: AppOptions) {
     } else if (next.effect === 'same') game.begin(game.seed, level());
     else if (next.effect === 'stop') {
       stop = dueStop(saved.race!);
-      game.setTime(STOPS[stop]!.time);
+      game.setTime(courseOf(saved.race!.track).stops[stop]!.time);
       // An address's change holds for the whole race.
       if (!counts && saved.race!.counts) {
         saved.race = { ...saved.race!, counts: false };
@@ -290,8 +290,8 @@ export function createApp(options: AppOptions) {
     if (finished(race)) {
       const best = race.counts && counts && improve(saved, race.track, 'race', raceResult(race.points), saved.raceCar);
       // Where and in what it was driven, as far as there was a choice.
-      const track = [tracks.length > 1 ? trackInfo(race.track).name : '', classes.length > 1 ? CLASS_NAMES[saved.raceCar] : ''].filter(Boolean).join(' \u00b7 ');
-      done = { points: race.points, best, track };
+      const named = [tracks.length > 1 ? trackInfo(race.track).name : '', classes.length > 1 ? CLASS_NAMES[saved.raceCar] : ''].filter(Boolean).join(' \u00b7 ');
+      done = { points: race.points, best, track: race.track, named };
       owed = true;
       delete saved.race;
     } else saved.race = race;
@@ -314,8 +314,8 @@ export function createApp(options: AppOptions) {
     /** While the stop is one of a race: what its results say, and what follows them. */
     race: (): { title: string; last: boolean; onward(): void } | null => {
       if (flow.mode !== 'race') return null;
-      const last = stop === STOPS.length - 1;
-      return { title: `${stopName(stop)} \u00b7 ${clockText(STOPS[stop]!.time)}`, last, onward: () => send(last ? 'total' : 'next') };
+      const last = stop === STOP_COUNT - 1;
+      return { title: `${stopName(stop)} \u00b7 ${clockText(courseOf(saved.track).stops[stop]!.time)}`, last, onward: () => send(last ? 'total' : 'next') };
     },
     attach(scene: Game): void {
       game = scene;

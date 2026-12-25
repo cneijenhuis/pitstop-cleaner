@@ -35,6 +35,7 @@ vi.mock('../scene/tracks/lons/ground.ts', async (original) => ({ ...(await origi
 vi.mock('../scene/tracks/spank/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('../scene/tracks/neubuerger/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/neubuerger/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('../scene/tracks/nightona/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/nightona/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('../scene/tracks/loosail/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/loosail/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 vi.setConfig({ testTimeout: 240_000 });
 

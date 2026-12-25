@@ -64,6 +64,8 @@ export interface LightingParams {
     windows: number;
     /** What is lit at night only: sparks in the stands, the big wheel. */
     night: number;
+    /** Colour of the light that falls on the buildings then, where it is not the usual warm one. */
+    masts?: Rgb;
     /** 1: things with a light of their own are lit by the day instead. */
     day: number;
     /** Height of the pit building for the shadow it throws (m). */
@@ -293,6 +295,9 @@ function mix<V>(a: V, b: V, t: number, name = ''): V {
   if (Array.isArray(a)) return a.map((v, i) => lerp(v, (b as number[])[i]!, t)) as V;
   return Object.fromEntries(Object.entries(a as object).map(([k, v]) => [k, mix(v, (b as Record<string, unknown>)[k], t, k)])) as V;
 }
+
+/** The light of an hour at a track that brings lights of its own: those exactly at their hours, that of all tracks otherwise. */
+export const lightAt = (hours: number, own: readonly LightingParams[] = []): LightingParams => structuredClone(own.find((k) => k.time === hours)) ?? lightingFor(hours);
 
 /** Lighting for a time of day in hours (0 to 24; values outside wrap). Pure and deterministic. */
 export function lightingFor(hours: number): LightingParams {

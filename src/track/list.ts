@@ -3,7 +3,7 @@
  * scenery is built; the others are not shown at all.
  */
 
-export type TrackId = 'lons' | 'spank' | 'neubuerger' | 'nightona';
+export type TrackId = 'lons' | 'spank' | 'neubuerger' | 'nightona' | 'loosail';
 
 export interface TrackInfo {
   id: TrackId;
@@ -39,10 +39,16 @@ export const TRACKS: readonly TrackInfo[] = [
     country: 'USA',
     outline: 'M8 45C6 26 22 24 36 25L66 27C86 28 96 38 94 52C92 68 78 70 66 68L60 56Q58 50 65 47Q70 40 61 39L47 39Q40 41 43 48L53 56Q56 64 48 66L46 74L28 68C14 64 9 58 8 45Z',
   },
+  {
+    id: 'loosail',
+    name: 'Loosail',
+    country: 'Qatar',
+    outline: 'M58 95L26 34Q21 22 31 22L43 30L52 34L51 20Q56 12 62 20L68 34Q74 40 77 32L83 14Q90 8 92 18L88 32L74 45Q68 52 76 57L93 58Q98 64 90 69L78 72L66 93Q62 100 58 95Z',
+  },
 ];
 
 /** The tracks whose scenery is built. */
-export const BUILT: readonly TrackId[] = ['lons', 'spank', 'neubuerger', 'nightona'];
+export const BUILT: readonly TrackId[] = ['lons', 'spank', 'neubuerger', 'nightona', 'loosail'];
 
 export const trackInfo = (id: TrackId): TrackInfo => TRACKS.find((t) => t.id === id)!;
 
