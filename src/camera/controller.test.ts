@@ -1,3 +1,4 @@
+import { carShape } from '../cars/current.ts';
 import { describe, expect, it } from 'vitest';
 import { CameraController, fovFor, hoodPoseFor } from './controller.ts';
 import { project, spanOf } from './framing.ts';
@@ -74,7 +75,8 @@ describe('hood position', () => {
       const p = hoodPoseFor(glass, a).position;
       const d = Math.hypot(p.x - glass.center.x, p.y - glass.center.y, p.z - glass.center.z);
       expect(d).toBeGreaterThan(0.6);
-      expect(d).toBeLessThan(1);
+      // A glass one kneels at is wider, and seen from further off.
+      expect(d).toBeLessThan(carShape().cleanerPose === 'kneel' ? 1.8 : 1);
     }
   });
 
@@ -83,7 +85,7 @@ describe('hood position', () => {
       const p = hoodPoseFor(glass, a).position;
       expect(p.y - topAt(hoodSection(p.z), p.x)).toBeGreaterThan(0.45);
       expect(p.z).toBeLessThan(Math.min(...glass.outline.map((q) => q.z)));
-      expect(p.y).toBeLessThan(1.45);
+      expect(p.y).toBeLessThan(carShape().cleanerPose === 'kneel' ? 2.2 : 1.45);
     }
   });
 });
