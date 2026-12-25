@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoundRecord } from '../round/round.ts';
 import { AWAY_KEY, STORAGE_KEY } from '../storage.ts';
+import { BUILT } from '../track/list.ts';
 import type { TrackId } from '../track/list.ts';
 import { createApp } from './app.ts';
 
@@ -426,9 +427,11 @@ describe('the choice of track', () => {
   it('is remembered, and offers no track that is not built', () => {
     const s = setup({ stored: { ...seen, track: 'spank' } });
     expect([arrows(s).name(), s.game.setTrack.mock.calls]).toEqual(['Spank-Old-Champs', [['spank']]]);
-    s.press(arrows(s).after);
-    s.press(arrows(s).after);
-    expect(arrows(s).name()).toBe('Spank-Old-Champs');
+    const round = BUILT.map(() => {
+      s.press(arrows(s).after);
+      return arrows(s).name();
+    });
+    expect(round).toEqual(['Neubürgerring', 'Me Lons', 'Spank-Old-Champs']);
     vi.unstubAllGlobals();
     const other = setup({ stored: { ...seen, track: 'nightona' } });
     expect(arrows(other).name()).toBe('Me Lons');

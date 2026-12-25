@@ -147,12 +147,13 @@ for the departure. All of it steps back a little while a tool is used.
   track is: the shape of its lane, the picture on the ground, what stands around, its signs, the glow at night and what
   shades the lane. `index.ts` finds one by its id. `lons/`: garages with gallery and grandstand roof, track side, both ends.
   `spank/`: low building with a tower, wide red stripe, bridge, stands, the climb with its painted edges (`track-side.ts`), valley
-  and woods (`hills.ts`). `setTrack(id)` on the scene changes it: the new one is built completely, then the old one is
+  and woods (`hills.ts`). `neubuerger/`: white building with glass bays and lit panels over its doors, round towers, broad
+  blue band, white bridge, teams' stands at the wall, long dark stand, a ruin far off (`country.ts`). `setTrack(id)` on the scene changes it: the new one is built completely, then the old one is
   given back; meshes and materials stay, so no shader is compiled. If building fails, the old one stays and the error is thrown.
 - `src/track/`: the list of tracks, and the way of each lane: turns at both ends, and heights (`lane.ts`), level at the box.
 - `src/scene/pit.ts` and `src/scene/pit/`: what the tracks share. `layout.ts` (lines and edges), `ground.ts` and
   `ground-picture.ts` (one picture per 15 m, and the light of the lamps as a light map), `workplace.ts` (trusses, booms,
-  boards, neighbouring crews), `strips.ts` (walls, fences and strips along the lane), `signs.ts` (one picture with all signs, windows and
+  boards, neighbouring crews), `strips.ts` (walls, fences and strips along the lane), `country.ts` (open ground and trees), `signs.ts` (one picture with all signs, windows and
   spectators) and `paint.ts`, which leaves out faces the player can never see (`EYES`) and keeps material, lamplight and direction of every corner for `daylight.ts`: apart from the ground, nothing around the
   box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds both, with the coarser body that throws the crew's shadow.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: where the car is on its way, dive and lift), `headlights.ts`, `wheels.ts`
@@ -221,7 +222,7 @@ for the departure. All of it steps back a little while a tool is used.
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
-- `?track=spank`: chooses the track (`lons`, `spank`); by itself it changes no best.
+- `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`); by itself it changes no best.
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).

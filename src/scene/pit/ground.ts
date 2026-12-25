@@ -78,8 +78,11 @@ export function groundOf(track: Track): { geometry: BufferGeometry; map: Texture
   return { geometry: g, map: track.lanePicture(), lightMap: createLampMap(track) };
 }
 
+/** How the ground shines, unless its track is matt. */
+export const GROUND = { roughness: 0.8, envMapIntensity: 0.4 } as const;
+
 export function createGround(): Mesh<BufferGeometry, MeshStandardMaterial> {
-  const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ roughness: 0.8, metalness: 0, color: 0xa2a2a2, lightMapIntensity: 14, envMapIntensity: 0.4 }));
+  const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ ...GROUND, metalness: 0, color: 0xa2a2a2, lightMapIntensity: 14 }));
   mesh.receiveShadow = true;
   mesh.name = 'ground';
   return mesh;
