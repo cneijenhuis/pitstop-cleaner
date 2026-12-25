@@ -27,11 +27,14 @@ const uvOf = (x: number, y: number): [number, number] => [Math.min(1, Math.max(0
 const topUv = (x: number, z: number) => uvOf((z - Z0) * SCALE, (HALF - x) * SCALE);
 const sideUv = (side: 1 | -1, z: number, y: number) => uvOf((z - Z0) * SCALE, SIDE_Y[side] + (HIGH - Math.max(LOW, y)) * SCALE);
 export const paneUv = (y: number) => uvOf(PANE.x + PANE.w / 2, PANE.y + 6 + (PANE.h - 12) * Math.min(1, Math.max(0, (PANE.y1 - y) / (PANE.y1 - PANE.y0))));
+/** Bare carbon, in the paint's mesh. */
+const CARBON = { x: 580, y: 1934, w: 100, h: 104 };
+export const carbonUv = () => uvOf(CARBON.x + CARBON.w / 2, CARBON.y + CARBON.h / 2);
 export const blackUv = () => uvOf(BLACK.x + BLACK.w / 2, BLACK.y + BLACK.h / 2);
 
 /** Which view paints a face with the normal `n`: 0 from above, or the side it is on. */
 export const viewOf = (x: number, [nx, ny, nz]: readonly [number, number, number]): 0 | 1 | -1 =>
-  nx * x > 0 && Math.abs(nx) > 1.1 * Math.abs(ny) && Math.abs(nx) > Math.abs(nz) ? (x > 0 ? 1 : -1) : 0;
+  nx * x > 0 && Math.abs(nx) > 1.1 * Math.abs(ny) && Math.abs(nx) > 0.5 * Math.abs(nz) ? (x > 0 ? 1 : -1) : 0;
 
 export const bodyUv = (view: 0 | 1 | -1, x: number, y: number, z: number) => (view ? sideUv(view, z, y) : topUv(x, z));
 
@@ -40,7 +43,13 @@ const slant = (y: number) => 0.24 + 0.62 * (0.8 - y);
 /** The band and the stripe behind it. */
 const FLASH = [[0, 0.24], [0.275, 0.31]] as const;
 
-const ROUND = LIVERY.tealDark;
+/** The matt panel on the hood (x, z), against the glare: it frames the glass from below, as the cowl of the prototypes does. */
+const COWL: P2[] = [[-0.005, Z0], [0.25, Z0], [0.255, -2.1], [0.34, -1.64], [0.43, -1.3], [0.49, -1.06], [0.5, -0.8], [-0.005, -0.8]];
+const COWL_BLACK = '#0a1720';
+/** The band over the glass (x, z). */
+const BAND: P2[] = [[-0.005, -0.42], [0.8, -0.42], [0.8, -0.2], [0.6, -0.155], [0.3, -0.13], [-0.005, -0.125]];
+/** The dark foot of the flank (z, y), below a yellow line. */
+const FOOT: P2[] = [[-1.0, 0.345], [0.7, 0.345]];
 
 export function createGt3Livery(): CanvasTexture {
   const [c, ctx] = canvas(SIZE, SIZE);
@@ -64,12 +73,11 @@ export function createGt3Livery(): CanvasTexture {
     // The flash from the flank ends on the shoulder below the window.
     for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, at([[0.7, slant(0.86) + a], [1.03, slant(0.77) + a], [1.03, slant(0.77) + b], [0.7, slant(0.86) + b]], s));
   }
-  // The name over the glass stands clear of the stripes.
-  ctx.fillStyle = LIVERY.teal;
-  ctx.fillRect(Z(-0.34), X(0.12), 0.21 * m, 0.24 * m);
+  for (const s of [-1, 1]) fill(ctx, LIVERY.yellow, at(COWL.map(([x, z]) => [x > 0 ? x + 0.03 : x, z]), s));
+  for (const s of [-1, 1]) for (const area of [COWL, BAND]) fill(ctx, COWL_BLACK, at(area, s));
   // Upright for someone in front of the car, between the duct and the glass.
   plateNumber(ctx, Z(-1.36), X(0), 0.215 * m, 0.185 * m, Math.PI / 2);
-  words(ctx, 'TIDEWAY', Z(-0.215), X(0), 0.062 * m, LIVERY.white, Math.PI / 2, 1.15, '900');
+  words(ctx, 'TIDEWAY', Z(-0.215), X(0), 0.085 * m, LIVERY.yellow, Math.PI / 2, 1.2, '900');
   ctx.restore();
 
   // From the side.
@@ -80,17 +88,17 @@ export function createGt3Livery(): CanvasTexture {
     ctx.beginPath();
     ctx.rect(0, SIDE_Y[s], SIZE, (HIGH - LOW) * m);
     ctx.clip();
+    for (const [up, colour] of [[0.012, LIVERY.yellow], [0, COWL_BLACK]] as const) fill(ctx, colour, on([[-1.0, 0.1], ...FOOT.map(([z, y]): P2 => [z, y + up]), [0.7, 0.1]]));
     for (const [a, b] of FLASH) fill(ctx, LIVERY.yellow, on([[slant(0.95) + a, 0.95], [slant(0.1) + a, 0.1], [slant(0.1) + b, 0.1], [slant(0.95) + b, 0.95]]));
-    // Dark along the sill.
-    fill(ctx, ROUND, on([[-0.95, 0.1], [-0.95, 0.27], [1.0, 0.27], [1.0, 0.1]]));
     // Seen from the garages' side the nose points right, so there the text is turned over: painted from behind.
     const way = s > 0 ? -1 : 1;
     ctx.save();
-    ctx.translate(Z(-0.3), Y(0.56));
+    ctx.translate(Z(-0.3), Y(0.585));
     ctx.scale(way, 1);
     plateNumber(ctx, 0, 0, 0.235 * m, 0.195 * m, 0);
     ctx.restore();
-    words(ctx, 'TIDEWAY', Z(1.82), Y(0.585), 0.042 * m, LIVERY.white, 0, way * 1.1);
+    words(ctx, 'TIDEWAY', Z(-0.3), Y(0.29), 0.055 * m, LIVERY.white, 0, way * 1.25, '900');
+    words(ctx, 'TIDEWAY', Z(1.87), Y(0.6), 0.045 * m, LIVERY.white, 0, way * 1.1);
     ctx.restore();
   }
 
@@ -100,6 +108,8 @@ export function createGt3Livery(): CanvasTexture {
   round(ctx, pane, [[0, PANE.y - 6], [PANE.x + PANE.w + 8, PANE.y - 6], [PANE.x + PANE.w + 8, SIZE], [0, SIZE]], 1);
   ctx.fillStyle = '#04070a';
   ctx.fillRect(BLACK.x - 10, BLACK.y - 6, BLACK.w + 20, SIZE);
+  ctx.fillStyle = '#0b1217';
+  ctx.fillRect(CARBON.x - 10, CARBON.y - 6, CARBON.w + 20, SIZE);
   return finish(c, 8);
 }
 
@@ -116,8 +126,12 @@ export function createGt3Roughness(): CanvasTexture {
   satin.addColorStop(1, grey(0.34));
   ctx.fillStyle = satin;
   ctx.fillRect(0, 0, 1.6 * k, 2 * HALF * k);
+  for (const s of [-1, 1]) fill(ctx, grey(0.6), COWL.map(([x, z]) => [(z - Z0) * k, (HALF - s * x) * k]));
   ctx.fillStyle = grey(0.12);
   ctx.fillRect(0, ((PANE.y - 6) * size) / SIZE, size, size);
+  // The print around the glass and carbon are duller, or the wide corners look like a rubber tube.
+  ctx.fillStyle = grey(0.5);
+  ctx.fillRect(((BLACK.x - 10) * size) / SIZE, ((BLACK.y - 6) * size) / SIZE, size, size);
   const t = finish(c, 1);
   t.colorSpace = NoColorSpace;
   return t;

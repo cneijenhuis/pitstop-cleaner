@@ -325,6 +325,19 @@ def welded(tris):
     return [(v[0], v[1].normalized()) for v in verts], out
 
 
+def calmed(verts, tris, rounds=6):
+    """Normals evened out with those of their neighbours, but not over edges: the paint mirrors every little wave."""
+    near = [set() for _ in verts]
+    for t in tris:
+        for v in t:
+            near[v].update(t)
+    n = [v[1] for v in verts]
+    for _ in range(rounds):
+        n = [sum((n[j] for j in near[i] if n[j].dot(n[i]) > 0.93), Vector()).normalized() for i in range(len(n))]
+    # On the middle line they stay in it, or both halves would meet in a crease.
+    return [(co, Vector((0, m.y, m.z)).normalized() if abs(co.x) < 1e-6 and abs(v.x) < 1e-3 else m) for (co, v), m in zip(verts, n)]
+
+
 def in_order(tris):
     """Triangles in an order in which neighbours follow each other, so that the corners pack well."""
     by = {}
@@ -405,6 +418,8 @@ for part, (names, target) in PARTS.items():
     full.normal_update()
     low = reduced(full, target or 10**9)
     verts, tris = welded(shaded(low, full, half) if part in ROUNDED else creased(low))
+    if part == 'body':
+        verts = calmed(verts, tris)
     verts, data = packed(verts, tris)
     if part == 'rim':
         # Around its own middle, the face towards +z.

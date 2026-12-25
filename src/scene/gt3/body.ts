@@ -4,9 +4,9 @@ import { mergeAll } from '../car.ts';
 import type { P2 } from '../loft.ts';
 import { GLASS, GLASS_LIFT, SEAL_LIP, coneAtZ, conePoint, glassNormal, glassPoint, sealOutline } from '../windscreen.ts';
 import { gt3Pack } from './data.ts';
-import { blackUv, bodyUv, paneUv, viewOf } from './livery.ts';
+import { blackUv, bodyUv, carbonUv, paneUv, viewOf } from './livery.ts';
 import type { PackedPart } from './pack.ts';
-import { partOf, piece } from './pieces.ts';
+import { partOf, shape } from './pieces.ts';
 
 /*
  * The painted bodywork of the GT3 from the packed mesh, its windows, and the black border between our windscreen and
@@ -17,9 +17,9 @@ import { partOf, piece } from './pieces.ts';
 const shadeOf = (light: number, floor = 0.12) => floor + (1 - floor) * Math.min(1, light * 1.12) ** 1.4;
 
 /** Faces that see less sky than this are black, not painted: gaps, the arches behind the wheels, the ends of ducts. */
-const DARK = 0.2;
+const DARK = 0.27;
 /** Radius of the arches: what lies within it and faces the wheel is their lining. */
-const ARCH = 0.44;
+const ARCH = 0.5;
 function dark({ positions: p, normals: n, light, indices }: PackedPart, i: number): boolean {
   const mean = (a: Float32Array, size: number, k: number) => (a[indices[i]! * size + k]! + a[indices[i + 1]! * size + k]! + a[indices[i + 2]! * size + k]!) / 3;
   if (mean(light, 1, 0) < DARK) return true;
@@ -34,20 +34,16 @@ function dark({ positions: p, normals: n, light, indices }: PackedPart, i: numbe
   });
 }
 
-/** The black faces of the body, for the trim. */
+/** The black faces of the body. They are drawn without light: any sheen turns black into grey, and the arches look open. */
 export function shadows(): BufferGeometry {
   const part = partOf('body');
-  const g = piece('body', 0x020405);
+  const g = shape('body');
   g.setIndex(Array.from(part.indices).filter((_, i) => dark(part, i - (i % 3))));
-  return unlit(g);
-}
-
-/** Away from sun and lamps: their sheen would turn black into beige or brown. */
-export function unlit(g: BufferGeometry): BufferGeometry {
-  const n = g.getAttribute('normal');
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -0.8, -0.6);
   return g;
 }
+
+/** The recess behind the exhaust and the back wall of the inlet in the flank: carbon, not paint. */
+const recess = (x: number, y: number, z: number) => (z > 1.9 && y < 0.475 && Math.abs(x) < 0.64) || (z > 0.56 && z < 0.86 && y > 0.4 && y < 0.79 && Math.abs(x) > 0.8 && Math.abs(x) < 0.925);
 
 /** One part with places in the atlas. A face takes its view as a whole, so vertices between two views are doubled. */
 function painted(name: string, uv?: (y: number) => [number, number]): BufferGeometry {
@@ -63,16 +59,17 @@ function painted(name: string, uv?: (y: number) => [number, number]): BufferGeom
     if (name === 'body' && dark(part, i)) continue;
     const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
     const sum = (a: Float32Array, k: number) => corners.reduce((s, v) => s + a[v * 3 + k]!, 0);
-    const view = uv ? 0 : viewOf(sum(p, 0), [sum(n, 0), sum(n, 1), sum(n, 2)]);
+    const bare = name === 'body' && recess(sum(p, 0) / 3, sum(p, 1) / 3, sum(p, 2) / 3);
+    const view = uv || bare ? 0 : viewOf(sum(p, 0), [sum(n, 0), sum(n, 1), sum(n, 2)]);
     for (const v of corners) {
-      const key = v * 3 + view + 1;
+      const key = v * 4 + (bare ? 3 : view + 1);
       let at = made.get(key);
       if (at === undefined) {
         made.set(key, (at = pos.length / 3));
         const [x, y, z] = [p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!];
         pos.push(x, y, z);
         nor.push(n[v * 3]!, n[v * 3 + 1]!, n[v * 3 + 2]!);
-        uvs.push(...(uv ? uv(y) : bodyUv(view, x, y, z)));
+        uvs.push(...(uv ? uv(y) : bare ? carbonUv() : bodyUv(view, x, y, z)));
         const k = shadeOf(light[v]!);
         col.push(k, k, k);
       }
