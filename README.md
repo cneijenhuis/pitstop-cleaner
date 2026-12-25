@@ -19,8 +19,10 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 ## Menu, pause and offline
 
 - The menu lies over the empty pit box: the track (arrows, arrow keys or a swipe; only tracks that are built are
-  offered, `src/track/list.ts`), "Quick Stop" (one pit stop) and "Race", each with its best points there, the sound
-  switch and "How to play". Before the first stop the instructions come by themselves, once.
+  offered, `src/track/list.ts`), the class of the car as a bar of names once more than one is offered, "Quick Stop"
+  (one pit stop) and "Race", each with its best points there, the sound
+  switch and "How to play". Before the first stop the instructions come by themselves, once. On a low screen a
+  new version is offered in the bottom left corner.
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
   does the same. The pause offers going on, in Quick Stop starting the stop again, the menu, the sound switch and the
   instructions.

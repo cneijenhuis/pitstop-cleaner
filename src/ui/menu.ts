@@ -1,10 +1,12 @@
-/* The start menu, over the idle pit lane: the track, and the two ways to play on it. */
+/* The start menu, over the idle pit lane: the track, the class, and the two ways to play with them. */
 import { CLASS_NAMES } from '../cars/list.ts';
+import type { ClassId } from '../cars/shape.ts';
 import { dueStop, stopName } from '../race/course.ts';
 import { bestsOf } from '../storage.ts';
 import type { Saved } from '../storage.ts';
 import { trackInfo } from '../track/list.ts';
 import type { TrackId } from '../track/list.ts';
+import { createClassBar } from './class-bar.ts';
 import { button, element } from './press.ts';
 import { createTrackRow } from './track-row.ts';
 
@@ -17,9 +19,10 @@ export interface MenuActions {
   help(): void;
   update(): void;
   track(id: TrackId): void;
+  car(id: ClassId): void;
 }
 
-export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: readonly TrackId[]) {
+export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: readonly TrackId[], classes: readonly ClassId[]) {
   const screen = element('div', 'screen menu', overlay);
   screen.hidden = true;
   const title = element('h1', 'title', screen);
@@ -28,6 +31,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
   const panel = element('div', 'panel', screen);
   // One track is no choice.
   const chooser = tracks.length > 1 ? createTrackRow(panel, tracks, (id) => actions.track(id)) : null;
+  const bar = classes.length > 1 ? createClassBar(panel, classes, (id) => actions.car(id)) : null;
   const mode = (kind: string, name: string, press: () => void) => {
     const b = button(`mode ${kind}`, panel, '', press);
     const words = element('span', 'words', b);
@@ -57,6 +61,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
   return {
     show(saved: Saved): void {
       chooser?.show(saved.track);
+      bar?.show(saved.car);
       // A race to continue counts for its own track and class, so it is that best which stands beside it.
       const raced = saved.race?.track ?? saved.track;
       const racedIn = saved.race ? saved.raceCar : saved.car;
@@ -70,7 +75,10 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
         saved.race && saved.race.track !== saved.track ? trackInfo(saved.race.track).name : '',
         saved.race && saved.raceCar !== saved.car ? CLASS_NAMES[saved.raceCar] : '',
       ];
-      race.about.textContent = saved.race ? [...named.filter(Boolean), stopName(dueStop(saved.race))].join(' \u00b7 ') : '24 hours, five stops';
+      const others = named.filter(Boolean);
+      // With both named it takes two lines on a phone: the stop is not to be torn apart.
+      const due = saved.race ? stopName(dueStop(saved.race)) : '';
+      race.about.textContent = saved.race ? [...others, others.length > 1 ? due.replaceAll(' ', '\u00a0') : due].join(' \u00b7 ') : '24 hours, five stops';
       fresh.hidden = !going;
       atRisk = !!saved.race?.points.length;
       asked = null;

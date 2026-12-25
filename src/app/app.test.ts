@@ -540,6 +540,21 @@ describe('classes', () => {
     expect(s.read().race).toBeUndefined();
   });
 
+  it('offers the classes side by side below the track, and none where there is only one', () => {
+    const s = setup({ stored: seen, classes: two });
+    const bar = s.menu.all().find((e) => e.className === 'class-bar')!;
+    const pressed = () => bar.children.map((b) => `${b.textContent} ${b.attributes['aria-pressed']}`);
+    expect(pressed()).toEqual(['LMP2 true', 'Hypercar false']);
+    s.press(bar.children[1]!);
+    expect([pressed(), s.game.setClass.mock.calls, ofClasses(s).car]).toEqual([['LMP2 false', 'Hypercar true'], [['hypercar']], 'hypercar']);
+    bar.dispatchEvent(Object.assign(new Event('keydown'), { key: 'ArrowRight' }));
+    bar.dispatchEvent(Object.assign(new Event('keydown'), { key: 'ArrowLeft' }));
+    expect(s.game.setClass.mock.calls).toEqual([['hypercar'], ['lmp2']]);
+    vi.unstubAllGlobals();
+    const one = setup({ stored: seen });
+    expect(one.menu.all().some((e) => e.className === 'class-bar')).toBe(false);
+  });
+
   it('continues it with its own car, which the menu then has chosen', () => {
     const race = { track: 'lons', seed: 3, points: [80], counts: true, car: 'hypercar' };
     const s = setup({ stored: seen, classes: two, classesStored: { car: 'lmp2', others: {}, race } });

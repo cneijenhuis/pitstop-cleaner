@@ -183,7 +183,8 @@ export function createApp(options: AppOptions) {
     help,
     update: () => load?.(),
     track: choose,
-  }, tracks);
+    car: chooseClass,
+  }, tracks, classes);
   const pause = createPause(overlay, {
     pause: () => send('pause'),
     resume: () => send('resume'),
