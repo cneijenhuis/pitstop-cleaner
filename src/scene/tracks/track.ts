@@ -3,6 +3,7 @@ import type { Lane } from '../../track/lane.ts';
 import type { TrackId } from '../../track/list.ts';
 import type { Piece } from '../pit/ground.ts';
 import type { Paint } from '../pit/paint.ts';
+import type { LightingParams } from '../time-of-day.ts';
 
 /** Two opposite corners of a block, with +x towards the garages. */
 export type Block = readonly [low: readonly [number, number, number], high: readonly [number, number, number]];
@@ -45,6 +46,8 @@ export interface Track {
   readonly flood?: number;
   /** The ground does not shine in a low sun, which would wash out the paint on it. */
   readonly matt?: boolean;
+  /** The light at hours of its own, those of its race. At all others it has the light of every track. */
+  readonly hours?: readonly LightingParams[];
   /** Everything that stands around, and the lamps that shine. */
   build(paint: Paint, lamps: Paint): void;
   glow(halo: Halo, spark: Spark): void;

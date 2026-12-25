@@ -1,5 +1,7 @@
 /* The result of a race: the average, large, and the five stops with their hour and points. */
-import { clockText, raceResult, STOPS } from '../race/course.ts';
+import { clockText, courseOf, raceName, raceResult, STOP_COUNT } from '../race/course.ts';
+import { trackInfo } from '../track/list.ts';
+import type { TrackId } from '../track/list.ts';
 import { button, element } from './press.ts';
 import { SIGNS } from './signs.ts';
 
@@ -15,31 +17,34 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Result of the race');
   const head = element('div', 'head', panel);
-  const heading = element('h2', '', head, '24 hours');
+  const heading = element('h2', '', head);
   const average = element('div', 'average', head);
   const fresh = element('div', 'fresh', head, 'New best');
   const list = element('ol', '', panel);
-  const rows = STOPS.map((stop) => {
+  const rows = Array.from({ length: STOP_COUNT }, () => {
     const row = element('li', '', list);
-    element('span', 'sign', row).innerHTML = SIGNS[stop.sign];
-    element('span', 'time', row, clockText(stop.time));
-    element('span', 'word', row, stop.word);
-    return element('span', 'points', row);
+    const [sign, time, word, points] = ['sign', 'time', 'word', 'points'].map((name) => element('span', name, row));
+    return { sign: sign!, time: time!, word: word!, points: points! };
   });
   const row = element('div', 'row', panel);
   button('quiet', row, 'Menu', () => actions.menu());
   const again = button('primary', row, 'New race', () => actions.again());
 
   return {
-    /** The five stops' points; null takes the screen away. */
-    /** `track`: its name, where there is more than one. */
-    show(result: { points: readonly number[]; best: boolean; track: string } | null): void {
+    /** The five stops' points on a track, which is `named` where there is more than one; null takes the screen away. */
+    show(result: { points: readonly number[]; best: boolean; track: TrackId; named: boolean } | null): void {
       screen.hidden = !result;
       if (!result) return;
-      heading.textContent = result.track ? `24 hours \u00b7 ${result.track}` : '24 hours';
+      heading.textContent = result.named ? `${raceName(result.track)} \u00b7 ${trackInfo(result.track).name}` : raceName(result.track);
       average.textContent = String(raceResult(result.points));
       fresh.hidden = !result.best;
-      rows.forEach((cell, i) => (cell.textContent = String(result.points[i] ?? 0)));
+      courseOf(result.track).stops.forEach((stop, i) => {
+        const row = rows[i]!;
+        row.sign.innerHTML = SIGNS[stop.sign];
+        row.time.textContent = clockText(stop.time);
+        row.word.textContent = stop.word;
+        row.points.textContent = String(result.points[i] ?? 0);
+      });
     },
     focus(): void {
       again.focus({ preventScroll: true });

@@ -294,6 +294,9 @@ function mix<V>(a: V, b: V, t: number, name = ''): V {
   return Object.fromEntries(Object.entries(a as object).map(([k, v]) => [k, mix(v, (b as Record<string, unknown>)[k], t, k)])) as V;
 }
 
+/** The light of an hour at a track that brings lights of its own: those exactly at their hours, that of all tracks otherwise. */
+export const lightAt = (hours: number, own: readonly LightingParams[] = []): LightingParams => structuredClone(own.find((k) => k.time === hours)) ?? lightingFor(hours);
+
 /** Lighting for a time of day in hours (0 to 24; values outside wrap). Pure and deterministic. */
 export function lightingFor(hours: number): LightingParams {
   const time = ((hours % 24) + 24) % 24;

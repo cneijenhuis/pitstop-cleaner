@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { clockText, dueStop, finished, parseRace, raceResult, recordStop, startRace, STOPS, stopName, windscreen } from './course.ts';
+import { BUILT } from '../track/list.ts';
+import { clockText, courseOf, dueStop, finished, parseRace, raceName, raceResult, recordStop, startRace, STOP_COUNT, stopName, windscreen } from './course.ts';
+
+const { stops: STOPS } = courseOf('lons');
 import type { Race } from './course.ts';
 
 const after = (...points: number[]) => points.reduce<Race>((race, p, i) => recordStop(race, i, p), startRace(7));
@@ -11,6 +14,24 @@ describe('the course of a race', () => {
     expect(since).toEqual([...since].sort((a, b) => a - b));
     expect(STOPS.map((s) => s.sign)).toEqual(['sun', 'low', 'moon', 'low', 'sun']);
     expect(stopName(1)).toBe('Stop 2 of 5');
+  });
+
+  it('is the same on all tracks but Loosail, and everywhere of five stops within its length, in order', () => {
+    for (const id of BUILT) {
+      const { hours, start, stops } = courseOf(id);
+      expect([id, courseOf(id) === courseOf('lons'), raceName(id)]).toEqual([id, id !== 'loosail', id === 'loosail' ? '10 hours' : '24 hours']);
+      expect(stops.length).toBe(STOP_COUNT);
+      const since = stops.map((s) => (s.time - start + 24) % 24);
+      expect(since).toEqual([...since].sort((a, b) => a - b));
+      expect(since.at(-1)!).toBeLessThan(hours);
+    }
+  });
+
+  it('goes at Loosail from the afternoon into the night', () => {
+    const { stops } = courseOf('loosail');
+    expect(stops.map((s) => clockText(s.time))).toEqual(['14:30', '17:15', '18:10', '19:15', '23:30']);
+    expect(stops.map((s) => s.word)).toEqual(['Afternoon', 'Sunset', 'Dusk', 'Nightfall', 'Night']);
+    expect(new Set(stops.map((s) => s.sign)).size).toBe(5);
   });
 
   it('gives every stop its own windscreen, the same every time', () => {
