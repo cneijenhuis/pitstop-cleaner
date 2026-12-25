@@ -1,7 +1,7 @@
 # Tasks
 
 - [x] 1.1 Plain model of hood, glass and pose. Verify: pictures in both formats beside LMP2, height of the glass in the picture, wiping tried by script.
-- [ ] 1.2 GT3 from the user's Blender model: packed mesh, windscreen fitted to it, cockpit, lights, livery. Verify: contact sheet beside the Blender model, size of the download, all tracks and hours, both formats.
+- [x] 1.2 GT3 from the user's Blender model: packed mesh, windscreen fitted to it, cockpit, lights, livery. Verify: contact sheet beside the Blender model, size of the download, all tracks and hours, both formats.
 - [ ] 1.3 Kneeling, jump, hop off, stumble, crew at the taller car. Verify: clearances tested, normal and mirrored track.
 - [ ] 1.4 Dirt and grip. Verify: scripted stops within the limits of the spec, 50 seeds.
 - [ ] 1.5 Engine, replay angles. Verify: sound page, Chromium and WebKit, hidden subjects tested.
