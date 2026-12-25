@@ -68,8 +68,8 @@ export class DirtGrid {
   /** Weighted dirt the windscreen started with (see `markStart` in measure.ts). */
   startDirt = 0;
 
-  /** `weight` is how much each cell counts in the measurements (see sight-zone.ts). */
-  constructor(readonly weight: Float32Array) {}
+  /** `weight` is how much each cell counts in the measurements (see sight-zone.ts): that of another glass may take its place. */
+  constructor(public weight: Float32Array) {}
 
   /** Stores `value`, limited to 0..1. Cells off the visible glass are left empty. */
   set(field: Field, cell: number, value: number): void {

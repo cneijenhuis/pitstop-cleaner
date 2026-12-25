@@ -122,6 +122,8 @@ export function createRoundUi(overlay: HTMLElement, round: Round, results: Resul
     canvas.setAttribute('aria-label', `The windscreen ${view} the stop, with the driver's two sight zones`);
     const context = canvas.getContext('2d');
     if (!context) return;
+    // As high as the glass of the class there is.
+    if (canvas.height !== PICTURE_H) canvas.height = PICTURE_H;
     context.putImageData(new ImageData(glassPixels(results[view]), PICTURE_W, PICTURE_H), 0, 0);
     drawZones(context, results.zone);
   }

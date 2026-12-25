@@ -1,3 +1,5 @@
+import { Mesh, SkinnedMesh, Texture } from 'three';
+import type { MeshStandardMaterial, Object3D } from 'three';
 import { LMP2 } from '../cars/lmp2.ts';
 import type { CarShape, ClassId } from '../cars/shape.ts';
 import { buildCar } from './car.ts';
@@ -17,3 +19,24 @@ export interface CarClass {
 export const CLASSES: readonly CarClass[] = [{ shape: LMP2, build: buildCar }];
 
 export const classOf = (id: ClassId, classes: readonly CarClass[] = CLASSES): CarClass => classes.find((c) => c.shape.id === id) ?? classes[0]!;
+
+/**
+ * Frees all that a car has on the graphics chip. The reflection maps (`envMap`) stay: they are the scene's, and serve
+ * the next car too.
+ */
+export function disposeCar(car: Car): void {
+  const free = (root: Object3D): void => {
+    root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      if (o instanceof SkinnedMesh) o.skeleton.dispose();
+      o.geometry.dispose();
+      for (const material of [o.material].flat() as MeshStandardMaterial[]) {
+        for (const [name, value] of Object.entries(material)) if (name !== 'envMap' && value instanceof Texture) value.dispose();
+        material.dispose();
+      }
+    });
+  };
+  free(car.group);
+  // The wheels are placed in the world, outside the car's group.
+  free(car.wheels.mesh);
+}

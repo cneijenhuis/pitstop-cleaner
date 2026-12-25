@@ -226,7 +226,8 @@ const SIDES = [0, 1] as const;
 const GUN_RIGHT = [0.3, 0.1, -0.036] as const;
 const GUN_LEFT = [0.13, 0.08, 0.02] as const;
 
-export function createCrew(wheels: Wheels) {
+export function createCrew(first: Wheels) {
+  let wheels = first;
   const { mesh, bones, turn } = buildCrew();
   let plan: StopPlan;
   /** When the car went, or would go now (s): the pairs finish what they are doing, however long that takes. */
@@ -1068,6 +1069,10 @@ export function createCrew(wheels: Wheels) {
       if (mirrored === inMirror) return;
       inMirror = mirrored;
       turn?.(mirrored);
+    },
+    /** The wheels of another car: `setPlan` has to follow. */
+    setWheels(next: Wheels): void {
+      wheels = next;
     },
     setPlan(next: StopPlan): void {
       plan = next;

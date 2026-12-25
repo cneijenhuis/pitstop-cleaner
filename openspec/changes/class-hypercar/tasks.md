@@ -1,7 +1,7 @@
 # Tasks
 
 - [x] 1.1 Description of a class; LMP2 moved behind it. Verify: pictures of player, hood and replay unchanged on a normal and the mirrored track, same records for the same inputs, all tests.
-- [ ] 1.2 Change of the class while running: build, dispose, cover, failure. Verify: Vitest for leaks after twenty changes, time measured.
+- [x] 1.2 Change of the class while running: build, dispose, cover, failure. Verify: Vitest for leaks after twenty changes, time measured.
 - [ ] 1.3 Crew, player, jump, fuel port and replay laid out from the class. Verify: clearances and hidden subjects tested for each class.
 - [ ] 1.4 Hypercar: reference pictures, body, windscreen, cockpit, lights, livery. Verify: contact sheet beside the pictures, all tracks and hours, both formats.
 - [ ] 1.5 Dirt and grip of the Hypercar. Verify: scripted stops within the limits of the spec, 50 seeds.

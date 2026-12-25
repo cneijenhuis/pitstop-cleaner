@@ -20,6 +20,12 @@ export class CameraRig {
     this.apply(1);
   }
 
+  /** See `CameraController.frame`. */
+  frame(glass: Glass): void {
+    this.controller.frame(glass);
+    this.apply(1);
+  }
+
   setAspect(aspect: number): void {
     this.camera.aspect = aspect;
     this.camera.fov = fovFor(aspect);

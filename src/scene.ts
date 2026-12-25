@@ -17,7 +17,7 @@ import type { DirtParams } from './dirt/params.ts';
 import { soil } from './dirt/generate.ts';
 import { cleanedShares, copyDirt, coverage, quality } from './dirt/measure.ts';
 import { driverZone } from './dirt/sight-zone.ts';
-import { carShape } from './cars/current.ts';
+import { carShape, useShape } from './cars/current.ts';
 import { LEVELS, levelOn } from './dirt/levels.ts';
 import type { Level } from './dirt/levels.ts';
 import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
@@ -31,7 +31,9 @@ import { createRoundUi } from './ui/round-ui.ts';
 import { driveOn } from './round/way.ts';
 import type { TrackId } from './track/list.ts';
 import type { CanvasSize } from './engine/sizing.ts';
-import { buildCar } from './scene/car.ts';
+import { CLASSES, classOf, disposeCar } from './scene/classes.ts';
+import type { CarClass } from './scene/classes.ts';
+import type { ClassId } from './cars/shape.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
@@ -76,6 +78,8 @@ export function createScene(
     race?: () => { title: string; last: boolean; onward(): void } | null;
     /** For tests: the box of every track on the left of the car, its scenery roughly mirrored. */
     mirror?: boolean;
+    /** For tests: the classes there are, in place of those offered. */
+    classes?: readonly CarClass[];
   } = {},
 ) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -94,7 +98,8 @@ export function createScene(
   const sceneryOf = (id: TrackId) => (options.mirror ? { ...trackOf(id), mirrored: true } : trackOf(id));
   driveOn(trackOf(track).lane);
   const pit = buildPit(sceneryOf(track));
-  const car = buildCar();
+  const classes = options.classes ?? CLASSES;
+  let car = classOf(carShape().id, classes).build();
   scene.add(pit.group, car.group);
   const play = createPlay(car, pit);
 
@@ -128,7 +133,7 @@ export function createScene(
   const grid = generate(dirt.seed, dirt.dirtiness);
   /** The windscreen as it came in, for the results. */
   const before = copyDirt(grid);
-  const zone = driverZone();
+  let zone = driverZone();
   const drawnDirt = addDirt(car.windscreen.material, grid);
 
   // A lost context loses what was drawn into the maps of reflections: make the hour's anew.
@@ -255,7 +260,9 @@ export function createScene(
     createRoundUi(overlay, round, {
       before,
       after: left,
-      zone,
+      get zone() {
+        return zone;
+      },
       next: nextStop,
       race: () => options.race?.() ?? null,
       same: () => {
@@ -376,6 +383,41 @@ export function createScene(
       }
       driveOn(next.lane);
       track = id;
+      prepare(round.settings.seed, current());
+      ui?.cover();
+    },
+    /**
+     * The car of another class in place of the one there, with its box empty and ready. To be called in the menu or
+     * before a new round, like `setTrack`. The new car is built before the former one is disposed of; a car that cannot
+     * be built throws, and nothing changes.
+     */
+    setClass(id: ClassId): void {
+      const was = carShape();
+      const next = classOf(id, classes);
+      if (next.shape.id === was.id) return;
+      let made: ReturnType<CarClass['build']>;
+      let sight: ReturnType<typeof driverZone>;
+      try {
+        useShape(next.shape);
+        made = next.build();
+        sight = driverZone();
+      } catch (error) {
+        useShape(was);
+        throw error;
+      }
+      stage.stop();
+      const former = car;
+      scene.remove(former.group);
+      car = made;
+      scene.add(car.group);
+      play.setCar(car);
+      drawnDirt.onto(car.windscreen.material);
+      disposeCar(former);
+      zone = sight;
+      grid.weight = sight.weight;
+      camRig.frame({ outline: glassOutline(), center: glassCenter() });
+      // Its reflections and lamps, as the hour has them.
+      light(hour);
       prepare(round.settings.seed, current());
       ui?.cover();
     },
