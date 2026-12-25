@@ -301,8 +301,8 @@ export function trimmings(): BufferGeometry[] {
       return [...line, line[0] as V3];
     };
     add(mirrored([edge(0.009, 0.0005), edge(0.006, 0.006), edge(0.002, 0.006), edge(0, 0.002)], WEAVE));
-    for (const [x, z] of [[0.31, -1.33], [0.3, -1.47], [0.275, -1.66], [0.14, -1.71], [0.04, -1.71], [0.035, -1.5]] as P2[]) {
-      add(...pair((s) => limb([s * x, frontSkin.top(x, z) - 0.002, z], [s * x, frontSkin.top(x, z) + 0.002, z], 0.0034, 7), 0x46535a));
+    for (const [x, z] of [[0.31, -1.33], [0.3, -1.47], [0.275, -1.66], [0.14, -1.71], [0.04, -1.71]] as P2[]) {
+      add(...pair((s) => limb([s * x, frontSkin.top(x, z) - 0.002, z], [s * x, frontSkin.top(x, z) + 0.002, z], 0.0034, 7), 0x202a30));
     }
   }
 
@@ -360,8 +360,8 @@ export function trimmings(): BufferGeometry[] {
     const y = (z: number) => canopyHeight(0, z);
     const row = (z: number, half: number, lift: number): V3[] => [-1, -0.33, 0.33, 1].map((k): V3 => [k * half, y(z) + lift, z]);
     const wedge = (z0: number, z1: number, a: number, b: number, low: number, high: number, hex: number) => trim(ribbonRows([row(z0, a, -0.004), row(z0 + 0.012, a - 0.004, low), row(z1, b, high), row(z1 + 0.004, b, -0.004)]), hex);
-    add(wedge(-0.682, -0.592, 0.066, 0.046, 0.009, 0.019, WIPER), wedge(-0.672, -0.6, 0.056, 0.038, 0.0125, 0.0215, 0x9fb0b6));
-    for (const x of [-0.026, 0, 0.026]) add(trim(limb([x, y(-0.637) + 0.012, -0.637], [x, y(-0.637) + 0.0195, -0.64], 0.0095, 10), 0x2a343a));
+    add(wedge(-0.682, -0.592, 0.066, 0.046, 0.009, 0.019, WIPER), wedge(-0.672, -0.6, 0.056, 0.038, 0.0125, 0.0215, 0x4a595f));
+    for (const x of [-0.026, 0, 0.026]) add(trim(limb([x, y(-0.637) + 0.012, -0.637], [x, y(-0.637) + 0.0195, -0.64], 0.0095, 10), 0x12181c));
     add(trim(prism([[-0.56, 0.99], [-0.5, 1.045], [-0.47, 1.056], [-0.42, 1.056], [-0.42, 0.99]], 'x', -0.004, 0.004), WIPER));
   }
   for (const f of FIN) add(trim(prism(f, 'x', -0.007, 0.007), CARBON));
