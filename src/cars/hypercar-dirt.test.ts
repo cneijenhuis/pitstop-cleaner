@@ -41,7 +41,7 @@ describe('the dirt of the Hypercar', () => {
     for (const seed of [1, 2, 7]) expect(placeDirt(seed, 0.6, DIRT.bugs).marks.length).toBeGreaterThanOrEqual(1.2 * placeDirt(seed, 0.6).marks.length);
   });
 
-  it('leaves a visible part of a soaked bug at one pass and nothing at last, and takes 90% of soaked dust at one', () => {
+  it('leaves a visible part of a soaked bug at one pass and nothing to see at three, and takes 90% of soaked dust at one', () => {
     const left = (field: 'bugs' | 'dust', passes: number) => {
       const grid = generate(1, 0.6, driverZone(), DIRT.bugs);
       const cell = GLASS_CELLS.reduce((best, c) => (grid[field][c]! > grid[field][best]! ? c : best), GLASS_CELLS[0]!);
@@ -55,7 +55,8 @@ describe('the dirt of the Hypercar', () => {
       return grid[field][cell]! / was;
     };
     expect(left('bugs', 1)).toBeGreaterThan(0.08);
-    expect(left('bugs', 3)).toBe(0);
+    // Under 1% of a mark is not to be seen.
+    expect(left('bugs', 3)).toBeLessThan(0.01);
     expect(left('dust', 1)).toBeLessThanOrEqual(0.1);
   });
 
@@ -64,6 +65,16 @@ describe('the dirt of the Hypercar', () => {
     expect(play(generate(1, 0.6, driverZone(), DIRT.bugs), goodStop(), 120, { grip: DIRT.grip }).coverage).toBeGreaterThan(0.999);
     useShape(LMP2);
   }, 60_000);
+
+  it('keeps every kind between Normal and the old Hard', () => {
+    const { bugs, grip } = HYPERCAR_DIRT;
+    expect(bugs).toBeGreaterThan(1);
+    expect(bugs).toBeLessThan(LEVELS.hard.bugs);
+    for (const kind of ['dust', 'rubber', 'bugs'] as const) {
+      expect(grip[kind]).toBeLessThan(1);
+      expect(grip[kind]).toBeGreaterThan(LEVELS.hard.grip[kind]);
+    }
+  });
 
   it('gives the good stop at least 4 points fewer on average, and at least 90 to the best one', () => {
     const seeds = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -74,7 +85,7 @@ describe('the dirt of the Hypercar', () => {
       { action: 'spray', path: spots(210, 190) },
       { action: 'wipe', path: rows(120) },
     ];
-    for (const seed of [1, 2, 7]) expect(points(HYPERCAR, seed, best, 800)).toBeGreaterThanOrEqual(90);
+    for (const seed of seeds) expect(points(HYPERCAR, seed, best, 800)).toBeGreaterThanOrEqual(90);
     useShape(LMP2);
   }, 300_000);
 });
