@@ -18,7 +18,9 @@ import { HYPERCAR } from '../cars/hypercar.ts';
 import { LMP2 } from '../cars/lmp2.ts';
 import { driverZone } from '../dirt/sight-zone.ts';
 import { createScene } from '../scene.ts';
+import { buildCar } from './car.ts';
 import { CLASSES } from './classes.ts';
+import { buildHypercar } from './hypercar/car.ts';
 import type { CarClass } from './classes.ts';
 
 const seen = vi.hoisted(() => ({ scene: null as unknown }));
@@ -85,6 +87,8 @@ describe('a change of class while the game runs', () => {
 
   it('has a car for every class that is offered', () => {
     expect(CLASSES.map((c) => c.shape.id)).toEqual(OFFERED);
+    // Each its own car, not another one's under its name.
+    expect(CLASSES.map((c) => c.build)).toEqual([buildCar, buildHypercar]);
   });
 
   it('puts the other car and its glass in place, and back', () => {
