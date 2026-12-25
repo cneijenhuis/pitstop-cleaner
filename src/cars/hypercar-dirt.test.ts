@@ -59,6 +59,12 @@ describe('the dirt of the Hypercar', () => {
     expect(left('dust', 1)).toBeLessThanOrEqual(0.1);
   });
 
+  it('can be cleaned to its edges', () => {
+    useShape(HYPERCAR);
+    expect(play(generate(1, 0.6, driverZone(), DIRT.bugs), goodStop(), 120, { grip: DIRT.grip }).coverage).toBeGreaterThan(0.999);
+    useShape(LMP2);
+  }, 60_000);
+
   it('gives the good stop at least 4 points fewer on average, and at least 90 to the best one', () => {
     const seeds = Array.from({ length: 20 }, (_, i) => i + 1);
     const mean = (shape: CarShape) => seeds.reduce((sum, seed) => sum + points(shape, seed, goodStop), 0) / seeds.length;
