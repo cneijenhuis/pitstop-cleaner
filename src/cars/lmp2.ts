@@ -45,6 +45,12 @@ export const LMP2: CarShape = {
     n: [[HOOD_Z, 2.4], [-1.6, 2.6], [-1.2, 4.5], [-1.0, 7.5], [-0.8, 7.5], [-0.45, 5]],
     nb: [[HOOD_Z, 4], [-0.7, 8]],
   },
+  roof: {
+    top: [[-0.72, 0.945], [-0.58, 0.977], [-0.4, 0.995], [-0.15, 1.0], [0.15, 0.985], [0.45, 0.93], [0.8, 0.8], [1.2, 0.67], [1.7, 0.5], [2.05, 0.34]],
+    width: [[-0.7, 0.425], [-0.3, 0.425], [0.1, 0.41], [0.5, 0.37], [0.9, 0.29], [1.3, 0.21], [1.8, 0.13], [2.2, 0.08]],
+    power: [[-0.7, 2.25], [0.2, 2.3], [2.2, 2]],
+    deck: 0.52,
+  },
   dirt: { bugs: 1, grip: { dust: 1, rubber: 1, bugs: 1 } },
   /**
    * The reclined driver sits far forward under the glass: high enough to look over the dashboard, low and forward

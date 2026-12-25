@@ -54,13 +54,13 @@ onShape(({ port: { at, normal } }) => {
   FUEL_PORT_NORMAL.splice(0, 3, GARAGE * normal.x, normal.y, normal.z);
 });
 
-const CARBON = 0x15181a;
+export const CARBON = 0x15181a;
 const TEAL_DARK = 0x0a4a52;
 const YELLOW = 0xe0a410;
-const RIM = 0x1d2124;
+export const RIM = 0x1d2124;
 /** Darker than the trim: the pit lamps light the wiper almost head-on. */
-const WIPER = 0x0a0c0d;
-const WELL = 0x08090a;
+export const WIPER = 0x0a0c0d;
+export const WELL = 0x08090a;
 /** Upper face of the winglets: body colour, so they stand out from the dark asphalt. */
 const TEAL_BLADE = 0x0c6a72;
 
@@ -105,7 +105,7 @@ function partGeometry(p: Part): BufferGeometry {
 }
 
 /** Body surface with sharp shading at real edges and smooth shading elsewhere. */
-function surface(positions: number[], uvs: number[], indices: number[]): BufferGeometry {
+export function surface(positions: number[], uvs: number[], indices: number[]): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(positions, 3));
   g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
@@ -144,7 +144,7 @@ const sideGirth = (stations: (LoftStation & { inner?: P2[] })[]): SideGirth => {
 const TAIL_Z = 2.375;
 
 /** Smooth step from 0 at `a` to 1 at `b`. */
-const smooth = (a: number, b: number, v: number) => {
+export const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
@@ -353,7 +353,7 @@ function valleyGeometry(): BufferGeometry {
 }
 
 /** The space under the canopy, down to `floor`: body parts that reach into it are opened for the cockpit. */
-const underCanopy = (floor: number): Field[] => [
+export const underCanopy = (floor: number): Field[] => [
   (_, __, z) => -0.05 - z,
   (_, y) => y - floor,
   (x, y, z) => canopyHeight(x, z) + 0.005 - y,
@@ -566,7 +566,7 @@ function smoothStrips<T>(rows: T[], join: (a: T, b: T) => BufferGeometry): Buffe
 }
 
 /** Vertex-coloured, without UVs, so trim parts merge into one mesh. */
-function trim(g: BufferGeometry, hex: number): BufferGeometry {
+export function trim(g: BufferGeometry, hex: number): BufferGeometry {
   if (g.getAttribute('uv')) g.deleteAttribute('uv');
   if (!g.getAttribute('normal')) g.computeVertexNormals();
   return colored(g.index ? g : indexed(g), hex);
@@ -579,7 +579,7 @@ function indexed(g: BufferGeometry): BufferGeometry {
 }
 
 /** A plate in the x-z plane from a plan outline (x, z), between heights y0 and y1. */
-const plate = (outline: P2[], y0: number, y1: number) => prism(outline, 'y', y0, y1);
+export const plate = (outline: P2[], y0: number, y1: number) => prism(outline, 'y', y0, y1);
 
 /**
  * Seal all around the glass: a slope from the bodywork up to the edge of the glass, a narrow lip lying on it,
@@ -766,7 +766,7 @@ function trimParts(): BufferGeometry[] {
 }
 
 /** The ring of a fuel filler, on the flank towards the garages (1) or on the other (-1). */
-function filler(flank: 1 | -1): BufferGeometry {
+export function filler(flank: 1 | -1): BufferGeometry {
   const port = (d: number) => FUEL_PORT.map((v, i) => (i ? 1 : flank) * (v + (FUEL_PORT_NORMAL[i] as number) * d)) as [number, number, number];
   return trim(limb(port(-0.015), port(0.014), 0.06, 16), WELL);
 }
@@ -775,7 +775,7 @@ function filler(flank: 1 | -1): BufferGeometry {
  * The parked wiper: a flat arm from the pivot on the centreline and a slim blade, both rising from the
  * lower edge of the glass in one smooth curve and tapering to their ends.
  */
-function wiper(): BufferGeometry[] {
+export function wiper(): BufferGeometry[] {
   const at = (s: number, t: number, lift: number) => {
     const p = glassPoint(s, t, GLASS_LIFT + lift);
     return [p.x, p.y, p.z] as [number, number, number];
@@ -817,30 +817,35 @@ export interface Car {
   reflect(env: Texture | null): void;
 }
 
-function mergeAll(parts: BufferGeometry[]): BufferGeometry {
+export function mergeAll(parts: BufferGeometry[]): BufferGeometry {
   const out = mergeGeometries(parts, false);
   if (!out) throw new Error('geometry merge failed: attribute mismatch');
   return out;
 }
 
-export function buildCar(): Car {
+/** What a class of car is made of; the glass, the cockpit, the wheels and the second filler are the same work for all. */
+export interface CarParts {
+  /** Bodywork, with places in the livery's atlas. */
+  body: BufferGeometry;
+  map: Texture;
+  roughnessMap: Texture;
+  trim: BufferGeometry[];
+  /** Unlit and brighter than white, in this colour. */
+  lamps: { geometry: BufferGeometry; hex: number }[];
+}
+
+export function assembleCar({ body: bodywork, map, roughnessMap, trim: trimmings, lamps: lit }: CarParts): Car {
   const group = new Group();
   group.name = 'car';
 
   // Body paint: one mesh with the livery atlas.
-  const parts = bodyParts();
-  const sides: Partial<Record<PanelName, SideGirth>> = {};
-  for (const p of parts) if (isPanel(p.paint) && !p.mirror) sides[p.paint] = sideGirth(p.stations);
-  const body = new Mesh(
-    mergeAll([...parts.map(partGeometry), cutHole(apronGeometry(), underCanopy(0)), louvreLip(1), louvreLip(-1), noseLine(), valleyGeometry(), finGeometry()]),
-    new MeshStandardMaterial({ map: createLiveryTexture(sides), roughnessMap: createRoughnessTexture(), roughness: 1, metalness: 0.1 }),
-  );
+  const body = new Mesh(bodywork, new MeshStandardMaterial({ map, roughnessMap, roughness: 1, metalness: 0.1 }));
   body.castShadow = true;
   body.receiveShadow = true;
   body.name = 'car-body';
 
   const trimMesh = new Mesh(
-    mergeAll(trimParts()),
+    mergeAll(trimmings),
     new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 }),
   );
   trimMesh.castShadow = true;
@@ -867,8 +872,7 @@ export function buildCar(): Car {
   windscreen.name = 'windscreen';
   windscreen.renderOrder = 2;
 
-  // Unlit parts in one mesh: the lit display and lamps of the cockpit, white headlights, cool daytime
-  // lights and amber tail lights.
+  // Unlit parts in one mesh: the lit display and lamps of the cockpit, and those of the bodywork.
   const cockpit = buildCockpit();
   const lamps: BufferGeometry[] = [...cockpit.glow];
   // Lamp colours are boosted above 1 so they stay bright white or amber after tone mapping.
@@ -883,15 +887,7 @@ export function buildCar(): Car {
     g.deleteAttribute('normal');
     lamps.push(glow(g, hex));
   };
-  for (const s of [-1, 1] as const) {
-    // In each lens: one low bright block, split in the middle, and a thin light line along the outer and
-    // top edge.
-    for (const a of [[0.2, 0.46], [0.48, 0.74]] as P2[]) lamp(lampPatch(s, a, [0.13, 0.32], 0.0115, 40, 4), 0xfff3dc);
-    lamp(lampPatch(s, [0.935, 0.962], [0.1, 0.955], 0.0105, 40, 10), 0xd8f1ff);
-    lamp(lampPatch(s, [0.12, 0.962], [0.931, 0.955], 0.0105, 40, 10), 0xd8f1ff);
-    lamp(box(0.035, 0.24, 0.012, s * 0.9, 0.4, TAIL_Z), 0xffb030);
-  }
-  lamp(box(0.1, 0.035, 0.012, 0, 0.262, TAIL_Z + 0.006), 0xffb030);
+  for (const { geometry, hex } of lit) lamp(geometry, hex);
   const lampMaterial = new MeshBasicMaterial({ vertexColors: true });
   const lampMesh = new Mesh(mergeAll(lamps), lampMaterial);
   lampMesh.name = 'car-lamps';
@@ -905,3 +901,27 @@ export function buildCar(): Car {
   return { group, lampMaterial, wheels, farPort, windscreen, reflect };
 }
 
+export function buildCar(): Car {
+  const parts = bodyParts();
+  const sides: Partial<Record<PanelName, SideGirth>> = {};
+  for (const p of parts) if (isPanel(p.paint) && !p.mirror) sides[p.paint] = sideGirth(p.stations);
+  // White headlights, cool daytime lights and amber tail lights.
+  const lamps: CarParts['lamps'] = [];
+  const lamp = (geometry: BufferGeometry, hex: number) => lamps.push({ geometry, hex });
+  for (const s of [-1, 1] as const) {
+    // In each lens: one low bright block, split in the middle, and a thin light line along the outer and
+    // top edge.
+    for (const a of [[0.2, 0.46], [0.48, 0.74]] as P2[]) lamp(lampPatch(s, a, [0.13, 0.32], 0.0115, 40, 4), 0xfff3dc);
+    lamp(lampPatch(s, [0.935, 0.962], [0.1, 0.955], 0.0105, 40, 10), 0xd8f1ff);
+    lamp(lampPatch(s, [0.12, 0.962], [0.931, 0.955], 0.0105, 40, 10), 0xd8f1ff);
+    lamp(box(0.035, 0.24, 0.012, s * 0.9, 0.4, TAIL_Z), 0xffb030);
+  }
+  lamp(box(0.1, 0.035, 0.012, 0, 0.262, TAIL_Z + 0.006), 0xffb030);
+  return assembleCar({
+    body: mergeAll([...parts.map(partGeometry), cutHole(apronGeometry(), underCanopy(0)), louvreLip(1), louvreLip(-1), noseLine(), valleyGeometry(), finGeometry()]),
+    map: createLiveryTexture(sides),
+    roughnessMap: createRoughnessTexture(),
+    trim: trimParts(),
+    lamps,
+  });
+}

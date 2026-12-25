@@ -30,6 +30,7 @@ export const TEST_SHAPE: CarShape = {
     n: scaled(hood.n, 1),
     nb: scaled(hood.nb, 1),
   },
+  roof: LMP2.roof,
   dirt: HYPERCAR_DIRT,
   engine: HYPERCAR_ENGINE,
   pat: { x: LMP2.pat.x * WIDE, y: LMP2.pat.y * HIGH, z: LMP2.pat.z * LONG },

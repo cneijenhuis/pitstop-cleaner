@@ -10,11 +10,12 @@ import { GLASS, coneAtZ, conePoint, glassPoint, glassTop } from './windscreen.ts
  */
 
 /** Canopy behind the glass: roof line, half width at the belt and the squareness of the roof. */
-const roofTop = track([[-0.72, 0.945], [-0.58, 0.977], [-0.4, 0.995], [-0.15, 1.0], [0.15, 0.985], [0.45, 0.93], [0.8, 0.8], [1.2, 0.67], [1.7, 0.5], [2.05, 0.34]]);
+let roofTop: (z: number) => number;
+let roofWidth: (z: number) => number;
+let roofPower: (z: number) => number;
 /** Height at which the canopy's sides run into the deck; it sinks with the tail. */
-const roofBase = (z: number) => Math.min(0.52, roofTop(z) - 0.1);
-const roofWidth = track([[-0.7, 0.425], [-0.3, 0.425], [0.1, 0.41], [0.5, 0.37], [0.9, 0.29], [1.3, 0.21], [1.8, 0.13], [2.2, 0.08]]);
-const roofPower = track([[-0.7, 2.25], [0.2, 2.3], [2.2, 2]]);
+const roofBase = (z: number) => Math.min(roofDeck, roofTop(z) - 0.1);
+let roofDeck: number;
 export let CANOPY_START: number;
 /** Distance behind the glass over which the cone under it blends into the roof. */
 const ROOF_BLEND = 0.3;
@@ -75,7 +76,11 @@ const sorted = (keys: P2[]) => track(keys.sort((a, b) => a[0] - b[0]));
 let lower: ReturnType<typeof sorted>;
 let upper: ReturnType<typeof sorted>;
 let side: ReturnType<typeof sorted>;
-onShape(() => {
+onShape(({ roof }) => {
+  roofTop = track(roof.top);
+  roofWidth = track(roof.width);
+  roofPower = track(roof.power);
+  roofDeck = roof.deck;
   profiles.clear();
   CANOPY_START = GLASS.base.z + 0.01;
   lower = sorted(steps.map((k): P2 => { const p = glassPoint(k / 2, 0); return [p.x, p.z]; }));

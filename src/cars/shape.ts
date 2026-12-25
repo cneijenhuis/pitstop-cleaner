@@ -43,6 +43,14 @@ export interface HoodShape {
   nb: Keys;
 }
 
+/** The canopy behind the glass by z: roof line, half width at its foot, squareness of the roof; `deck`: height of its foot. */
+export interface RoofShape {
+  top: Keys;
+  width: Keys;
+  power: Keys;
+  deck: number;
+}
+
 /** An axle: z position, tyre radius and width, height of the wheel centre and half the track. */
 export interface Axle {
   z: number;
@@ -80,6 +88,7 @@ export interface CarShape {
   name: string;
   glass: GlassShape;
   hood: HoodShape;
+  roof: RoofShape;
   /** How much dirt it brings and how firmly that holds, on top of the level. */
   dirt: Readonly<Difficulty>;
   /** Midpoint between the driver's eyes. */
