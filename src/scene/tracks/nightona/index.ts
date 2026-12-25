@@ -45,7 +45,7 @@ export const nightona: Track = {
       const [a, b] = random() < 0.4 ? [STAND.low, STAND.deck] : [STAND.high, STAND.top];
       spark(highEdge(z) - a[0] - (b[0] - a[0]) * up + 0.4, topOf(z) + a[1] + (b[1] - a[1]) * up + 0.8, z, 0.13 + 0.001 * Math.abs(z), 0.6 + random() ** 2, random);
     }
-    halo(WHEEL.x, WHEEL.r + 3, WHEEL.z - 1, WHEEL.r * 1.5, WHEEL.r * 1.5, 0.12);
+    halo(WHEEL.x, WHEEL.r + 3, WHEEL.z - 1, WHEEL.r * 1.5, WHEEL.r * 1.5, 0.045);
     for (const [x, y, z] of LIGHTS) halo(x, y, z, 5, 4, 0.12);
     // The masts on the stand, as far as it is straight.
     for (let z = -52; z < 110; z += 26) halo(highEdge(z) - STAND.top[0], topOf(z) + STAND.top[1] + 11.5, z, 8, 7, 0.16);

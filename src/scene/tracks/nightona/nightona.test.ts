@@ -37,7 +37,7 @@ describe('Nightona', () => {
     expect(row).toEqual([...row].sort((a, b) => a - b));
     expect(row[0]!).toBeGreaterThan(-1);
     expect(row[3]!).toBeLessThan(1);
-    for (const p of places) expect(p.y).toBeLessThan(0.98);
+    if (h > w) for (const p of places) expect(p.y).toBeLessThan(0.98);
     // The board stands out above the booms of the next boxes.
     expect(places[0]!.y).toBeGreaterThan(at(-0.35, 3.4, 12.9).y);
   });

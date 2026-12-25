@@ -44,7 +44,7 @@ class Palms {
       const at = (out: number, y: number, side: number) => [tx + dx * out * long - dz * side, high + y * long * 0.5, tz + dz * out * long + dx * side] as const;
       const w = near ? 0.27 : 0.36;
       const [root, l, r, tip] = [at(0, 0, 0), at(0.55, up, w), at(0.55, up, -w), at(1, up - 1.25, 0)];
-      c.setHex([0x4f7a32, 0x5f8a38, 0x41682c][k % 3]!);
+      c.setHex([0x436b2a, 0x52792f, 0x385b26][k % 3]!);
       // Seen from above and from below: only one of them is kept for the player.
       for (const [p, q, s] of [[root, l, r], [l, tip, r], [root, r, l], [l, r, tip]] as const) {
         position.push(...p, ...q, ...s);
@@ -106,7 +106,7 @@ function houses(paint: Paint, lamps: Paint): void {
     for (let z = z0; z < z1 - 1; z += (z1 - z0) / 2) block(paint, 'sheds', [a, a + 11], [z, z + (z1 - z0) / 2], [0, h], 0.1);
     paint.solid(prism([[a - 0.8, h], [a + 11.8, h], [a + 5.5, h + 1.7]], 'z', z0 - 0.8, z1 + 0.8), 0xd8d5cb);
   }
-  for (const [k, [px, pz]] of ([[15, 8], [15.4, -9], [15, -24], [15.6, -46], [16, -84], [20, -108], [15.4, 58], [16, 82], [18, 132], [28, 140]] as const).entries()) {
+  for (const [k, [px, pz]] of ([[15, 8], [15.4, -9], [15, -24], [15.6, -46], [16, -84], [20, -108], [15.4, 58], [16, 82], [20, 128], [28, 140]] as const).entries()) {
     const [w, l] = [2.7, 13];
     const u = (k % 4) / 4;
     const quad: [V3, V3, V3, V3] = [[px - w / 2, 0.9, pz - l / 2], [px - w / 2, 0.9, pz + l / 2], [px - w / 2, 4, pz + l / 2], [px - w / 2, 4, pz - l / 2]];
@@ -161,7 +161,7 @@ export function buildInfield(paint: Paint, lamps: Paint): void {
   masts(paint, lamps);
   const palms = new Palms(paint, random);
   for (let z = -76; z < 150; z += 13) palms.plant(12.3 + 0.8 * random(), z + 3 * random(), 7.6 + 3.4 * random());
-  for (const [x, z] of [[8, -82], [9, -93], [13, -101], [18, -96], [22, -120], [26, -134], [34, -128], [36, -160], [8, 134], [13, 141], [17, 150], [21, 146], [24, 168], [34, 160], [42, 176], [48, 150]] as const) palms.plant(x, z, 8 + 4 * random());
+  for (const [x, z] of [[8, -82], [9, -93], [13, -101], [18, -96], [22, -120], [26, -134], [34, -128], [36, -160], [13, 136], [15, 144], [19, 154], [21, 146], [24, 168], [34, 160], [42, 176], [48, 150]] as const) palms.plant(x, z, 8 + 4 * random());
   palms.done();
   paint.night = 0.03;
   const grove = new Grove(random);

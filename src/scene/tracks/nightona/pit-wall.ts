@@ -109,18 +109,18 @@ function camp(paint: Paint, lamps: Paint, z: number, k: number): void {
   }
 }
 
-/** Flags of all colours on the wall, blown along it. */
+/** Flags of the teams on the wall, blown along it. */
 function flags(paint: Paint): void {
   for (const [k, z] of PLACES.entries()) {
     const at = z + 7.4;
     const x = BACK + 0.2;
     paint.solid(bar([x, 0, at], [x, 5.9, at], 0.03, 3), 0xe4e6e2);
-    const colour = [0x2873bd, 0xe8b32a, 0xf1eee6, 0x2f9a6a, 0xe07a28][k % 5]!;
+    const u = (k % 4) / 4;
     const quad = (s: 1 | -1): [V3, V3, V3, V3] => {
       const c: [V3, V3, V3, V3] = [[x, 4.9, at], [x + 0.35, 4.75, at + 1.5], [x + 0.35, 5.65, at + 1.5], [x, 5.85, at]];
       return s > 0 ? c : [c[1], c[0], c[3], c[2]];
     };
-    for (const s of [1, -1] as const) paint.sign('plain', quad(s), undefined, colour);
+    for (const s of [1, -1] as const) paint.sign('lorry', quad(s), undefined, 0xffffff, [u + 0.01, u + 0.24, 0.04, 0.96]);
   }
 }
 
