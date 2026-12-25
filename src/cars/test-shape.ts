@@ -3,6 +3,7 @@
  * fatter tyres, a larger glass further forward, another eye and fuel port. Pure, so that a test can choose it before
  * anything else is loaded.
  */
+import { HYPERCAR_DIRT } from './hypercar-dirt.ts';
 import { LMP2 } from './lmp2.ts';
 import type { CarShape } from './shape.ts';
 
@@ -24,7 +25,7 @@ export const TEST_SHAPE: CarShape = {
     n: scaled(hood.n, 1),
     nb: scaled(hood.nb, 1),
   },
-  dirt: { bugs: 1.35, grip: { dust: 0.95, rubber: 0.7, bugs: 0.65 } },
+  dirt: HYPERCAR_DIRT,
   pat: { x: LMP2.pat.x * WIDE, y: LMP2.pat.y * HIGH, z: LMP2.pat.z * LONG },
   eye: { x: eye.x * WIDE, y: eye.y * HIGH, z: eye.z * LONG },
   front: { z: -1.47, y: 0.33, r: 0.35, w: 0.31, x: 0.82 },
