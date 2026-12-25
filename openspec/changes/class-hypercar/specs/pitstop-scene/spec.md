@@ -1,0 +1,18 @@
+# pitstop-scene
+
+## MODIFIED Requirements
+
+### Requirement: Original procedural car
+The scene SHALL contain the race car of the chosen class, built in code from primitives and curves (no model files): closed cockpit with a raked windscreen, four wheels, headlights, rear wing, and the livery and race number of the one team of the game. It SHALL NOT resemble a real team, sponsor or car model, and SHALL NOT use red as a fill colour.
+
+#### Scenario: Car in the box
+- **WHEN** the scene loads
+- **THEN** the car stands in the pit box, recognisable as a closed-cockpit race car from the standing pose
+
+#### Scenario: No model files
+- **WHEN** the production build is inspected
+- **THEN** it contains no 3D model files and the car is created by code
+
+#### Scenario: One team
+- **WHEN** the cars of two classes are compared
+- **THEN** colours, stripes and number show that they belong to the same team

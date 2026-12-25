@@ -1,0 +1,37 @@
+# pit-sounds
+
+## MODIFIED Requirements
+
+### Requirement: Cars on the main straight
+Race cars SHALL pass on the main straight at irregular intervals of 5 to 20 seconds, sometimes one alone and sometimes two to five close together. Each SHALL be heard coming, SHALL drop in pitch as it goes by and SHALL move from one side to the other in stereo. Cars SHALL differ in engine sound, and cars of GT3, LMP2 and Hypercar SHALL be among them, whatever class is played.
+
+#### Scenario: A group
+- **WHEN** a group of cars passes
+- **THEN** the single cars can be told apart, less than two seconds after each other
+
+#### Scenario: Turned head
+- **WHEN** the player faces the other way
+- **THEN** the cars pass in the opposite direction in stereo
+
+#### Scenario: From the right side
+- **WHEN** the player stands in front of the car, facing it
+- **THEN** cars and crowd are heard from the right and the garages from the left
+
+#### Scenario: Mixed field
+- **WHEN** the cars of ten minutes are heard
+- **THEN** each of the three classes has passed several times, and a fast car goes by quicker than a GT3
+
+### Requirement: Own car and crew
+The engine of the own car SHALL be that of its class and SHALL follow its arrival, stop and departure. The Hypercar SHALL roll away on its electric motor and start its engine on the way down the lane. The air jacks, the air guns, the wheels and the fuel flow SHALL be heard at the moment they are seen, within 0.05 seconds. The end of the stop SHALL NOT be counted down by any sound.
+
+#### Scenario: Up and down
+- **WHEN** the car is lifted at the beginning of the stop and let down at its end
+- **THEN** a hiss of compressed air accompanies each movement, with a dull thud when the wheels touch the ground
+
+#### Scenario: Ready to leave
+- **WHEN** the crew finishes
+- **THEN** guns and fuel flow have fallen silent, the car is down and its engine starts, or the electric motor of the Hypercar
+
+#### Scenario: Quiet departure
+- **WHEN** the Hypercar leaves
+- **THEN** a soft whine is heard first, and the engine fires before the car is out of sight

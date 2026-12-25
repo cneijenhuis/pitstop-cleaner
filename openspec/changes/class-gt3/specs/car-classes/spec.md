@@ -1,0 +1,21 @@
+# car-classes
+
+## ADDED Requirements
+
+### Requirement: GT3
+The GT3 SHALL be a sports car made for racing: front engine under a long hood, an upright cabin with a roof, wide wheel arches and a large rear wing, taller than the prototypes. Its windscreen SHALL be flatter and more upright than that of the LMP2, with at least 1.4 times its area. It SHALL NOT resemble a real make or model.
+
+#### Scenario: Told apart
+- **WHEN** pictures of the three classes from the standing pose are laid side by side
+- **THEN** everybody can tell them apart without reading, and names the GT3 as the one closest to a road car
+
+### Requirement: Large glass, loose dirt
+The windscreen of the GT3 SHALL carry mostly dust and rubber, and for its area at most 60% of the bugs of the LMP2. Its dirt SHALL hold less firmly than on the LMP2.
+
+#### Scenario: One wipe
+- **WHEN** fully wet glass of the GT3 is wiped once one second after spraying
+- **THEN** at least 90% of all dirt under the cloth is gone
+
+#### Scenario: Nothing for free
+- **WHEN** a script wipes only the direct sight zone clean and hops off
+- **THEN** it gets fewer points than the scripted good stop over the whole glass
