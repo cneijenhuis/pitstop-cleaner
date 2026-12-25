@@ -2,11 +2,13 @@
  * The windscreen flat, as the player sees it from the hood: the pixels of the results screen's picture, from
  * the grid's cells. Pure. Drawn when the screen opens or the view is switched, never per frame.
  */
+import { onShape } from '../cars/current.ts';
 import { GRID_H, GRID_W } from '../dirt/grid.ts';
 import { GLASS_UV_SIZE, isOnVisibleGlass } from '../scene/windscreen.ts';
 
 export const PICTURE_W = 528;
-export const PICTURE_H = Math.round((PICTURE_W * GLASS_UV_SIZE.v) / GLASS_UV_SIZE.u);
+export let PICTURE_H: number;
+onShape(() => (PICTURE_H = Math.round((PICTURE_W * GLASS_UV_SIZE.v) / GLASS_UV_SIZE.u)));
 
 export interface PictureCells {
   dust: Float32Array;

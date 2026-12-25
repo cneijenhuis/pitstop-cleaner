@@ -17,7 +17,8 @@ import type { DirtParams } from './dirt/params.ts';
 import { soil } from './dirt/generate.ts';
 import { cleanedShares, copyDirt, coverage, quality } from './dirt/measure.ts';
 import { driverZone } from './dirt/sight-zone.ts';
-import { LEVELS } from './dirt/levels.ts';
+import { carShape } from './cars/current.ts';
+import { LEVELS, levelOn } from './dirt/levels.ts';
 import type { Level } from './dirt/levels.ts';
 import { CARD_GUARD, DEFAULT_STOP, Round } from './round/round.ts';
 import { RUN_ON } from './round/phase.ts';
@@ -194,7 +195,7 @@ export function createScene(
     play.apply(1);
     round.reset({ seed, level });
     plan = stopPlan(round.settings.stop, seed);
-    const { bugs, grip } = LEVELS[level];
+    const { bugs, grip } = levelOn(LEVELS[level], carShape().dirt);
     soil(grid, seed, round.settings.dirtiness, bugs);
     copyDirt(grid, before);
     camRig.controller.reset();

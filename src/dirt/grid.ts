@@ -1,3 +1,4 @@
+import { onShape } from '../cars/current.ts';
 import { GLASS_UV_SIZE, isOnVisibleGlass } from '../scene/windscreen.ts';
 
 /*
@@ -9,7 +10,7 @@ export const GRID_W = 176;
 export const GRID_H = 106;
 export const CELL_COUNT = GRID_W * GRID_H;
 /** Cell size on the unrolled glass in millimetres. */
-export const CELL_MM = { u: (GLASS_UV_SIZE.u * 1000) / GRID_W, v: (GLASS_UV_SIZE.v * 1000) / GRID_H };
+export const CELL_MM = { u: 0, v: 0 };
 
 /** Centre of a cell on the unrolled glass, millimetres: x along u, y along v. */
 export function cellCentre(cell: number): [number, number] {
@@ -25,13 +26,18 @@ export function cellAt(x: number, y: number): number {
 
 /** 1 for cells whose centre is on the visible glass. What lies under the seal's lip is left out: nobody could clean it. */
 export const GLASS_MASK = new Uint8Array(CELL_COUNT);
-for (let j = 0; j < GRID_H; j++) {
-  for (let i = 0; i < GRID_W; i++) {
-    GLASS_MASK[j * GRID_W + i] = isOnVisibleGlass((i + 0.5) / GRID_W, (j + 0.5) / GRID_H) ? 1 : 0;
-  }
-}
 /** Indices of the cells on the visible glass, for loops that must not visit the others. */
-export const GLASS_CELLS = Uint16Array.from(Array.from(GLASS_MASK.keys()).filter((i) => GLASS_MASK[i] === 1));
+export let GLASS_CELLS: Uint16Array;
+// The cells stay the same in number for every glass: a grid of dirt serves them all, only their size differs.
+onShape(() => {
+  Object.assign(CELL_MM, { u: (GLASS_UV_SIZE.u * 1000) / GRID_W, v: (GLASS_UV_SIZE.v * 1000) / GRID_H });
+  for (let j = 0; j < GRID_H; j++) {
+    for (let i = 0; i < GRID_W; i++) {
+      GLASS_MASK[j * GRID_W + i] = isOnVisibleGlass((i + 0.5) / GRID_W, (j + 0.5) / GRID_H) ? 1 : 0;
+    }
+  }
+  GLASS_CELLS = Uint16Array.from(Array.from(GLASS_MASK.keys()).filter((i) => GLASS_MASK[i] === 1));
+});
 
 export const FIELDS = ['dust', 'bugs', 'rubber', 'smear', 'fluid', 'soak'] as const;
 export type Field = (typeof FIELDS)[number];

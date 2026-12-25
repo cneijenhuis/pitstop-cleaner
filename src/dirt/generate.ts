@@ -1,3 +1,4 @@
+import { onShape } from '../cars/current.ts';
 import type { SightZone } from './sight-zone.ts';
 import { driverZone } from './sight-zone.ts';
 import { CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W, cellAt, cellCentre } from './grid.ts';
@@ -17,15 +18,8 @@ const clamp01 = (v: number) => (v > 0 ? Math.min(v, 1) : 0);
 /** Lowest and highest glass row of every column (-1 where there is none). */
 const BOTTOM = new Int16Array(GRID_W).fill(-1);
 const TOP = new Int16Array(GRID_W).fill(-1);
-for (const c of GLASS_CELLS) {
-  const i = c % GRID_W;
-  const j = Math.floor(c / GRID_W);
-  if (BOTTOM[i] === -1) BOTTOM[i] = j;
-  TOP[i] = j;
-}
-
 /** Distance of every glass cell from the edge of the glass, in cells (chamfer distance). */
-const EDGE_DISTANCE = (() => {
+function edgeDistance(): Float32Array {
   const d = new Float32Array(CELL_COUNT);
   for (const c of GLASS_CELLS) d[c] = 1000;
   const at = (i: number, j: number) => (i < 0 || j < 0 || i >= GRID_W || j >= GRID_H ? 0 : d[j * GRID_W + i]!);
@@ -45,7 +39,8 @@ const EDGE_DISTANCE = (() => {
     }
   }
   return d;
-})();
+}
+let EDGE_DISTANCE: Float32Array;
 
 /** Where bugs hit: the lower middle of the glass, by the position across and the height within the column. */
 function bugDensity(cell: number): number {
@@ -61,7 +56,8 @@ function bugDensity(cell: number): number {
  * Draws glass cells in proportion to where bugs hit. It knows nothing of the sight zone: a zone with more
  * or fewer bugs than its surroundings would give it away.
  */
-const drawBugCell = (() => {
+let drawBugCell: (r: Rand) => number;
+function bugCells(): (r: Rand) => number {
   const sums: number[] = [];
   let mass = 0;
   for (const c of GLASS_CELLS) sums.push((mass += bugDensity(c)));
@@ -76,7 +72,19 @@ const drawBugCell = (() => {
     }
     return GLASS_CELLS[lo]!;
   };
-})();
+}
+onShape(() => {
+  BOTTOM.fill(-1);
+  TOP.fill(-1);
+  for (const c of GLASS_CELLS) {
+    const i = c % GRID_W;
+    const j = Math.floor(c / GRID_W);
+    if (BOTTOM[i] === -1) BOTTOM[i] = j;
+    TOP[i] = j;
+  }
+  EDGE_DISTANCE = edgeDistance();
+  drawBugCell = bugCells();
+});
 
 /** Raises the cells in a box to the average of `value` over a few samples per cell. */
 function paint(

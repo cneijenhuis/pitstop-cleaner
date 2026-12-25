@@ -1,3 +1,4 @@
+import { onShape } from '../cars/current.ts';
 import { KNEE, newTrunk, reachFor } from './cleaner-pose.ts';
 import { HOP_OFF, JUMP } from '../replay/recording.ts';
 import type { Recording } from '../replay/recording.ts';
@@ -55,7 +56,8 @@ const smooth = (a: number, b: number, v: number) => {
 };
 
 /** Of the unrolled glass (mm). */
-const GLASS_WIDTH = GLASS_UV_SIZE.u * 1000;
+let GLASS_WIDTH: number;
+onShape(() => (GLASS_WIDTH = GLASS_UV_SIZE.u * 1000));
 
 /** The same without the ends drawn out: the hands do that themselves. */
 const linear = (a: number, b: number, v: number) => (v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a));

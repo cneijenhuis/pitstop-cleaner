@@ -1,3 +1,4 @@
+import { onShape } from '../cars/current.ts';
 import type { Field } from './cut.ts';
 import { track } from './loft.ts';
 import type { P2 } from './loft.ts';
@@ -14,7 +15,7 @@ const roofTop = track([[-0.72, 0.945], [-0.58, 0.977], [-0.4, 0.995], [-0.15, 1.
 const roofBase = (z: number) => Math.min(0.52, roofTop(z) - 0.1);
 const roofWidth = track([[-0.7, 0.425], [-0.3, 0.425], [0.1, 0.41], [0.5, 0.37], [0.9, 0.29], [1.3, 0.21], [1.8, 0.13], [2.2, 0.08]]);
 const roofPower = track([[-0.7, 2.25], [0.2, 2.3], [2.2, 2]]);
-export const CANOPY_START = GLASS.base.z + 0.01;
+export let CANOPY_START: number;
 /** Distance behind the glass over which the cone under it blends into the roof. */
 const ROOF_BLEND = 0.3;
 
@@ -71,9 +72,16 @@ export function canopyHeight(x: number, z: number): number {
 /** Edges of the glass seen from above: z of the lower and upper edge by |x|, |x| of the side edge by z. */
 const steps = Array.from({ length: 33 }, (_, i) => i / 32);
 const sorted = (keys: P2[]) => track(keys.sort((a, b) => a[0] - b[0]));
-const lower = sorted(steps.map((k): P2 => { const p = glassPoint(k / 2, 0); return [p.x, p.z]; }));
-const upper = sorted(steps.map((k): P2 => { const p = glassPoint(k / 2, 1); return [p.x, p.z]; }));
-const side = sorted(steps.map((k): P2 => { const p = glassPoint(0, k); return [p.z, p.x]; }));
+let lower: ReturnType<typeof sorted>;
+let upper: ReturnType<typeof sorted>;
+let side: ReturnType<typeof sorted>;
+onShape(() => {
+  profiles.clear();
+  CANOPY_START = GLASS.base.z + 0.01;
+  lower = sorted(steps.map((k): P2 => { const p = glassPoint(k / 2, 0); return [p.x, p.z]; }));
+  upper = sorted(steps.map((k): P2 => { const p = glassPoint(k / 2, 1); return [p.x, p.z]; }));
+  side = sorted(steps.map((k): P2 => { const p = glassPoint(0, k); return [p.z, p.x]; }));
+});
 
 /** All positive for points of the canopy that lie under the glass. */
 export const inGlass: Field[] = [

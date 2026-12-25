@@ -1,5 +1,6 @@
 import type { Vec3 } from '../camera/math.ts';
 import { DEG } from '../camera/math.ts';
+import { onShape } from '../cars/current.ts';
 import { DRIVER_EYE } from '../scene/driver-eye.ts';
 import { buildWindscreen } from '../scene/windscreen.ts';
 import { CELL_COUNT, CELL_MM, GLASS_CELLS, GRID_H, GRID_W, cellCentre } from './grid.ts';
@@ -52,17 +53,17 @@ export interface SightZone {
 }
 
 /** Lower and upper edge of the glass in millimetres, for every column. */
-const EDGES = (() => {
-  const low = new Float64Array(GRID_W).fill(Infinity);
-  const high = new Float64Array(GRID_W).fill(-Infinity);
+const EDGES = { low: new Float64Array(GRID_W), high: new Float64Array(GRID_W) };
+onShape(() => {
+  const low = EDGES.low.fill(Infinity);
+  const high = EDGES.high.fill(-Infinity);
   for (const c of GLASS_CELLS) {
     const i = c % GRID_W;
     const y = cellCentre(c)[1];
     low[i] = Math.min(low[i]!, y - CELL_MM.v / 2);
     high[i] = Math.max(high[i]!, y + CELL_MM.v / 2);
   }
-  return { low, high };
-})();
+});
 
 /** How far (x, y) in millimetres lies from the nearer of roof and base; negative off the glass. */
 function fromEdge(x: number, y: number): number {
@@ -175,8 +176,9 @@ export function createSightZone(eye: Vec3 = DRIVER_EYE): SightZone {
 }
 
 let driver: SightZone | undefined;
+onShape(() => (driver = undefined));
 
-/** The zone of the driver in the car, computed once. */
+/** The zone of the driver in the car, computed once for each class. */
 export function driverZone(): SightZone {
   return (driver ??= createSightZone());
 }
