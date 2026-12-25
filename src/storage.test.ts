@@ -49,7 +49,7 @@ describe('what is kept on the device', () => {
   });
 
   it('is not disturbed by damaged tracks', () => {
-    for (const [track, away] of [['"monza"', '7'], ['3', 'null'], ['"nightona"', '{"spank":"x","monza":{"normal":{"points":5}},"nightona":{"normal":{"points":101}}}']] as const) {
+    for (const [track, away] of [['"monza"', '7'], ['3', 'null'], ['"imola"', '{"spank":"x","monza":{"normal":{"points":5}},"nightona":{"normal":{"points":101}}}']] as const) {
       const store = memory(`{"seen":true,"track":${track}}`);
       store.setItem(AWAY_KEY, away);
       expect(createStorage(() => store).load()).toEqual({ ...defaults(), seen: true });

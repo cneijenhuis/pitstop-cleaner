@@ -14,6 +14,7 @@ vi.mock('../pit/signs.ts', async (original) => ({ ...(await original<typeof impo
 vi.mock('./lons/ground.ts', async (original) => ({ ...(await original<typeof import('./lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./spank/ground.ts', async (original) => ({ ...(await original<typeof import('./spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./neubuerger/ground.ts', async (original) => ({ ...(await original<typeof import('./neubuerger/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('./nightona/ground.ts', async (original) => ({ ...(await original<typeof import('./nightona/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 describe('changing the track', () => {
   it('keeps nothing of the former one, however often, and compiles nothing', () => {

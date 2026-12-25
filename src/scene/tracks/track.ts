@@ -41,6 +41,8 @@ export interface Track {
   /** `mirrored`: it will be seen in a mirror, so words are to be painted backwards. */
   lanePicture(mirrored?: boolean): Texture;
   layGround(piece: Piece): void;
+  /** How strongly light from masts around the track falls on the lane at night, beside that of the lamps over the boxes. */
+  readonly flood?: number;
   /** The ground does not shine in a low sun, which would wash out the paint on it. */
   readonly matt?: boolean;
   /** Everything that stands around, and the lamps that shine. */

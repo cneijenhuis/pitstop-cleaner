@@ -34,6 +34,7 @@ vi.mock('../scene/crew-kit.ts', async (original) => ({ ...(await original<typeof
 vi.mock('../scene/tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('../scene/tracks/spank/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('../scene/tracks/neubuerger/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/neubuerger/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('../scene/tracks/nightona/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/nightona/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -220,7 +221,8 @@ function survey(name: string, every: number, track: Track): Sample[] {
   cleaner.prepare(live.recording);
   const car = buildCar();
   driveOn(track.lane);
-  const pit = buildPit(track);
+  // Cameras and stop are planned with the box on the right, and mirrored together (`sides.test.ts`).
+  const pit = buildPit({ ...track, mirrored: false });
   pit.backs.visible = true;
   const play = createPlay(car, pit);
   const player = createPlayer(live.recording);

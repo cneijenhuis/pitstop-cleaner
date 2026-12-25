@@ -151,7 +151,9 @@ for the departure. All of it steps back a little while a tool is used.
   shades the lane. `index.ts` finds one by its id. `lons/`: garages with gallery and grandstand roof, track side, both ends.
   `spank/`: low building with a tower, wide red stripe, bridge, stands, the climb with its painted edges (`track-side.ts`), valley
   and woods (`hills.ts`). `neubuerger/`: white building with glass bays and lit panels over its doors, round towers, broad
-  blue band, white bridge, teams' stands at the wall, long dark stand, a ruin far off (`country.ts`). `setTrack(id)` on the scene changes it: the new one is built completely, then the old one is
+  blue band, white bridge, teams' stands at the wall, long dark stand, a ruin far off (`country.ts`).
+  `nightona/`: a mirrored track without garages: low wall with canopies behind it (`pit-wall.ts`), banked track and great
+  stand (`track-side.ts`), and what stands inside the oval (`infield.ts`); masts light its lane at night (`flood`). `setTrack(id)` on the scene changes it: the new one is built completely, then the old one is
   given back; meshes and materials stay, so no shader is compiled. If building fails, the old one stays and the error is thrown.
 - `src/track/`: the list of tracks, and the way of each lane: turns at both ends, and heights (`lane.ts`), level at the box.
 - `src/scene/pit.ts` and `src/scene/pit/`: what the tracks share. `layout.ts` (lines and edges), `ground.ts` and
@@ -225,7 +227,7 @@ for the departure. All of it steps back a little while a tool is used.
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
 - `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
-- `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`); by itself it changes no best.
+- `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`, `nightona`); by itself it changes no best.
 - `?mirror`: in the development server only, the box of the chosen track on the left of the car (scenery roughly mirrored).
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).

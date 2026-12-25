@@ -97,6 +97,27 @@ export const SIGNS = {
   greySeats1: [1024, 1198, 1016, 46],
   hall: [1024, 1252, 1016, 200],
   litRooms: [1024, 1460, 1016, 80],
+  /*
+   * Nightona, in the same places: 20 m of seats that make chequered flags, of bright ones, of the boxes between them and of
+   * the house on top; the dark house of the infield; a word on the grass; numbers for the pit wall; the wall above the
+   * turns; the tall board and a screen; and what stands behind the pit wall and in the infield.
+   */
+  seatsFlag0: [0, 0, 1016, 192],
+  seatsFlag1: [1024, 0, 1016, 192],
+  seatsBright: [0, 200, 1016, 192],
+  suites: [1024, 200, 1016, 88],
+  press: [1024, 296, 1016, 96],
+  darkHouse: [0, 784, 1016, 200],
+  grassWord: [0, 992, 1016, 100],
+  boxNumbers: [0, 1100, 1016, 48],
+  blueWall: [0, 1156, 1016, 48],
+  sheds: [0, 1212, 1016, 68],
+  pylon: [1024, 784, 160, 752],
+  bigScreen: [1192, 784, 400, 224],
+  pitCart: [1600, 784, 440, 240],
+  tentBack: [1192, 1016, 400, 200],
+  lampBank: [1600, 1032, 216, 108],
+  lorry: [1192, 1224, 848, 88],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Sign = keyof typeof SIGNS;
 

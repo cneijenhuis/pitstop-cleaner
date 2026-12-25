@@ -27,7 +27,7 @@ export const neubuerger: Track = {
   matt: true,
   build(paint, lamps) {
     buildBuilding(paint, lamps);
-    buildWorkplaces(paint, lamps, 60, false);
+    buildWorkplaces(paint, lamps, 60, 'arms');
     buildTrackSide(paint, lamps);
     buildCountry(paint, lamps);
   },
