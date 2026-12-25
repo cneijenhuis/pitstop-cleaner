@@ -7,11 +7,11 @@ function context() {
   /** Names are read when asked for, so that a node can be named after it was wired. */
   const wires: { from: { name: string }; to: { name?: string }; ports: string }[] = [];
   const list = () => wires.map((w) => `${w.from.name}>${w.to.name}${w.ports}`);
-  const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, cancelScheduledValues() {} });
+  const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setValueCurveAtTime() {}, cancelScheduledValues() {} });
   const node = (name: string) => {
     const n = {
       name,
-      gain: param(), frequency: param(), Q: param(), playbackRate: param(),
+      gain: param(), frequency: param(), Q: param(), playbackRate: param(), pan: param(), detune: param(), delayTime: param(),
       channelCount: 2, channelCountMode: 'max',
       connect(to: { name?: string }, out?: number, into?: number) {
         wires.push({ from: n, to, ports: out === undefined ? '' : ` ${out}>${into}` });
@@ -20,6 +20,8 @@ function context() {
         for (let i = wires.length - 1; i >= 0; i--) if (wires[i]!.from === n) wires.splice(i, 1);
       },
       start() {},
+      stop() {},
+      setPeriodicWave() {},
     };
     return n;
   };
@@ -72,4 +74,16 @@ describe('the sound switch for the sides', () => {
     sound.mirrored = true;
     expect(swapped()).toBe(true);
   });
+});
+
+it('leads the limiter of the pit sounds through the swap, not past it', () => {
+  const { ctx, list } = context();
+  Object.assign(ctx, { state: 'running', currentTime: 0, resume: async () => {}, createStereoPanner: () => ctx.createGain(), createDelay: () => ctx.createGain(), createPeriodicWave: () => ({}), createWaveShaper: () => Object.assign(ctx.createGain(), { name: 'limiter', curve: null }) });
+  const events = new EventTarget();
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const sound = createSound({ createContext: () => ctx as unknown as AudioContext, events, page: page as unknown as Document, vibrate: () => {} });
+  sound.mirrored = true;
+  events.dispatchEvent(new Event('pointerdown'));
+  expect(list().filter((w) => w.startsWith('limiter>'))).toEqual(['limiter>gain']);
+  expect(list().filter((w) => w.includes('>out'))).toEqual(['together>out']);
 });
