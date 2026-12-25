@@ -5,7 +5,7 @@ import type { OwnSigns } from '../../pit/signs.ts';
 /* The pictures that only Nightona has. All brands are invented. */
 
 const FLAG = ['#f2f1ec', '#1d2024'] as const;
-const SEATS = ['#e8b32a', '#2f7fc8', '#e9e7df', '#3f9c62', '#d9722c', '#27457e'] as const;
+const SEATS = ['#dcae40', '#4584bd', '#d8d5ca', '#5a9a6c', '#c97d45', '#3a5684'] as const;
 const CLOTHES = ['#e6e2d8', '#2b3440', '#c98a3a', '#3f6ea6', '#8a8f94', '#55704a', '#1d2024'] as const;
 
 export const nightonaSigns: OwnSigns = (into, ctx) => {
@@ -45,7 +45,7 @@ export const nightonaSigns: OwnSigns = (into, ctx) => {
   const waving = (shift: number) => (u: number, v: number) => FLAG[(Math.floor((u + shift) * 5 + 0.35 * Math.sin(v * 5)) + Math.floor(v * 4 + 0.4 * Math.sin((u + shift) * Math.PI * 2))) & 1]!;
   seats('seatsFlag0', 16, 0.2, waving(0));
   seats('seatsFlag1', 16, 0.34, waving(0.2));
-  seats('seatsBright', 16, 0.5, () => SEATS[Math.floor(rnd() * SEATS.length)]!);
+  seats('seatsBright', 16, 0.36, () => SEATS[Math.floor(rnd() * SEATS.length)]!);
   // Between them: boxes behind glass, many of them lit.
   into('suites', (w, h) => {
     rect('#22282e', -8, -8, w + 16, h + 16);

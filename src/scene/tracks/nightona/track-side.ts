@@ -75,8 +75,7 @@ function grass(paint: Paint): void {
   const y = 0.05;
   const [x, wide, a0, b0] = [-14.5, 8, -49, -19];
   paint.sign('grassWord', [[x, y, b0], [x, y, a0], [x - wide, y, a0], [x - wide, y, b0]]);
-  // And one to be read from our box, as far as it is from there.
-  paint.sign('grassWord', [[-13, y, 16], [-32.5, y, 16], [-32.5, y, 37], [-13, y, 37]]);
+  paint.sign('grassWord', [[x, y, 43], [x, y, 11], [x - 9, y, 11], [x - 9, y, 43]]);
   // Inside of the lane, where it runs into the track.
   for (const [a, b] of [[-EXIT_TO, WALL.from], [WALL.to, ENTRY_TO]] as const) {
     along(paint, a, b, (from, to) => paint.solid(strip(innerEdge, (z) => innerEdge(z) + 30, 0.07, from, to, 9), GRASS));
@@ -86,13 +85,12 @@ function grass(paint: Paint): void {
 
 function track(paint: Paint): void {
   along(paint, -EXIT_TO, ENTRY_TO, (from, to) => {
-    // The flat apron, and the track.
-    paint.solid(sheet((z) => [lowEdge(z) + 1.4, 0.02], onTrack(0), from, to, 9), 0x8a867d);
-    paint.solid(sheet(onTrack(0), onTrack(1), from, to, 7), ASPHALT);
-    paint.solid(sheet(onTrack(0.2, 0.05), onTrack(0.44, 0.05), from, to, 9), 0x65625c);
-    paint.solid(sheet(onTrack(0.6, 0.05), onTrack(0.72, 0.05), from, to, 9), 0x6b6861);
-    for (const share of [0.005, 0.035]) paint.solid(sheet(onTrack(share, 0.08), onTrack(share + 0.018, 0.08), from, to, 9), YELLOW);
-    paint.solid(sheet(onTrack(0.955, 0.08), onTrack(0.97, 0.08), from, to, 9), LINE);
+    // The flat apron, and the track, darker where the cars run; all in the same steps, so that the lines lie on it.
+    paint.solid(sheet((z) => [lowEdge(z) + 1.4, 0.02], onTrack(0), from, to, 7), 0x8a867d);
+    const across = [0, 0.2, 0.44, 0.6, 0.72, 1];
+    for (let k = 1; k < across.length; k++) paint.solid(sheet(onTrack(across[k - 1]!), onTrack(across[k]!), from, to, 7), [ASPHALT, 0x65625c, ASPHALT, 0x6b6861, ASPHALT][k - 1]!);
+    for (const share of [0.005, 0.035]) paint.solid(sheet(onTrack(share, 0.08), onTrack(share + 0.018, 0.08), from, to, 7), YELLOW);
+    paint.solid(sheet(onTrack(0.955, 0.08), onTrack(0.97, 0.08), from, to, 7), LINE);
   });
   // The line in chequers.
   for (let k = 0; k < 14; k++) for (const s of [0, 1]) if ((k + s) % 2) paint.solid(sheet(onTrack(k / 14, 0.09), onTrack((k + 1) / 14, 0.09), 20 + s, 21 + s, 1), LINE);
