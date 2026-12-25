@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { useShape } from '../cars/current.ts';
 import { LMP2 } from '../cars/lmp2.ts';
-import { TEST_SHAPE } from '../cars/test-shape.ts';
+import { HYPERCAR } from '../cars/hypercar.ts';
 import { isOnVisibleGlass } from '../scene/windscreen.ts';
 import { generate } from '../dirt/generate.ts';
 import { CELL_COUNT, GLASS_CELLS, GRID_H, GRID_W } from '../dirt/grid.ts';
@@ -69,7 +69,7 @@ describe('the picture of the windscreen', () => {
 describe('the picture of another glass', () => {
   it('has its height and its outline, and those of the former one again', () => {
     const was = { height: PICTURE_H, pixels: glassPixels(empty()) };
-    useShape(TEST_SHAPE);
+    useShape(HYPERCAR);
     const pixels = glassPixels(empty());
     expect(PICTURE_H).not.toBe(was.height);
     expect(pixels.length).toBe(PICTURE_W * PICTURE_H * 4);

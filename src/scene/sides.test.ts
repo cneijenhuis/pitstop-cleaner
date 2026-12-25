@@ -16,7 +16,7 @@ import { createRecorder } from '../replay/recording.ts';
 import { Round } from '../round/round.ts';
 import { STEP } from '../engine/loop.ts';
 import { Tools } from '../tools/tools.ts';
-import { buildCurrentCar } from './test-class.ts';
+import { buildCurrentCar } from './current-car.ts';
 import { surfaceAt, newSurface } from './glass-surface.ts';
 import { buildPit } from './pit.ts';
 import { createPlay } from './play.ts';

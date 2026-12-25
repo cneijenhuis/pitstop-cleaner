@@ -3,6 +3,7 @@ import type { RoundRecord } from '../round/round.ts';
 import { AWAY_KEY, CLASS_KEY, STORAGE_KEY } from '../storage.ts';
 import { BUILT } from '../track/list.ts';
 import type { ClassId } from '../cars/shape.ts';
+import { OFFERED } from '../cars/list.ts';
 import type { TrackId } from '../track/list.ts';
 import { createApp } from './app.ts';
 
@@ -36,7 +37,7 @@ class Fake extends EventTarget {
   }
 }
 
-function setup({ search = '', stored = undefined as object | undefined, tracks = undefined as readonly TrackId[] | undefined, classes = undefined as readonly ClassId[] | undefined, lay = true, classesStored = undefined as object | undefined } = {}) {
+function setup({ search = '', stored = undefined as object | undefined, tracks = undefined as readonly TrackId[] | undefined, classes = ['lmp2'] as readonly ClassId[], lay = true, classesStored = undefined as object | undefined } = {}) {
   const { away, ...rest } = (stored ?? {}) as { away?: object };
   const kept = new Map<string, string>(stored ? [[STORAGE_KEY, JSON.stringify(rest)], [AWAY_KEY, JSON.stringify(away ?? {})]] : []);
   if (classesStored) kept.set(CLASS_KEY, JSON.stringify(classesStored));
@@ -557,6 +558,13 @@ describe('classes', () => {
     s.finish();
     expect(ofClasses(s).race).toMatchObject({ car: 'hypercar', points: [expect.any(Number)] });
     expect(s.read().race).toBeUndefined();
+  });
+
+  it('offers LMP2 and Hypercar as the game is built', () => {
+    const s = setup({ stored: seen, classes: OFFERED, search: '?class=hypercar' });
+    const bar = s.menu.all().find((e) => e.className === 'class-bar')!;
+    expect(bar.children.map((b) => `${b.textContent} ${b.attributes['aria-pressed']}`)).toEqual(['LMP2 false', 'Hypercar true']);
+    expect(s.game.setClass.mock.calls).toEqual([['hypercar']]);
   });
 
   it('offers the classes side by side below the track, and none where there is only one', () => {

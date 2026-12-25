@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { useShape } from '../../cars/current.ts';
 import { HYPERCAR } from '../../cars/hypercar.ts';
 import { LMP2 } from '../../cars/lmp2.ts';
-import { buildCurrentCar } from '../test-class.ts';
+import { buildCurrentCar } from '../current-car.ts';
 import { buildWindscreen } from '../windscreen.ts';
 
 vi.mock('./livery.ts', async (original) => ({ ...(await original<object>()), createHyperLivery: () => new Texture(), createHyperRoughness: () => new Texture() }));

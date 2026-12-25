@@ -15,7 +15,7 @@ import { SPRAY_RADIUS } from '../tools/values.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { carShape } from '../cars/current.ts';
 import { LMP2 } from '../cars/lmp2.ts';
-import { buildCurrentCar } from './test-class.ts';
+import { buildCurrentCar } from './current-car.ts';
 import type { Car } from './car.ts';
 import { createCleaner } from './cleaner.ts';
 import type { Cleaner } from './cleaner.ts';

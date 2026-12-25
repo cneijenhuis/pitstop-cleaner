@@ -6,6 +6,6 @@ import type { ClassId } from './shape.ts';
 
 export const CLASS_IDS: readonly ClassId[] = ['gt3', 'lmp2', 'hypercar'];
 export const CLASS_NAMES: Readonly<Record<ClassId, string>> = { gt3: 'GT3', lmp2: 'LMP2', hypercar: 'Hypercar' };
-export const OFFERED: readonly ClassId[] = ['lmp2'];
+export const OFFERED: readonly ClassId[] = ['lmp2', 'hypercar'];
 
 export const isClass = (id: unknown, among: readonly ClassId[] = CLASS_IDS): id is ClassId => (among as readonly unknown[]).includes(id);

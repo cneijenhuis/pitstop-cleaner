@@ -11,7 +11,7 @@ import { LIFT, PAT_FIRST, PAT_SECOND, boardFree, lastPat, stopPlan } from '../ro
 import { FUEL_PORT } from './car.ts';
 import { carShape } from '../cars/current.ts';
 import { LMP2 } from '../cars/lmp2.ts';
-import { buildCurrentCar } from './test-class.ts';
+import { buildCurrentCar } from './current-car.ts';
 import type { Car } from './car.ts';
 import { carPlace, newPlace } from './drive.ts';
 import { buildPit } from './pit.ts';

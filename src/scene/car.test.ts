@@ -5,7 +5,7 @@ import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HEIGHT } from '../camera/pose.ts';
 import { GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
 import { canopyHeight, inGlass } from './canopy.ts';
 import { glassSeal } from './car.ts';
-import { buildCurrentCar } from './test-class.ts';
+import { buildCurrentCar } from './current-car.ts';
 import { SEAL_LIP, glassCenter, glassOutline, glassPoint, glassUv, isOnVisibleGlass, sealOutline } from './windscreen.ts';
 
 // The liveries are drawn on a canvas, which does not exist here.

@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { useShape } from '../cars/current.ts';
 import { CAMERAS } from '../replay/angles.ts';
 import { LMP2 } from '../cars/lmp2.ts';
-import { TEST_SHAPE } from '../cars/test-shape.ts';
+import { HYPERCAR } from '../cars/hypercar.ts';
 import { buildCockpit } from './cockpit.ts';
 import { createHeadlights } from './headlights.ts';
 import { WHEEL } from './steering.ts';
@@ -17,7 +17,7 @@ const middle = (name: string) => {
   return new Box3().setFromObject(group.getObjectByName(name) as Mesh).getCenter(new Vector3());
 };
 const moved = (at: Vector3, from: Vector3) => [at.x - from.x, at.y - from.y, at.z - from.z];
-const eyes = [TEST_SHAPE.eye.x - LMP2.eye.x, TEST_SHAPE.eye.y - LMP2.eye.y, TEST_SHAPE.eye.z - LMP2.eye.z];
+const eyes = [HYPERCAR.eye.x - LMP2.eye.x, HYPERCAR.eye.y - LMP2.eye.y, HYPERCAR.eye.z - LMP2.eye.z];
 
 describe('the cockpit of another class', () => {
   afterAll(() => useShape(LMP2));
@@ -25,7 +25,7 @@ describe('the cockpit of another class', () => {
   it('has driver and steering wheel moved with the eyes', () => {
     const before = ['driver-helmet', 'driver-body'].map(middle);
     const wheel = [...WHEEL.centre];
-    useShape(TEST_SHAPE);
+    useShape(HYPERCAR);
     ['driver-helmet', 'driver-body'].forEach((name, i) => {
       moved(middle(name), before[i]!).forEach((d, axis) => expect(Math.abs(d - eyes[axis]!), `${name} ${axis}`).toBeLessThan(0.02));
     });
@@ -67,7 +67,7 @@ describe('the cockpit of another class', () => {
     };
     useShape(LMP2);
     const lmp2 = nearest();
-    useShape(TEST_SHAPE);
+    useShape(HYPERCAR);
     nearest().forEach((d, i) => expect(d).toBeCloseTo(lmp2[i]!, 5));
     expect(Math.min(...lmp2)).toBeGreaterThan(0.15);
   });
@@ -80,11 +80,11 @@ describe('the cockpit of another class', () => {
       return lights.mesh.geometry.boundingBox!.clone();
     };
     const was = box();
-    useShape(TEST_SHAPE);
+    useShape(HYPERCAR);
     lights.place();
     // The road spots keep their distance to the lamps, so the whole glare grows as the lamps move apart.
-    expect(box().min.z - was.min.z).toBeCloseTo(TEST_SHAPE.lamps.front.z - LMP2.lamps.front.z, 5);
-    expect(box().max.z - was.max.z).toBeCloseTo(TEST_SHAPE.lamps.rear.z - LMP2.lamps.rear.z, 5);
+    expect(box().min.z - was.min.z).toBeCloseTo(HYPERCAR.lamps.front.z - LMP2.lamps.front.z, 5);
+    expect(box().max.z - was.max.z).toBeCloseTo(HYPERCAR.lamps.rear.z - LMP2.lamps.rear.z, 5);
     useShape(LMP2);
     lights.place();
     expect(box()).toEqual(was);

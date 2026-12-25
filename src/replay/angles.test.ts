@@ -3,7 +3,7 @@ import { Mesh, MeshStandardMaterial, PerspectiveCamera, SkinnedMesh, Texture, Ve
 import type { Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { STEP } from '../engine/loop.ts';
-import { buildCurrentCar } from '../scene/test-class.ts';
+import { buildCurrentCar } from '../scene/current-car.ts';
 import { createCleaner } from '../scene/cleaner.ts';
 import { cleanerMoves } from '../scene/cleaner-moves.ts';
 import { cleanerTrack } from '../scene/cleaner-track.ts';
