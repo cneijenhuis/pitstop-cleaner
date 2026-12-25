@@ -2,6 +2,7 @@ import { BufferGeometry, ClampToEdgeWrapping, DataTexture, Float32BufferAttribut
 import type { Texture } from 'three';
 import { GARAGE } from '../../sides.ts';
 import { around } from '../../round/bends.ts';
+import { riseOf } from '../../track/lane.ts';
 import type { Track } from '../tracks/track.ts';
 import { EDGE, PLACE } from './layout.ts';
 import { lampLight } from './paint.ts';
@@ -48,6 +49,7 @@ function createLampMap({ reach: [from, to], garages }: Track): DataTexture {
 /** Shape of the ground, and what it is covered with. */
 export function groundOf(track: Track): { geometry: BufferGeometry; map: Texture; lightMap: Texture } {
   const { entry, exit } = track.lane;
+  const rise = riseOf(track.lane);
   const [from, to] = track.reach;
   const position: number[] = [];
   const normal: number[] = [];
@@ -59,7 +61,7 @@ export function groundOf(track: Track): { geometry: BufferGeometry; map: Texture
     const u = (x: number) => (GARAGE > 0 ? x - EDGE.wall : EDGE.garage - x) / (EDGE.garage - EDGE.wall);
     for (const [x, z, as] of [[x0, z0, like[0]], [x0, z1, like[0]], [x1, z1, like[1]], [x1, z0, like[1]]] as const) {
       const [px, pz] = around(z < 0 ? exit : entry, x, z);
-      position.push(GARAGE * px, 0, pz);
+      position.push(GARAGE * px, rise ? rise.height(z) : 0, pz);
       normal.push(0, 1, 0);
       uv.push(u(as), 1 - (row ?? z + 3 * PLACE) / PLACE);
       all.push(u(x), (z - from) / (to - from));

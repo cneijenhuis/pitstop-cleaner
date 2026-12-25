@@ -4,7 +4,8 @@
  * nothing slides. The picture and the sound both follow it. Pure.
  */
 import { TRACK } from '../sides.ts';
-import type { Lane } from '../track/lane.ts';
+import { riseOf } from '../track/lane.ts';
+import type { Lane, Rise } from '../track/lane.ts';
 import { LONS } from '../track/lons.ts';
 import { bendPoint, middleAt } from './bends.ts';
 
@@ -30,11 +31,16 @@ export interface WayPoint {
   x: number;
   z: number;
   yaw: number;
+  /** Height of the ground below the middle of the car (m), and how far its nose points up (rad). */
+  y: number;
+  climb: number;
+  /** Height of the ground below each wheel (m). */
+  ground: Float64Array;
   /** Steering of each wheel (rad), and the way it still has to roll until the mark (m, negative after it). */
   steer: Float64Array;
   roll: Float64Array;
 }
-export const wayPoint = (): WayPoint => ({ x: 0, z: 0, yaw: 0, steer: new Float64Array(4), roll: new Float64Array(4) });
+export const wayPoint = (): WayPoint => ({ x: 0, z: 0, yaw: 0, y: 0, climb: 0, ground: new Float64Array(4), steer: new Float64Array(4), roll: new Float64Array(4) });
 
 /** The line of the rear axle, `d` metres along the lane before (positive) or after its place at the mark: offset, slope, and how fast that changes. */
 const line = { x: 0, slope: 0, bend: 0 };
@@ -49,6 +55,7 @@ function lineAt(d: number): void {
 /** Where the rear axle is and which way the car turns per metre (positive to the left), also in the bends at the ends of the lane. */
 /** The lane driven on. */
 let lane: Lane = LONS;
+let rise: Rise | null = null;
 const rear = { x: 0, z: 0, yaw: 0, turn: 0 };
 const middle = bendPoint();
 function rearAt(d: number): void {
@@ -84,6 +91,7 @@ const table = new Float64Array((2 * COUNT + 1) * COLUMNS);
 /** From now on the car drives on this lane, in the picture and to the ear: there is one at a time. */
 export function driveOn(next: Lane): void {
   lane = next;
+  rise = riseOf(next);
   for (const way of [1, -1]) {
     for (let k = 1; k <= COUNT; k++) {
       const middleOfStep = way * (k - 0.5) * STEP;
@@ -123,6 +131,17 @@ export function wayAt(s: number, out: WayPoint): WayPoint {
   for (let w = 0; w < 4; w++) {
     out.steer[w] = w < 2 ? Math.atan2(turn * BASE, 1 + turn * sideOf(w)) : 0;
     out.roll[w] = table[a + 1 + w]! + (table[b + 1 + w]! - table[a + 1 + w]!) * k;
+  }
+  out.y = out.climb = 0;
+  out.ground.fill(0);
+  if (rise) {
+    // Along the lane, however that turns: heights belong to places on it.
+    const heading = out.yaw - (rear.z === d + REAR ? 0 : middle.angle * (d > 0 ? 1 : -1));
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    for (let w = 0; w < 4; w++) out.ground[w] = rise.height(d + REAR - (w < 2 ? BASE * cos : 0) - sideOf(w) * sin);
+    const [front, back] = [(out.ground[0]! + out.ground[1]!) / 2, (out.ground[2]! + out.ground[3]!) / 2];
+    out.y = back + ((front - back) * REAR) / BASE;
+    out.climb = Math.atan2(front - back, BASE);
   }
   return out;
 }

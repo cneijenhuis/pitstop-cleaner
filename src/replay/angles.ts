@@ -242,7 +242,7 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
     if (look === 'car') {
       const car = carAt(time);
       target[0] = car.x;
-      target[1] = 0.55;
+      target[1] = car.y + 0.55;
       target[2] = car.z;
     } else if (look === 'cleaner') atCleaner(look, [time - 0.35, time, time + 0.35]);
     // From inside the view goes between him and his cloth, and with them.

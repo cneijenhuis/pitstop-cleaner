@@ -84,14 +84,16 @@ export function createPlay(car: Car, pit: PitScene): Play {
     const { phase, t } = shown;
     carPlace(shown, plan, place);
     car.group.visible = place.visible;
-    car.group.position.set(place.x, place.lift, place.z);
-    car.group.rotation.set(place.pitch, place.yaw, 0, 'YXZ');
+    car.group.position.set(place.x, place.y + place.lift, place.z);
+    car.group.rotation.set(place.pitch + place.climb, place.yaw, 0, 'YXZ');
+    // Where a slope begins the road ahead is higher than the car's plane.
+    headlights.mesh.position.y = place.climb === 0 ? 0 : 0.04;
     // Up close the glare would only hide the car.
     if (phase === 'arriving') headlights.shine(glare * Math.min(1, Math.max(0, (ARRIVE_TIME - 0.7 - t) / 1.9)));
     else headlights.shine(phase === 'leaving' || phase === 'over' ? glow * Math.min(1, t / 0.4 + (phase === 'over' ? 1 : 0)) : 0, true);
     carNow.x = place.x;
     carNow.z = place.z;
-    for (let i = 0; i < 4; i++) carNow.wheelY[i] = CORNERS[i]!.axle.y + Math.max(0, place.lift - DROOP);
+    for (let i = 0; i < 4; i++) carNow.wheelY[i] = place.ground[i]! + CORNERS[i]!.axle.y + Math.max(0, place.lift - DROOP);
     carNow.port.x = FUEL_PORT[0];
     carNow.port.y = FUEL_PORT[1] + place.lift;
     carNow.port.z = FUEL_PORT[2];

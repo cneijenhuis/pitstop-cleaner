@@ -1,6 +1,7 @@
-import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChunk, Vector3 } from 'three';
+import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChunk, Vector3, Vector4 } from 'three';
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
 import { mulberry32 } from '../dirt/random.ts';
+import { riseOf } from '../track/lane.ts';
 import type { LightingParams } from './time-of-day.ts';
 import type { Block, Track } from './tracks/track.ts';
 import { GARAGE } from '../sides.ts';
@@ -42,6 +43,8 @@ export const hour = {
   sunGarages: corners(),
   sunRoof: corners(),
   sunStands: corners(),
+  /** How the ground they stand on rises: where it begins, over how many metres, and how steep it is then, south and north. */
+  sunRise: value(new Vector4()),
   hourClouds: value(0),
   hourCloud: value(new Color(1, 1, 1)),
 };
@@ -49,12 +52,16 @@ export const hour = {
 /** Below the ground, where it is in nobody's way. */
 const NOWHERE: Block = [[0, -9, 0], [0, -9, 0]];
 /** The buildings of a track, which keep the sun off all that is painted. */
-export function keepSunOff({ garages, roof, stands }: Track['sun']): void {
+export function keepSunOff({ sun: { garages, roof, stands }, lane }: Track): void {
   for (const [corner, block] of [[hour.sunGarages, garages], [hour.sunRoof, roof ?? NOWHERE], [hour.sunStands, stands]] as const) {
     const [low, high] = block;
     corner.value[0].set(Math.min(GARAGE * low[0], GARAGE * high[0]), low[1], low[2]);
     corner.value[1].set(Math.max(GARAGE * low[0], GARAGE * high[0]), high[1], high[2]);
   }
+  // Buildings go up and down with the lane: here as far as it takes to get steep, and then on.
+  const rise = riseOf(lane);
+  const [near, far] = [14, 50];
+  hour.sunRise.value.set(near, far - near, rise ? rise.height(80) / (80 - (near + far) / 2) : 0, rise ? -rise.height(-70) / (70 - (near + far) / 2) : 0);
 }
 
 /** The sun is the light that throws the shadows if it is stronger than the lamps. */
@@ -118,6 +125,7 @@ const SUNLIGHT = `
 uniform vec3 hourSun;
 uniform float hourShade;
 uniform vec3 sunGarages[ 2 ], sunRoof[ 2 ], sunStands[ 2 ];
+uniform vec4 sunRise;
 varying vec3 vPlace;
 float past( vec3 p, vec3 low, vec3 high ) {
 	vec3 a = ( low - p ) / hourSun;
@@ -128,6 +136,8 @@ float past( vec3 p, vec3 low, vec3 high ) {
 	return 1.0 - step( max( near.x, max( near.y, near.z ) ), out_ ) * step( 0.05, out_ );
 }
 float sunlight( vec3 p ) {
+	float along = max( 0.0, abs( p.z ) - sunRise.x );
+	p.y -= ( p.z > 0.0 ? sunRise.z : - sunRise.w ) * ( along < sunRise.y ? along * along / ( 2.0 * sunRise.y ) : along - 0.5 * sunRise.y );
 	return past( p, sunGarages[ 0 ], vec3( sunGarages[ 1 ].x, min( hourShade, sunGarages[ 1 ].y ), sunGarages[ 1 ].z ) )
 		* ( hourShade > 9.0 ? past( p, sunRoof[ 0 ], sunRoof[ 1 ] ) : 1.0 )
 		* past( p, sunStands[ 0 ], sunStands[ 1 ] );

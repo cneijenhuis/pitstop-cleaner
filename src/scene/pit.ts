@@ -5,6 +5,8 @@ import { keepSunOff, lightGlow, lightGround, lightSurroundings } from './dayligh
 import { createGround, groundOf } from './pit/ground.ts';
 import { Paint } from './pit/paint.ts';
 import type { Spot } from './pit/paint.ts';
+import { riseOf } from '../track/lane.ts';
+import type { Rise } from '../track/lane.ts';
 import type { Halo, Spark, Track } from './tracks/track.ts';
 
 export interface PitScene {
@@ -18,7 +20,7 @@ export interface PitScene {
 }
 
 /** Darkness below what stands on the ground, which throws no shadow of its own: soft discs in one mesh. */
-function shade(spots: readonly Spot[]): BufferGeometry {
+function shade(spots: readonly Spot[], rise: Rise | null): BufferGeometry {
   const position: number[] = [];
   const color: number[] = [];
   const index: number[] = [];
@@ -28,7 +30,8 @@ function shade(spots: readonly Spot[]): BufferGeometry {
     for (const [r, dark] of [[0, 0.62], [0.5, 0.5], [1, 0]] as const) {
       for (let k = 0; k < SEG; k++) {
         const a = (k / SEG) * Math.PI * 2;
-        position.push(GARAGE * (x + Math.cos(a) * rx * r), 0.008, z + Math.sin(a) * rz * r);
+        const along = z + Math.sin(a) * rz * r;
+        position.push(GARAGE * (x + Math.cos(a) * rx * r), 0.008 + (rise ? rise.height(along) : 0), along);
         color.push(0.02, 0.018, 0.015, dark);
       }
     }
@@ -78,7 +81,12 @@ function glow(track: Track): BufferGeometry {
     for (let c = 0; c < 4; c++) color.push(bright, 0.9 * bright, (random() < 0.5 ? 1 : 0.7) * bright), night.push(1);
     index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   };
-  track.glow(disc, spark);
+  const rise = riseOf(track.lane);
+  const up = (z: number) => (rise ? rise.height(z) : 0);
+  track.glow(
+    (x, y, z, rx, ry, strength) => disc(x, y + up(z), z, rx, ry, strength),
+    (x, y, z, ...more) => spark(x, y + up(z), z, ...more),
+  );
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(position, 3));
   g.setAttribute('color', new Float32BufferAttribute(color, 3));
@@ -141,14 +149,16 @@ export function buildPit(first: Track): PitScene {
     for (const texture of textures) texture?.dispose();
     const around = new Paint();
     const lamps = new Paint(true);
+    const rise = riseOf(next.lane);
+    around.rise = lamps.rise = rise;
     next.build(around, lamps);
     const floor = groundOf(next);
     ground.material.map = floor.map;
     ground.material.lightMap = floor.lightMap;
     surroundings.material.map = next.signs();
     const [seen, shining] = [around.geometry(), lamps.geometry()];
-    [floor.geometry, seen, shining, shade(around.spots), glow(next), behind(seen), behind(shining)].forEach((g, i) => (meshes[i]!.geometry = g));
-    keepSunOff(next.sun);
+    [floor.geometry, seen, shining, shade(around.spots, rise), glow(next), behind(seen), behind(shining)].forEach((g, i) => (meshes[i]!.geometry = g));
+    keepSunOff(next);
     track = next;
   }
   show(first);

@@ -96,7 +96,7 @@ export interface Wheels extends Pick<BoneMesh, 'mesh'> {
   place(wheel: number, at: WheelPlace, spin?: number): void;
   hide(wheel: number): void;
   /** The feet of the jacks are this far out: 0 drawn in, 1 on the ground; null while there is no car. */
-  jacks(at: { x: number; z: number; yaw: number }, out: number | null): void;
+  jacks(at: { x: number; y: number; z: number; yaw: number }, out: number | null): void;
 }
 
 /** Heading of someone who stands at the side and looks at the wheel. */
@@ -145,16 +145,16 @@ export function buildWheels(): Wheels {
       setBone(bones[wheel]!, x, y, z, gx * -cs + ux * ss, uy * ss, gz * -cs + uz * ss, gx * ss + ux * cs, uy * cs, gz * ss + uz * cs, ax, ay, az);
     },
     hide: (wheel) => hideBone(bones[wheel]!),
-    jacks({ x, z, yaw }, out) {
+    jacks({ x, y, z, yaw }, out) {
       if (out === null) return hideBone(bones[8]!);
       const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-      setBone(bones[8]!, x, JACK_IN * (1 - out), z, c, 0, -s, 0, 1, 0, s, 0, c);
+      setBone(bones[8]!, x, y + JACK_IN * (1 - out), z, c, 0, -s, 0, 1, 0, s, 0, c);
     },
   };
   CORNERS.forEach(({ axle, side }, k) => {
     wheels.place(k, { x: side * axle.x, y: axle.y, z: axle.z, yaw: facing(side), tilt: 0 });
     wheels.hide(k + 4);
   });
-  wheels.jacks({ x: 0, z: 0, yaw: 0 }, 0);
+  wheels.jacks({ x: 0, y: 0, z: 0, yaw: 0 }, 0);
   return wheels;
 }

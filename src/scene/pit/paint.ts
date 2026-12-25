@@ -1,6 +1,7 @@
 import { BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import { around } from '../../round/bends.ts';
 import type { Bend } from '../../round/bends.ts';
+import type { Rise } from '../../track/lane.ts';
 import { GARAGE } from '../../sides.ts';
 import { limb, merge, sphere } from '../geo.ts';
 import { SIGNS, SIGN_SIZE } from './signs.ts';
@@ -54,6 +55,8 @@ export class Paint {
   readonly spots: Spot[] = [];
   /** While set, all that is added is laid around this bend. */
   bend: Bend | null = null;
+  /** While set, all that is added stands on ground of these heights along the lane. */
+  rise: Rise | null = null;
   /** The lamps of the working lane reach what is added; the sky alone does if not. */
   lamps = true;
   /** What is added is lit at night, as strongly as this. */
@@ -132,6 +135,22 @@ export class Paint {
     if (!this.lamp) {
       g.setAttribute('lit', new Float32BufferAttribute(lit, 4));
       g.setAttribute('face', new Float32BufferAttribute(face, 3));
+    }
+    if (this.rise) {
+      const face = g.getAttribute('face');
+      for (let i = 0; i < p.count; i++) {
+        const z = p.getZ(i);
+        const up = this.rise.height(z);
+        if (up === 0) continue;
+        p.setY(i, p.getY(i) + up);
+        if (!face) continue;
+        // What lies on the slope faces a little along it.
+        const [nx, ny] = [n.getX(i), n.getY(i)];
+        const nz = n.getZ(i) - ny * this.rise.slope(z);
+        const l = Math.hypot(nx, ny, nz) || 1;
+        n.setXYZ(i, nx / l, ny / l, nz / l);
+        face.setXYZ(i, nx / l, ny / l, nz / l);
+      }
     }
     if (this.bend) {
       for (let i = 0; i < p.count; i++) {

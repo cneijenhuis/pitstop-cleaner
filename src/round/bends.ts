@@ -9,11 +9,13 @@ export interface Bend {
   readonly way: 1 | -1;
   /** Distance of its beginning from our box along the lane (m). */
   readonly from: number;
-  /** Radius at x = 0 (m), reached softly over `ramp` metres. */
+  /** Radius at x = 0 (m), reached softly over `ramp` metres: to the right for who drives through it, below 0 to the left. */
   readonly radius: number;
   readonly ramp: number;
   /** It goes straight on once it has turned by this (rad). */
   readonly until: number;
+  /** Further turns, that begin so many metres after the first one; their angles add up. */
+  readonly more?: readonly { readonly from: number; readonly radius: number; readonly ramp: number; readonly until: number }[];
 }
 
 /** A place on the middle line: where it is, how far the line has turned, and how fast it turns there (1/m). */
@@ -30,10 +32,26 @@ const LONGEST = 420;
 const lines = new Map<Bend, Float64Array>();
 
 /** Angle and curvature `s` metres into a bend. */
-function angleAt({ radius, ramp, until }: Bend, s: number, out: BendPoint): void {
-  const angle = s < ramp ? (s * s) / (2 * ramp * radius) : (s - ramp / 2) / radius;
-  out.angle = Math.min(until, angle);
+function angleAt({ radius, ramp, until, more }: Bend, s: number, out: BendPoint): void {
+  const way = Math.sign(radius);
+  const angle = s < ramp ? (s * s) / (2 * ramp * radius * way) : (s - ramp / 2) / (radius * way);
+  out.angle = way * Math.min(until, angle);
   out.turn = angle < until ? Math.min(1, s / ramp) / radius : 0;
+  if (more) {
+    const [first, turn] = [out.angle, out.turn];
+    let [all, now] = [first, turn];
+    for (const next of more) {
+      if (s <= next.from) continue;
+      const m = s - next.from;
+      const side = Math.sign(next.radius);
+      const r = Math.abs(next.radius);
+      const a = m < next.ramp ? (m * m) / (2 * next.ramp * r) : (m - next.ramp / 2) / r;
+      all += side * Math.min(next.until, a);
+      if (a < next.until) now += (side * Math.min(1, m / next.ramp)) / r;
+    }
+    out.angle = all;
+    out.turn = now;
+  }
 }
 
 /** The middle line added up from small steps, once per bend: across and along. */
