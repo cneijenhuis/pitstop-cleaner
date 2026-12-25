@@ -3,7 +3,7 @@ import { Mesh, MeshStandardMaterial, PerspectiveCamera, SkinnedMesh, Texture, Ve
 import type { Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { STEP } from '../engine/loop.ts';
-import { buildCar } from '../scene/car.ts';
+import { buildCurrentCar } from '../scene/test-class.ts';
 import { createCleaner } from '../scene/cleaner.ts';
 import { cleanerMoves } from '../scene/cleaner-moves.ts';
 import { cleanerTrack } from '../scene/cleaner-track.ts';
@@ -219,7 +219,7 @@ function survey(name: string, every: number, track: Track): Sample[] {
   const angles = createAngles(summary, moves);
   const cleaner = createCleaner(new MeshStandardMaterial());
   cleaner.prepare(live.recording);
-  const car = buildCar();
+  const car = buildCurrentCar();
   driveOn(track.lane);
   // Cameras and stop are planned with the box on the right, and mirrored together (`sides.test.ts`).
   const pit = buildPit({ ...track, mirrored: false });

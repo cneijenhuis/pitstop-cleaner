@@ -1,3 +1,5 @@
+import { onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 import { CLOSED, CURL, FLARE, GRASP, HAND, HIP, JOINT, LEAN, LOOK, SIDE, SPREAD, STEP, STEP_SIZE, TWIST } from './crew-body.ts';
 import { newSurface, surfaceAt } from './glass-surface.ts';
 import type { Surface } from './glass-surface.ts';
@@ -31,7 +33,13 @@ const RISE = (JOINT.ankle - JOINT.ballY) * Math.cos(TOE) + JOINT.ballZ * Math.si
 const SLIDE = JOINT.ballZ * (1 - Math.cos(TOE)) + (JOINT.ankle - JOINT.ballY) * Math.sin(TOE);
 
 /** Where the middles of the knees are: this far to the side and this far from the glass. */
-export const KNEE = { x: 0.125, z: -1.4 } as const;
+export const KNEE = { x: 0.125, z: 0 };
+/** How much further back the foot of the glass is than the LMP2's: what is done on the hood moves with it. */
+let back = 0;
+onShape((shape) => {
+  back = fitOf(shape).glassZ;
+  KNEE.z = -1.4 + back;
+});
 
 /** What the trunk does: the middle between the shoulders, seen from above, and where the knees are. */
 export interface Trunk {
@@ -42,7 +50,7 @@ export interface Trunk {
   /** Either knee, left and right: across the hood, and how high it is lifted for a step to the side. */
   knees: { x: number; lift: number }[];
 }
-export const newTrunk = (): Trunk => ({ x: 0, z: -1.35, twist: 0, knees: [{ x: KNEE.x, lift: 0 }, { x: -KNEE.x, lift: 0 }] });
+export const newTrunk = (): Trunk => ({ x: 0, z: -1.35 + back, twist: 0, knees: [{ x: KNEE.x, lift: 0 }, { x: -KNEE.x, lift: 0 }] });
 
 const BACK = 0.455;
 const work = newSurface();
@@ -53,7 +61,7 @@ export function reachFor(at: GlassPoint, spray: number, o: Trunk): Trunk {
   const { px, pz } = work;
   const mix = (a: number, b: number) => a + (b - a) * spray;
   o.x = 0.66 * px + mix(0.061, -0.028);
-  o.z = mix(-1.4 + 0.361 * (pz + 1.15), -1.349 + 0.236 * (pz + 1.15));
+  o.z = back + mix(-1.4 + 0.361 * (pz - back + 1.15), -1.349 + 0.236 * (pz - back + 1.15));
   o.twist = mix(0.559 + 0.105 * px, 0.2 - 0.189 * px);
   o.knees[0]!.x = KNEE.x + 0.345 * px;
   o.knees[1]!.x = -KNEE.x + 0.345 * px;
@@ -70,8 +78,8 @@ export function kneel(p: Float64Array, trunk: Trunk): number {
   const middle = (left.x + right.x) / 2;
   const cx = middle + 0.272 * (trunk.x - middle);
   // The further he reaches, the more he rises from his heels.
-  const reach = clamp((trunk.z + 1.42) / 0.4, 0, 1);
-  const cz = -1.792 + 0.277 * reach;
+  const reach = clamp((trunk.z - back + 1.42) / 0.4, 0, 1);
+  const cz = back - 1.792 + 0.277 * reach;
   const [dx, dz] = [trunk.x - cx, trunk.z - cz];
   const lean = Math.asin(clamp(Math.hypot(dx, dz) / BACK, 0, 0.99));
   const side = Math.atan2(dx, dz);

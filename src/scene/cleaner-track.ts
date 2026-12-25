@@ -1,4 +1,5 @@
 import { onShape } from '../cars/current.ts';
+import { fitOf } from '../cars/fit.ts';
 import { KNEE, newTrunk, reachFor } from './cleaner-pose.ts';
 import { HOP_OFF, JUMP } from '../replay/recording.ts';
 import type { Recording } from '../replay/recording.ts';
@@ -23,15 +24,21 @@ export const STAND = 0;
 export const KNEEL = 1;
 
 /** Where his hip is on the way: the ends are where he stands and where he kneels. */
-export const WAY = [
-  [STAND, STAND_POSITION.x, STAND_POSITION.z],
-  [0.2, 1.48, -3.38],
-  [0.42, 1.27, -2.82],
-  [0.56, 1.06, -2.46],
-  [0.7, 0.74, -2.2],
-  [0.85, 0.33, -1.94],
-  [KNEEL, 0, -1.66],
-] as const;
+export const WAY: [at: number, x: number, z: number][] = [];
+onShape((shape) => {
+  const { wide, long, glassZ } = fitOf(shape);
+  WAY.length = 0;
+  WAY.push(
+    [STAND, STAND_POSITION.x, STAND_POSITION.z],
+    [0.2, 1.48 + wide, -3.38 - long],
+    [0.42, 1.27 + wide, -2.82 - long],
+    [0.56, 1.06 + wide, -2.46 - long],
+    [0.7, 0.74 + wide, -2.2 - long],
+    // Over onto the hood: half by the nose, half by the glass.
+    [0.85, 0.33 + wide / 2, -1.94 + (glassZ - long) / 2],
+    [KNEEL, 0, -1.66 + glassZ],
+  );
+});
 
 /** Hands, over the glass (mm in a step), and to and from it (s). */
 const HAND_STEP = 80;

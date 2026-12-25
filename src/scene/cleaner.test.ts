@@ -13,7 +13,9 @@ import type { Script } from '../replay/stops.ts';
 import type { Recording } from '../replay/recording.ts';
 import { SPRAY_RADIUS } from '../tools/values.ts';
 import type { RoundMoment } from '../round/phase.ts';
-import { buildCar } from './car.ts';
+import { carShape } from '../cars/current.ts';
+import { LMP2 } from '../cars/lmp2.ts';
+import { buildCurrentCar } from './test-class.ts';
 import type { Car } from './car.ts';
 import { createCleaner } from './cleaner.ts';
 import type { Cleaner } from './cleaner.ts';
@@ -51,6 +53,8 @@ type V = [number, number, number];
 const apart = (a: V, b: V) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const GRIP = JOINT.wrist - JOINT.palm;
 
+/** A larger glass is a longer way for the hands, in the same time: by so much more they may hurry, or be late. */
+const FURTHER = (): number => Math.max(carShape().glass.radius / LMP2.glass.radius, carShape().glass.length / LMP2.glass.length);
 /** To play a stop takes most of the time here: each only once. */
 const kept = new Map<string, Recording>();
 function played(script: Script, hands: Hands) {
@@ -154,7 +158,7 @@ describe('the cleaner on the hood', () => {
           sum += miss;
           count++;
           if (miss < 0.06) near++;
-          expect(miss, `${name} ${level} wipe at ${i}`).toBeLessThan(most);
+          expect(miss, `${name} ${level} wipe at ${i}`).toBeLessThan(most * FURTHER());
         } else {
           surfaceAt(now.wetX, now.wetY, 0, spot);
           const [dx, dy, dz] = [spot.px - nozzle.x, spot.py - nozzle.y, spot.pz - nozzle.z];
@@ -166,7 +170,7 @@ describe('the cleaner on the hood', () => {
         }
       }
       if (!count) continue;
-      expect(sum / count, `${name} ${level}`).toBeLessThan(usual);
+      expect(sum / count, `${name} ${level}`).toBeLessThan(usual * FURTHER());
       expect(near / count, `${name} ${level}`).toBeGreaterThan(0.8);
     }
   });
@@ -204,8 +208,8 @@ describe('the cleaner on the hood', () => {
         s.show(i);
         // A leap is quicker than any work.
         const aboard = s.figure.now.way > KNEEL - 0.001;
-        for (const [b, most] of PARTS) check(b, s.at(b), aboard ? most : LEAP.get(b) ?? 9.5, i);
-        for (const side of [0, 1] as const) check(100 + side, s.palm(side), aboard ? 7.5 : 10, i);
+        for (const [b, most] of PARTS) check(b, s.at(b), (aboard ? most : LEAP.get(b) ?? 9.5) * FURTHER(), i);
+        for (const side of [0, 1] as const) check(100 + side, s.palm(side), (aboard ? 7.5 : 10) * FURTHER(), i);
       }
     }
   });
@@ -352,7 +356,7 @@ describe('the cleaner beside car and crew', () => {
   let crew: SkinnedMesh;
   let cleaner: Cleaner;
   beforeAll(() => {
-    car = buildCar();
+    car = buildCurrentCar();
     pit = buildPit(lons);
     play = createPlay(car, pit);
     crew = pit.group.getObjectByName('crew') as SkinnedMesh;

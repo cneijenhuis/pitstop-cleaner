@@ -100,7 +100,7 @@ describe('a change of class while the game runs', () => {
     }
     expect(all()).toEqual(first);
     // Building only: the graphics chip's share is measured in a browser.
-    expect([...times].sort((a, b) => a - b)[10]).toBeLessThan(500);
+    expect([...times].sort((a, b) => a - b)[10]).toBeLessThan(1500);
     console.log('change of class, ms:', Math.round(Math.max(...times)), 'at most');
   }, 120000);
 

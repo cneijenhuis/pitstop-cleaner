@@ -24,3 +24,6 @@ export const fitOf = (shape: CarShape): Fit => ({
   glassZ: shape.glass.base.z - LMP2.glass.base.z,
   glassY: shape.glass.base.y - LMP2.glass.base.y,
 });
+
+/** `x` moved out from the middle of the car by `by`, on whichever side it is. */
+export const wider = (x: number, by: number): number => (x < 0 ? x - by : x + by);

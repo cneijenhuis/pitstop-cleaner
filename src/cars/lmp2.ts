@@ -57,6 +57,7 @@ export const LMP2: CarShape = {
   halfWidth: 0.95,
   halfLength: 2.39,
   height: 1.1,
+  pat: { x: 0.34, y: 0.82, z: -0.58 },
   /* Under the sills, ahead of and behind the doors. */
   jacks: [[-0.84, -0.72], [0.84, -0.72], [-0.84, 1.08], [0.84, 1.08]],
   port: { at: { x: 0.337, y: 0.78, z: 0.3 }, normal: { x: 0.86, y: 0.49, z: 0.13 } },

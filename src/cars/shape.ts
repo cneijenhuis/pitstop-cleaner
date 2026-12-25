@@ -67,6 +67,8 @@ export interface CarShape {
   halfWidth: number;
   halfLength: number;
   height: number;
+  /** Where the fuel man pats the roof edge beside the driver: how far out, how high, and where along. */
+  pat: Vec3;
   /** Feet of the air jacks. */
   jacks: readonly (readonly [x: number, z: number])[];
   /** Where the fuel nozzle meets the flank towards the garages (+x), and the outward direction there. */
