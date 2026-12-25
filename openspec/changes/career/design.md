@@ -12,8 +12,8 @@
 
 - **Order** follows the calendars of the real races. Loosail stands where that race usually is and is again in 2027; in 2026 it was moved to October. Neubürgerring is before Me Lons as in 2026 and 2027; in 2025 it was a week after it.
 - **"Above 90"** means 90 or more, of the rounded race result that the player sees.
-- **A season is always finished**, also when the target can no longer be reached: the race can still give a best result, and the user wants it so. The screen says plainly that it is out of reach.
-- **No second try within a season.** A race once finished stands. A stop broken off starts again with the same windscreen, as in every race: iOS may close the app at any moment, and losing a race to a phone call would be worse than a repeated stop.
+- **Out of reach is no dead end** (the user's decision): nobody has to drive ten stops for nothing. When a result makes the target impossible, the career offers to do that race again, to begin a new season, or to drive on. As often as needed, always with new windscreens; the better result counts. Only the race driven last can be repeated, and only while that can bring the season back; as long as the season can be won, a result stands. So every season stays open to the end, and the first two races still matter: a weak one leaves no room for the last.
+- A stop broken off starts again with the same windscreen, as in every race: iOS may close the app at any moment, and losing a race to a phone call would be worse than a repeated stop.
 - **New windscreens** in every season, so that a missed season cannot be learned by heart.
 - **Hypercar stays as hard as it is.** The user played it, calls it very tough, and wants gold to be so.
 - **Bests**: a career race also counts as a best of its track and class. Results from before the career do not count for it.
@@ -24,5 +24,5 @@
 
 ## Risks
 
-- Frustration: 15 stops of a season can be lost in the last one. The need is shown before each race, and a missed season says by how much.
+- Repeating makes the career milder: with patience every season is won in the end. The targets themselves stay, and gold asks for three of 90 all the same.
 - Order of storage writes: a race result, the season and a trophy are written in one go.

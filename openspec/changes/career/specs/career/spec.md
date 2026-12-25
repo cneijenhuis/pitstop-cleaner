@@ -14,7 +14,7 @@ The career SHALL lead through three championships of three races each: GT3 at Ne
 - **THEN** the next one in the order is due, with the track and class of the championship
 
 ### Requirement: Season
-Each race of a season SHALL be a race of five stops as outside the career, driven once: its result SHALL stand. A season SHALL be driven to its end, also when its target is out of reach. It SHALL be won in GT3 and LMP2 with at least 85 points in every race and at least 90 in two of them, in Hypercar with at least 90 in all three. After a missed season a new one of the same championship SHALL begin, with new windscreens.
+Each race of a season SHALL be a race of five stops as outside the career. Its result SHALL stand while the season can still be won. A season SHALL be won in GT3 and LMP2 with at least 85 points in every race and at least 90 in two of them, in Hypercar with at least 90 in all three. Every season SHALL have new windscreens.
 
 #### Scenario: Won
 - **WHEN** a GT3 season gives 91, 85 and 90 points
@@ -22,15 +22,34 @@ Each race of a season SHALL be a race of five stops as outside the career, drive
 
 #### Scenario: Just missed
 - **WHEN** a GT3 season gives 100, 100 and 84 points, or 95, 89 and 89
-- **THEN** it is missed, and the next season starts at Neubürgerring with no results
+- **THEN** it is not won, and no trophy is given
 
-#### Scenario: Out of reach
-- **WHEN** the first race of a season gives 60 points
-- **THEN** the career says that this season can no longer be won, and the other two races follow all the same
+#### Scenario: A result stands
+- **WHEN** the first GT3 race gives 86 points
+- **THEN** it cannot be done again, since the season can still be won
 
 #### Scenario: Gold
 - **WHEN** a Hypercar season gives 90, 90 and 89 points
-- **THEN** it is missed
+- **THEN** it is not won
+
+### Requirement: Out of reach
+When a result makes it impossible to win the season, the career SHALL say so and offer to do that race again, to begin a new season of the same championship, or, while races are left, to drive on. A repeated race SHALL have new windscreens, and the better of its results SHALL count. It SHALL be offered as often as needed, but only for the race driven last and only if it can bring the season back.
+
+#### Scenario: Again
+- **WHEN** the first race of a season gives 60 points, is done again and gives 88
+- **THEN** 88 counts, and the season goes on with the second race
+
+#### Scenario: Worse than before
+- **WHEN** the last race of a GT3 season gave 84 points, is done again and gives 70
+- **THEN** 84 counts, and the race can be done again
+
+#### Scenario: Driven on
+- **WHEN** the player drives on after 60 points in the first race
+- **THEN** that race cannot be done again, and after the season a new one is offered
+
+#### Scenario: Broken off
+- **WHEN** a repeated race is left after two stops
+- **THEN** it can be continued, and the former result is kept until it is finished
 
 ### Requirement: Trophies
 Winning a championship SHALL give a trophy in the shape of a spray can: bronze for GT3, silver for LMP2, gold for Hypercar. It SHALL be shown large when it is won, and in the career ever after. Trophies not yet won SHALL be shown as an outline. The trophies SHALL carry no real brand.
@@ -52,7 +71,7 @@ The career SHALL have a screen of its own, one tap from the menu. It SHALL show 
 
 #### Scenario: End of a season
 - **WHEN** the third race is finished
-- **THEN** the three results are shown together with whether the season is won and, if not, what was missing
+- **THEN** the three results are shown together with whether the season is won and, if not, what was missing and how to go on
 
 #### Scenario: While playing
 - **WHEN** a stop of a career race runs
