@@ -64,6 +64,8 @@ export interface LightingParams {
     windows: number;
     /** What is lit at night only: sparks in the stands, the big wheel. */
     night: number;
+    /** Colour of the light that falls on the buildings then, where it is not the usual warm one. */
+    masts?: Rgb;
     /** 1: things with a light of their own are lit by the day instead. */
     day: number;
     /** Height of the pit building for the shadow it throws (m). */

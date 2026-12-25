@@ -2,7 +2,7 @@ import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChun
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
 import { mulberry32 } from '../dirt/random.ts';
 import { riseOf } from '../track/lane.ts';
-import type { LightingParams } from './time-of-day.ts';
+import type { LightingParams, Rgb } from './time-of-day.ts';
 import type { Block, Track } from './tracks/track.ts';
 import { GARAGE } from '../sides.ts';
 
@@ -30,6 +30,8 @@ export const hour = {
   hourGlow: value(1),
   hourWindows: value(1),
   hourNight: value(0),
+  /** Colour of what falls on the buildings at night. */
+  hourMasts: value(new Color(1, 0.84, 0.58)),
   hourDay: value(0),
   hourShade: value(13.4),
   /** 1 while the sun throws the real shadows. */
@@ -79,6 +81,9 @@ export function lampTint(p: LightingParams): Color {
   return tint.setRGB(tint.r / WARM.r, tint.g / WARM.g, tint.b / WARM.b);
 }
 
+/** The usual colour of the light on the buildings at night. */
+const NIGHT_LAMPS: Rgb = [1, 0.84, 0.58];
+
 export function setHour(p: LightingParams): void {
   const { paint } = p;
   hour.hourSun.value.set(...p.sunDirection);
@@ -91,6 +96,7 @@ export function setHour(p: LightingParams): void {
   hour.hourGlow.value = paint.glow;
   hour.hourWindows.value = paint.windows;
   hour.hourNight.value = paint.night;
+  hour.hourMasts.value.setRGB(...(paint.masts ?? NIGHT_LAMPS));
   hour.hourDay.value = paint.day;
   hour.hourShade.value = paint.shade;
   hour.hourSunny.value = isSunny(p) ? 1 : 0;
@@ -158,7 +164,7 @@ export function lightSurroundings(material: Material): void {
     patch(shader, 'vertexShader', '#include <common>', `#include <common>
 attribute vec4 lit;
 attribute vec3 face;
-uniform vec3 hourSun, hourSunlight, hourSky, hourLamp;
+uniform vec3 hourSun, hourSunlight, hourSky, hourLamp, hourMasts;
 uniform float hourBounce, hourLamps, hourGlow, hourWindows, hourNight, hourDay, hourSide;
 varying vec3 vSunlight, vPlace;
 varying float vGrey;`);
@@ -168,7 +174,7 @@ varying float vGrey;`);
 	vec3 sky = day * ( hourSky * ( 0.55 + 0.45 * face.y ) + hourBounce * hourSunlight * 0.5 * ( 1.0 - face.y ) );
 	// By day everything shines a little, dark asphalt most of all for what it is.
 	float shine = 0.045 * hourDay;
-	vColor.rgb = color * ( sky + vec3( ${LAMP.join(', ')} ) * hourLamp * lit.x * hourLamps + lit.y * mix( hourGlow, hourWindows, window ) + vec3( 1.0, 0.84, 0.58 ) * lit.w * hourNight ) + shine * sky;
+	vColor.rgb = color * ( sky + vec3( ${LAMP.join(', ')} ) * hourLamp * lit.x * hourLamps + lit.y * mix( hourGlow, hourWindows, window ) + hourMasts * lit.w * hourNight ) + shine * sky;
 	vSunlight = ( color + shine ) * hourSunlight * day * max( 0.0, dot( face, hourSun * vec3( hourSide, 1.0, 1.0 ) ) );
 	vPlace = position;
 	vGrey = 0.8 * window * hourDay;`);

@@ -1,5 +1,5 @@
 import { lightingFor, towardsSun } from '../../time-of-day.ts';
-import type { LightingParams } from '../../time-of-day.ts';
+import type { LightingParams, Rgb } from '../../time-of-day.ts';
 
 /*
  * The five lights of a race at Loosail, from a white afternoon into the night. They are further apart than those of a real
@@ -12,6 +12,9 @@ function light(time: number, like: number, { paint, ...rest }: Change): Lighting
   const p = lightingFor(like);
   return { ...p, ...rest, time, paint: { ...p.paint, ...paint } };
 }
+
+/** The masts around this track light it white. */
+const WHITE: Rgb = [0.8, 0.84, 0.92];
 
 export const HOURS: readonly LightingParams[] = [
   // White sun high up, a sky pale with dust, short hard shadows.
@@ -77,7 +80,7 @@ export const HOURS: readonly LightingParams[] = [
     skyHorizon: 0x4cbcb0,
     fogColor: 0x123a52,
     fogDensity: 0.004,
-    paint: { sky: [0.05, 0.1, 0.19], lamps: 0.6, glow: 0.7, night: 0.9 },
+    paint: { sky: [0.05, 0.1, 0.19], lamps: 0.6, glow: 0.7, night: 0.9, masts: WHITE },
   }),
   // Black sky over the lit lane, and the building in its colours.
   light(23.5, 1.5, {
@@ -89,6 +92,6 @@ export const HOURS: readonly LightingParams[] = [
     fogDensity: 0.0022,
     // From so dark a sky nothing comes: this is the light of the masts.
     ambientIntensity: 420,
-    paint: { sky: [0.02, 0.024, 0.04], lamps: 0.62, glow: 0.8, night: 1.1 },
+    paint: { sky: [0.02, 0.024, 0.04], lamps: 0.62, glow: 0.8, night: 1.1, masts: WHITE },
   }),
 ];
