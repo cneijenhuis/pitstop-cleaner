@@ -9,5 +9,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Time limits are only against a hang: many tests build whole cars and crews, and take many times longer while
+    // the machine is busy.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

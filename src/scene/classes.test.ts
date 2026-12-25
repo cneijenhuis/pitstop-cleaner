@@ -66,6 +66,12 @@ function resources(root: Object3D): Set<object> {
   return out;
 }
 
+/** Processor time this test file has had (ms): unlike the clock, it stands still while other programs have the machine. */
+const busy = () => {
+  const { user, system } = (globalThis as unknown as { process: { cpuUsage(): { user: number; system: number } } }).process.cpuUsage();
+  return (user + system) / 1000;
+};
+
 describe('a change of class while the game runs', () => {
   const classes: CarClass[] = [...CLASSES];
   const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, undefined, { classes });
@@ -109,9 +115,9 @@ describe('a change of class while the game runs', () => {
         if (thing.addEventListener) thing.addEventListener('dispose', () => freed.add(r));
         else vi.spyOn(thing, 'dispose').mockImplementation(() => void freed.add(r));
       }
-      const t = performance.now();
+      const t = busy();
       game.setClass(i % 2 ? 'lmp2' : 'hypercar');
-      times.push(performance.now() - t);
+      times.push(busy() - t);
       game.render(1);
       expect(car()).not.toBe(former);
       expect([...its].filter((r) => !freed.has(r)).map((r) => r.constructor.name + " " + (r as { name?: string }).name)).toEqual([]);

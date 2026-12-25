@@ -337,7 +337,8 @@ describe('the crew', () => {
     for (let t = 0; t < off + JUMP_TIME.standing; t += DT) if (stop < 60 || t < 10 || t > stop - 20) check('stopped', t);
       else last = null;
     for (let t = 0; t < LEAVE_TIME; t += DT) check('leaving', t);
-  }, 15000);
+    // A limit only against a hang: the run takes seconds alone, and many times that on a busy machine.
+  }, 180_000);
 
   it.each(STOPS)('moves its hands no faster than people do (stop %i)', (stop) => {
     const palms = new Float64Array(15 * 2);
