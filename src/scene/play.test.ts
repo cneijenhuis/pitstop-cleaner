@@ -13,6 +13,10 @@ import type { Car } from './car.ts';
 import { carPlace, newPlace } from './drive.ts';
 import { buildPit } from './pit.ts';
 import { lons } from './tracks/lons/index.ts';
+import { spank } from './tracks/spank/index.ts';
+import { driveOn } from '../round/way.ts';
+import { LONS } from '../track/lons.ts';
+import { SPANK } from '../track/spank.ts';
 import type { PitScene } from './pit.ts';
 import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
@@ -1261,4 +1265,20 @@ describe('what it costs', () => {
     expect(z[1]).toBeCloseTo((z[0]! + z[2]!) / 2, 3);
     expect(z[0]).toBeGreaterThan(z[2]!);
   });
+});
+
+describe('on the hill of a track', () => {
+  it('draws the car at its height and as steep as the ground', () => {
+    setUp();
+    driveOn(SPANK);
+    pit.show(spank);
+    for (const [phase, t] of [['arriving', 0.5], ['leaving', 3]] as [RoundPhase, number][]) {
+      const place = carPlace({ phase, t, stop: 30, seed: 0 }, stopPlan(30, 0), newPlace());
+      show(phase, t);
+      expect(Math.abs(place.climb)).toBeGreaterThan(0.01);
+      expect(car.group.position.y).toBeCloseTo(place.y + place.lift, 6);
+      expect(car.group.rotation.x).toBeCloseTo(place.pitch + place.climb, 6);
+    }
+    driveOn(LONS);
+  }, 60_000);
 });

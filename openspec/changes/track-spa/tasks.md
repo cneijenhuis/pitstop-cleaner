@@ -6,7 +6,7 @@
 - [x] 1.4 Spa: plan from the pictures, building, stripe, wall, woods, stand, Raidillon, way out. Verify: contact sheet beside the photographs, both formats, all hours.
 - [x] 1.5 Menu with choice of track in two or three designs for the user. Verify: contact sheet, 390x844, 375x667, 844x390.
 - [x] 1.6 Best results for each track, old ones kept, race with its track. Verify: Vitest with stored data of older versions.
-- [ ] 1.7 Replay angles, sounds and offline on both tracks. Verify: browser run.
-- [ ] 1.8 Contrast of dirt, budget, holes, start-up. Verify: measured per track and hour.
-- [ ] 1.9 Review in rounds, README. Verify: score.
+- [x] 1.7 Replay angles, sounds and offline on both tracks. Verify: browser run.
+- [x] 1.8 Contrast of dirt, budget, holes, start-up. Verify: measured per track and hour.
+- [x] 1.9 Review in rounds, README. Verify: score.
 - [x] 1.10 Seen by the user on the phone.
