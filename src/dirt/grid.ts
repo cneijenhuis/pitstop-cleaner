@@ -11,7 +11,7 @@ const CELL_LIMIT = 6;
 const [LEAST_W, LEAST_H] = [176, 106];
 /** Room for the largest grid, for what is set aside once. */
 export const MAX_W = 256;
-export const MAX_H = 112;
+export const MAX_H = 128;
 /** The cells across and up the glass there is, and in all. */
 export let GRID_W = LEAST_W;
 export let GRID_H = LEAST_H;
