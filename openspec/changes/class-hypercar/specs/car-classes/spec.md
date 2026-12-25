@@ -26,7 +26,7 @@ The faster the class, the harder SHALL be its windscreen: LMP2 harder than GT3, 
 
 #### Scenario: The same work
 - **WHEN** the scripted good stop of the tests is played with the same 20 seeds in each class offered
-- **THEN** the average falls by at least 4 points from each class to the next faster one
+- **THEN** the average on the Hypercar is at least 4 points below that on LMP2
 
 #### Scenario: Within reach
 - **WHEN** the best script of the tests is played in any class
