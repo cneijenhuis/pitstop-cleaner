@@ -74,7 +74,9 @@ function desks(paint: Paint): void {
     paint.sign('screens', [[x + 0.36, 1, z + 0.85], [x + 0.36, 1, z - 0.85], [x + 0.36, 1.5, z - 0.85], [x + 0.36, 1.5, z + 0.85]], 0.8, 0xffffff, [0, 0.66, 0, 1]);
     paint.solid(box(0.05, 0.56, 1.8, x + 0.3, 1.25, z), 0x16191d);
     paint.solid(bar([x, 0, z], [x, 2.6, z], 0.03, 4), STEEL);
+    paint.night = 0.35;
     paint.solid(prism([[x - 0.7, 2.35], [x + 0.9, 2.35], [x + 0.1, 2.85]], 'z', z - 1.3, z + 1.3), 0xe7e5df);
+    paint.night = 0;
     if (z > 15) person(paint, x + 0.85, z + (k % 2 ? 0.5 : -0.6), -Math.PI / 2 + 0.3, PEOPLE, k % 2 ? 'arms' : 'stand');
   }
 }
@@ -185,7 +187,7 @@ function uphill(paint: Paint, lamps: Paint): void {
   paint.bend = lamps.bend = UPHILL;
   paint.lamps = false;
   // Masts light it at night.
-  paint.night = 0.3;
+  paint.night = 0.42;
   for (const [z, side] of [[-84, 1], [-118, -1], [-152, -1], [-186, -1], [-222, -1]] as const) {
     const x = side > 0 ? 6.5 : at(left, z) - 13 * smooth(92, 130, -z) * (1 - 0.6 * smooth(200, 260, -z)) - 7;
     paint.solid(bar([x, 0, z], [x, 13, z], 0.15, 4), 0x9ea2a2);
@@ -262,15 +264,19 @@ function above(paint: Paint): void {
 }
 
 export function buildTrackSide(paint: Paint, lamps: Paint): void {
+  // At night the light of lane and stands also reaches the wall and the track.
+  paint.night = 0.12;
   wall(paint);
+  paint.night = 0;
   desks(paint);
-  paint.night = 0.1;
+  paint.night = 0.16;
   track(paint);
   meadow(paint);
   paint.night = 0;
   paint.lamps = false;
-  paint.night = 0.12;
+  paint.night = 0.2;
   stand(paint, lamps);
+  paint.night = 0.16;
   beside(paint, lamps);
   paint.night = 0;
   paint.lamps = true;

@@ -115,11 +115,13 @@ const plate = (r: number, y: number, thick: number): BufferGeometry =>
 
 function tower(paint: Paint, lamps: Paint): void {
   const { x, z, r } = TOWER;
-  paint.solid(box(2 * r - 1.4, 12, 2 * r - 1.4, x + 1, 6, z), PALE);
-  // Three storeys of glass with galleries around them.
-  for (const [k, y] of [0.4, 4, 7.6].entries()) {
-    around(paint, k ? 'towerGlass' : 'blocks', r - 0.5, r - 0.5, y, y + 3, k ? 0.75 : undefined);
-    paint.solid(plate(r + 0.35, y + 3.25, 0.4), k === 1 ? BROWN : PALE);
+  // The foot of its uppermost storey, on which board and control room follow.
+  const top = 18.4;
+  paint.solid(box(2 * r - 1.4, top + 4.4, 2 * r - 1.4, x + 1, top / 2 + 2.2, z), PALE);
+  // Six storeys of glass with galleries around them.
+  for (const [k, y] of [0.4, 4, 7.6, 11.2, 14.8, top].entries()) {
+    around(paint, k ? 'towerGlass' : 'blocks', r - 0.5, r - 0.5, y, y + 3, k ? 1 : undefined);
+    paint.solid(plate(r + 0.35, y + 3.25, 0.4), k % 2 ? BROWN : PALE);
     around(paint, 'plain', r + 0.32, r + 0.32, y + 4.3, y + 4.4, undefined, STEEL);
   }
   // The board of the leading brand towards the lane, and the control room, which leans out over it all.
@@ -127,21 +129,21 @@ function tower(paint: Paint, lamps: Paint): void {
     // As one looks at it: from the south, +x is on the right.
     const [l, right] = s > 0 ? [x - r + 0.6, x + 2.2] : [x + 2.2, x - r + 0.6];
     const at = z + s * (r - 0.1);
-    paint.sign('towerSign', [[l, 8.1, at], [right, 8.1, at], [right, 10.3, at], [l, 10.3, at]], 0.75);
+    paint.sign('towerSign', [[l, top + 0.5, at], [right, top + 0.5, at], [right, top + 2.7, at], [l, top + 2.7, at]], 1.3);
   }
-  paint.sign('towerSign', towardsLane(z - 2.6, z + 2.6, [x - r - 0.05, 8.1], [x - r - 0.05, 9.4]), 0.75);
-  around(paint, 'plain', r - 0.3, r + 0.9, 11.2, 12.4, undefined, BROWN);
-  around(paint, 'control', r + 0.9, r + 1.5, 12.4, 14.7, 0.8, 0xffffff, 0.25);
-  around(paint, 'plain', r + 1.55, r + 0.2, 14.7, 16.1, undefined, BROWN);
-  paint.solid(plate(r + 0.3, 16.1, 0.2), 0x4a4640);
+  paint.sign('towerSign', towardsLane(z - 2.6, z + 2.6, [x - r - 0.05, top + 0.5], [x - r - 0.05, top + 1.8]), 1.3);
+  around(paint, 'plain', r - 0.3, r + 0.9, top + 3.6, top + 4.8, undefined, BROWN);
+  around(paint, 'control', r + 0.9, r + 1.5, top + 4.8, top + 7.1, 1.3, 0xffffff, 0.25);
+  around(paint, 'plain', r + 1.55, r + 0.2, top + 7.1, top + 8.5, undefined, BROWN);
+  paint.solid(plate(r + 0.3, top + 8.5, 0.2), 0x4a4640);
   // On its roof: a clock's board and aerials.
-  paint.sign('bridge', [[x + 3, 16.7, z - 3.2], [x - 3, 16.7, z - 3.2], [x - 3, 18, z - 3.2], [x + 3, 18, z - 3.2]], 0.7, 0xffffff, [0, 0.25, 0, 1]);
-  paint.sign('bridge', towardsLane(z - 3, z + 3, [x - 3.2, 16.7], [x - 3.2, 18]), 0.7, 0xffffff, [0.25, 0.5, 0, 1]);
-  for (const [dx, dz, h] of [[2, 1, 5.5], [-1, 2, 4], [3, -2, 3.4], [0, 0, 6.4]] as const) paint.solid(bar([x + dx, 16, z + dz], [x + dx, 16 + h, z + dz], 0.06, 3), 0xd4d4d0);
+  paint.sign('bridge', [[x + 3, top + 9.1, z - 3.2], [x - 3, top + 9.1, z - 3.2], [x - 3, top + 10.4, z - 3.2], [x + 3, top + 10.4, z - 3.2]], 1.2, 0xffffff, [0, 0.25, 0, 1]);
+  paint.sign('bridge', towardsLane(z - 3, z + 3, [x - 3.2, top + 9.1], [x - 3.2, top + 10.4]), 1.2, 0xffffff, [0.25, 0.5, 0, 1]);
+  for (const [dx, dz, h] of [[2, 1, 5.5], [-1, 2, 4], [3, -2, 3.4], [0, 0, 6.4]] as const) paint.solid(bar([x + dx, top + 8.4, z + dz], [x + dx, top + 8.4 + h, z + dz], 0.06, 3), 0xd4d4d0);
   // The stairs beside it, in a cage of white steel.
-  for (const dx of [0, 2.4]) for (const dz of [0, 2.4]) paint.solid(bar([x + 4.4 + dx, 0, z - 6.4 + dz], [x + 4.4 + dx, 15.4, z - 6.4 + dz], 0.09, 4), 0xc9ccca);
-  for (let k = 0; k < 7; k++) paint.solid(box(2.5, 0.12, 2.5, x + 5.6, 2.2 + 2.1 * k, z - 5.2), 0x9da2a2);
-  for (const s of [-1, 1]) lamps.solid(box(0.4, 0.14, 1.4, x - r - 0.5, 11.05, z + 1.8 * s), 0xffefd0, 0.9);
+  for (const dx of [0, 2.4]) for (const dz of [0, 2.4]) paint.solid(bar([x + 4.4 + dx, 0, z - 6.4 + dz], [x + 4.4 + dx, top + 7.8, z - 6.4 + dz], 0.09, 4), 0xc9ccca);
+  for (let k = 0; k < 12; k++) paint.solid(box(2.5, 0.12, 2.5, x + 5.6, 2.2 + 2.1 * k, z - 5.2), 0x9da2a2);
+  for (const s of [-1, 1]) lamps.solid(box(0.4, 0.14, 1.4, x - r - 0.5, top + 3.45, z + 1.8 * s), 0xffefd0, 0.9);
 }
 
 function bridge(paint: Paint): void {
@@ -150,7 +152,7 @@ function bridge(paint: Paint): void {
   for (const s of [1, -1] as const) {
     const at = BRIDGE + s * 1.4;
     const [l, r] = s > 0 ? [x1, x0] : [x0, x1];
-    paint.sign('bridge', [[l, y0, at], [r, y0, at], [r, y1, at], [l, y1, at]], 0.55);
+    paint.sign('bridge', [[l, y0, at], [r, y0, at], [r, y1, at], [l, y1, at]], 1.1);
   }
   paint.solid(box(x0 - x1, 0.12, 2.8, (x0 + x1) / 2, y0, BRIDGE), STEEL, 0.1);
   paint.solid(box(x0 - x1, 0.12, 3.1, (x0 + x1) / 2, y1, BRIDGE), 0x3a3d42);

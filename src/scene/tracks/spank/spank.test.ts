@@ -20,7 +20,7 @@ import { EDGE } from '../../pit/layout.ts';
 import { glassCenter, glassOutline } from '../../windscreen.ts';
 import { closed, facesOf, pointsIn } from '../faces.ts';
 import { spank } from './index.ts';
-import { TRACK } from './layout.ts';
+import { TOWER, TRACK } from './layout.ts';
 
 // Drawn on canvases, which do not exist here.
 vi.mock('../../pit/signs.ts', async (original) => ({ ...(await original<typeof import('../../pit/signs.ts')>()), createSignTexture: () => new Texture() }));
@@ -54,6 +54,17 @@ describe('Spank-Old-Champs', () => {
     // The hills behind stand higher than the eye, all around.
     const high = (a: number) => around.some((v) => Math.abs(Math.atan2(v.z, v.x) - a) < 0.06 && Math.hypot(v.x, v.z) > 120 && v.y - 1.7 > 0.05 * Math.hypot(v.x, v.z));
     for (let a = -3; a < 3; a += 0.25) expect(high(a), a.toFixed(2)).toBe(true);
+  });
+
+  it('shows the control room of its tower above the gear when the player holds the phone upright', () => {
+    const [w, h] = SIZES[0];
+    const pose = { ...standingPose(w / h), fovY: fovFor(w / h), aspect: w / h };
+    const room = project(pose, { x: TOWER.x - 6, y: 24 + rise.height(TOWER.z), z: TOWER.z })!;
+    expect(room.x).toBeGreaterThan(-1);
+    // Higher than the booms over the boxes, and not at the very edge.
+    expect(room.y).toBeGreaterThan(0.4);
+    expect(room.y).toBeLessThan(0.8);
+    expect(around.some((v) => Math.hypot(v.x - TOWER.x, v.z - TOWER.z) < 8 && v.y > 24 + rise.height(TOWER.z))).toBe(true);
   });
 
   it('keeps everything that stands there clear of the car on its way in and out', () => {
