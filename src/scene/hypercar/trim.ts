@@ -17,7 +17,9 @@ import type { Opening, Skin, V3 } from './form.ts';
 const YELLOW = 0xe0a410;
 const LENS = 0x0b0f12;
 /** Lit edges of bare carbon: a shade above the rest, so that its shape shows. */
-const WEAVE = 0x1c2124;
+const WEAVE = 0x1a2126;
+/** What is seen of the floor and the duct from above: a little lighter, or it is a black hole. */
+const TRAY = 0x2b353b;
 
 const mirrored = (rows: V3[][], hex: number, flip = false) => {
   const g = halves(rows, flip);
@@ -73,13 +75,22 @@ const lensY = (s: number, t: number) => {
 };
 
 /** The light bar under the edge of the nose, sloping down towards the middle. */
-const BAR_X = [0.42, 0.47, 0.54, 0.62, 0.7, 0.77, 0.83, 0.88];
-const bar = (dy: number, out: number) => BAR_X.map((x): V3 => {
+const BAR_X = [0.4, 0.47, 0.54, 0.62, 0.7, 0.77, 0.83, 0.865, 0.885];
+/** It is slim towards the middle and ends in a point outside. */
+const barDepth = track([[0.4, 0.42], [0.62, 0.6], [0.83, 0.86], [0.865, 0.75], [0.885, 0.08]]);
+const bar = (down: number, out: number) => BAR_X.map((x): V3 => {
+  const dy = down * barDepth(x);
   const [px, y, z] = noseAt(x);
   // Along the outline's normal in plan, as near as needed.
   const lean = 0.35 + 0.6 * x * x;
   return [px + out * lean, y + dy, z - out];
 });
+
+/** The lens goes on over the edge outside the light bar, to three round lamps on the shoulder. */
+const shoulder = (u: number, w: number, lift: number): V3 => { const [x, y, z] = frontSkin.at(u, w); return [x + 0.6 * lift, y + 0.6 * lift, z - 0.5 * lift]; };
+const SHOULDER_U = [0.95, 0.965, 0.98, 0.992, 1];
+const SHOULDER_W = track([[0.95, -2.405], [0.98, -2.35], [1, -2.325]]);
+const TRIO = [[0.968, -2.452], [0.989, -2.44], [0.985, -2.395]] as const;
 
 // ---------------------------------------------------------------------------------------------------
 // Openings
@@ -201,6 +212,14 @@ export function trimmings(): BufferGeometry[] {
         add(trim(limb([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], 0.0125, 8), 0x2b3338));
       }
     }
+    if (s > 0) {
+      const at = (t: number) => SHOULDER_U.map((u): V3 => shoulder(u, FRONT_START + (SHOULDER_W(u) - FRONT_START) * t, 0.004));
+      add(mirrored([at(0), at(0.35), at(0.7), at(1)], LENS));
+    }
+    for (const [u, w] of TRIO) {
+      const [p, q] = [shoulder(u, w, 0.003), shoulder(u, w, 0.008)];
+      add(trim(limb([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], 0.017, 12), 0x7b868b));
+    }
     // A vent slot between the lens and the mouth.
     const slot = (d: number) => [cheek(d, 0.225, 0.003), cheek(d, 0.3, 0.003)].map(([x, y, z]): V3 => [s * x, y, z]);
     add(trim(s > 0 ? ribbon(slot(0.026), slot(0.012)) : ribbon(slot(0.012), slot(0.026)), WELL));
@@ -225,7 +244,7 @@ export function trimmings(): BufferGeometry[] {
 
   // Floor from axle to axle, wells of the wheels, and what closes the car below its skins.
   add(
-    trim(plate([[-0.93, -1.15], [0.93, -1.15], [0.955, -0.6], [0.955, 0.95], [0.9, 1.18], [-0.9, 1.18], [-0.955, 0.95], [-0.955, -0.6]], 0.045, 0.072), CARBON),
+    trim(plate([[-0.93, -1.15], [0.93, -1.15], [0.955, -0.6], [0.955, 0.95], [0.9, 1.18], [-0.9, 1.18], [-0.955, 0.95], [-0.955, -0.6]], 0.045, 0.072), TRAY),
     trim(plate([[-0.72, -2.02], [0.72, -2.02], [0.72, -1.1], [-0.72, -1.1]], 0.045, 0.07), WELL),
     trim(plate([[-0.68, 1.1], [0.68, 1.1], [0.68, 2.1], [-0.68, 2.1]], 0.045, 0.07), WELL),
   );
@@ -246,6 +265,15 @@ export function trimmings(): BufferGeometry[] {
       trim(prism([[-0.92, 0.05], [-0.92, 0.1], [0.98, 0.085], [1.1, 0.05]], 'x', at(0.95), at(0.962)), CARBON),
     );
   }
+
+  // The duct behind the arches: a carbon tray from under the arch up to the edge of the deck, with vanes in it.
+  const tray = (z: number, y: number, xs: number[]) => xs.map((x): V3 => [x, y, z]);
+  const [near, far] = [[0.44, 0.5, 0.56, 0.62, 0.675], [0.675, 0.75, 0.83, 0.905]];
+  add(
+    mirrored([tray(-1.34, 0.385, near), tray(-1.26, 0.4, near), tray(-1.2, 0.42, near), tray(-1.168, 0.4395, near)], TRAY),
+    mirrored([tray(-1.196, 0.39, far), tray(-1.185, 0.42, far), tray(-1.168, 0.436, far)], TRAY),
+    ...[0.5, 0.545, 0.59, 0.635].flatMap((x) => pair((s) => prism([[-1.33, 0.385], [-1.31, 0.425], [-1.19, 0.442], [-1.17, 0.436]], 'x', s * (x - 0.002), s * (x + 0.002)), WIPER)),
+  );
 
   // The hood's fin line, and the tow loop.
   const ridge = (dx: number, up: number) => samples(-2.42, -1.46, 0.1).map((z): V3 => [dx, frontSkin.top(0, z) + up * Math.min(1, (z + 2.42) / 0.2, 1), z]);
@@ -345,7 +373,7 @@ export function trimmings(): BufferGeometry[] {
     add(trim(limb(p(-0.03), p(0.008), 0.07, 20), 0x7f898e), trim(limb(p(0), p(0.0095), 0.054, 20), 0x07090a));
   }
   add(filler(1));
-  add(trim(glassSeal(), WIPER), ...wiper());
+  add(trim(glassSeal(), WIPER), ...wiper(0.1));
   return parts;
 }
 
@@ -361,6 +389,10 @@ export function lamps(): { geometry: BufferGeometry; hex: number }[] {
         out.push({ geometry: limb([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], 0.0095, 8), hex: 0xfff3dc });
       }
     }
+  }
+  for (const s of [1, -1]) for (const [u, w] of TRIO) {
+    const [p, q] = [shoulder(u, w, 0.007), shoulder(u, w, 0.0095)];
+    out.push({ geometry: limb([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], 0.012, 10), hex: 0x8f8a80 });
   }
   const line = (dy: number) => [0, 0.25, 0.5, 0.65, 0.8, 0.87, 0.93, 0.97].map((u): V3 => { const [x, y] = rearSkin.at(u, TAIL_END); return [x, y + dy, TAIL_END + 0.002]; });
   out.push({ geometry: halves([line(-0.004), line(-0.012)]), hex: 0xffb030 });

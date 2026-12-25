@@ -775,7 +775,8 @@ export function filler(flank: 1 | -1): BufferGeometry {
  * The parked wiper: a flat arm from the pivot on the centreline and a slim blade, both rising from the
  * lower edge of the glass in one smooth curve and tapering to their ends.
  */
-export function wiper(): BufferGeometry[] {
+/** `rise`: how far up the glass its tip lies, as a share of the length of the glass. */
+export function wiper(rise = 0.18): BufferGeometry[] {
   const at = (s: number, t: number, lift: number) => {
     const p = glassPoint(s, t, GLASS_LIFT + lift);
     return [p.x, p.y, p.z] as [number, number, number];
@@ -791,7 +792,7 @@ export function wiper(): BufferGeometry[] {
     return [ribbon(row(1), row(0)), ribbon(row(0), row(-1))].map((g) => trim(g, WIPER));
   };
   /** From the middle of the lower edge to a tip that ends 5 to 6 cm clear of it. */
-  const blade = (k: number): P2 => [0.485 - 0.35 * k, 0.018 + 0.18 * k ** 1.4];
+  const blade = (k: number): P2 => [0.485 - 0.35 * k, 0.018 + rise * k ** 1.4];
   /** Where the arm holds the blade. */
   const [holdS, holdT] = blade(0.5);
   const ease = (k: number) => Math.min(1, k / 0.08, (1 - k) / 0.08);

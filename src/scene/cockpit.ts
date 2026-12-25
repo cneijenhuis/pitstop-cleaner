@@ -1,6 +1,6 @@
 import { Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 import type { BufferGeometry, Texture } from 'three';
-import { onShape } from '../cars/current.ts';
+import { carShape, onShape } from '../cars/current.ts';
 import { fitOf } from '../cars/fit.ts';
 import type { Fit } from '../cars/fit.ts';
 import { canopyHeight, canopyProfile, inGlass } from './canopy.ts';
@@ -177,8 +177,9 @@ function cage(): BufferGeometry[] {
   const roof = (x: number): V3 => [x, canopyHeight(x, -0.61 + eyeZ) - 0.032, -0.61 + eyeZ];
   const pillar = (e: number): V3[] => {
     const up = [0.02, 0.35, 0.7, 0.92].map((t) => edge(e, t));
-    // Its foot stands outside the driver's arm.
-    return [add(up[0] as V3, [e < 0.5 ? 0.045 : -0.045, -0.2, -0.03]), ...up];
+    // Its foot stands outside the driver's arm; under a squarer glass it is there already, close to the flank.
+    const outside = (carShape().glass.square ?? 2) > 2 ? -0.012 : 0.045;
+    return [add(up[0] as V3, [e < 0.5 ? outside : -outside, -0.2, -0.03]), ...up];
   };
   return [
     bar([...pillar(0.045), ...[0.27, 0.14, 0, -0.14, -0.27].map(roof), ...pillar(0.955).reverse()]),
@@ -186,7 +187,8 @@ function cage(): BufferGeometry[] {
     bar([right, [-0.02, 0.24 + eyeY, -0.25 + eyeZ]]),
     bar([[0.03, 0.9 + high, -0.27 + eyeZ], [0.34 + wide, 0.24 + eyeY, -0.25 + eyeZ]]),
     bar([left, [left[0], 0.3 + eyeY, -0.62 + eyeZ]]),
-    bar([right, [right[0], 0.34 + eyeY, -0.95 + glassZ]]),
+    // The narrower cabin of a squarer glass leaves its front end less room beside the driver's legs.
+    bar([right, [right[0] - ((carShape().glass.square ?? 2) > 2 ? 0.15 : 0), 0.34 + eyeY, -0.95 + glassZ]]),
   ];
 }
 

@@ -36,8 +36,14 @@ const SLIDE = JOINT.ballZ * (1 - Math.cos(TOE)) + (JOINT.ankle - JOINT.ballY) * 
 export const KNEE = { x: 0.125, z: 0 };
 /** How much further back the foot of the glass is than the LMP2's: what is done on the hood moves with it. */
 let back = 0;
+/** How far the nozzle is before the glass: a little more where a squarer glass has steep sides. */
+let before = 0;
+/** How far the cloth lies above the hood beside the glass: more where the bodywork rises beside a squarer glass. */
+let rest = 0;
 onShape((shape) => {
   back = fitOf(shape).glassZ;
+  rest = (shape.glass.square ?? 2) > 2 ? 0.014 : 0.005;
+  before = (shape.glass.square ?? 2) > 2 ? 0.29 : 0.27;
   KNEE.z = -1.4 + back;
 });
 
@@ -226,7 +232,7 @@ const GRIP = [0.004, 0.196, -0.04] as const;
 export function aimBottle(at: GlassPoint, o: BottleGoal): void {
   surfaceAt(at.x, at.y, 0, place);
   const [x, y, z] = [place.nx + 0.8 - 2 * place.px, place.ny + 0.928, place.nz - 0.253];
-  const l = Math.hypot(x, y, z) / 0.27;
+  const l = Math.hypot(x, y, z) / before;
   o.tx = place.px + x / l;
   o.ty = place.py + y / l;
   o.tz = place.pz + z / l;
@@ -297,7 +303,7 @@ export function clothFrames(at: GlassPoint, lift: number, hang: number, h: HandG
     const { ux, uy, uz, nx, ny, nz } = spot;
     const [rx, ry, rz] = [uy * nz - uz * ny, uz * nx - ux * nz, ux * ny - uy * nx];
     // Over the edge of the glass it lies on the hood, which rises from there.
-    axes[0] = spot.px; axes[1] = Math.max(spot.py, hoodTop(spot.px, spot.pz) + 0.005 + lift); axes[2] = spot.pz;
+    axes[0] = spot.px; axes[1] = Math.max(spot.py, hoodTop(spot.px, spot.pz) + rest + lift); axes[2] = spot.pz;
     axes[3] = rx * c + ux * s; axes[4] = ry * c + uy * s; axes[5] = rz * c + uz * s;
     axes[6] = nx; axes[7] = ny; axes[8] = nz;
     axes[9] = -ux * c + rx * s; axes[10] = -uy * c + ry * s; axes[11] = -uz * c + rz * s;

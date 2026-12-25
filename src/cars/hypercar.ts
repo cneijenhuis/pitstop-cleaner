@@ -17,12 +17,13 @@ export const HYPERCAR: CarShape = {
     base: { x: 0, y: 0.648, z: -1.32 },
     rake: 33 * DEG,
     length: 0.568,
-    radius: 0.47,
+    radius: 0.435,
     flat: 0.88,
+    square: 2.8,
     apex: 2.9,
-    phiBottom: 64 * DEG,
-    phiTop: 52 * DEG,
-    topSweep: 0.06,
+    phiBottom: 56 * DEG,
+    phiTop: 46.5 * DEG,
+    topSweep: 0.045,
   },
   /* Only the middle of the nose: the arches rise from it on both sides (see `scene/hypercar/form.ts`), and beside the
      glass it narrows and rolls down to the deck. */
@@ -39,12 +40,12 @@ export const HYPERCAR: CarShape = {
   },
   roof: {
     top: [[-0.86, 0.953], [-0.7, 0.99], [-0.52, 1.014], [-0.28, 1.022], [0, 1.013], [0.3, 0.972], [0.6, 0.898], [0.95, 0.792], [1.3, 0.675], [1.7, 0.555], [2, 0.47]],
-    width: [[-0.85, 0.392], [-0.45, 0.41], [0.0, 0.415], [0.4, 0.405], [0.8, 0.355], [1.2, 0.275], [1.6, 0.185], [2.0, 0.1]],
-    power: [[-0.8, 2.2], [0.1, 2.2], [0.8, 2.1], [2.0, 2]],
+    width: [[-0.85, 0.386], [-0.45, 0.41], [0.0, 0.415], [0.4, 0.405], [0.8, 0.355], [1.2, 0.275], [1.6, 0.185], [2.0, 0.1]],
+    power: [[-0.8, 2.8], [0.1, 2.7], [0.8, 2.3], [2.0, 2]],
     deck: 0.5,
   },
   dirt: HYPERCAR_DIRT,
-  eye: { x: -0.17, y: 0.738, z: -0.79 },
+  eye: { x: -0.152, y: 0.738, z: -0.79 },
   driver: {
     head: { y: -0.115, z: 0.125 },
     neck: { y: -0.135, z: 0.15 },
@@ -59,10 +60,10 @@ export const HYPERCAR: CarShape = {
   halfWidth: 1.0,
   halfLength: 2.55,
   height: 1.18,
-  pat: { x: 0.33, y: 0.855, z: -0.7 },
+  pat: { x: 0.318, y: 0.9, z: -0.7 },
   /* Under the sills, ahead of and behind the doors. */
   jacks: [[-0.87, -0.78], [0.87, -0.78], [-0.87, 1.0], [0.87, 1.0]],
   lamps: { front: { x: 0.82, y: 0.36, z: -2.29 }, rear: { x: 0.8, y: 0.628, z: 2.54 } },
   engine: HYPERCAR_ENGINE,
-  port: { at: { x: 0.335, y: 0.79, z: 0.25 }, normal: { x: 0.85, y: 0.52, z: 0.09 } },
+  port: { at: { x: 0.36, y: 0.79, z: 0.25 }, normal: { x: 0.89, y: 0.45, z: 0.09 } },
 };
