@@ -8,6 +8,7 @@ import { trackOf } from './index.ts';
 // Drawn on canvases, which do not exist here.
 vi.mock('../pit/signs.ts', async (original) => ({ ...(await original<typeof import('../pit/signs.ts')>()), createSignTexture: () => new Texture() }));
 vi.mock('./lons/ground.ts', async (original) => ({ ...(await original<typeof import('./lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('./spank/ground.ts', async (original) => ({ ...(await original<typeof import('./spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 describe('changing the track', () => {
   it('keeps nothing of the former one, however often, and compiles nothing', () => {
@@ -40,5 +41,24 @@ describe('changing the track', () => {
     expect(materials.size).toBe(looks);
     // Other pictures, but no other shaders.
     expect([...materials].map((m) => m.version)).toEqual(versions);
+  }, 60_000);
+
+  it('leaves the old one standing, complete, if the new one fails', () => {
+    const pit = buildPit(trackOf('lons'));
+    const meshes: Mesh[] = [];
+    pit.group.traverse((o) => o instanceof Mesh && meshes.push(o));
+    const parts = () => meshes.map((m) => m.geometry.uuid);
+    const before = parts();
+    let gone = 0;
+    for (const m of meshes) (m.geometry as BufferGeometry).addEventListener('dispose', () => gone++);
+    const broken = () => {
+      throw new Error('no');
+    };
+    for (const part of ['build', 'layGround', 'lanePicture', 'signs', 'glow'] as const) {
+      expect(() => pit.show({ ...trackOf('spank'), [part]: broken }), part).toThrow('no');
+      expect([parts(), gone]).toEqual([before, 0]);
+    }
+    pit.show(trackOf('spank'));
+    expect(parts()).not.toEqual(before);
   }, 60_000);
 });

@@ -8,7 +8,10 @@ import { createCleaner } from '../scene/cleaner.ts';
 import { cleanerMoves } from '../scene/cleaner-moves.ts';
 import { cleanerTrack } from '../scene/cleaner-track.ts';
 import { buildPit } from '../scene/pit.ts';
-import { lons } from '../scene/tracks/lons/index.ts';
+import { trackOf } from '../scene/tracks/index.ts';
+import type { Track } from '../scene/tracks/track.ts';
+import { BUILT } from '../track/list.ts';
+import { driveOn } from '../round/way.ts';
 import { createPlay } from '../scene/play.ts';
 import { CAMERAS, createAngles, newView } from './angles.ts';
 import type { Camera } from './angles.ts';
@@ -29,6 +32,7 @@ vi.mock('../scene/textures.ts', async (original) => ({
 vi.mock('../scene/pit/signs.ts', async (original) => ({ ...(await original<typeof import('../scene/pit/signs.ts')>()), createSignTexture: () => new Texture() }));
 vi.mock('../scene/crew-kit.ts', async (original) => ({ ...(await original<typeof import('../scene/crew-kit.ts')>()), createCrewSheet: () => ({}) }));
 vi.mock('../scene/tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
+vi.mock('../scene/tracks/spank/ground.ts', async (original) => ({ ...(await original<typeof import('../scene/tracks/spank/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -206,7 +210,7 @@ interface Sample {
 }
 
 /** Every camera at every moment it may be chosen for, against the box as it then is. */
-function survey(name: string, every: number): Sample[] {
+function survey(name: string, every: number, track: Track): Sample[] {
   const live = playStop({ ...STOPS[name]!, hands: 'busy' });
   const summary = summarize(live.recording);
   const moves = cleanerMoves(cleanerTrack(live.recording));
@@ -214,7 +218,8 @@ function survey(name: string, every: number): Sample[] {
   const cleaner = createCleaner(new MeshStandardMaterial());
   cleaner.prepare(live.recording);
   const car = buildCar();
-  const pit = buildPit(lons);
+  driveOn(track.lane);
+  const pit = buildPit(track);
   pit.backs.visible = true;
   const play = createPlay(car, pit);
   const player = createPlayer(live.recording);
@@ -321,8 +326,9 @@ describe('the cameras of the replay', () => {
     expect([...astray]).toEqual([]);
   });
 
-  it('see their subject for most of the time, in both formats, with nothing at the lens', () => {
-    const all = ['usual', 'stumbleEarly', 'overrun', 'onAndOff'].flatMap((name) => survey(name, name === 'usual' ? 0.8 : 1.6));
+  it.each(BUILT)('see their subject for most of the time, in both formats, with nothing at the lens: %s', (id) => {
+    const all = ['usual', 'stumbleEarly', 'overrun', 'onAndOff'].flatMap((name) => survey(name, name === 'usual' ? 0.8 : 1.6, trackOf(id)));
+    driveOn(trackOf('lons').lane);
     const report = CAMERAS.map((c) => {
       const mine = all.filter((s) => s.id === c.id);
       const share = (aspect: number) => {

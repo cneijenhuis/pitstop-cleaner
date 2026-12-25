@@ -143,11 +143,16 @@ for the departure. All of it steps back a little while a tool is used.
   livery), `geo.ts` (loft and merge helpers).
 - `src/sides.ts`: which side the garages are on (`GARAGE`, on the car's right) and which the lane, the pit wall and the main
   straight (`TRACK`). The fuel port, the fuel man, the player's place, lights and the direction of sounds follow it.
-- `src/scene/pit.ts` and `src/scene/pit/`: the pit lane, modelled on photographs of a famous one, with invented names only.
-  `layout.ts` (lines and edges), `ground.ts` and `ground-picture.ts` (concrete, painted band and lane: one picture per 15 m, and
-  the light of the lamps as a light map), `garages.ts` (garages, gallery, grandstand roof), `workplace.ts` (trusses, booms,
-  boards, neighbouring crews), `track.ts` (wall, stands, straight), `ends.ts` (both ends, after photographs and satellite
-  pictures: exit turn with gravel, terraces, leaning sign and arches; pit entry and corner; around it all a wood before low hills), `signs.ts` (one picture with all signs, windows and
+- `src/scene/tracks/`: the tracks, modelled on photographs of famous ones, with invented names only. `track.ts` says what a
+  track is: the shape of its lane, the picture on the ground, what stands around, its signs, the glow at night and what
+  shades the lane. `index.ts` finds one by its id. `lons/`: garages with gallery and grandstand roof, track side, both ends.
+  `spank/`: low building with a tower, wide red stripe, bridge, stands, the climb with its painted edges (`track-side.ts`), valley
+  and woods (`hills.ts`). `setTrack(id)` on the scene changes it: the new one is built completely, then the old one is
+  given back; meshes and materials stay, so no shader is compiled. If building fails, the old one stays and the error is thrown.
+- `src/track/`: the list of tracks, and the way of each lane: turns at both ends, and heights (`lane.ts`), level at the box.
+- `src/scene/pit.ts` and `src/scene/pit/`: what the tracks share. `layout.ts` (lines and edges), `ground.ts` and
+  `ground-picture.ts` (one picture per 15 m, and the light of the lamps as a light map), `workplace.ts` (trusses, booms,
+  boards, neighbouring crews), `strips.ts` (walls, fences and strips along the lane), `signs.ts` (one picture with all signs, windows and
   spectators) and `paint.ts`, which leaves out faces the player can never see (`EYES`) and keeps material, lamplight and direction of every corner for `daylight.ts`: apart from the ground, nothing around the
   box uses lights or shadows. Budget for a whole frame: 36 draw calls, 200,000 triangles; a test holds both, with the coarser body that throws the crew's shadow.
 - `src/scene/play.ts`: draws the moment of the round, any moment directly. `drive.ts` (pure: where the car is on its way, dive and lift), `headlights.ts`, `wheels.ts`

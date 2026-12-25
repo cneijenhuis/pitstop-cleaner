@@ -60,6 +60,21 @@ export const SIGNS = {
   centre: [1376, 1808, 664, 232],
   /** Plain white, for all that has a single colour. */
   plain: [512, 1680, 120, 120],
+  /*
+   * Spank-Old-Champs, in the places of what only Me Lons has: 20 m of the glazed upper floor; 5 m of garage wall with its
+   * door; 5 m of the tower's glass, its control room and its sign; boards; the front and the gable of the old house.
+   */
+  bays: [0, 0, 2048, 300],
+  bridge: [0, 304, 2048, 96],
+  door: [0, 784, 336, 232],
+  blocks: [344, 784, 336, 232],
+  gable: [688, 784, 328, 232],
+  towerGlass: [0, 1024, 336, 256],
+  control: [344, 1024, 672, 130],
+  towerSign: [344, 1162, 504, 118],
+  house: [1024, 784, 504, 376],
+  houseEnd: [1536, 784, 504, 504],
+  roofSheet: [1024, 1168, 504, 376],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Sign = keyof typeof SIGNS;
 
@@ -103,14 +118,20 @@ function clock(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c
   ctx.restore();
 }
 
-export function createSignTexture(): CanvasTexture {
+/** Draws one of the pictures, in pixels from its own corner. */
+export type Into = (sign: Sign, draw: (w: number, h: number) => void) => void;
+/** What a track has of its own: it draws into the places kept for it. */
+export type OwnSigns = (into: Into, ctx: CanvasRenderingContext2D) => void;
+
+/** The sheet of a track: that of Me Lons, or what all have in common and what `own` draws. */
+export function createSignTexture(own?: OwnSigns): CanvasTexture {
   const [c, ctx] = canvas(SIGN_SIZE, SIGN_SIZE);
   const rnd = mulberry32(24);
   ctx.fillStyle = '#4a463e';
   ctx.fillRect(0, 0, SIGN_SIZE, SIGN_SIZE);
 
   /** Draws into one of the pictures, in pixels from its own corner; the edge is drawn on a little beyond it. */
-  const into = (sign: Sign, draw: (w: number, h: number) => void) => {
+  const into: Into = (sign, draw) => {
     const [x, y, w, h] = SIGNS[sign];
     ctx.save();
     ctx.beginPath();
@@ -156,11 +177,11 @@ export function createSignTexture(): CanvasTexture {
       rect('#26231e', 0, h - 5, w, 13);
       rect('#26231e', 0, -8, w, 12);
     });
-  windows('upper', ['#383026', '#2e2a26', '#41382a'], ['#a07c44', '#7c5e34'], 0.3);
-  windows('lower', ['#5a4628', '#6a5030'], ['#d8ac60', '#f0cc80', '#b08444'], 0.62);
+  if (!own) windows('upper', ['#383026', '#2e2a26', '#41382a'], ['#a07c44', '#7c5e34'], 0.3);
+  if (!own) windows('lower', ['#5a4628', '#6a5030'], ['#d8ac60', '#f0cc80', '#b08444'], 0.62);
 
   const GOLD = '#d8b84a';
-  into('banner', (w, h) => {
+  if (!own) into('banner', (w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#26452d');
     g.addColorStop(1, '#3d5c38');
@@ -267,7 +288,7 @@ export function createSignTexture(): CanvasTexture {
       }
     });
   const COATS = ['#1c2230', '#2a2826', '#33507e', '#4d4a46', '#15171a', '#3c4a3a', '#23252a', '#b8b4aa', '#5c5a56'];
-  people('crowd', 15, 0.72, '#a39c8e', '#4a433b', COATS, null);
+  if (!own) people('crowd', 15, 0.72, '#a39c8e', '#4a433b', COATS, null);
   // A row on the far side: a figure is 0.45 m wide, a head 0.22 m.
   const DARK = ['#1c2230', '#23252a', '#2a2826', '#15171a', '#2b3a5c', '#33302c', '#3a4048'];
   const BRIGHT = ['#b8b4aa', '#a06a34', '#6f8fb8'];
@@ -300,7 +321,7 @@ export function createSignTexture(): CanvasTexture {
   rowOf('farEmpty', '#ffffff', 0);
 
   // Sheets on steel beams; lamps at the back light them from below.
-  into('soffit', (w, h) => {
+  if (!own) into('soffit', (w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#8a5218');
     g.addColorStop(0.35, '#8c551b');
@@ -399,12 +420,12 @@ export function createSignTexture(): CanvasTexture {
     ctx.fill();
   });
 
-  into('totem', (w, h) => {
+  if (!own) into('totem', (w, h) => {
     fill('#1f56a8');
     rect('#f0c21a', -8, -8, 30, h + 16);
     write(ctx, 'ADERVA', w * 0.52, h * 0.5, h * 0.62, w * 0.78, '#f4f4ee', '900');
   });
-  into('totemHead', (w, h) => {
+  if (!own) into('totemHead', (w, h) => {
     fill('#1f56a8');
     rect('#0c0e12', w * 0.05, h * 0.12, w * 0.9, h * 0.76);
     rect('#f0c21a', w * 0.05, h * 0.12, w * 0.05, h * 0.76);
@@ -412,7 +433,7 @@ export function createSignTexture(): CanvasTexture {
     write(ctx, '24 H', w * 0.32, h * 0.5, h * 0.42, w * 0.34, '#f2f2ec', '900');
     clock(ctx, w * 0.68, h * 0.5, h * 0.3, '#f0c21a');
   });
-  into('centre', (w, h) => {
+  if (!own) into('centre', (w, h) => {
     fill('#dededa');
     rect('#23282e', w * 0.03, h * 0.3, w * 0.62, h * 0.26);
     rect('#23282e', w * 0.03, h * 0.72, w * 0.5, h * 0.24);
@@ -437,5 +458,6 @@ export function createSignTexture(): CanvasTexture {
     }
   });
 
+  own?.(into, ctx);
   return finish(c, 8);
 }

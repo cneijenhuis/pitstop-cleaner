@@ -344,16 +344,18 @@ export function createScene(
     },
     /**
      * Another track in place of the one there, with its box empty and ready; the hour stays. To be called in the menu or
-     * before a new round: it takes a moment, and ends a round or a replay that runs.
+     * before a new round: it takes a moment, and ends a round or a replay that runs. A track that cannot be built throws, and nothing changes.
      */
     setTrack(id: TrackId): void {
       if (id === track) return;
       const next = trackOf(id);
+      // First, as it may fail: everything else goes on as it was then.
+      pit.show(next);
       stage.stop();
       driveOn(next.lane);
-      pit.show(next);
       track = id;
       prepare(round.settings.seed, current());
+      ui?.cover();
     },
     /** The empty box, as behind the menu. */
     idle(): void {

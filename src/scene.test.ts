@@ -527,4 +527,20 @@ describe('the track', () => {
     expect([game.round.phase, game.replay]).toEqual(['ready', null]);
     game.setTrack('lons');
   });
+
+  it('changes nothing if the other one cannot be built', () => {
+    const { game } = arrived(3);
+    seen.show.mockImplementationOnce(() => {
+      throw new Error('no');
+    });
+    expect(() => game.setTrack('spank')).toThrow('no');
+    expect(game.round.phase).toBe('stopped');
+    seen.show.mockClear();
+    // The one there is still Me Lons, and the other can be tried again.
+    game.setTrack('lons');
+    expect(seen.show).not.toHaveBeenCalled();
+    game.setTrack('spank');
+    expect(game.round.phase).toBe('ready');
+    game.setTrack('lons');
+  });
 });

@@ -1,4 +1,4 @@
-import { Box3, Mesh, Ray, Texture, Vector3 } from 'three';
+import { Mesh, Ray, Texture, Vector3 } from 'three';
 import type { Group } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fovFor, hoodPoseFor } from '../../../camera/controller.ts';
@@ -16,6 +16,7 @@ import { glassCenter, glassOutline } from '../../windscreen.ts';
 import { EDGE } from '../../pit/layout.ts';
 import { EXIT_TO, LANE_FROM, LANE_TO } from './layout.ts';
 import { lons } from './index.ts';
+import { closed, facesOf, pointsIn } from '../faces.ts';
 import { around as aroundBend } from '../../../round/bends.ts';
 import { CORNER, EXIT } from '../../../track/lons.ts';
 import { wayAt, wayPoint } from '../../../round/way.ts';
@@ -35,29 +36,10 @@ let around: Vector3[];
 let faces: Vector3[][];
 beforeAll(() => {
   pit = buildPit(lons).group;
-  const p = (pit.getObjectByName('surroundings') as Mesh).geometry.getAttribute('position');
-  around = Array.from({ length: p.count }, (_, i) => new Vector3().fromBufferAttribute(p, i));
-  const index = (pit.getObjectByName('surroundings') as Mesh).geometry.index!;
-  faces = Array.from({ length: index.count / 3 }, (_, i) => [0, 1, 2].map((k) => around[index.getX(i * 3 + k)]!));
+  ({ around, faces } = facesOf(pit));
 });
 
-/** Points all over the faces that reach into a box, at most 0.15 m apart: a long bar has its corners far away. */
-function solid(low: Vector3, high: Vector3): Vector3[] {
-  const points: Vector3[] = [];
-  const box = new Box3(low, high);
-  const own = new Box3();
-  for (const [a, b, c] of faces as [Vector3, Vector3, Vector3][]) {
-    if (!own.setFromPoints([a, b, c]).intersectsBox(box)) continue;
-    const n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.15));
-    for (let i = 0; i <= n; i++) {
-      for (let k = 0; k <= n - i; k++) {
-        const q = new Vector3().addScaledVector(a, i / n).addScaledVector(b, k / n).addScaledVector(c, (n - i - k) / n);
-        if (box.containsPoint(q)) points.push(q);
-      }
-    }
-  }
-  return points;
-}
+const solid = (low: Vector3, high: Vector3) => pointsIn(faces, low, high);
 
 const SIZES = [[390, 844], [844, 390]] as const;
 /** The player's view while he stands and does not turn his head. */
@@ -185,19 +167,6 @@ describe('room to move', () => {
     }
   });
 });
-
-/** Whether a level or slightly inclined look from `eye` ends at something, and does not pass below the horizon into nothing. */
-function closed(eye: Vector3, up: number, triangles: Vector3[][]): number[] {
-  const open: number[] = [];
-  const ray = new Ray(eye);
-  const hit = new Vector3();
-  for (let k = 0; k < 90; k++) {
-    const a = (k / 90) * Math.PI * 2 + 0.01;
-    ray.direction.set(Math.cos(a), up, Math.sin(a)).normalize();
-    if (!triangles.some(([a, b, c]) => ray.intersectTriangle(a!, b!, c!, true, hit))) open.push(Math.round((a * 180) / Math.PI));
-  }
-  return open;
-}
 
 describe('the ends of the lane', () => {
   it('close the view all around for the player, and for the cameras of the replay', () => {

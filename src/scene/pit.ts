@@ -1,5 +1,5 @@
 import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial } from 'three';
-import type { MeshStandardMaterial } from 'three';
+import type { MeshStandardMaterial, Texture } from 'three';
 import { GARAGE } from '../sides.ts';
 import { keepSunOff, lightGlow, lightGround, lightSurroundings } from './daylight.ts';
 import { createGround, groundOf } from './pit/ground.ts';
@@ -15,7 +15,7 @@ export interface PitScene {
   backs: Group;
   lampMaterial: MeshBasicMaterial;
   ground: MeshStandardMaterial;
-  /** Another track in place of the one that is there, of which nothing is kept. */
+  /** Another track in place of the one that is there, of which nothing is kept. Throws if it cannot be built; the old one stays then. */
   show(track: Track): void;
 }
 
@@ -144,20 +144,32 @@ export function buildPit(first: Track): PitScene {
   let track: Track | null = null;
   function show(next: Track): void {
     if (next === track) return;
-    const textures = [ground.material.map, ground.material.lightMap, surroundings.material.map];
-    for (const mesh of meshes) mesh.geometry.dispose();
-    for (const texture of textures) texture?.dispose();
-    const around = new Paint();
-    const lamps = new Paint(true);
-    const rise = riseOf(next.lane);
-    around.rise = lamps.rise = rise;
-    next.build(around, lamps);
-    const floor = groundOf(next);
-    ground.material.map = floor.map;
-    ground.material.lightMap = floor.lightMap;
-    surroundings.material.map = next.signs();
-    const [seen, shining] = [around.geometry(), lamps.geometry()];
-    [floor.geometry, seen, shining, shade(around.spots, rise), glow(next), behind(seen), behind(shining)].forEach((g, i) => (meshes[i]!.geometry = g));
+    // All of it first: if it fails, the track that is there stays, complete.
+    const pictures: Texture[] = [];
+    const shapes: BufferGeometry[] = [];
+    try {
+      const around = new Paint();
+      const lamps = new Paint(true);
+      const rise = riseOf(next.lane);
+      around.rise = lamps.rise = rise;
+      next.build(around, lamps);
+      const floor = groundOf(next);
+      shapes.push(floor.geometry);
+      pictures.push(floor.map, floor.lightMap);
+      pictures.push(next.signs());
+      const [seen, shining] = [around.geometry(), lamps.geometry()];
+      shapes.push(seen, shining);
+      shapes.push(shade(around.spots, rise), glow(next), behind(seen), behind(shining));
+    } catch (error) {
+      for (const thing of [...shapes, ...pictures]) thing.dispose();
+      throw error;
+    }
+    for (const texture of [ground.material.map, ground.material.lightMap, surroundings.material.map]) texture?.dispose();
+    [ground.material.map, ground.material.lightMap, surroundings.material.map] = pictures as [Texture, Texture, Texture];
+    meshes.forEach((mesh, i) => {
+      mesh.geometry.dispose();
+      mesh.geometry = shapes[i]!;
+    });
     keepSunOff(next);
     track = next;
   }

@@ -17,6 +17,8 @@ const TRUSS_Y = 3.3;
 const TRUSS = 0.3;
 const TRUSS_FROM = -31.5;
 const CROSS = 5;
+/** Where something has to be for a number board to hang on: this far from the car, and this high; ours here, the others one place on each. */
+export const BOARD_ARM = { x: RUNS[1], y: TRUSS_Y + 0.15, z: 4.9 } as const;
 /** The posts of the booms stand on the ground here. */
 const POST_X = 3.4;
 const SILVER = 0xc4c4be;
@@ -210,10 +212,14 @@ function place(paint: Paint, z: number, random: () => number): void {
   }
 }
 
-/** The places of the teams, and the trusses over them, as far as `to` along the lane. */
-export function buildWorkplaces(paint: Paint, lamps: Paint, to: number): void {
+/**
+ * The places of the teams, and the trusses over them, as far as `to` along the lane. Without trusses the track has to
+ * bring something of its own that ends at `BOARD_ARM` and holds the number boards, one for each team.
+ */
+export function buildWorkplaces(paint: Paint, lamps: Paint, to: number, trusses = true): void {
   const random = mulberry32(91);
   for (let z = -30; z < to - PLACE / 2; z += PLACE) place(paint, z, random);
+  if (!trusses) return;
   for (let z = TRUSS_FROM; z < to; z += CROSS) {
     const detail = z > -9 && z < 20 ? 2 : z > 0 && z < 52 ? 1 : 0;
     for (const x of RUNS) truss(paint, [x, TRUSS_Y, z], [x, TRUSS_Y, Math.min(to, z + CROSS)], detail);
