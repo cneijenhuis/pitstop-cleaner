@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: GT3
-The GT3 SHALL be a sports car made for racing: front engine under a long hood, an upright cabin with a roof, wide wheel arches and a large rear wing, taller than the prototypes. Its windscreen SHALL be flatter and more upright than that of the LMP2, with at least 1.4 times its area. It SHALL be modelled on a real GT3 car, without its names, badges and livery.
+The GT3 SHALL be a sports car made for racing: a sloping hood between two raised headlamps, an upright cabin with a roof, wide wheel arches and a large rear wing, taller than the prototypes. Its windscreen SHALL be flatter and more upright than that of the LMP2, with at least 1.4 times its area. It SHALL be modelled on a real GT3 car, without its names, badges and livery.
 
 #### Scenario: Told apart
 - **WHEN** pictures of the three classes from the standing pose are laid side by side
