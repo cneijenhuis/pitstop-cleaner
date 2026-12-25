@@ -4,7 +4,8 @@ import { hoodPoseFor } from '../camera/controller.ts';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_HEIGHT } from '../camera/pose.ts';
 import { GLASS_MASK, GRID_H, GRID_W } from '../dirt/grid.ts';
 import { canopyHeight, inGlass } from './canopy.ts';
-import { buildCar, glassSeal } from './car.ts';
+import { glassSeal } from './car.ts';
+import { buildCurrentCar } from './test-class.ts';
 import { SEAL_LIP, glassCenter, glassOutline, glassPoint, glassUv, isOnVisibleGlass, sealOutline } from './windscreen.ts';
 
 // The liveries are drawn on a canvas, which does not exist here.
@@ -14,7 +15,7 @@ vi.mock('./textures.ts', async (original) => ({
   createRoughnessTexture: () => new Texture(),
 }));
 
-const car = buildCar();
+const car = buildCurrentCar();
 car.group.updateMatrixWorld(true);
 
 function meshesOf(group: Group): Mesh[] {

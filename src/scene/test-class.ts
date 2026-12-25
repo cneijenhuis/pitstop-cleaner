@@ -6,12 +6,14 @@
 import { Float32BufferAttribute, Mesh, Uint16BufferAttribute } from 'three';
 import type { BufferGeometry } from 'three';
 import { carShape, useShape } from '../cars/current.ts';
+import { HYPERCAR } from '../cars/hypercar.ts';
 import { LMP2 } from '../cars/lmp2.ts';
 import { TEST_SHAPE } from '../cars/test-shape.ts';
 import { buildCar } from './car.ts';
 import type { Car } from './car.ts';
 import type { CarClass } from './classes.ts';
 import { buildCockpit } from './cockpit.ts';
+import { buildHypercar } from './hypercar/car.ts';
 import { buildWheels } from './wheels.ts';
 import { GLASS_LIFT, buildWindscreen } from './windscreen.ts';
 
@@ -54,5 +56,5 @@ function build(): Car {
 export const TEST_CLASS: CarClass = { shape: TEST_SHAPE, build };
 export { TEST_SHAPE };
 
-/** The car of the shape there is, for tests that run for either class. */
-export const buildCurrentCar = (): Car => (carShape() === TEST_SHAPE ? build() : buildCar());
+/** The car of the shape there is, for tests that run for every class. */
+export const buildCurrentCar = (): Car => (carShape() === TEST_SHAPE ? build() : carShape() === HYPERCAR ? buildHypercar() : buildCar());
