@@ -6,6 +6,17 @@ export interface Arm {
   side: number;
   back: number;
   stretch: number;
+  /** An arm with an elbow in the picture (see `foldArm`), and how much of it is drawn: 0 is the straight one. */
+  fold?: number;
+  elbow?: Elbow;
+}
+
+/** The forearm from the wrist to the elbow, and the upper arm from there to `end` (mm in left-hand coordinates). */
+export interface Elbow {
+  forearm: number;
+  end: Vector3;
+  /** Girth at the elbow and at the end, as a share of that at the wrist. */
+  girth: [number, number];
 }
 
 const RAD = Math.PI / 180;
@@ -16,6 +27,10 @@ const FAR = 90;
 const TAPER = 0.5;
 /** The wrist bends between these distances from the crease. */
 const BEND: [number, number] = [-12, 40];
+/** Half the length of the bend at the elbow (mm). */
+const CROOK = 75;
+/** Where the rings of the sleeve lie along a folded arm: up to the first as modelled, five round the elbow, the end. */
+const RINGS = { cuff: 91, crook: [99, 170], end: SLEEVE } as const;
 
 /**
  * Cuff and sleeve that can be bent at the wrist while the game runs, without creating garbage. Built from
@@ -37,6 +52,60 @@ export class SleeveBend {
     const index = new Map(this.levels.map((s, i) => [s, i]));
     this.level = Uint16Array.from({ length: n }, (_, i) => index.get(key(i))!);
     this.frames = new Float64Array(this.levels.length * 12);
+  }
+
+  /**
+   * Moves the frames of the rings onto an arm that is bent at the elbow too: a smooth curve from the forearm, which
+   * leaves the wrist as it is, to the upper arm.
+   */
+  private fold({ forearm, end, girth }: Elbow, amount: number): void {
+    const F = this.frames;
+    const cuff = this.levels.findIndex((s) => s >= RINGS.cuff) * 12;
+    // The forearm is straight from here on: minus its own long axis is the way down it.
+    const [dx, dy, dz] = [-F[cuff + 6]!, -F[cuff + 7]!, -F[cuff + 8]!];
+    const rest = forearm - RINGS.cuff;
+    const [ex, ey, ez] = [F[cuff]! + dx * rest, F[cuff + 1]! + dy * rest, F[cuff + 2]! + dz * rest];
+    let [ux, uy, uz] = [end.x - ex, end.y - ey, end.z - ez];
+    const upper = Math.hypot(ux, uy, uz) || 1;
+    ux /= upper;
+    uy /= upper;
+    uz /= upper;
+    const crook = Math.min(CROOK, rest * 0.8, upper * 0.8);
+    for (let l = cuff / 12 + 1; l < this.levels.length; l++) {
+      const s = this.levels[l]!;
+      const f = l * 12;
+      const t = Math.min(1, Math.max(0, (s - RINGS.crook[0]) / (RINGS.crook[1] - RINGS.crook[0])));
+      const out = s > RINGS.crook[1] ? (s - RINGS.crook[1]) / (RINGS.end - RINGS.crook[1]) : 0;
+      // A curve with its corner at the elbow, then straight on.
+      const a = (1 - t) * (1 - t) * crook;
+      const b = t * t * crook + out * (upper - crook);
+      let tx = dx * (1 - t) + ux * t;
+      let ty = dy * (1 - t) + uy * t;
+      let tz = dz * (1 - t) + uz * t;
+      const n = Math.hypot(tx, ty, tz) || 1;
+      tx /= n;
+      ty /= n;
+      tz /= n;
+      const g = 1 + (girth[0] - 1) * (1 - ((1 - t) * crook) / rest) + (girth[1] - girth[0]) * out;
+      // The forearm's axes turned the shortest way onto the curve.
+      const c = 1 + dx * tx + dy * ty + dz * tz;
+      const put = (o: number, v: number) => (F[o] = F[o]! + (v - F[o]!) * amount);
+      for (const axis of [3, 9]) {
+        const x = F[cuff + axis]!;
+        const y = F[cuff + axis + 1]!;
+        const z = F[cuff + axis + 2]!;
+        const k = (x * tx + y * ty + z * tz) / c;
+        put(f + axis, (x - k * (dx + tx)) * g);
+        put(f + axis + 1, (y - k * (dy + ty)) * g);
+        put(f + axis + 2, (z - k * (dz + tz)) * g);
+      }
+      put(f, ex - dx * a + ux * b);
+      put(f + 1, ey - dy * a + uy * b);
+      put(f + 2, ez - dz * a + uz * b);
+      put(f + 6, -tx);
+      put(f + 7, -ty);
+      put(f + 8, -tz);
+    }
   }
 
   /** Writes the bent sleeve from vertex `first` on; `mirror` -1 makes a right arm. */
@@ -80,6 +149,7 @@ export class SleeveBend {
       F[f + 10] = -sb * girth;
       F[f + 11] = cb * girth;
     }
+    if (arm.fold && arm.elbow) this.fold(arm.elbow, arm.fold);
     for (let i = 0; i < this.level.length; i++) {
       const f = this.level[i]! * 12;
       const x = this.straight[i * 3]!;

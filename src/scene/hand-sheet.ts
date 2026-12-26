@@ -24,6 +24,8 @@ export interface Laid {
   way: number;
   /** How far the cloth is spread: 0 bunched in the fist, 1 flat. */
   spread: number;
+  /** Its size as drawn, over that of what is wiped. */
+  scale: number;
 }
 
 /**
@@ -111,7 +113,7 @@ export class ClothSheet {
     for (let i = 0; i < flat.length; i += 3) {
       const a = flat[i]!;
       const b = flat[i + 1]!;
-      surfaceAt(laid.x + a * c - b * s, laid.y + a * s + b * c, flat[i + 2]!, at);
+      surfaceAt(laid.x + (a * c - b * s) * laid.scale, laid.y + (a * s + b * c) * laid.scale, flat[i + 2]! * laid.scale, at);
       // Normal of the flat cloth, turned onto the glass: right = up x normal.
       const rx = at.uy * at.nz - at.uz * at.ny;
       const ry = at.uz * at.nx - at.ux * at.nz;

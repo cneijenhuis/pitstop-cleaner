@@ -231,7 +231,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
   angles to bones), `hand-poses.ts` (grip on the bottle, fist round the cloth, flat hand), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull and the opening hand), `hand-bottle.ts`,
   `hand-cloth.ts` (one cloth in two shapes: bunched and flat), `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
-  At work: `hand-reach.ts` (hand on the glass, bottle aimed at it), `hand-arm.ts` (bending wrist and sleeve),
+  At work: `hand-reach.ts` (hand on the glass, bottle aimed at it), `hand-arm.ts` (bending wrist and sleeve, and an elbow where the glass is far away: the GT3 on an upright phone, with hand and cloth drawn larger),
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`

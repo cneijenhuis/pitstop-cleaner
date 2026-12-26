@@ -14,7 +14,7 @@ import { Glove } from './hand-glove.ts';
 import { into } from './hand-mesh.ts';
 import type { V3 } from './hand-mesh.ts';
 import { BOTTLE_IN_HAND, GRIP_HEIGHT, GRIP_WRIST, HOLD_POSE, WIPE_CENTRE, WIPE_POSE, WIPE_WRIST, gripPose } from './hand-poses.ts';
-import { newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
+import { clothScale, newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
 import type { HandPose } from './hand-reach.ts';
 import { ClothSheet } from './hand-sheet.ts';
 import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
@@ -111,14 +111,15 @@ describe('wiping hand', () => {
       const h = hood(w, height);
       for (const aim of aims(h)) {
         const turn = 0.7;
-        sheet.lay(h.view, new Matrix4(), new Matrix4(), { x: aim.x, y: aim.y, turn, handTurn: 0.3, way: 1, spread: 1 });
+        const scale = clothScale(h.aspect);
+        sheet.lay(h.view, new Matrix4(), new Matrix4(), { x: aim.x, y: aim.y, turn, handTurn: 0.3, way: 1, spread: 1, scale });
         let seen = 0;
         for (let i = 0; i < sheet.position.length; i += 3 * 37) {
           const at = screenToGlass(h.screen, h.pixel(new Vector3(sheet.position[i], sheet.position[i + 1], sheet.position[i + 2])));
           if (!at) continue;
           seen++;
           // Where this vertex belongs: mirrored for the right hand, turned with the cloth.
-          const [a, b] = [-folded.flat[i]!, folded.flat[i + 1]!];
+          const [a, b] = [-folded.flat[i]! * scale, folded.flat[i + 1]! * scale];
           surfaceAt(aim.x + a * Math.cos(turn) - b * Math.sin(turn), aim.y + a * Math.sin(turn) + b * Math.cos(turn), 0, s);
           const edge = new Vector3(s.px, s.py, s.pz).applyMatrix4(h.view);
           const [p, q] = [h.pixel(edge), h.pixel(new Vector3(sheet.position[i], sheet.position[i + 1], sheet.position[i + 2]))];
@@ -142,7 +143,7 @@ describe('wiping hand', () => {
     let last: Float32Array | null = null;
     let largest = 0;
     for (let k = 0; k <= 1.0001; k += 0.05) {
-      sheet.lay(h.view, held, held, { x: 400, y: 250, turn: 0.4, handTurn: 0.4, way: k, spread: k });
+      sheet.lay(h.view, held, held, { x: 400, y: 250, turn: 0.4, handTurn: 0.4, way: k, spread: k, scale: clothScale(h.aspect) });
       if (k === 0) for (let i = 0; i < start.length; i++) expect(start[i]!.x).toBeCloseTo(sheet.position[i * 3]!, 5);
       const before = last;
       if (before) sheet.position.forEach((v, i) => (largest = Math.max(largest, Math.abs(v - before[i]!))));
@@ -158,7 +159,7 @@ describe('wiping hand', () => {
       const out = newHandPose();
       for (const aim of aims(h)) {
         for (const cloth of [0, 0.8, 1.57]) {
-          const turn = wipingHand(h.view, aim.x, aim.y, cloth, out);
+          const turn = wipingHand(h.view, aim.x, aim.y, cloth, h, out);
           expect(turn).toBeGreaterThan(-0.4);
           expect(turn).toBeLessThan(1.2);
           wipe.bendArm(out);
@@ -200,7 +201,7 @@ describe('spraying hand', () => {
       const out = newHandPose();
       const scale = handLayout(h.aspect, h.fovY).left.scale;
       for (const aim of aims(h)) {
-        sprayingHand(h.view, aim.x, aim.y, aim.x, aim.y, h.tan, h.aspect, scale, out);
+        sprayingHand(h.view, aim.x, aim.y, aim.x, aim.y, h, scale, out);
         grip.bendArm(out);
         const m = matrix(out);
         const s = newSurface();
@@ -230,5 +231,57 @@ describe('spraying hand', () => {
         for (const p of all.slice(-19)) if (p.z < -0.05) expect(Math.abs(p.y) < -p.z * h.tan && Math.abs(p.x) < -p.z * h.tan * h.aspect).toBe(false);
       }
     }
+  });
+});
+
+// Seen from 1.8 m on an upright phone, a straight arm is a thin pole across half the picture.
+describe.runIf(tall())('the arm to the far glass on an upright phone', () => {
+  const h = hood(390, 844);
+  const out = newHandPose();
+  /** The rings of the sleeve from the cuff to the end, on the picture: middle and largest width. */
+  const rings = (glove: Glove, place: (p: V3) => V3) => {
+    const sleeve = points(glove.position, glove.position.length / 3 - 16 * 19, place, matrix(out));
+    return Array.from({ length: 16 }, (_, r) => {
+      const ring = sleeve.slice(r * 19, r * 19 + 19).map(h.pixel);
+      const [x, y] = [ring.reduce((n, p) => n + p.x, 0) / 19, ring.reduce((n, p) => n + p.y, 0) / 19];
+      return { x, y, wide: Math.max(...ring.map((a) => Math.max(...ring.map((b) => Math.hypot(a.x - b.x, a.y - b.y))))) };
+    });
+  };
+  /** An elbow in the picture and over the hood, an arm that grows towards the eye and leaves at its own side. */
+  const natural = (arm: ReturnType<typeof rings>, side: -1 | 1) => {
+    const elbow = arm[11]!;
+    expect(elbow.y).toBeGreaterThan(arm[0]!.y + 50);
+    expect(elbow.y).toBeLessThan(844);
+    expect(elbow.wide).toBeGreaterThan(arm[3]!.wide * 1.3);
+    expect(arm[14]!.wide).toBeGreaterThan(elbow.wide);
+    const last = arm.at(-1)!;
+    expect((last.x - 195) * side).toBeGreaterThan(195);
+    // Where it crosses the lower edge or the side: never in the middle.
+    const [a, b] = [arm[13]!, last];
+    const t = Math.min(1, Math.max(0, (844 - a.y) / (b.y - a.y)));
+    expect((a.x + (b.x - a.x) * t - 195) * side).toBeGreaterThan(40);
+  };
+
+  it('bends the wiping arm over the hood and brings it in from the lower right', () => {
+    for (const aim of aims(h)) {
+      wipingHand(h.view, aim.x, aim.y, 0.4, h, out);
+      wipe.bendArm(out);
+      natural(rings(wipe, (p) => [p[0], p[1] - WIPE_CENTRE, p[2]]), 1);
+    }
+  });
+
+  it('bends the spraying arm too, from the lower left', () => {
+    for (const aim of aims(h)) {
+      sprayingHand(h.view, aim.x, aim.y, aim.x, aim.y, h, handLayout(h.aspect, h.fovY).left.scale, out);
+      grip.bendArm(out);
+      natural(rings(grip, (p) => { const q = into(BOTTLE_IN_HAND, p); return [q[0], q[1] - GRIP_HEIGHT, q[2]]; }), -1);
+    }
+  });
+
+  it('draws the cloth larger than what is wiped by no more than a player can tell', () => {
+    const perMetre = 844 / 2 / h.tan / 1.7;
+    expect((clothScale(h.aspect) - 1) * 0.07 * perMetre).toBeLessThan(5);
+    expect((clothScale(h.aspect) - 1) * 0.1 * perMetre).toBeLessThan(7);
+    for (const [w, height] of SIZES.slice(1)) expect(clothScale(w / height)).toBe(1);
   });
 });

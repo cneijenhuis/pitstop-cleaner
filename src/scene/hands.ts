@@ -34,7 +34,7 @@ import { SPRAY_RADIUS } from '../tools/values.ts';
 import { glassFrame } from './glass-surface.ts';
 import { bottleShell, bottleSolid, NOZZLE_TIP, TRIGGER_PIVOT, triggerMesh, triggerTurn } from './hand-bottle.ts';
 import { FIST, clothMesh, hangFor } from './hand-cloth.ts';
-import { mixHandPose, newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
+import { clothScale, mixHandPose, newHandPose, sprayingHand, wipingHand } from './hand-reach.ts';
 import type { HandPose as HandPlace } from './hand-reach.ts';
 import { ClothSheet } from './hand-sheet.ts';
 import type { Laid } from './hand-sheet.ts';
@@ -119,7 +119,7 @@ function gloveMesh(glove: Glove, material: MeshStandardMaterial) {
   mesh.frustumCulled = false;
   const range = { start: 0, count: 0 };
   const sleeve = { start: glove.movingVertices * 3, count: glove.position.length - glove.movingVertices * 3 };
-  const arm: Arm = { side: NaN, back: 0, stretch: 0 };
+  const arm: Arm = { side: NaN, back: 0, stretch: 0, fold: 0 };
   return {
     mesh,
     /** Any pose, with fresh contact shading. Allocates: for a change of pose, not for every frame. */
@@ -133,10 +133,12 @@ function gloveMesh(glove: Glove, material: MeshStandardMaterial) {
     },
     /** Turn the forearm; cheap enough for every frame, and free while it keeps still. */
     bend(to: Arm) {
-      if (Math.abs(to.side - arm.side) < 0.01 && Math.abs(to.back - arm.back) < 0.01 && Math.abs(to.stretch - arm.stretch) < 0.1) return;
+      if (!to.fold && !arm.fold && Math.abs(to.side - arm.side) < 0.01 && Math.abs(to.back - arm.back) < 0.01 && Math.abs(to.stretch - arm.stretch) < 0.1) return;
       arm.side = to.side;
       arm.back = to.back;
       arm.stretch = to.stretch;
+      arm.fold = to.fold;
+      arm.elbow = to.elbow;
       glove.bendArm(arm);
       for (const a of [position, normal]) if (!a.updateRanges.includes(sleeve)) a.updateRanges.push(sleeve);
       position.needsUpdate = true;
@@ -315,12 +317,13 @@ export function createHands(environment: Texture | null): Hands {
   const swing = createSwing();
   const swung = new Vector3();
   const swungBefore = new Vector3(Infinity, 0, 0);
-  const laid: Laid = { x: 0, y: 0, turn: 0, handTurn: 0, way: 0, spread: 0 };
+  const laid: Laid = { x: 0, y: 0, turn: 0, handTurn: 0, way: 0, spread: 0, scale: 1 };
   /** How far the right hand is drawn open; -1 after another pose. */
   let opened = 0;
   const unturn = new Quaternion();
   const wet = { p: new Vector3(), right: new Vector3(), up: new Vector3(), normal: new Vector3() };
   let working = false;
+  const picture = { tan: 1, aspect: 1 };
 
   const between = (a: number, b: number, alpha: number) => a + (b - a) * alpha;
 
@@ -345,6 +348,7 @@ export function createHands(environment: Texture | null): Hands {
     corner.side = wrist.side;
     corner.back = wrist.back;
     corner.stretch = 0;
+    corner.fold = 0;
   }
 
   function put(group: Group, pose: HandPlace): void {
@@ -367,9 +371,10 @@ export function createHands(environment: Texture | null): Hands {
     laid.way = k;
     laid.spread = open;
     if (k > 0) {
-      laid.handTurn = wipingHand(hoodView, laid.x, laid.y, laid.turn, work);
+      laid.handTurn = wipingHand(hoodView, laid.x, laid.y, laid.turn, picture, work);
+      laid.scale = clothScale(picture.aspect);
       // A hand that is still closing or opening is thicker: hold it off the glass.
-      const lift = Math.max(0, opening.low(1) - opening.low(open)) * MM;
+      const lift = Math.max(0, opening.low(1) - opening.low(open)) * MM * work.scale;
       work.position.add(scratch.set(0, 0, lift).applyQuaternion(work.turn));
     }
     mixHandPose(corner, k > 0 ? work : corner, k, shown);
@@ -413,8 +418,7 @@ export function createHands(environment: Texture | null): Hands {
     const x = between(spraying.prevX, spraying.x, alpha);
     const y = between(spraying.prevY, spraying.y, alpha);
     if (k > 0) {
-      const tan = Math.tan((camera.fov * Math.PI) / 360);
-      sprayingHand(hoodView, x, y, between(near.prevX, near.x, alpha), between(near.prevY, near.y, alpha), tan, camera.aspect, l.scale, work);
+      sprayingHand(hoodView, x, y, between(near.prevX, near.x, alpha), between(near.prevY, near.y, alpha), picture, l.scale, work);
     }
     mixHandPose(corner, k > 0 ? work : corner, k, shown);
     put(left, shown);
@@ -450,6 +454,8 @@ export function createHands(environment: Texture | null): Hands {
     camera.aspect = aspect;
     camera.fov = fovY;
     camera.updateProjectionMatrix();
+    picture.tan = Math.tan((fovY * Math.PI) / 360);
+    picture.aspect = aspect;
     const layout = handLayout(aspect, fovY);
     l = layout.left;
     r = layout.right;
