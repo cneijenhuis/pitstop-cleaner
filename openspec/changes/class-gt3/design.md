@@ -32,6 +32,8 @@ Crew (`play.test.ts`, one moment each):
 1. At 3.4 s of a 20 s stop the elbow of the rear gun mechanic is in the new tyre that is carried past him.
 2. At 5.95 s (seed 1) his thigh is 3.5 cm in the shin of the rear carrier (limit 3).
 
+The technical review found more than these two, since the tests stop at the first fault: wheels that are carried pass through crew bodies at many moments, in every length of stop; a thigh 12 cm in a shin at 14.3 s; a wheel 14 cm in an arm at 15.7 s. Nothing against car, board or player.
+
 Cleaner (`cleaner.test.ts`):
 3. Cloth up to 0.49 m from the wiped point on the hardest strokes (limit 0.44).
 4. Up to 9.46 m/s in one part (limit 8.8).
@@ -42,6 +44,8 @@ Player's hands (`hand-reach.test.ts`):
 7. Drawn cloth 8.6 mm off the wiped place (limit 8).
 8. Cloth jumps 0.097 while it unfolds (limit 0.05).
 9. End of the sleeve at 0.60 (limit 0.45).
+
+Loading: no sign and no time limit while the body is fetched; a failed fetch on "New race" has already replaced the unfinished race.
 
 Not done: `phiBottom` 49.5° for a narrower black border at the lower corners. Not verified: iPhone, the crew in motion and in the replay, replay angles on a low car.
 

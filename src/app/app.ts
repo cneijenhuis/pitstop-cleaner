@@ -154,8 +154,8 @@ export function createApp(options: AppOptions) {
         return there;
       });
       waiting = wait;
-    } else if (saved.car !== driven) {
-      waiting = null;
+    } else waiting = null;
+    if (!coming && saved.car !== driven) {
       attempt(() => {
         game.setClass?.(saved.car);
         driven = saved.car;
@@ -251,7 +251,9 @@ export function createApp(options: AppOptions) {
   function send(event: FlowEvent): void {
     if (event === 'quick' || event === 'race') {
       build();
-      if (waiting) return void waiting.then((there) => there && send(event));
+      // Not for another car than the one the tap was made with.
+      const car = saved.car;
+      if (waiting) return void waiting.then((there) => there && saved.car === car && send(event));
     }
     const next = advance(flow, event);
     if (next.flow === flow) return;
