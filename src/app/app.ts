@@ -5,6 +5,7 @@
 import { CLASS_NAMES, isClass, OFFERED } from '../cars/list.ts';
 import { championshipOf, driveOn, dueRace, keepRace, newSeason, nextChampionship, startAgain, startDue, won } from '../career/career.ts';
 import type { Career } from '../career/career.ts';
+import { verdictOf } from '../career/page.ts';
 import type { Way } from '../career/page.ts';
 import type { ClassId } from '../cars/shape.ts';
 import type { Level } from '../dirt/levels.ts';
@@ -442,10 +443,11 @@ export function createApp(options: AppOptions) {
       const best = race.counts && counts && improve(saved, race.track, 'race', raceResult(race.points), car);
       // Where and in what it was driven, as far as there was a choice.
       const named = [career || tracks.length > 1 ? trackInfo(race.track).name : '', career || classes.length > 1 ? CLASS_NAMES[car] : ''].filter(Boolean).join(' \u00b7 ');
-      done = { points: race.points, best, track: race.track, named, career, counts: race.counts };
+      done = { points: race.points, best, track: race.track, named, counts: race.counts };
       owed = true;
     }
     keep(race);
+    if (finished(race) && saved.tab === 'career') done!.career = verdictOf(saved.career);
     storage.save(saved);
   }
 

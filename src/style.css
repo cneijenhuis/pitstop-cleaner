@@ -633,6 +633,7 @@ body {
 }
 
 .shelf li {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 2px;
@@ -640,6 +641,20 @@ body {
 
 .shelf .now {
   color: #ffd23f;
+  font-weight: 800;
+}
+
+/* One leads to the next. */
+.shelf li + li::before {
+  content: '';
+  position: absolute;
+  top: 34%;
+  left: -5px;
+  width: 7px;
+  height: 7px;
+  border: solid rgba(255, 255, 255, 0.5);
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
 }
 
 .shelf img {
@@ -650,7 +665,13 @@ body {
 }
 
 .shelf .open {
-  opacity: 0.6;
+  opacity: 0.4;
+}
+
+/* The one that is driven for: its outline shines. */
+.shelf .now .open {
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgba(255, 210, 63, 0.9));
 }
 
 .cards {
@@ -696,8 +717,9 @@ body {
   display: grid;
   place-items: center;
   height: 2.3em;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 
 .card .number {
@@ -783,6 +805,104 @@ body {
   height: var(--size);
 }
 
+.won .trophy {
+  position: relative;
+  display: grid;
+}
+
+/* A quiet light of its metal behind it. */
+.won .trophy::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(closest-side, var(--metal), transparent);
+  opacity: 0;
+}
+
+.won .trophy[data-metal='bronze'] {
+  --metal: rgba(226, 150, 84, 0.42);
+}
+
+.won .trophy[data-metal='silver'] {
+  --metal: rgba(205, 225, 235, 0.36);
+}
+
+.won .trophy[data-metal='gold'] {
+  --metal: rgba(255, 210, 63, 0.42);
+}
+
+.won .trophy img {
+  position: relative;
+}
+
+.won .here::before {
+  opacity: 1;
+}
+
+.won .gleam {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-size: 100% 100%;
+  pointer-events: none;
+}
+
+.won .gleam::before {
+  content: '';
+  position: absolute;
+  inset: -20% 0;
+  background: linear-gradient(90deg, transparent 30%, rgba(255, 255, 255, 0.75) 50%, transparent 70%);
+  transform: translateX(-120%) rotate(18deg);
+}
+
+/* It comes up out of the dark, then light runs over it now and then. */
+@media (prefers-reduced-motion: no-preference) {
+  .won .here img {
+    animation: rise 0.9s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  }
+
+  .won .here::before {
+    animation: glow 1.6s 0.3s ease-out both;
+  }
+
+  .won .here .gleam::before {
+    animation: gleam 5s 0.9s ease-in-out infinite;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12%) scale(0.86);
+  }
+}
+
+@keyframes glow {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes gleam {
+  30%,
+  100% {
+    transform: translateX(120%) rotate(18deg);
+  }
+}
+
+/* Phones with a notch upright, and all smaller ones: the career's page closes up, so that a new version still fits. */
+@media (orientation: portrait) and (max-height: 860px) {
+  .menu .panel:has(> .career:not([hidden])) {
+    gap: 6px;
+  }
+
+  .menu .shelf img {
+    width: 46px;
+    height: 46px;
+  }
+}
+
 /* Where it is tight upright, the name takes one line. */
 @media (orientation: portrait) and (max-height: 700px) {
   .menu .title {
@@ -798,8 +918,18 @@ body {
   }
 
   .menu .shelf img {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .menu .card {
+    gap: 2px;
+    padding-bottom: 5px;
+  }
+
+  .menu .panel:has(> .career:not([hidden])) {
+    gap: 4px;
+    padding: 4px 16px 8px;
   }
 }
 
@@ -891,6 +1021,10 @@ body {
 }
 
 /* The result of a race. */
+.total .verdict {
+  margin: 6px 0 0;
+}
+
 .total .head {
   text-align: center;
 }
@@ -898,7 +1032,7 @@ body {
 .screen.total h2 {
   color: rgba(255, 255, 255, 0.75);
   font-size: 14px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
@@ -1105,6 +1239,7 @@ body {
 /* On a low screen the instructions close up. */
 @media (max-height: 430px) {
   .howto .panel {
+    width: min(520px, 100%);
     gap: 6px;
     padding: 10px 16px;
   }
@@ -1145,6 +1280,10 @@ body {
   /* Sound and "How to play" are on the other page: here is no room for them. */
   .menu .career:not([hidden]) ~ .row {
     display: none;
+  }
+
+  .menu .panel:has(> .career:not([hidden])) {
+    padding: 6px 16px 8px;
   }
 
   .menu .career {

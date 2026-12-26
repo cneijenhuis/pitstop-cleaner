@@ -94,7 +94,8 @@ Three championships of three races, in the order of the real racing year (`CHAMP
 A race is one as above; its result, as shown, counts for the season and for the best of its track and class. The page shows the
 trophies, the season and what the next race needs. A result stands as long as the season can be won. If it puts the
 season out of reach, that race can be done again (new windscreens, as often as wanted, the better result counts), or the player
-begins a new season or drives on, after which the race cannot be done again. A won season shows its trophy and opens the
+begins a new season or drives on, after which the race cannot be done again; what would throw results or the trophy away asks for
+a second tap. The result of a race says whether it was enough. A won season shows its trophy and opens the
 next championship; after gold the career can begin anew, and the trophies stay. The career has its own unfinished race
 beside the one of Free drive, and never changes the track and class chosen there. Races changed by the address do not count.
 `src/career/` is pure: `career.ts` the seasons, `page.ts` what the page says of them.

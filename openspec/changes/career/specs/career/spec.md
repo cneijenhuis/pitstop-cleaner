@@ -58,6 +58,10 @@ Winning a championship SHALL give a trophy in the shape of the player's spray bo
 - **WHEN** the third race completes a won season
 - **THEN** its result leads on to the trophy, and from there to the next championship
 
+#### Scenario: Movement
+- **WHEN** the trophy is shown large
+- **THEN** it rises and light runs over it now and then, and with reduced motion it stands still
+
 #### Scenario: After gold
 - **WHEN** the Hypercar championship is won
 - **THEN** all three trophies are shown, and the player can begin a new career with GT3 without losing them
@@ -72,6 +76,14 @@ The menu SHALL have two tabs, Free drive on the left and Career on the right, an
 #### Scenario: End of a season
 - **WHEN** the third race is finished
 - **THEN** the three results are shown together with whether the season is won and, if not, what was missing and how to go on
+
+#### Scenario: Enough or not
+- **WHEN** a race of the career has ended
+- **THEN** its result says whether the trophy is won, in reach, out of reach or missed
+
+#### Scenario: A slip of the finger
+- **WHEN** "Drive on", or "New season" with results that could still be saved, is tapped once
+- **THEN** the button says what would be lost, and only a second tap does it
 
 #### Scenario: While playing
 - **WHEN** a stop of a career race runs

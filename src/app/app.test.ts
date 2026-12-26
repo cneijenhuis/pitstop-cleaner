@@ -672,7 +672,7 @@ describe('the career', () => {
     expect([s.game.setTrack.mock.lastCall, s.game.setClass.mock.lastCall]).toEqual([['neubuerger'], ['gt3']]);
     s.tap('Race');
     s.drive(1);
-    s.tap('Go on', s.total);
+    s.tap('To the season', s.total);
     expect([s.menu.hidden, s.career().results, s.read().track]).toEqual([false, [100], 'spank']);
     // The next race is elsewhere.
     expect(s.game.setTrack.mock.lastCall).toEqual(['lons']);
@@ -703,7 +703,7 @@ describe('the career', () => {
     const s = start({ career: { results: [92, 90] } });
     s.tap('Race');
     s.drive(1);
-    s.tap('Go on', s.total);
+    s.tap('To the trophy', s.total);
     expect([s.won.hidden, s.menu.hidden, s.career().trophies]).toEqual([false, true, ['bronze']]);
     expect(s.won.all().map((e) => e.textContent)).toEqual(expect.arrayContaining(['Bronze Spray Bottle', 'GT3 championship won', 'On to LMP2']));
     s.tap('On to LMP2', s.won);
@@ -715,16 +715,18 @@ describe('the career', () => {
     s.tap('Race Me Lons again');
     expect([s.game.begin.mock.calls.length, s.career().again, s.career().results]).toEqual([1, true, [92, 60]]);
     s.drive(1);
-    s.tap('Go on', s.total);
+    s.tap('To the season', s.total);
     expect(s.career().results).toEqual([92, 100]);
     vi.unstubAllGlobals();
     const on = start({ career: { results: [60] } });
     on.tap('Drive on');
+    expect(on.career().drivenOn).toBe(false);
+    on.tap('Give up bronze?');
     expect([on.career().drivenOn, on.career().race!.track]).toEqual([true, 'lons']);
     vi.unstubAllGlobals();
     const fresh = start({ career: { results: [60] } });
     fresh.tap('New season');
-    expect([fresh.career().results, fresh.said()]).toEqual([[], 'Bronze needs 90 in two races and 85 in the third.']);
+    expect([fresh.career().results, fresh.said()]).toEqual([[], 'For bronze: 90 points in two races, 85 in the other.']);
   });
 
   it('drops stops already driven only at the second tap on New season', () => {
@@ -771,7 +773,7 @@ describe('the career', () => {
     s.tap('Race');
     s.drive(1);
     expect(s.total.all().find((e) => e.className === 'fresh')).toMatchObject({ hidden: false, textContent: 'Does not count for the career' });
-    s.tap('Go on', s.total);
+    s.tap('To the season', s.total);
     expect(s.career().results).toEqual([]);
   });
 });

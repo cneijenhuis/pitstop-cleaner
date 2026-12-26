@@ -30,7 +30,7 @@ export const STEPS = {
   ],
 } as const;
 
-export const CAREER = 'Career: one championship for each class. Good points in its three races win a trophy.';
+export const CAREER = 'Career: a trophy for each class, from GT3 to Hypercar. Reach the points asked for in its three races. Too few? Drive that race again.';
 
 export type Input = keyof typeof STEPS;
 

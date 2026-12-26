@@ -41,26 +41,30 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
   words.setAttribute('role', 'status');
   let page: Page | null = null;
   let since = 0;
-  /** "New season" that would drop stops already driven is asked for twice. */
-  let asked: number | null = null;
+  /** A way that throws something away is asked for twice: which one was, and when. */
+  let asked: { way: Way; at: number } | null = null;
   const press = (action: Action | undefined, b: HTMLButtonElement) => {
     const now = performance.now();
     if (!action || now - since < GUARD) return;
-    if (action.way === 'season' && page!.atRisk) {
-      if (asked === null) {
-        asked = now;
-        b.textContent = 'Tap again to drop this race';
+    if (action.ask) {
+      if (asked?.way !== action.way) {
+        // Only one of them asks at a time.
+        label();
+        asked = { way: action.way, at: now };
+        b.textContent = action.ask;
         return;
       }
-      if (now - asked < GUARD) return;
+      if (now - asked.at < GUARD) return;
     }
     choose(action.way);
   };
+  const label = () => others.forEach((b, i) => void (b.textContent = page?.others[i]?.text ?? ''));
   const main = twoLines('primary', parent, () => press(page?.main, main.b));
   main.b.setAttribute('aria-live', 'polite');
   const row = element('div', 'ways', parent);
   const others = [0, 1].map((i) => {
     const b: HTMLButtonElement = button('outline', row, '', () => press(page?.others[i], b));
+    b.setAttribute('aria-live', 'polite');
     return b;
   });
 
@@ -90,8 +94,8 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
       row.hidden = !next.others.length;
       others.forEach((b, i) => {
         b.hidden = !next.others[i];
-        b.textContent = next.others[i]?.text ?? '';
       });
+      label();
     },
     focus(): void {
       main.b.focus({ preventScroll: true });

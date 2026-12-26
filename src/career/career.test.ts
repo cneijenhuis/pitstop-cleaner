@@ -3,7 +3,7 @@ import { recordStop } from '../race/course.ts';
 import { BUILT } from '../track/list.ts';
 import { CHAMPIONSHIPS, driveOn, dueRace, keepRace, mergeCareers, needed, newCareer, newSeason, nextChampionship, open, outOfReach, parseCareer, repeatable, startAgain, startDue, winnable, won } from './career.ts';
 import type { Career } from './career.ts';
-import { pageOf } from './page.ts';
+import { pageOf, verdictOf } from './page.ts';
 
 const [GT3, LMP2, HYPERCAR] = CHAMPIONSHIPS;
 /** Drives stops of `points` each in the race that is on. */
@@ -164,10 +164,12 @@ describe('the page of the career', () => {
   };
 
   it('says what is due and what it needs', () => {
-    expect(said(newCareer())).toEqual(['85 needed *, \u2013 to come, \u2013 to come', 'Bronze needs 90 in two races and 85 in the third.', 'Race']);
-    expect(said(drive(newCareer(), 92, 86))).toEqual(['92 points, 86 points, 90 needed *', '90 points win the Bronze Spray Bottle.', 'Race']);
+    expect(said(newCareer())).toEqual(['85+ needed *, \u2013 to come, \u2013 to come', 'For bronze: 90 points in two races, 85 in the other.', 'Race']);
+    expect(said(drive(newCareer(), 92))[1]).toBe('For bronze: 90 points in one race, 85 in the other.');
+    expect(said(drive(newCareer(), 86)).slice(0, 2)).toEqual(['86 points, 90+ needed *, \u2013 to come', 'For bronze: 90 points in both races to come.']);
+    expect(said(drive(newCareer(), 92, 86))).toEqual(['92 points, 86 points, 90+ needed *', '90 points win the Bronze Spray Bottle.', 'Race']);
     expect(pageOf(drive(newCareer(), 92, 86)).main.about).toBe('Spank-Old-Champs, GT3');
-    expect(said(at(2, ['bronze', 'silver']))[1]).toBe('Gold needs 90 in all three races.');
+    expect(said(at(2, ['bronze', 'silver']))[1]).toBe('For gold: 90 points in all three races.');
     expect(pageOf(stops(startDue(newCareer(), 1), 90, 2)).main).toEqual({ way: 'race', text: 'Continue race', about: 'Neub\u00fcrgerring \u00b7 Stop\u00a03\u00a0of\u00a05' });
   });
 
@@ -177,8 +179,18 @@ describe('the page of the career', () => {
     expect(said(driveOn(lost))).toEqual(['92 points, 79 points, \u2013 to drive *', 'Bronze is out of reach: every race needs 85.', 'Race, New season']);
     expect(said(drive(newCareer(), 88, 88))[1]).toBe('Bronze is out of reach: two races need 90.');
     const redo = stops(startAgain(lost, 1), 50, 1);
-    expect(said(redo)).toEqual(['92 points, 79 points *, \u2013 to come', '79 counts until this race is better.', 'Continue race, New season']);
-    expect([pageOf(redo).atRisk, pageOf(startAgain(lost, 1)).atRisk]).toEqual([true, false]);
+    expect(said(redo)).toEqual(['92 points, 85+ needed *, \u2013 to come', '79 so far. 85 keeps bronze in reach.', 'Continue race, New season']);
+    // What would be gone for good is asked for.
+    const asks = (c: Career) => pageOf(c).others.map((a) => a.ask);
+    expect([asks(redo), asks(startAgain(lost, 1)), asks(lost), asks(driveOn(lost))]).toEqual([['Tap again to drop this race'], ['Drop all results?'], ['Drop all results?', 'Give up bronze?'], [undefined]]);
+  });
+
+  it('says beside the result of a race whether it was enough', () => {
+    const words = (c: Career) => Object.values(verdictOf(c)).join(' ');
+    expect(words(drive(newCareer(), 85))).toBe('Enough: bronze is in reach. To the season');
+    expect(words(drive(newCareer(), 84))).toBe('Bronze is out of reach. To the season');
+    expect(words(drive(newCareer(), 90, 90, 84))).toBe('Not enough: bronze missed. To the season');
+    expect(words(drive(newCareer(), 90, 90, 85))).toBe('The Bronze Spray Bottle is yours. To the trophy');
   });
 
   it('ends a season with what was missing, or with its trophy', () => {
