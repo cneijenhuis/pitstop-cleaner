@@ -1,10 +1,13 @@
 import { Mesh, SkinnedMesh, Texture } from 'three';
 import type { MeshStandardMaterial, Object3D } from 'three';
+import { GT3 } from '../cars/gt3.ts';
 import { HYPERCAR } from '../cars/hypercar.ts';
 import { LMP2 } from '../cars/lmp2.ts';
 import type { CarShape, ClassId } from '../cars/shape.ts';
 import { buildCar } from './car.ts';
 import type { Car } from './car.ts';
+import { buildGt3 } from './gt3/car.ts';
+import { loadGt3 } from './gt3/data.ts';
 import { buildHypercar } from './hypercar/car.ts';
 
 /*
@@ -21,6 +24,7 @@ export interface CarClass {
 
 /** The classes that are offered, in the order of the menu: GT3, LMP2, Hypercar. One is here once its car is built. */
 export const CLASSES: readonly CarClass[] = [
+  { shape: GT3, build: buildGt3, load: loadGt3 },
   { shape: LMP2, build: buildCar },
   { shape: HYPERCAR, build: buildHypercar },
 ];

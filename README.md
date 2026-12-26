@@ -19,7 +19,7 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 ## Menu, pause and offline
 
 - The menu lies over the empty pit box: the track (arrows, arrow keys or a swipe; only tracks that are built are
-  offered, `src/track/list.ts`), the class of the car (LMP2 or Hypercar) as a bar of names, "Quick Stop"
+  offered, `src/track/list.ts`), the class of the car (GT3, LMP2 or Hypercar) as a bar of names, "Quick Stop"
   (one pit stop) and "Race", each with its best points there, the sound
   switch and "How to play". Before the first stop the instructions come by themselves, once. On a low screen a
   new version is offered in the bottom left corner.
@@ -144,7 +144,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
   driver's eyes and posture, wheels, size, fuel port, lamps, jacks, engine, pose of the cleaner and how much dirt it
   brings; `lmp2.ts` is the LMP2, `hypercar.ts` the Hypercar with
   `hypercar-dirt.ts` and `hypercar-engine.ts` (its body is in `src/scene/hypercar/`: `form.ts` its skin as functions, `body.ts`
-  the painted parts, `trim.ts` carbon and lamps, `livery.ts` the paint), `gt3.ts` the GT3, not offered yet. `current.ts` holds the one there is: a module that works anything out from the measures
+  the painted parts, `trim.ts` carbon and lamps, `livery.ts` the paint), `gt3.ts` the GT3. `current.ts` holds the one there is: a module that works anything out from the measures
   hands that work to `onShape`, which does it again for every other car. `fit.ts` is how far a car differs from the
   LMP2, around which crew, player and replay were planned; `list.ts` the classes, those offered and their names.
 - `src/scene/classes.ts`: each offered class with what builds its car, and the freeing of one. `setClass(id)` on the
@@ -152,7 +152,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
   before the former one is freed. A new class needs a shape, a builder, its line here and in `list.ts`.
 - `src/scene/gt3/`: the GT3 from a packed mesh. `body.bin` is that mesh (156 kB), `pack.ts` reads it, `data.ts` fetches it: after
   the start, or when the class is chosen before that (`CarClass.load`); `body.ts` is the painted parts and the black border between
-  our own windscreen and the opening, `car.ts` the rest, `livery.ts` the paint. To offer the class: `{ shape: GT3, build: buildGt3, load: loadGt3 }`
+  our own windscreen and the opening, `car.ts` the rest, `livery.ts` the paint. It is offered by `{ shape: GT3, build: buildGt3, load: loadGt3 }`
   in `classes.ts` and `gt3` in `OFFERED` of `list.ts`; the build then lists the mesh for offline use by itself.
   `tools/pack-car.py` makes the file from a Blender model that is not in the repository; it is run by hand and says how at its top.
   Run it again after a change to the windscreen's measures in `gt3.ts`: it fits the opening to them.

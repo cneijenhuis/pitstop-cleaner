@@ -560,10 +560,10 @@ describe('classes', () => {
     expect(s.read().race).toBeUndefined();
   });
 
-  it('offers LMP2 and Hypercar as the game is built', () => {
+  it('offers GT3, LMP2 and Hypercar as the game is built', () => {
     const s = setup({ stored: seen, classes: OFFERED, search: '?class=hypercar' });
     const bar = s.menu.all().find((e) => e.className === 'class-bar')!;
-    expect(bar.children.map((b) => `${b.textContent} ${b.attributes['aria-pressed']}`)).toEqual(['LMP2 false', 'Hypercar true']);
+    expect(bar.children.map((b) => `${b.textContent} ${b.attributes['aria-pressed']}`)).toEqual(['GT3 false', 'LMP2 false', 'Hypercar true']);
     expect(s.game.setClass.mock.calls).toEqual([['hypercar']]);
   });
 
