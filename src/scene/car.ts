@@ -898,6 +898,8 @@ export function assembleCar({ body: bodywork, map, roughnessMap, trim: trimmings
   const lampMaterial = new MeshBasicMaterial({ vertexColors: true });
   const lampMesh = new Mesh(mergeAll(lamps), lampMaterial);
   lampMesh.name = 'car-lamps';
+  // A mesh with baked shade has its black linings in here: without them light would fall through the car.
+  lampMesh.castShadow = shaded ?? false;
 
   const wheels = buildWheels(rim);
   group.add(body, trimMesh, farPort, lampMesh, cockpit.group, wheels.mesh, windscreen);

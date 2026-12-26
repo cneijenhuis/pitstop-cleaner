@@ -94,9 +94,11 @@ describe('the GT3', () => {
 
   it('leaves no gap around the glass, and no ground to be seen through hood or roof', () => {
     const ray = new Raycaster();
+    // The black faces in the joints are drawn with the lamps.
+    const black = car.group.getObjectByName('car-lamps') as Mesh;
     const first = (x: number, z: number) => {
       ray.set(new Vector3(x, 2, z), new Vector3(0, -1, 0));
-      return ray.intersectObjects([body, trim, car.windscreen], false)[0];
+      return ray.intersectObjects([body, trim, black, car.windscreen], false)[0];
     };
     for (let z = -0.95; z <= -0.28; z += 0.012) {
       for (let x = -0.77; x <= 0.77; x += 0.011) expect(first(x, z)?.point.y ?? -1, `${x.toFixed(3)} ${z.toFixed(3)}`).toBeGreaterThan(0.75);
