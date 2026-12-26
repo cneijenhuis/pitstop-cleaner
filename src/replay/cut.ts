@@ -155,7 +155,7 @@ export function cutShots(summary: Summary, seed: number): Shot[] {
   };
   const short = () => SHOT_MIN + 0.2 + 0.5 * random();
   const busy = (w: Span) => summary.activity(w.from, w.to) / (w.to - w.from);
-  const cleaning = (w: Span) => (within(summary.hood, w) >= 0.8 * (w.to - w.from) ? { kind: 'clean' as const, score: busy(w) } : null);
+  const cleaning = (w: Span) => (within(summary.hood, w) >= 0.8 * (w.to - w.from) ? { kind: 'clean' as const, score: busy(w) + 3 * summary.atWork(w.from, w.to) } : null);
 
   // The parts of the cleaning first, one from each third of the time on the car where that can be.
   const hood = summary.hood.reduce((sum, a) => sum + a.to - a.from, 0);

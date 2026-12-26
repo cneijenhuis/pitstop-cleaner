@@ -11,6 +11,7 @@ import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { LIFT } from '../round/stop-plan.ts';
 import { newFigure, settle } from '../scene/cleaner-moves.ts';
+import { newSurface, surfaceAt } from '../scene/glass-surface.ts';
 import type { CleanerMoves } from '../scene/cleaner-moves.ts';
 import { KNEEL, STAND } from '../scene/cleaner-track.ts';
 import { BODY_BONES, CHEST, HEAD, PALM, poseBody } from '../scene/crew-body.ts';
@@ -24,10 +25,10 @@ import type { Summary } from './summary.ts';
 type V3 = readonly [number, number, number];
 
 /**
- * What a camera looks at. `cleaner`: the whole of him, gently followed; `work`: helmet and cloth, still;
- * `cloth`: the cloth alone; `front`, `rear`: the wheel a pair is at; `hand`: the pair's gun mechanic.
+ * What a camera looks at. `cleaner`: the whole of him, gently followed; `work`: helmet and the spot he works on,
+ * still; `spot`: that alone, under the cloth or where he sprays; `front`, `rear`: the wheel a pair is at; `hand`: the pair's gun mechanic.
  */
-export type Look = 'car' | 'cleaner' | 'work' | 'cloth' | 'front' | 'rear' | 'hand' | V3;
+export type Look = 'car' | 'cleaner' | 'work' | 'spot' | 'front' | 'rear' | 'hand' | V3;
 
 export interface Camera {
   id: string;
@@ -39,8 +40,11 @@ export interface Camera {
   look: Look;
   /** How much it takes in at what it looks at, across and upwards (m): the lens for either format follows. */
   frame: readonly [wide: number, tall: number];
-  /** The cleaner must be on the hood; `cloth`: and wiping. */
-  needs?: 'hood' | 'cloth';
+  /**
+   * The cleaner must be on the hood; `work`: and have a hand at the glass, with the cloth or the bottle. Wiping alone
+   * would not do: between pumps and strokes a player's cloth is seldom on the glass for as long as a shot.
+   */
+  needs?: 'hood' | 'work';
   /** Only until somebody steps up to the car, shortly before the crew is done. */
   early?: boolean;
   /** It shows this pair of mechanics only. */
@@ -72,9 +76,9 @@ const PLANNED: readonly Camera[] = [
   { id: 'gantry', subject: 'cleaner', kinds: ON_CAR, from: [1, 2.8, -0.2], to: [0.3, 2.85, -0.15], look: 'work', frame: [1.7, 1.7] },
   { id: 'side-way', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-2.7, 2.45, -0.9], to: [-2.6, 2.5, -0.6], look: 'cleaner', frame: [2, 2] },
   { id: 'gantry-way', subject: 'cleaner', kinds: ON_WAY, from: [0.6, 2.8, -0.2], to: [0.3, 2.85, -0.1], look: 'cleaner', frame: [2, 2] },
-  { id: 'shoulder', subject: 'cleaner', kinds: ['clean', 'overrun'], from: [1.3, 2.3, -1.7], to: [1.2, 2.35, -1.6], look: 'cloth', frame: [1.3, 1.2], needs: 'cloth' },
-  { id: 'hands', subject: 'cleaner', kinds: ['clean'], from: [1.15, 2.05, -0.3], to: [1.05, 2.05, -0.4], look: 'cloth', frame: [1, 0.9], needs: 'cloth', early: true },
-  { id: 'screen', subject: 'cleaner', kinds: ['clean'], from: [0.17, 0.73, -0.66], to: [0.17, 0.725, -0.685], look: 'work', frame: [0.95, 1.1], needs: 'cloth', preferred: true, inside: true, early: true },
+  { id: 'shoulder', subject: 'cleaner', kinds: ['clean', 'overrun'], from: [1.3, 2.3, -1.7], to: [1.2, 2.35, -1.6], look: 'spot', frame: [1.3, 1.2], needs: 'work' },
+  { id: 'hands', subject: 'cleaner', kinds: ['clean'], from: [1.15, 2.05, -0.3], to: [1.05, 2.05, -0.4], look: 'spot', frame: [1, 0.9], needs: 'work', early: true },
+  { id: 'screen', subject: 'cleaner', kinds: ['clean'], from: [0.17, 0.73, -0.66], to: [0.17, 0.725, -0.685], look: 'work', frame: [0.95, 1.1], needs: 'work', preferred: true, inside: true, early: true },
   // His way to the car, the jump and the way back.
   { id: 'walk', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-0.9, 2.2, -2.3], to: [-0.7, 2.25, -2.2], look: 'cleaner', frame: [2.2, 2.1] },
   // The crew at the wheels.
@@ -128,6 +132,8 @@ export interface Cleaner {
   left: [number, number, number];
   right: [number, number, number];
   cloth: [number, number, number];
+  /** The spot on the glass he works on: under the cloth, or where the squirt goes. */
+  spot: [number, number, number];
 }
 
 /** From the middle of the cloth among the nine frames of it. */
@@ -144,7 +150,8 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
   const figure = newFigure();
   const bones = Array.from({ length: BODY_BONES }, () => new Array<number>(16).fill(0));
   const now = figure.now;
-  const who: Cleaner = { head: [0, 0, 0], chest: [0, 0, 0], left: [0, 0, 0], right: [0, 0, 0], cloth: [0, 0, 0] };
+  const who: Cleaner = { head: [0, 0, 0], chest: [0, 0, 0], left: [0, 0, 0], right: [0, 0, 0], cloth: [0, 0, 0], spot: [0, 0, 0] };
+  const sprayed = newSurface();
   const keys = [gunnerKeys(0, plan), gunnerKeys(1, plan)] as const;
 
   /** Where the car is `time` seconds after it began to drive in. */
@@ -174,11 +181,18 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
     who.cloth[0] = figure.cloth[CLOTH_MIDDLE]!;
     who.cloth[1] = figure.cloth[CLOTH_MIDDLE + 1]! + figure.lift;
     who.cloth[2] = figure.cloth[CLOTH_MIDDLE + 2]!;
+    // From one to the other as the cloth comes and goes, so that no camera jumps.
+    surfaceAt(figure.now.bottleX, figure.now.bottleY, 0, sprayed);
+    const wipes = Math.min(1, Math.max(0, figure.now.cloth));
+    for (const [i, at] of [sprayed.px, sprayed.py + figure.lift, sprayed.pz].entries()) who.spot[i] = at + (who.cloth[i]! - at) * wipes;
     return who;
   }
 
   const onHood = (time: number) => moves.track.at(time / STEP, now).way >= KNEEL - 0.01;
-  const wiping = (time: number) => onHood(time) && now.cloth > 0.9 && now.hover < 0.5;
+  const touches = (time: number) => onHood(time) && ((now.cloth > 0.9 && now.hover < 0.5) || now.bottle > 0.9);
+  /** Moments before and after within which a hand is at the glass, for a pause to count as part of the work (s). */
+  const PAUSE = [0, 0.25, 0.5, 0.75];
+  const atGlass = (time: number) => onHood(time) && PAUSE.some((s) => touches(time - s)) && PAUSE.some((s) => touches(time + s));
 
   /** The wheel of a pair that is being worked on, or null. */
   function working(pair: 0 | 1, time: number): number | null {
@@ -225,7 +239,7 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
     }
     // Once the car is down somebody steps up to its side.
     if (camera.early && time >= summary.done - 1.3) return false;
-    if (camera.needs === 'cloth') return time < summary.release && wiping(time);
+    if (camera.needs === 'work') return time < summary.release && atGlass(time);
     if (camera.needs === 'hood') return time < summary.release && onHood(time);
     // On his way, and not on his knees.
     if (camera.id === 'walk') return moves.track.at(time / STEP, now).way < 0.95 && time < summary.release;
@@ -237,15 +251,15 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
     for (let i = 0; i < 3; i++) target[i] = target[i]! + p[i]! * share;
   };
   /** Looks at the cleaner: the mean over some moments of what `look` asks for. */
-  function atCleaner(look: 'cleaner' | 'work' | 'cloth', times: readonly number[]): void {
+  function atCleaner(look: 'cleaner' | 'work' | 'spot', times: readonly number[]): void {
     target.fill(0);
     const share = 1 / times.length;
     for (const time of times) {
       const c = cleanerAt(time);
-      if (look === 'cloth') sum(c.cloth, share);
+      if (look === 'spot') sum(c.spot, share);
       else if (look === 'work') {
         sum(c.head, share * 0.55);
-        sum(c.cloth, share * 0.45);
+        sum(c.spot, share * 0.45);
       } else {
         sum(c.head, share * 0.4);
         sum(c.chest, share * 0.45);
@@ -273,7 +287,7 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
     } else if (look === 'cleaner') atCleaner(look, [time - 0.35, time, time + 0.35]);
     // From inside the view goes between him and his cloth, and with them.
     else if (camera.inside) atCleaner('work', [time - 0.3, time, time + 0.3]);
-    else if (look === 'work' || look === 'cloth') {
+    else if (look === 'work' || look === 'spot') {
       const shot = `${camera.id} ${from} ${to}`;
       if (shot !== kept) {
         kept = shot;

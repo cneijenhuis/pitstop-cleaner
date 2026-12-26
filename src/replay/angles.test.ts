@@ -268,14 +268,14 @@ function survey(name: string, every: number, track: Track): Sample[] {
           ignore = 'car';
         } else if (c.subject === 'cleaner') {
           const who = angles.cleanerAt(time);
-          const near = c.look === 'cloth';
-          // From inside one sees him, and the cloth where the dashboard is not before it.
-          points = near && !c.inside ? [who.cloth, who.left, who.right] : [who.head, who.chest, who.cloth, who.right];
+          const near = c.look === 'spot';
+          // From inside one sees him, and the spot he works on where the dashboard is not before it.
+          points = near && !c.inside ? [who.spot, who.left, who.right] : [who.head, who.chest, who.spot, who.right];
           // His waist, as it were: between chest and cloth.
-          const middle = who.chest.map((v, i) => (v + who.cloth[i]!) / 2) as [number, number, number];
+          const middle = who.chest.map((v, i) => (v + who.spot[i]!) / 2) as [number, number, number];
           // From inside the roof hides his head, and upright the frame is too narrow for both hands.
           if (c.inside) points = [middle, who.chest];
-          needed = c.inside ? [middle] : near ? [who.cloth] : [who.head, who.chest];
+          needed = c.inside ? [middle] : near ? [who.spot] : [who.head, who.chest];
           ignore = 'cleaner';
         } else {
           // The wheel and the man at it.

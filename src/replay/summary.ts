@@ -30,6 +30,8 @@ export interface Summary {
   moments: Moment[];
   /** How much the player did with the tools between two times: squirts, and metres wiped. */
   activity(from: number, to: number): number;
+  /** For which share of that time a hand was at the glass, pauses of a moment counted in. */
+  atWork(from: number, to: number): number;
 }
 
 export interface Moment extends Span {
@@ -38,6 +40,8 @@ export interface Moment extends Span {
   pair: 0 | 1;
 }
 
+/** A pause in the work up to twice this counts as part of it (s). */
+const PAUSE = 0.75;
 /** Seconds until a hand that is being raised is seen up. */
 const UP = 1;
 const NOTHING = { coverage: 0, quality: 1, zoneCoverage: 0, restCoverage: 0 };
@@ -118,6 +122,17 @@ export function summarize(recording: Recording): Summary {
   if (landed !== null) hood.push({ from: landed, to: release });
   const plan = stopPlan(settings.stop, settings.seed);
   const index = (t: number) => Math.min(recording.steps, Math.max(0, Math.round(t / STEP)));
+  // Steps with a pump or a stroke near both before and after.
+  const [before, after] = [new Uint8Array(recording.steps), new Uint8Array(recording.steps)];
+  const reach = Math.round(PAUSE / STEP);
+  for (const [out, from, by] of [[before, 0, 1], [after, recording.steps - 1, -1]] as const) {
+    for (let i = from, since = reach + 1; i >= 0 && i < recording.steps; i += by) {
+      since = recording.action(i) ? 0 : since + 1;
+      out[i] = since <= reach ? 1 : 0;
+    }
+  }
+  const worked = new Float64Array(recording.steps + 1);
+  for (let i = 0; i < recording.steps; i++) worked[i + 1] = worked[i]! + (before[i]! & after[i]!);
   return {
     duration: Math.max(stepsOf(recording) * STEP, release + LEAVE_TIME + RUN_ON),
     arrived: ARRIVE_TIME,
@@ -131,5 +146,6 @@ export function summarize(recording: Recording): Summary {
     wheels: wheelWork(plan, ARRIVE_TIME),
     moments: momentsOf(plan, ARRIVE_TIME),
     activity: (from, to) => sum[index(to)]! - sum[index(from)]!,
+    atWork: (from, to) => (to > from ? (worked[index(to)]! - worked[index(from)]!) / ((to - from) / STEP) : 0),
   };
 }

@@ -38,6 +38,10 @@ There SHALL be at least ten prepared angles, still or slowly moving, among them:
 - **WHEN** the shots between jump and hop off are added up over 100 replays
 - **THEN** the cleaner is the main subject in at least 60% of the time
 
+#### Scenario: From close up
+- **WHEN** a stop with a normal time on the car is replayed, however the player pumps and wipes
+- **THEN** nearly every replay (95 of 100) has a view over the cleaner's shoulder, on his hands or through the windscreen
+
 #### Scenario: Another look
 - **WHEN** the same stop is replayed three times
 - **THEN** the order of angles differs
