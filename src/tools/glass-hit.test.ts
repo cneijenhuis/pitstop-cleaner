@@ -96,7 +96,8 @@ describe('screenToGlass', () => {
     const [from, to] = [{ x: 95, y: 420 }, { x: 295, y: 430 }];
     const pieces = glassSegments(view, from, to);
     expect(pieces.length).toBeGreaterThan(5);
-    expect(pieces.length).toBeLessThanOrEqual(carShape().cleanerPose === 'kneel' ? 30 : 25);
+    // The same 200 px are more millimetres of glass seen from further back, as the taller GT3 is.
+    expect(pieces.length).toBeLessThanOrEqual(carShape().cleanerPose === 'kneel' ? 27 : 25);
     expect(pieces[0]![0]).toEqual(screenToGlass(view, from));
     expect(pieces[pieces.length - 1]![1]).toEqual(screenToGlass(view, to));
     for (let i = 1; i < pieces.length; i++) expect(pieces[i]![0]).toEqual(pieces[i - 1]![1]);

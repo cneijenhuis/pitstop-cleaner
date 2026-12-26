@@ -760,7 +760,7 @@ describe('the crew', () => {
       expect(middle, `figure ${i}`).toBeGreaterThan(2);
       expect(Math.max(...speeds), `figure ${i}`).toBeLessThan(3.5);
       expect(speeds[30]!, `start of ${i}`).toBeGreaterThan(0.7 * middle);
-      // A longer car is a longer way round it, in the same time.
+      // A longer or wider car is a longer way round it, in the same time.
       expect(speeds.at(-4)!, `stop of ${i}`).toBeLessThan(0.6 + (carShape().halfLength - LMP2.halfLength) + Math.max(0, carShape().halfWidth - LMP2.halfWidth));
       expect(flights, `figure ${i}`).toBeGreaterThanOrEqual(4);
     }));

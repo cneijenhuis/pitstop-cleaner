@@ -76,7 +76,8 @@ describe('hood position', () => {
       const d = Math.hypot(p.x - glass.center.x, p.y - glass.center.y, p.z - glass.center.z);
       expect(d).toBeGreaterThan(0.6);
       // A glass one kneels at is wider, and seen from further off.
-      expect(d).toBeLessThan(carShape().cleanerPose === 'kneel' ? 1.8 : 1);
+      // The GT3 is taller and its glass a quarter wider: all of it is in an upright picture only from further back.
+      expect(d).toBeLessThan(carShape().cleanerPose === 'kneel' ? 1.6 : 1);
     }
   });
 
@@ -85,7 +86,7 @@ describe('hood position', () => {
       const p = hoodPoseFor(glass, a).position;
       expect(p.y - topAt(hoodSection(p.z), p.x)).toBeGreaterThan(0.45);
       expect(p.z).toBeLessThan(Math.min(...glass.outline.map((q) => q.z)));
-      expect(p.y).toBeLessThan(carShape().cleanerPose === 'kneel' ? 2.2 : 1.45);
+      expect(p.y).toBeLessThan(carShape().cleanerPose === 'kneel' ? 2.15 : 1.45);
     }
   });
 });
