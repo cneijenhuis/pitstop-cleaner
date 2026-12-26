@@ -46,20 +46,25 @@ function plain(g: BufferGeometry, hex: number): BufferGeometry {
 
 const lathe = (points: [number, number][], seg: number) => new LatheGeometry(points.map(([r, h]) => new Vector2(r, h)), seg);
 
-/** Tyre, rim with spokes and centre-lock nut around the origin; the outer face towards +z. */
-function wheel({ r, w }: Axle): BufferGeometry[] {
+/**
+ * Tyre, rim with spokes and centre-lock nut around the origin; the outer face towards +z. A `rim` of the car's own has
+ * its colours, a face towards +z that ends at 0, and spokes: it takes the place of the thin ones and of the hub.
+ */
+function wheel({ r, w }: Axle, rim?: BufferGeometry): BufferGeometry[] {
   const h = w / 2;
+  /** Real spokes reach further in. */
+  const deep = rim ? 0.07 : 0;
   // Built around y with the outer face up, then turned.
   const out: BufferGeometry[] = [
     plain(lathe([[RIM_R, -h + 0.01], [r - 0.05, -h], [r - 0.018, -h + 0.012], [r, -h + 0.045], [r, h - 0.045], [r - 0.018, h - 0.012], [r - 0.05, h], [RIM_R, h - 0.01]], 24), TYRE),
     plain(lathe([[RIM_R - 0.004, h - 0.012], [RIM_R - 0.02, h - 0.02], [RIM_R - 0.02, -h + 0.03], [RIM_R - 0.004, -h + 0.02]], 20), RIM),
     // An opaque dark well behind the spokes, closed towards the inside too.
-    plain(lathe([[RIM_R - 0.012, h - 0.075], [0.03, h - 0.06], [0.03, h - 0.09], [RIM_R - 0.012, h - 0.095]], 18), WELL),
-    plain(lathe([[0.055, h - 0.055], [0.045, h - 0.02], [0.001, h - 0.014]], 14), RIM),
+    plain(lathe([[RIM_R - 0.012, h - 0.075 - deep], [0.03, h - 0.06 - deep], [0.03, h - 0.09 - deep], [RIM_R - 0.012, h - 0.095 - deep]], 18), WELL),
+    ...(rim ? [] : [plain(lathe([[0.055, h - 0.055], [0.045, h - 0.02], [0.001, h - 0.014]], 14), RIM)]),
     plain(lathe([[0.034, h - 0.05], [0.03, h - 0.012], [0.001, h - 0.005]], 12), YELLOW),
   ];
   // Fine spokes from the hub to the rim lip, set near the outer face.
-  const SPOKES = 15;
+  const SPOKES = rim ? 0 : 15;
   for (let k = 0; k < SPOKES; k++) {
     out.push(plain(box(0.012, 0.018, RIM_R - 0.04, 0, h - 0.034, (RIM_R + 0.04) / 2 - 0.008).rotateY((k / SPOKES) * Math.PI * 2), RIM));
   }
@@ -67,7 +72,9 @@ function wheel({ r, w }: Axle): BufferGeometry[] {
   for (const from of [0, Math.PI]) {
     out.push(plain(new LatheGeometry([new Vector2(r - 0.04, h + 0.0015), new Vector2(r - 0.062, h - 0.0005)], 7, from, 0.9), YELLOW));
   }
-  return out.map((g) => g.rotateX(Math.PI / 2));
+  for (const g of out) g.rotateX(Math.PI / 2);
+  if (rim) out.push(rim.clone().translate(0, 0, h));
+  return out;
 }
 
 /** What a removed wheel leaves: brake disc with its caliper, axle stub and the wishbones. Part of the car. */
@@ -109,8 +116,8 @@ export interface Wheels extends Pick<BoneMesh, 'mesh'> {
 /** Heading of someone who stands at the side and looks at the wheel. */
 export const facing = (side: 1 | -1): number => (-side * Math.PI) / 2;
 
-/** All wheels and the jacks in one mesh. As built, the old wheels are on the car and there are no new ones. */
-export function buildWheels(): Wheels {
+/** All wheels, with a rim of the car's own if it has one, and the jacks in one mesh. As built, the old wheels are on the car and there are no new ones. */
+export function buildWheels(rim?: BufferGeometry): Wheels {
   const parts: BufferGeometry[] = [];
   const rigged = (g: BufferGeometry, bone: number) => {
     const n = g.getAttribute('position').count;
@@ -124,7 +131,7 @@ export function buildWheels(): Wheels {
     g.setAttribute('skinWeight', new BufferAttribute(weight, 4));
     parts.push(g);
   };
-  for (let k = 0; k < 8; k++) for (const g of wheel(CORNERS[k % 4]!.axle)) rigged(g, k);
+  for (let k = 0; k < 8; k++) for (const g of wheel(CORNERS[k % 4]!.axle, rim)) rigged(g, k);
   for (const [x, z] of carShape().jacks) {
     rigged(plain(cylinderY(0.022, 0.022, 0.13, x, 0.075, z, 10), 0xaab2b6), 8);
     rigged(plain(cylinderY(0.045, 0.05, 0.014, x, 0.007, z, 12), STEEL), 8);

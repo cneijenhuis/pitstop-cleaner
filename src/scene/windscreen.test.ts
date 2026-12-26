@@ -1,3 +1,4 @@
+import { carShape } from '../cars/current.ts';
 import { describe, expect, it } from 'vitest';
 import { DEG } from '../camera/math.ts';
 import { hoodSection } from './hood.ts';
@@ -46,8 +47,10 @@ describe('buildWindscreen', () => {
 
   it('centres u on the centreline and stops short of 0 and 1 in the narrower upper rows', () => {
     for (let j = 0; j <= SEG_V; j++) expect(vertex(data, SEG_U / 2, j).uv[0]).toBeCloseTo(0.5, 6);
-    expect(vertex(data, 0, SEG_V).uv[0]).toBeGreaterThan(0.1);
-    expect(vertex(data, SEG_U, SEG_V).uv[0]).toBeLessThan(0.9);
+    // The glass of the GT3, fitted to its model, is nearly as wide at the roof as at the base.
+    const narrowing = carShape().cleanerPose === 'kneel' ? 0.05 : 0.1;
+    expect(vertex(data, 0, SEG_V).uv[0]).toBeGreaterThan(narrowing);
+    expect(vertex(data, SEG_U, SEG_V).uv[0]).toBeLessThan(1 - narrowing);
     for (let j = 0; j <= SEG_V; j++) {
       expect(vertex(data, 0, j).uv[0] + vertex(data, SEG_U, j).uv[0]).toBeCloseTo(1, 5);
     }
@@ -109,7 +112,8 @@ describe('buildWindscreen', () => {
     }
   });
 
-  it('has the size and rake of the real cars', () => {
+  // The sizes of the two prototypes; those of the GT3 are in its own test.
+  it.skipIf(carShape().cleanerPose === 'kneel')('has the size and rake of the real cars', () => {
     const p = (s: number, t: number) => arr(glassPoint(s, t));
     const chord = (t: number) => dist(p(0, t), p(1, t));
     expect(chord(0)).toBeGreaterThanOrEqual(0.75);

@@ -10,6 +10,8 @@ import { DEG, lerp, smoothstep } from './math.ts';
 import type { Vec3 } from './math.ts';
 import type { Pose } from './pose.ts';
 import { STAND_TARGET, hoodPoseAt, standingPose } from './pose.ts';
+import { carShape } from '../cars/current.ts';
+import { hoodLowOf } from './hood-view.ts';
 
 export type Phase = 'standing' | 'hood' | 'jumping';
 
@@ -42,10 +44,15 @@ export interface Glass {
   center: Vec3;
 }
 
-/** Hood pose for a screen aspect: looks down at the glass from far enough to frame all of it. */
-export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect)): Pose {
+/**
+ * Hood pose for a screen aspect: looks down at the glass from far enough to frame all of it. `low`: how far below the
+ * middle of an upright screen the glass sits (see `hoodLowOf`).
+ */
+export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect), low = hoodLowOf(carShape())): Pose {
   const base = (d: number) => hoodPoseAt(glass.center, d);
   const tanHalf = Math.tan((fovY * DEG) / 2);
+  // Only an upright screen has room above and below the glass.
+  const down = aspect < 1 ? low : 0;
   // The position follows from the distance along the hood view direction; the camera is then tilted by
   // `tilt` so the projected glass is centred vertically (perspective shifts it off the screen centre).
   let tilt = 0;
@@ -65,7 +72,7 @@ export function hoodPoseFor(glass: Glass, aspect: number, fovY = fovFor(aspect))
         hi = Math.max(hi, q.y);
       }
     }
-    if (Number.isFinite(lo)) tilt += Math.atan(((lo + hi) / 2) * tanHalf);
+    if (Number.isFinite(lo)) tilt += Math.atan(((lo + hi) / 2 + down) * tanHalf);
   }
   const p = base(distance);
   return { position: p.position, yaw: p.yaw, pitch: p.pitch + tilt };

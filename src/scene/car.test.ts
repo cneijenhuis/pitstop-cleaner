@@ -1,3 +1,5 @@
+import { carShape } from '../cars/current.ts';
+import { GT3 } from '../cars/gt3.ts';
 import { Box3, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Raycaster, Texture, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { hoodPoseFor } from '../camera/controller.ts';
@@ -85,7 +87,9 @@ describe('driver seen from the hood', () => {
 });
 
 describe('seal around the glass', () => {
-  const seal = new Mesh(glassSeal(), new MeshBasicMaterial({ side: DoubleSide }));
+  // The GT3 has no raised lip: what may lie over its glass is the body around the opening.
+  const own = carShape() === GT3;
+  const seal = new Mesh(own ? (car.group.getObjectByName('car-body') as Mesh).geometry : glassSeal(), new MeshBasicMaterial({ side: DoubleSide }));
   const GLASS_LIFT = 0.012;
   /** Whether the seal lies between the camera and a point on the glass. */
   const covered = (eye: Vector3, s: number, t: number) => {
@@ -111,13 +115,15 @@ describe('seal around the glass', () => {
           counted++;
           if (cover) hidden++;
         }
-        if (mm > SEAL_LIP * 1000 && !isOnVisibleGlass(u, v)) leftOut++;
+        if (mm > (carShape().glass.lip ?? SEAL_LIP) * 1000 && !isOnVisibleGlass(u, v)) leftOut++;
       }
     }
     expect(counted).toBeGreaterThan(100);
     expect(hidden).toBe(0);
     // Otherwise the ray would not find the seal at all.
-    expect(covered(eye, 0.5, 0.002)).toBe(true);
+    // Below its foot, inside the car, the body is in the way.
+    const under = glassPoint(0.5, -0.06, -0.06);
+    expect(own ? new Raycaster(eye, new Vector3(under.x, under.y, under.z).sub(eye).normalize()).intersectObject(seal).length > 0 : covered(eye, 0.5, 0.002)).toBe(true);
     expect(leftOut).toBe(0);
   });
 });

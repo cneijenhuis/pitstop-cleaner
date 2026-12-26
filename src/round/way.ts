@@ -3,6 +3,7 @@
  * again, and into the wide turn after the exit. Its rear axle runs along a line, and the front wheels steer so that
  * nothing slides. The picture and the sound both follow it. Pure.
  */
+import { onShape } from '../cars/current.ts';
 import { TRACK } from '../sides.ts';
 import { riseOf } from '../track/lane.ts';
 import type { Lane, Rise } from '../track/lane.ts';
@@ -11,11 +12,14 @@ import { bendPoint, middleAt } from './bends.ts';
 
 /** Middle of the lane the car drives in, between the painted band and the dashes (m from the middle of the box). */
 export const DRIVING_LANE = 5.4;
-/** From the middle of the car back to its rear axle, forward to its front axle, and half the distance of its wheels. */
-const REAR = 1.63;
-const FRONT = -1.375;
-const BASE = REAR - FRONT;
-const TRACK_X = [0.775, 0.765] as const;
+/**
+ * From the middle of the car back to its rear axle, forward to its front axle, and half the distance of its wheels:
+ * those of the LMP2, which serve the Hypercar as well. The GT3 is much shorter between its axles and has its own.
+ */
+let REAR = 1.63;
+let FRONT = -1.375;
+let BASE = REAR - FRONT;
+let TRACK_X: readonly [number, number] = [0.775, 0.765];
 /** The rear axle goes straight for the last metres before the mark and the first ones after it, and turns in this length. */
 const STRAIGHT = { before: 2.8, after: 0.9 };
 const TURN = { before: 23, after: 24 };
@@ -107,7 +111,11 @@ export function driveOn(next: Lane): void {
     }
   }
 }
-driveOn(LONS);
+onShape(({ id, front, rear: back }) => {
+  [REAR, FRONT, TRACK_X] = id === 'gt3' ? [back.z, front.z, [front.x, back.x]] : [1.63, -1.375, [0.775, 0.765]];
+  BASE = REAR - FRONT;
+  driveOn(lane);
+});
 
 /** Where the car is with `s` metres to go to its mark (negative: gone from it), exactly there at 0. Allocates nothing. */
 export function wayAt(s: number, out: WayPoint): WayPoint {

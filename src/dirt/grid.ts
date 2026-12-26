@@ -6,9 +6,16 @@ import { GLASS_UV_SIZE, isOnVisibleGlass } from '../scene/windscreen.ts';
  * u = (i + 0.5) / GRID_W and v = (j + 0.5) / GRID_H, stored at index j * GRID_W + i. u grows left to right
  * as seen by the player facing the car (towards -x), v from the base of the glass to the roof.
  */
-export const GRID_W = 176;
-export const GRID_H = 106;
-export const CELL_COUNT = GRID_W * GRID_H;
+/** A glass large enough to need it gets more cells, so that none is wider or higher than this (millimetres). */
+const CELL_LIMIT = 6;
+const [LEAST_W, LEAST_H] = [176, 106];
+/** Room for the largest grid, for what is set aside once. */
+export const MAX_W = 256;
+export const MAX_H = 128;
+/** The cells across and up the glass there is, and in all. */
+export let GRID_W = LEAST_W;
+export let GRID_H = LEAST_H;
+export let CELL_COUNT = GRID_W * GRID_H;
 /** Cell size on the unrolled glass in millimetres. */
 export const CELL_MM = { u: 0, v: 0 };
 
@@ -25,11 +32,15 @@ export function cellAt(x: number, y: number): number {
 }
 
 /** 1 for cells whose centre is on the visible glass. What lies under the seal's lip is left out: nobody could clean it. */
-export const GLASS_MASK = new Uint8Array(CELL_COUNT);
+export let GLASS_MASK = new Uint8Array(CELL_COUNT);
 /** Indices of the cells on the visible glass, for loops that must not visit the others. */
 export let GLASS_CELLS: Uint16Array;
-// The cells stay the same in number for every glass: a grid of dirt serves them all, only their size differs.
+// The number of cells only grows for a glass larger than the usual cells can serve; else only their size differs.
 onShape(() => {
+  GRID_W = Math.max(LEAST_W, Math.ceil((GLASS_UV_SIZE.u * 1000) / CELL_LIMIT));
+  GRID_H = Math.max(LEAST_H, Math.ceil((GLASS_UV_SIZE.v * 1000) / CELL_LIMIT));
+  CELL_COUNT = GRID_W * GRID_H;
+  if (GLASS_MASK.length !== CELL_COUNT) GLASS_MASK = new Uint8Array(CELL_COUNT);
   Object.assign(CELL_MM, { u: (GLASS_UV_SIZE.u * 1000) / GRID_W, v: (GLASS_UV_SIZE.v * 1000) / GRID_H });
   for (let j = 0; j < GRID_H; j++) {
     for (let i = 0; i < GRID_W; i++) {
@@ -49,20 +60,20 @@ export type Field = (typeof FIELDS)[number];
  * (nothing is uploaded), the 0 to 1 limits and the glass mask.
  */
 export class DirtGrid {
-  readonly dust = new Float32Array(CELL_COUNT);
-  readonly bugs = new Float32Array(CELL_COUNT);
-  readonly rubber = new Float32Array(CELL_COUNT);
-  readonly smear = new Float32Array(CELL_COUNT);
-  readonly fluid = new Float32Array(CELL_COUNT);
+  dust = new Float32Array(CELL_COUNT);
+  bugs = new Float32Array(CELL_COUNT);
+  rubber = new Float32Array(CELL_COUNT);
+  smear = new Float32Array(CELL_COUNT);
+  fluid = new Float32Array(CELL_COUNT);
   /** How long the fluid has worked on the dirt: 1 is 2.5 seconds on fully wet glass. */
-  readonly soak = new Float32Array(CELL_COUNT);
+  soak = new Float32Array(CELL_COUNT);
   /**
    * Direction of the stroke that smeared each cell. An angle without a sense (left and right are the same
    * line), so it is kept as cos and sin of twice the angle, moved from -1..1 to 0..1; such values can be
    * averaged. Only the look reads it, and only where there is smear.
    */
-  readonly strokeX = new Float32Array(CELL_COUNT).fill(1);
-  readonly strokeY = new Float32Array(CELL_COUNT).fill(0.5);
+  strokeX = new Float32Array(CELL_COUNT).fill(1);
+  strokeY = new Float32Array(CELL_COUNT).fill(0.5);
   /** Rises on every change, so that readers (the texture upload) can skip unchanged frames. */
   version = 0;
   /** Weighted dirt the windscreen started with (see `markStart` in measure.ts). */
@@ -91,6 +102,12 @@ export class DirtGrid {
 
   /** A clean windscreen again, in place: the next stop's dirt goes into the same grid. */
   clear(): void {
+    // Another car's glass may have another number of cells.
+    if (this.dust.length !== CELL_COUNT) {
+      for (const field of FIELDS) this[field] = new Float32Array(CELL_COUNT);
+      this.strokeX = new Float32Array(CELL_COUNT);
+      this.strokeY = new Float32Array(CELL_COUNT);
+    }
     for (const field of FIELDS) this[field].fill(0);
     this.strokeX.fill(1);
     this.strokeY.fill(0.5);

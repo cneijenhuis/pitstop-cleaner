@@ -1,3 +1,4 @@
+import { carShape } from '../cars/current.ts';
 import { DEG } from './math.ts';
 
 export interface HandPlacement {
@@ -46,18 +47,22 @@ export function restingPlace(place: HandPlacement, chosen: number, out: HandPlac
 /**
  * Place the hands in camera space so they sit in the lower corners for any aspect: at most a body's
  * width apart in landscape, pulled in and scaled down in portrait. The placement point is the middle of
- * the fist on the left and the knuckles on the right; cuffs and sleeves run off the lower corners.
+ * the fist on the left and the knuckles on the right; cuffs and sleeves run off the lower corners. Before a glass
+ * one kneels at (`wide`), which fills a wide screen, they are held out at its edges and lower, clear of the corners.
  */
-export function handLayout(aspect: number, fovY: number): HandLayout {
+export function handLayout(aspect: number, fovY: number, wide = carShape().cleanerPose === 'kneel'): HandLayout {
   const halfH = HAND_DEPTH * Math.tan((fovY * DEG) / 2);
   const halfW = halfH * aspect;
   const portrait = aspect < 1;
   const scale = Math.min(portrait ? 1 : 0.88, (halfW * 2 * HAND_SHARE) / HAND_WIDTH);
-  const ny = portrait ? -0.6 : -0.45;
-  const x = Math.min((portrait ? 0.5 : 0.7) * halfW, MAX_REACH);
+  const usual = { x: Math.min((portrait ? 0.5 : 0.7) * halfW, MAX_REACH), ny: portrait ? -0.6 : -0.45 };
+  // Out at the edges only on the hood: beside the car they are where they always are, or they would hide the board.
+  const out = wide && !portrait;
+  const x = out ? 0.86 * halfW : usual.x;
+  const ny = out ? -0.66 : usual.ny;
   return {
     left: { x: -x, y: ny * halfH, z: -HAND_DEPTH, scale },
     right: { x: portrait ? 0.56 * halfW : x, y: (ny - 0.02) * halfH, z: -HAND_DEPTH, scale },
-    aside: portrait ? { x: 0, y: -0.12 * halfH } : { x: 0.12 * halfH, y: -0.05 * halfH },
+    aside: portrait ? { x: 0, y: -0.12 * halfH } : { x: 0.12 * halfH + usual.x - x, y: (usual.ny - ny - 0.05) * halfH },
   };
 }

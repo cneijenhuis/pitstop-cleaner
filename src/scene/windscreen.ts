@@ -223,8 +223,8 @@ export function sealOutline(grow: number): [s: number, t: number][] {
 }
 
 let VISIBLE_EDGE: [number, number][] = [];
-onShape(() => {
-  VISIBLE_EDGE = sealOutline(-SEAL_LIP).map(([s, t]) => glassUv(s, t));
+onShape(({ glass }) => {
+  VISIBLE_EDGE = sealOutline(-(glass.lip ?? SEAL_LIP)).map(([s, t]) => glassUv(s, t));
 });
 
 /**
