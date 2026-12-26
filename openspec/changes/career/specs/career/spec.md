@@ -52,7 +52,7 @@ When a result makes it impossible to win the season, the career SHALL say so and
 - **THEN** it can be continued, and the former result is kept until it is finished
 
 ### Requirement: Trophies
-Winning a championship SHALL give a trophy in the shape of the player's spray bottle in a laurel wreath: bronze for GT3, silver for LMP2, gold for Hypercar. It SHALL be shown large when it is won, and in the career ever after. Trophies not yet won SHALL be shown as an outline. The trophies SHALL carry no real brand.
+Winning a championship SHALL give a trophy in the shape of the player's spray bottle between laurels, called Spray Bottle: bronze for GT3, silver for LMP2, gold for Hypercar. It SHALL be shown large when it is won, and in the career ever after. Trophies not yet won SHALL be shown as an outline. The trophies SHALL carry no real brand.
 
 #### Scenario: Handed over
 - **WHEN** the third race completes a won season

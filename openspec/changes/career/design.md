@@ -20,7 +20,7 @@
 - **Kept apart**: the race of the career and a race outside it are both kept, each with its own "continue". Own storage key, so that a version without a career leaves it alone.
 - **After gold** the trophies stay, and the player may begin again with GT3.
 - **Screens** (the user's choice, design B): the menu gets two tabs, "Free drive" on the left and "Career" on the right; Free drive is the menu as it is. The career tab shows the three trophies, the season as three calendar cards (month, track, result, the due one yellow with what it needs) and one button. No screen of its own besides. The menu opens on the tab used last, at first on Free drive. The end of a won season shows the trophy large, with the three cards and the way on.
-- **Trophy** (the user's choice): the trigger bottle that the player holds, in metal on a plinth, in a laurel wreath. Icons of 40 px may leave out small leaves.
+- **Trophy** (the user's choice): the trigger bottle that the player holds, in metal on a plinth, between two low laurel branches that leave trigger and nozzle clear (take E). It is called Spray Bottle. Icons of 40 px may leave out small leaves.
 - **No red** for a missed season; words and an empty outline tell it.
 
 ## Risks

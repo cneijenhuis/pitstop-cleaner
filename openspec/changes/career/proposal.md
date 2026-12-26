@@ -9,7 +9,7 @@ Tracks and classes are there to choose from, but nothing leads through them. A c
 - **Career** as a third way to play, beside Quick Stop and Race, which stay open with every track and class.
 - **Three championships** one after the other: GT3, LMP2, Hypercar, each a season of three races on given tracks in the order of the real racing year.
 - **A result stands**, unless it puts the season out of reach: then the race just driven may be done again, or a new season begun, or the season driven on. Won: a trophy and the next championship.
-- **Trophies**: a Spray Can in bronze, silver and gold, handed over after the season and shown in the career from then on.
+- **Trophies**: a Spray Bottle in bronze, silver and gold, handed over after the season and shown in the career from then on.
 
 ## Out of scope
 
