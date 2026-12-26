@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { carShape } from '../cars/current.ts';
 import { glassFrame } from './glass-surface.ts';
 import type { GlassFrame } from './glass-surface.ts';
 import { aimArm } from './hand-arm.ts';
@@ -101,6 +102,11 @@ const CLOSER = 0.32;
 /** The bottle stays inside this share of the picture's half width and height. */
 const EDGE_X = 0.62;
 const EDGE_Y = 0.42;
+/**
+ * The GT3's glass reaches nearly to the edges of a wide picture and low in it: there the hand may go further out and
+ * lower, or it would have nowhere to be but on the aim.
+ */
+const WIDE_GLASS = { aside: 0.3, x: 0.9, y: 0.68 };
 const nozzle = new Vector3();
 const target = new Vector3();
 const side = new Vector3();
@@ -118,10 +124,11 @@ export function sprayingHand(view: Matrix4, x: number, y: number, nearX: number,
   const depth = -frame.p.z;
   const px = frame.p.x / depth;
   const py = frame.p.y / depth;
-  const ny = clamp(py - BELOW, -tan * EDGE_Y, tan);
+  const wide = carShape().cleanerPose === 'kneel' ? WIDE_GLASS : undefined;
+  const ny = clamp(py - BELOW, -tan * (wide?.y ?? EDGE_Y), tan);
   // Where the lower edge leaves no room below, step aside instead: the hand never covers the aim.
   const missing = clamp((BELOW - (py - ny)) / BELOW, 0, 1);
-  const nx = Math.max(px - ASIDE - 0.16 * missing, -tan * aspect * EDGE_X);
+  const nx = Math.max(px - (wide?.aside ?? ASIDE) - 0.16 * missing, -tan * aspect * (wide?.x ?? EDGE_X));
   const near = depth * (1 - CLOSER);
   nozzle.set(nx * near, ny * near, -near);
 
