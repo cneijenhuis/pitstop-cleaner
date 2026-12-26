@@ -20,6 +20,7 @@ import { driverZone } from '../dirt/sight-zone.ts';
 import { createScene } from '../scene.ts';
 import { buildCar } from './car.ts';
 import { CLASSES } from './classes.ts';
+import { buildGt3 } from './gt3/car.ts';
 import { buildHypercar } from './hypercar/car.ts';
 import type { CarClass } from './classes.ts';
 
@@ -88,7 +89,7 @@ describe('a change of class while the game runs', () => {
   it('has a car for every class that is offered', () => {
     expect(CLASSES.map((c) => c.shape.id)).toEqual(OFFERED);
     // Each its own car, not another one's under its name.
-    expect(CLASSES.map((c) => c.build)).toEqual([buildCar, buildHypercar]);
+    expect(CLASSES.map((c) => c.build)).toEqual([buildGt3, buildCar, buildHypercar]);
   });
 
   it('puts the other car and its glass in place, and back', () => {
@@ -216,12 +217,12 @@ describe('a change of class while the game runs', () => {
 
   it('keeps the former car and class if the other cannot be built', () => {
     const broken: CarClass = { shape: { ...HYPERCAR, id: 'gt3' }, build: () => { throw new Error('no car'); } };
-    classes.push(broken);
+    const whole = classes.splice(0, classes.length, broken, ...CLASSES.filter((c) => c.shape.id !== 'gt3'));
     const former = car();
     expect(() => game.setClass('gt3')).toThrow('no car');
     expect(carShape()).toBe(LMP2);
     expect(car()).toBe(former);
     expect(former.parent).toBe(scene);
-    classes.pop();
+    classes.splice(0, classes.length, ...whole);
   });
 });
