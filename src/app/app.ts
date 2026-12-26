@@ -392,6 +392,8 @@ export function createApp(options: AppOptions) {
       game.idle();
       game.setTime(DUSK);
       worker.check();
+      // Played on in another tab meanwhile.
+      storage.adopt(saved);
       // After a race the career may be due elsewhere.
       if (there !== goal().track || driven !== goal().car) rebuild();
     }
@@ -423,9 +425,7 @@ export function createApp(options: AppOptions) {
   // Another tab has written: a menu takes that over, so that its next save does not undo it.
   window.addEventListener('storage', () => {
     if (flow.screen !== 'menu') return;
-    const { tab, track, car, sound: on } = saved;
-    delete saved.race;
-    Object.assign(saved, storage.load(), { tab, track, car, sound: on, seen: flow.seen });
+    storage.adopt(saved);
     if (there !== goal().track || driven !== goal().car) rebuild();
     show();
   });
@@ -438,6 +438,7 @@ export function createApp(options: AppOptions) {
     due = false;
     const race = recordStop(current(), stop, score(record).total);
     if (finished(race)) {
+      storage.refresh(saved);
       const career = saved.tab === 'career';
       const car = career ? goal().car : saved.raceCar;
       const best = race.counts && counts && improve(saved, race.track, 'race', raceResult(race.points), car);
@@ -459,6 +460,7 @@ export function createApp(options: AppOptions) {
   return {
     /** For the results: keeps a new best of Quick Stop, and says so. A race has its best only at its end. */
     best(points: number): boolean {
+      storage.refresh(saved);
       if (flow.mode === 'race' || !counts || !improve(saved, saved.track, level(), points, saved.car)) return false;
       storage.save(saved);
       return true;

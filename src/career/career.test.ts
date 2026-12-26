@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordStop } from '../race/course.ts';
 import { BUILT } from '../track/list.ts';
-import { CHAMPIONSHIPS, driveOn, dueRace, keepRace, needed, newCareer, newSeason, nextChampionship, open, outOfReach, parseCareer, repeatable, startAgain, startDue, winnable, won } from './career.ts';
+import { CHAMPIONSHIPS, driveOn, dueRace, keepRace, mergeCareers, needed, newCareer, newSeason, nextChampionship, open, outOfReach, parseCareer, repeatable, startAgain, startDue, winnable, won } from './career.ts';
 import type { Career } from './career.ts';
 import { pageOf } from './page.ts';
 
@@ -118,6 +118,42 @@ describe('a career that was kept', () => {
     expect(parseCareer({ championship: 0, results: [90, 90], race }).race).toEqual(race);
     expect(parseCareer({ championship: 0, results: [90, 60, 90], race, again: true }).race).toBeUndefined();
     expect(parseCareer({ championship: 0, results: [90, 90, 90], trophies: [] }).trophies).toEqual(['bronze']);
+  });
+});
+
+describe('two tabs with one career', () => {
+  const base = drive(newCareer(), 92);
+  const counted = (theirs: Career, mine: Career, from = base) => {
+    const both = mergeCareers(from, theirs, mine);
+    // It does not matter which of them writes last.
+    expect(mergeCareers(from, mine, theirs).career).toEqual(both.career);
+    return both.career;
+  };
+
+  it('keeps what only one of them has done', () => {
+    const more = drive(base, 91);
+    expect(mergeCareers(base, more, base)).toEqual({ career: more, own: false });
+    expect(mergeCareers(base, base, more)).toEqual({ career: more, own: true });
+    const lost = drive(newCareer(), 60);
+    expect(counted(lost, newSeason(lost), lost)).toEqual(newCareer());
+    expect(counted(lost, driveOn(lost), lost).drivenOn).toBe(true);
+  });
+
+  it('puts a race driven before stops, a repeated one before the first try, and a won season before all', () => {
+    expect(counted(drive(base, 91), stops(startDue(base, 5), 100, 4))).toEqual(drive(base, 91));
+    const lost = drive(newCareer(), 92, 60);
+    expect(counted(again(lost, 88), stops(startAgain(lost, 5), 100, 4), lost)).toEqual(again(lost, 88));
+    const won = drive(base, 90, 90);
+    const next = nextChampionship(won);
+    expect(counted(next, drive(base, 91))).toEqual(next);
+    expect(counted(next, stops(startDue(base, 5), 100, 2))).toEqual(next);
+  });
+
+  it('keeps the trophies of both', () => {
+    const end = drive({ ...at(2, ['bronze', 'silver']), results: [90, 90] }, 95);
+    const other = { ...at(1, ['bronze']), results: [100] };
+    expect(counted(end, other, at(1, ['bronze'])).trophies).toEqual(['bronze', 'silver', 'gold']);
+    expect(mergeCareers(newCareer(), newCareer(['bronze']), newCareer(['silver'])).career.trophies).toEqual(['bronze', 'silver']);
   });
 });
 

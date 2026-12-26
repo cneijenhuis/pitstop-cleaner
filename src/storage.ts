@@ -4,7 +4,7 @@
  */
 import { CLASS_IDS, isClass } from './cars/list.ts';
 import type { ClassId } from './cars/shape.ts';
-import { newCareer, parseCareer } from './career/career.ts';
+import { mergeCareers, newCareer, parseCareer } from './career/career.ts';
 import type { Career } from './career/career.ts';
 import type { Level } from './dirt/levels.ts';
 import { parseRace } from './race/course.ts';
@@ -145,8 +145,30 @@ export function createStorage(store: () => Store = () => window.localStorage) {
       return fallback();
     }
   };
-  return {
+  const there = (key: string): boolean => read(key, () => true, () => false);
+  /** What this page and the storage last agreed on: more than that in the storage is of another tab. */
+  let base: Pick<Saved, 'race' | 'raceCar' | 'career'> | null = null;
+  /** The last write went through, so that the storage is no older than the page. */
+  let written = true;
+  const raceOf = ({ race, raceCar }: Pick<Saved, 'race' | 'raceCar'>) => JSON.stringify(race ? [raceCar, race.track, race.seed, race.points, race.counts] : null);
+  /** The better of both bests, in `saved`. */
+  const takeBests = (saved: Saved, stored: Saved): void => {
+    for (const car of CLASS_IDS) {
+      for (const { id } of TRACKS) {
+        for (const of of ['normal', 'hard', 'race'] as const) {
+          const best = bestsOf(stored, id, car)[of];
+          if (best) improve(saved, id, of, best.points, car);
+        }
+      }
+    }
+  };
+  const storage = {
     load(): Saved {
+      const saved = storage.read();
+      base = { race: saved.race, raceCar: saved.raceCar, career: saved.career };
+      return saved;
+    },
+    read(): Saved {
       const saved = { ...read(STORAGE_KEY, parse, defaults), away: read(AWAY_KEY, parseAway, () => ({})) };
       const { car, others, race } = read(CLASS_KEY, parseClasses, (): Classes => ({ car: 'lmp2', others: {} }));
       Object.assign(saved, { car, others }, read(CAREER_KEY, parseCareerKey, () => ({ tab: 'free' as const, career: newCareer() })));
@@ -154,7 +176,40 @@ export function createStorage(store: () => Store = () => window.localStorage) {
       if (!saved.race && race) Object.assign(saved, { race: race.race, raceCar: race.car });
       return saved;
     },
-    save({ away, car, others, race, raceCar, tab, career, ...rest }: Saved): void {
+    /** Takes in bests that another tab has reached meanwhile, so that a new one is one. */
+    refresh(saved: Saved): void {
+      takeBests(saved, storage.read());
+    },
+    /** Takes over what another tab has done; what is chosen here stays. Without a storage nothing changes. */
+    adopt(saved: Saved): void {
+      if (!written) return;
+      const stored = storage.read();
+      takeBests(saved, stored);
+      if (there(STORAGE_KEY)) {
+        delete saved.race;
+        Object.assign(saved, { raceCar: stored.raceCar }, stored.race && { race: stored.race });
+      }
+      if (there(CAREER_KEY)) saved.career = stored.career;
+      base = { race: saved.race, raceCar: saved.raceCar, career: saved.career };
+    },
+    /**
+     * Writes all of it. Another tab may have written since: its bests, trophies and finished races are kept, and its
+     * race outside the career unless there was one driven here. `saved` keeps its own race and career until `adopt`.
+     */
+    save(saved: Saved): void {
+      const stored = storage.read();
+      takeBests(saved, stored);
+      const { away, car, others, tab, race: ownRace, raceCar: ownCar, career: ownCareer, ...rest } = saved;
+      let [race, raceCar, career] = [ownRace, ownCar, ownCareer];
+      let next = base;
+      if (base && there(STORAGE_KEY) && raceOf(saved) === raceOf(base)) ({ race, raceCar } = stored);
+      else next &&= { ...next, race, raceCar };
+      if (base && there(CAREER_KEY)) {
+        const merged = mergeCareers(base.career, stored.career, career);
+        career = merged.career;
+        if (merged.own) next = { ...next!, career: ownCareer };
+      }
+      written = false;
       try {
         const lmp2 = raceCar === 'lmp2';
         // Result, season and trophy in one go.
@@ -162,11 +217,14 @@ export function createStorage(store: () => Store = () => window.localStorage) {
         store().setItem(STORAGE_KEY, JSON.stringify({ ...rest, race: lmp2 ? race : undefined }));
         store().setItem(AWAY_KEY, JSON.stringify(away));
         store().setItem(CLASS_KEY, JSON.stringify({ car, others, race: !lmp2 && race ? { ...race, car: raceCar } : undefined }));
+        written = true;
+        base = next;
       } catch {
         // Then it is forgotten with the page.
       }
     },
   };
+  return storage;
 }
 
 /** Takes points into the bests of a track and class; true if they beat what was there. */

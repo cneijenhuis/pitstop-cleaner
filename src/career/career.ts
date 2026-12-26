@@ -133,6 +133,31 @@ export function keepRace(career: Career, race: Race): Career {
   return won(next) && !next.trophies.includes(trophy) ? { ...next, trophies: [...next.trophies, trophy] } : next;
 }
 
+/** All that makes a career but its trophies, to tell two apart. */
+const stateOf = ({ championship, results, drivenOn, race, again }: Career): string =>
+  JSON.stringify([championship, results, drivenOn, again, race ? [race.track, race.seed, race.points, race.counts] : null]);
+
+/**
+ * Of two careers that have gone on from the same one, in two tabs of the browser, the one that counts: a season won
+ * comes before races driven, and those before stops. `mine` where they are as far. Trophies of both are kept.
+ */
+export function mergeCareers(base: Career, theirs: Career, mine: Career): { career: Career; own: boolean } {
+  const trophies = CHAMPIONSHIPS.map((c) => c.trophy).filter((metal) => theirs.trophies.includes(metal) || mine.trophies.includes(metal));
+  const rank = (c: Career): number[] => {
+    const moved = c.championship !== base.championship;
+    const driven = moved || c.results.join() !== base.results.join();
+    return [Number(moved), c.results.length, Number(driven), c.results.reduce((sum, points) => sum + points, 0), c.race?.points.length ?? 0];
+  };
+  let own = stateOf(mine) !== stateOf(base) || stateOf(theirs) === stateOf(base);
+  if (own) {
+    const [a, b] = [rank(mine), rank(theirs)];
+    const i = a.findIndex((value, k) => value !== b[k]);
+    // A new season begun here has fewer races on purpose; only something done there outweighs it.
+    own = stateOf(theirs) === stateOf(base) || i < 0 || a[i]! > b[i]!;
+  }
+  return { career: { ...(own ? mine : theirs), trophies }, own };
+}
+
 /** A career out of what was kept. What is damaged in it is left out; trophies and season stand for themselves. */
 export function parseCareer(data: unknown): Career {
   const { championship, results, drivenOn, race, again, trophies } = (typeof data === 'object' && data !== null ? data : {}) as Partial<Record<keyof Career, unknown>>;

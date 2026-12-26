@@ -112,8 +112,13 @@ function setup({ search = '', stored = undefined as object | undefined, tracks =
     game.round.phase = 'arriving';
     game.record = null;
   };
-  const read = () => ({ ...(JSON.parse(kept.get(STORAGE_KEY)!) as object), away: JSON.parse(kept.get(AWAY_KEY) ?? '{}') as object }) as { track: string; best: Record<string, { points: number }>; away: Record<string, Record<string, { points: number }>>; race?: { track: string; points: number[]; counts: boolean } };
-  return { won, paint, total, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
+  const read = () => ({ ...(JSON.parse(kept.get(STORAGE_KEY)!) as object), away: JSON.parse(kept.get(AWAY_KEY) ?? '{}') as object }) as { track: string; best: Record<string, { points: number }>; away: Record<string, Record<string, { points: number }>>; race?: { track: string; seed: number; points: number[]; counts: boolean } };
+  /** Another tab of the browser has written `data` under a key. */
+  const elsewhere = (key: string, data: object) => {
+    kept.set(key, JSON.stringify(data));
+    win.dispatchEvent(new Event('storage'));
+  };
+  return { elsewhere, won, paint, total, finish, onward, read, app, overlay, sound, game, menu, corner, pauseScreen, howto, find, press, key, hide, play, still, load, offer: () => offer(), kept };
 }
 
 const seen = { seen: true };
@@ -770,3 +775,67 @@ describe('the career', () => {
     expect(s.career().results).toEqual([]);
   });
 });
+
+describe('another tab of the browser', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const race = { track: 'lons', seed: 3, points: [80], counts: true };
+
+  it('is taken over by a menu, which keeps what is chosen in it', () => {
+    const s = setup({ stored: { ...seen, race }, tracks: BUILT });
+    expect(s.find(s.menu, 'Continue race')).toBeDefined();
+    s.elsewhere(STORAGE_KEY, { seen: true, sound: false, track: 'spank', best: { race: { points: 77 } } });
+    expect([s.find(s.menu, 'Continue race'), s.find(s.menu, 'Best 77') !== undefined, s.sound.on]).toEqual([undefined, true, true]);
+    s.press(s.find(s.menu, 'Sound on'));
+    expect(s.read()).toMatchObject({ sound: false, track: 'lons', best: { race: { points: 77 } } });
+    expect(s.read().race).toBeUndefined();
+  });
+
+  it('changes nothing in a stop, which in turn undoes nothing of it; the menu then shows both', () => {
+    const s = setup({ stored: seen });
+    s.press(s.find(s.menu, 'Race'));
+    s.game.round.phase = 'stopped';
+    s.elsewhere(CAREER_KEY, { tab: 'career', career: { ...newCareer(['bronze']), championship: 1, results: [92] } });
+    s.elsewhere(STORAGE_KEY, { seen: true, best: { normal: { points: 88 } } });
+    expect(s.overlay.classes.has('covered')).toBe(false);
+    s.finish();
+    const kept = JSON.parse(s.kept.get(CAREER_KEY)!) as { career: Career };
+    expect([kept.career.trophies, kept.career.results, s.read().best.normal, s.read().race!.points]).toEqual([['bronze'], [92], { points: 88 }, [100]]);
+    s.app.menu();
+    expect(s.find(s.menu, 'Best 88')).toBeDefined();
+    // A Quick Stop with less is no new best.
+    s.play();
+    expect(s.app.best(80)).toBe(false);
+  });
+
+  it('brings the scene to the race the career has come to', () => {
+    const s = setup({ stored: seen, career: {}, tracks: BUILT, classes: OFFERED });
+    expect(s.game.setTrack.mock.lastCall).toEqual(['neubuerger']);
+    s.elsewhere(CAREER_KEY, { tab: 'free', career: { ...newCareer(['bronze']), championship: 1 } });
+    expect([s.game.setTrack.mock.lastCall, s.game.setClass.mock.lastCall, s.menu.all().find((e) => e.className === 'page career')!.hidden]).toEqual([['nightona'], ['lmp2'], false]);
+  });
+});
+
+describe('a new race whose car is still to be fetched', () => {
+  afterEach(() => (vi.unstubAllGlobals(), vi.restoreAllMocks()));
+  const race = { track: 'lons', seed: 3, points: [80], counts: true };
+
+  it('drops the race there is only once the car is there', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const comes of [true, false]) {
+      const s = setup({ stored: { ...seen, race: { ...race, points: [] } }, classes: OFFERED });
+      let [come, fail] = [() => {}, () => {}];
+      s.game.fetchClass.mockImplementation((...[id]: unknown[]) => (id === 'gt3' ? new Promise<void>((yes, no) => ([come, fail] = [yes, () => no(new Error('no connection'))])) : null));
+      s.press(s.menu.all().find((e) => e.className === 'class-bar')!.children[0]!);
+      s.press(s.find(s.menu, 'New race'));
+      expect([s.read().race!.seed, s.game.begin.mock.calls.length]).toEqual([3, 0]);
+      if (comes) s.game.fetchClass.mockReturnValue(null);
+      (comes ? come : fail)();
+      await new Promise((done) => setTimeout(done));
+      const now = JSON.parse(s.kept.get(CLASS_KEY)!) as { race?: { seed: number; car: string } };
+      if (comes) expect([now.race, s.game.begin.mock.calls.length]).toMatchObject([{ seed: 9, car: 'gt3' }, 1]);
+      else expect([s.read().race?.seed, s.menu.hidden, s.game.begin.mock.calls.length]).toEqual([3, false, 0]);
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
