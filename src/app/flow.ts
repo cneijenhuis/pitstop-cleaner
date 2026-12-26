@@ -1,8 +1,8 @@
 /*
  * Which screen is up: menu, instructions, a round, its pause or its results; in a race also the
- * race's result. Pure; the round itself knows nothing of it.
+ * race's result, and in the career the trophy after a won season. Pure; the round itself knows nothing of it.
  */
-export type Screen = 'menu' | 'howto' | 'playing' | 'paused' | 'results' | 'total';
+export type Screen = 'menu' | 'howto' | 'playing' | 'paused' | 'results' | 'total' | 'won';
 /** A single stop, or a race. */
 export type Mode = 'quick' | 'race';
 /** Where closing the instructions leads. */
@@ -19,9 +19,9 @@ export interface Flow {
 /**
  * `quick` and `race`: the menu's two ways. `next` and `total`: on from the results
  * in a race. `over`: the car has left. `again`: the results' buttons have started the next round. `hidden`: the
- * page is no longer seen. `back`: Escape or P.
+ * page is no longer seen. `won`: from the result of the race that won a season to its trophy. `back`: Escape or P.
  */
-export type FlowEvent = 'quick' | 'race' | 'next' | 'total' | 'help' | 'close' | 'pause' | 'back' | 'hidden' | 'resume' | 'restart' | 'menu' | 'over' | 'again';
+export type FlowEvent = 'quick' | 'race' | 'next' | 'total' | 'help' | 'close' | 'pause' | 'back' | 'hidden' | 'resume' | 'restart' | 'menu' | 'over' | 'again' | 'won';
 
 /**
  * What the scene has to do: a new round, the same one from its start, the race's next stop, clear the box behind the race's result, or the empty box behind the menu.
@@ -66,7 +66,7 @@ export function advance(flow: Flow, event: FlowEvent): { flow: Flow; effect: Eff
       if (screen === 'playing') return to('paused');
       if (screen === 'paused') return to('playing');
       if (screen === 'howto') return to(flow.after === 'paused' ? 'paused' : 'menu');
-      if (screen === 'total') return to('menu', 'idle');
+      if (screen === 'total' || screen === 'won') return to('menu', 'idle');
       break;
     case 'resume':
       if (screen !== 'paused') break;
@@ -76,8 +76,11 @@ export function advance(flow: Flow, event: FlowEvent): { flow: Flow; effect: Eff
       if (screen !== 'paused' || racing) break;
       return to('playing', 'same');
     case 'menu':
-      if (screen !== 'paused' && screen !== 'results' && screen !== 'total') break;
+      if (screen !== 'paused' && screen !== 'results' && screen !== 'total' && screen !== 'won') break;
       return to('menu', 'idle');
+    case 'won':
+      if (screen !== 'total') break;
+      return to('won');
     case 'over':
       if (screen !== 'playing') break;
       return to('results');
