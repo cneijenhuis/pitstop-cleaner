@@ -830,6 +830,12 @@ body {
     letter-spacing: -0.02em;
   }
 
+  /* "Race Spank-Old-Champs again" keeps clear of the round ends. */
+  #overlay .career .two {
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+
   .won .panel {
     gap: 6px;
     padding: 10px 12px;
