@@ -223,8 +223,11 @@ export function createApp(options: AppOptions) {
     saved.car = id;
     chosen();
   };
-  const newRace = () => {
+  const newRace = (): void => {
     build();
+    // The race there is goes only once the car for the new one is there.
+    const chosenCar = saved.car;
+    if (waiting) return void waiting.then((there) => there && saved.car === chosenCar && (flow.screen === 'menu' || flow.screen === 'total') && newRace());
     saved.race = startRace(options.seed(), counts, saved.track);
     saved.raceCar = saved.car;
     storage.save(saved);
@@ -416,6 +419,16 @@ export function createApp(options: AppOptions) {
   // Whether keys or a pointer were used last, for the focus ring.
   window.addEventListener('keydown', () => overlay.classList.toggle('keys', true), true);
   window.addEventListener('pointerdown', () => overlay.classList.toggle('keys', false), true);
+
+  // Another tab has written: a menu takes that over, so that its next save does not undo it.
+  window.addEventListener('storage', () => {
+    if (flow.screen !== 'menu') return;
+    const { tab, track, car, sound: on } = saved;
+    delete saved.race;
+    Object.assign(saved, storage.load(), { tab, track, car, sound: on, seen: flow.seen });
+    if (there !== goal().track || driven !== goal().car) rebuild();
+    show();
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && game.round.phase !== 'over') send('hidden');
