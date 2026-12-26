@@ -110,7 +110,6 @@ function armToLegs(bone: (n: number) => ArrayLike<number>, arm: number): number 
 const wheelBone = (k: number) => (car.wheels.mesh.skeleton.bones[k]!.matrixWorld.elements);
 
 // Not yet met by the GT3 (openspec/changes/class-gt3/design.md, "Open").
-const open3 = carShape().id === 'gt3';
 
 describe('the car on its way', () => {
   it('stands exactly at its mark from the moment it has stopped', () => {
@@ -610,9 +609,10 @@ describe('the crew', () => {
     }
   });
 
-  it.skipIf(open3)('carries no wheel through anybody, through the board, the car or the player', () => {
+  it('carries no wheel through anybody, through the board, the car or the player', () => {
     const [q, inverse] = [new Vector3(), new Matrix4()];
-    for (const [stop, seed] of [[20, 0], [30, 0], [30, 4], [30, 9], [20, 6]] as const) for (let t = 0; t < stop; t += 0.1) {
+    // Several lengths and seeds: a fault at one moment of one stop says nothing about the next. A long stop only waits.
+    for (const [stop, seed] of [[20, 0], [30, 0], [30, 4], [30, 9], [20, 6], [25, 11], [45, 12], [120, 2]] as const) for (let t = 0; t < Math.min(stop, 40); t += 0.1) {
       show('stopped', t, stop, undefined, seed);
       const pair = (i: number) => (i < 2 ? 0 : i < 4 ? 1 : -1);
       for (let k = 0; k < 8; k++) {
@@ -864,7 +864,7 @@ describe('the crew', () => {
     }
   }, 30000);
 
-  it.skipIf(open3)('keeps legs, air hoses and carried wheels apart from legs, heads and arms, whatever goes wrong', () => {
+  it('keeps legs, air hoses and carried wheels apart from legs, heads and arms, whatever goes wrong', () => {
     const at = (i: number, bone: number) => new Vector3().setFromMatrixPosition(crew.skeleton.bones[i * BODY + bone]!.matrixWorld);
     type Limb = readonly [Vector3, Vector3, number, string];
     /** How deep two limbs are in each other. */
@@ -876,7 +876,7 @@ describe('the crew', () => {
       return r + s - a.clone().addScaledVector(u, k).distanceTo(c.clone().addScaledVector(v, within((uv * k + vw) / vv)));
     };
     const legs = (i: number): Limb[] => [0, 1].flatMap((side): Limb[] => [[at(i, THIGH + side), at(i, SHIN + side), 0.08, 'thigh'], [at(i, SHIN + side), at(i, FOOT + side), 0.06, 'shin']]);
-    for (const [stop, seed] of [[30, 1], [30, 2], [30, 3], [20, 5]] as const) for (let t = 0; t < stop; t += 0.07) {
+    for (const [stop, seed] of [[30, 1], [30, 2], [30, 3], [20, 5], [20, 0], [25, 8], [45, 13], [120, 6]] as const) for (let t = 0; t < Math.min(stop, 40); t += 0.07) {
       show('stopped', t, stop, undefined, seed);
       const when = `at ${t.toFixed(2)}, seed ${seed}`;
       for (const pair of [0, 1]) {

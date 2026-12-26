@@ -246,10 +246,25 @@ let fit: Fit;
  * crew has places of its own (m), all zero for the other classes: how far the rear pair keeps back with the wheels on
  * the ground (`stood`, `fourth` for the second wheel it puts there, `laid`, `flat`), out to the side (`side`) and on its
  * ways past the fuel man (`past`, `home`, `fetch`); how far out its gun mechanic kneels (`kneel`) and waits beside a
- * rolled wheel (`beside`); and where the fuel man stands and how far he turns (`fuel`).
+ * rolled wheel (`beside`); and where the fuel man stands and how far he turns (`fuel`). The paths of the rear pair and
+ * the fuel man were found together, by counting every wheel in a body and every limb in another over several lengths of
+ * stop and seeds (the lists in `play.test.ts`): change one and count them all again.
  */
-const NONE = { stood: 0, fourth: 0, laid: 0, flat: 0, side: 0, past: 0, home: 0, fetch: 0, kneel: 0, beside: 0.74, fuel: { x: 0, z: 0, yaw: 0 } };
-const GT3_PLACES: typeof NONE = { stood: 0.2, fourth: 0.15, laid: 0.2, flat: 0.2, side: 0.25, past: 0.4, home: 0.4, fetch: -0.2, kneel: 0.08, beside: 0.85, fuel: { x: 0.15, z: -0.15, yaw: 0.25 } };
+const NONE = {
+  stood: 0, fourth: 0, laid: 0, flat: 0, side: 0, past: 0, home: 0, fetch: 0, kneel: 0, beside: 0.74, fuel: { x: 0, z: 0, yaw: 0 },
+  /** Where the new wheels stand at the rear, how early its carrier lifts the first one and where he stands for it. */
+  spare: { x: 0, z: 0 }, lift: 1.1, reach: 0.66, mount: { x: 0, z: 0 },
+  /** His way to the hub with the second one: its first two turns, moved. */
+  turns: { x: 0, z: 0, then: 0 },
+  /** The front carrier: how much further out he goes back with the old wheel, and his steps with the new one (m). */
+  wide: 0, step: 0.8,
+};
+const GT3_PLACES: typeof NONE = {
+  stood: 0, fourth: 0.15, laid: 0, flat: 0.5, side: -0.35, past: 0.7, home: -0.05, fetch: -0.45, kneel: 0.02, beside: 1.17, fuel: { x: 0.5, z: -0.29, yaw: 0.49 },
+  spare: { x: -0.15, z: -0.15 }, lift: 1.14, reach: 1.06, mount: { x: -0.16, z: -0.5 },
+  turns: { x: 0.5, z: 0.1, then: -0.75 },
+  wide: 0.3, step: 0.65,
+};
 let own = NONE;
 /** A place beside the car. */
 const out = (x: number) => wider(x, fit.wide);
@@ -290,7 +305,7 @@ export function places(tyre: number): Places {
     // Rolled towards the middle of the car, out of the way round it; later on laid down with the back to the car.
     return { stood: { x: out(side * (1.4 + out2)), z: z0 + 0.78 - stood, yaw: base }, flat: { x: out(GARAGE * 2.88), z: z0 + (garage ? 0.28 : -0.45) - laid, yaw: -facing(GARAGE) } };
   }
-  return garage ? { stood: { x: out(GARAGE * 2.64), z: z0 + 0.2, yaw: base }, flat: none } : { stood: none, flat: { x: out(GARAGE * 2.88), z: z0 - 0.45 - flat, yaw: -facing(GARAGE) } };
+  return garage ? { stood: { x: out(GARAGE * 2.64) + (rear ? GARAGE * own.spare.x : 0), z: z0 + 0.2 + (rear ? own.spare.z : 0), yaw: base }, flat: none } : { stood: none, flat: { x: out(GARAGE * 2.88), z: z0 - 0.45 - flat, yaw: -facing(GARAGE) } };
 }
 /** Where one stands to handle a wheel on the ground. */
 const before = ({ x, z, yaw }: Spot, reach = REACH): Spot => ({ x: x - Math.sin(yaw) * reach, z: z - Math.cos(yaw) * reach, yaw });
@@ -393,6 +408,8 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   const [garage, lane] = [plan.wheels[pair.first]!, plan.wheels[pair.second]!];
   const ready = places(pair.first + 4).stood;
   const [past, home, fetch] = which === 1 ? [own.past, own.home, own.fetch] : [0, 0, 0];
+  const rear = which === 1 ? own : NONE;
+  const front = which === 0 ? own : NONE;
   const { keys, add, go } = track(GUNNERS[which] + 1, { ...before(ready, 0.52), pose: 'lean', left: 'top', right: 'top', tyre: pair.first + 4, at: 'stood' });
   const both = { left: 'tyre', right: 'tyre' } as const;
   const none = { left: 'pose', right: 'pose' } as const;
@@ -401,15 +418,15 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   const mount = (corner: number, via: Via, long = 0) => {
     const { side } = CORNERS[corner]!;
     const w = plan.wheels[corner]!;
-    go(w.on.from, { x: side * (WORK_X - 0.1), z: z0, yaw: facing(side), pose: 'mount', at: 'hub', gait: 'haul' }, via, false, long);
+    go(w.on.from, { x: side * (WORK_X - 0.1 + rear.mount.x), z: z0 + rear.mount.z, yaw: facing(side), pose: 'mount', at: 'hub', gait: 'haul' }, via, false, long);
     add(w.seated, { at: 'car' });
     add(w.seated + 0.24, { ...none, pose: 'mount' });
-    go(w.lifted.from, { ...before(places(corner).stood, 0.66), pose: 'low', ...both, tyre: corner, at: 'stood', gait: 'jog' }, [[out(side * 2.1), z0 - 0.42], [out(side * 2.65), z0 - 0.3], [out(side * 2.85), z0 + 0.25 - past], [out(side * 2.65), z0 + 0.8 - past]], true, 0.55);
+    go(w.lifted.from, { ...before(places(corner).stood, rear.reach), pose: 'low', ...both, tyre: corner, at: 'stood', gait: 'jog' }, [[out(side * 2.1), z0 - 0.42], [out(side * 2.65), z0 - 0.3], [out(side * 2.85), z0 + 0.25 - past], [out(side * 2.65), z0 + 0.8 - past]], true, 0.55);
     add(w.lifted.to, { pose: 'haul', at: 'belly' });
   };
 
   add(garage.on.from - 1.95);
-  add(garage.on.from - 1.1, { ...both, pose: 'haul', at: 'belly' });
+  add(garage.on.from - rear.lift, { ...both, pose: 'haul', at: 'belly' });
   // Past the arm of the gun mechanic, who still has a hand on the old one.
   mount(pair.first, [[out(GARAGE * 2.35), z0 - 0.3 + fetch]]);
   // He turns round with it on the side away from the gun mechanic.
@@ -423,8 +440,8 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   go(pick.from, { ...spot, pose: 'low' }, [[out(GARAGE * 2.32), z0 - 0.08]], true);
   Object.assign(keys.at(-1)!, both, { tyre: pair.second + 4, at: 'flat' });
   add(pick.to, { pose: 'haul', at: 'belly' });
-  mount(pair.second, [[out(1.85), z0 - 1.05], [out(1.55), END - 0.3], [out(0.7), ROUND], [out(-0.7), ROUND], [out(-1.5), END - 0.36], [out(-1.95), z0 - 0.5]], 0.8);
-  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[out(TRACK * 2.62), z0 + 0.72 - home], [out(TRACK * 2.78), z0 + 0.2 - home], [out(TRACK * 2.6), z0 - 0.35], [out(-1.5), END - 0.36], [out(-0.7), ROUND], [out(0.7), ROUND], [out(1.5), END - 0.33]], false, 0.8);
+  mount(pair.second, [[out(1.85) + rear.turns.x, z0 - 1.05 + rear.turns.z], [out(1.55) + rear.turns.then, END - 0.3], [out(0.7), ROUND], [out(-0.7), ROUND], [out(-1.5), END - 0.36], [out(-1.95), z0 - 0.5]], front.step);
+  go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[out(TRACK * (2.62 + front.wide)), z0 + 0.72 - home], [out(TRACK * 2.78), z0 + 0.2 - home], [out(TRACK * 2.6), z0 - 0.35], [out(-1.5), END - 0.36], [out(-0.7), ROUND], [out(0.7), ROUND], [out(1.5), END - 0.33]], false, 0.8);
   add(lane.laid, { pose: 'low', at: 'flat' });
   add(lane.laid + 0.12, { ...none });
   // And turns round to the car, and waits.
