@@ -1,4 +1,4 @@
-/* The instructions: five steps with a small picture each. One tap closes them. */
+/* The instructions: five steps with a small picture each, and what the career is. One tap closes them. */
 import { element, onPress } from './press.ts';
 
 const svg = (paths: string) =>
@@ -30,6 +30,8 @@ export const STEPS = {
   ],
 } as const;
 
+export const CAREER = 'Career: one championship for each class. Good points in its three races win a trophy.';
+
 export type Input = keyof typeof STEPS;
 
 export function createHowto(overlay: HTMLElement, input: Input, close: () => void) {
@@ -45,6 +47,7 @@ export function createHowto(overlay: HTMLElement, input: Input, close: () => voi
     element('span', 'icon', item).innerHTML = PICTURES[i]!;
     element('span', '', item, words);
   });
+  element('p', 'aside', panel, CAREER);
   // Looks like the way on; the whole screen is one.
   const go = element('button', 'primary', panel, 'Got it');
   go.type = 'button';

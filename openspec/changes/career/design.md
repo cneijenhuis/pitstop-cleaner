@@ -22,6 +22,11 @@
 - **Screens** (the user's choice, design B): the menu gets two tabs, "Free drive" on the left and "Career" on the right; Free drive is the menu as it is. The career tab shows the three trophies, the season as three calendar cards (month, track, result, the due one yellow with what it needs) and one button. No screen of its own besides. The menu opens on the tab used last, at first on Free drive. The end of a won season shows the trophy large, with the three cards and the way on.
 - **Trophy** (the user's choice): the trigger bottle that the player holds, in metal on a plinth, between two low laurel branches that leave trigger and nozzle clear (take E). It is called Spray Bottle. Icons of 40 px may leave out small leaves.
 - **No red** for a missed season; words and an empty outline tell it.
+- **Where it is driven** follows the tab (`goal()` in `app.ts`): the career's track and class, or those chosen in Free drive. So nothing of the choice is ever overwritten. An address with a track or class opens Free drive.
+- **A career race is a race** to the flow; only its last screen leads on ("Go on") to the season or, through one more screen, to the trophy.
+- **A car that cannot be loaded** (GT3 without a network before its first loading): the page says so and nothing else is driven in its place; the career stays as it was.
+- **Pictures, not a scene**: the trophies are drawn once by a second renderer that gives its context back at once. The small ones (four, about 50 kB) are kept, the large one goes with its screen. Nothing is added to the game's scene, draw calls or memory while playing.
+- **Low screens** (320x568 and phones on their side): sound and "How to play" stand only under Free drive; "New version" is on both tabs everywhere.
 
 ## Risks
 

@@ -18,17 +18,19 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 
 ## Menu, pause and offline
 
-- The menu lies over the empty pit box: the track (arrows, arrow keys or a swipe; only tracks that are built are
-  offered, `src/track/list.ts`), the class of the car (LMP2 or Hypercar) as a bar of names, "Quick Stop"
+- The menu lies over the empty pit box and has two tabs (arrow keys, Home and End change them), "Free drive" and "Career" (see
+  below); it opens on the one used last. Free drive: the track (arrows, arrow keys or a swipe; only tracks that are built are
+  offered, `src/track/list.ts`), the class of the car (GT3, LMP2 or Hypercar) as a bar of names, "Quick Stop"
   (one pit stop) and "Race", each with its best points there, the sound
   switch and "How to play". Before the first stop the instructions come by themselves, once. On a low screen a
-  new version is offered in the bottom left corner.
+  new version is offered in the bottom left corner, and the tabs stand above it; the smallest screens have sound and "How to
+  play" only under Free drive.
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
   does the same. The pause offers going on, in Quick Stop starting the stop again, the menu, the sound switch and the
   instructions.
 - Kept on the device: for each track and class the best points of Quick Stop and of a race (older ones are Me Lons'
   and the LMP2's), the track and class chosen, an unfinished race with its track and class, the sound switch and whether
-  the instructions were seen. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
+  the instructions were seen; under a key of its own the career with its unfinished race, and the tab. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
   `dirt`, `stop`, `debug` or `hard` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
   background and offered in the menu ("New version: load it"); else it takes over once the game has been closed.
@@ -75,6 +77,24 @@ shows the race's result first. The course is pure logic in `src/race/course.ts`.
 
 A track may have a race of its own: Loosail has 10 hours from 14:00, from a white afternoon at 14:30 over sunset (17:15), dusk
 (18:10) and nightfall (19:15) into the night (23:30). `src/race/course.ts` holds the hours and words, the track its lights.
+
+## Career
+
+Three championships of three races, in the order of the real racing year (`CHAMPIONSHIPS` in `src/career/career.ts`):
+
+| | Races | Needed | Trophy |
+|---|---|---|---|
+| GT3 | Neubürgerring (May), Me Lons (June), Spank-Old-Champs (June) | 90 points in two, 85 in the third | Bronze Spray Bottle |
+| LMP2 | Nightona (January), Me Lons (June), Spank-Old-Champs (June) | 90 points in two, 85 in the third | Silver Spray Bottle |
+| Hypercar | Nightona (January), Loosail (March), Me Lons (June) | 90 points in all three | Gold Spray Bottle |
+
+A race is one as above; its result, as shown, counts for the season and for the best of its track and class. The page shows the
+trophies, the season and what the next race needs. A result stands as long as the season can be won. If it puts the
+season out of reach, that race can be done again (new windscreens, as often as wanted, the better result counts), or the player
+begins a new season or drives on, after which the race cannot be done again. A won season shows its trophy and opens the
+next championship; after gold the career can begin anew, and the trophies stay. The career has its own unfinished race
+beside the one of Free drive, and never changes the track and class chosen there. Races changed by the address do not count.
+`src/career/` is pure: `career.ts` the seasons, `page.ts` what the page says of them.
 
 ## Results
 
@@ -131,6 +151,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
 - `src/main.ts`: wires canvas, resize handling, loop and the `?debug` readout. Pauses while the page is hidden.
 - `src/app/`: the screens around the round: `flow.ts` (pure: which screen follows which) and `app.ts` (tells scene
   and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts`,
+  `tabs.ts`, `career-page.ts`, `season-cards.ts`, `won.ts`, `trophies.ts` (when a picture of a trophy is made and let go),
   `race-result.ts`, `signs.ts` and `press.ts` are their DOM; `src/storage.ts` what is kept.
 - `src/pwa/`: `sw-source.ts` (the service worker, as text), `register.ts` (registers it, offers new versions) and
   `standalone.ts` (full height in iOS home-screen mode). `build/sw-plugin.ts` writes `dist/sw.js` with the list of
@@ -144,16 +165,16 @@ engine fires on the way down the lane. All of it steps back a little while a too
   driver's eyes and posture, wheels, size, fuel port, lamps, jacks, engine, pose of the cleaner and how much dirt it
   brings; `lmp2.ts` is the LMP2, `hypercar.ts` the Hypercar with
   `hypercar-dirt.ts` and `hypercar-engine.ts` (its body is in `src/scene/hypercar/`: `form.ts` its skin as functions, `body.ts`
-  the painted parts, `trim.ts` carbon and lamps, `livery.ts` the paint), `gt3.ts` the GT3, not offered yet. `current.ts` holds the one there is: a module that works anything out from the measures
+  the painted parts, `trim.ts` carbon and lamps, `livery.ts` the paint), `gt3.ts` the GT3. `current.ts` holds the one there is: a module that works anything out from the measures
   hands that work to `onShape`, which does it again for every other car. `fit.ts` is how far a car differs from the
   LMP2, around which crew, player and replay were planned; `list.ts` the classes, those offered and their names.
-- `src/scene/classes.ts`: each offered class with what builds its car, and the freeing of one. `setClass(id)` on the
+- `src/scene/trophy.ts`: the trophies as pictures, drawn by a renderer of their own that is given up at once.
+- `src/scene/classes.ts`: each class with what builds its car, and the freeing of one. `setClass(id)` on the
   scene changes the car between stops: built first (on failure the former one stays), and its shaders compiled
   before the former one is freed. A new class needs a shape, a builder, its line here and in `list.ts`.
 - `src/scene/gt3/`: the GT3 from a packed mesh. `body.bin` is that mesh (156 kB), `pack.ts` reads it, `data.ts` fetches it: after
   the start, or when the class is chosen before that (`CarClass.load`); `body.ts` is the painted parts and the black border between
-  our own windscreen and the opening, `car.ts` the rest, `livery.ts` the paint. To offer the class: `{ shape: GT3, build: buildGt3, load: loadGt3 }`
-  in `classes.ts` and `gt3` in `OFFERED` of `list.ts`; the build then lists the mesh for offline use by itself.
+  our own windscreen and the opening, `car.ts` the rest, `livery.ts` the paint. The build lists the mesh for offline use by itself.
   `tools/pack-car.py` makes the file from a Blender model that is not in the repository; it is run by hand and says how at its top.
   Run it again after a change to the windscreen's measures in `gt3.ts`: it fits the opening to them.
 - `src/scene/`: the pit box. `car.ts` (procedural endurance prototype from lofted cross-sections, one
