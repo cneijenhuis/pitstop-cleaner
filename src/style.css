@@ -592,11 +592,251 @@ body {
   color: #101418;
 }
 
+/* The two pages of the menu, the chosen one's name underlined. */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+#overlay .screen .tabs button {
+  min-height: 44px;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 17px;
+}
+
+#overlay .screen .tabs button[aria-selected='true'] {
+  border-color: #ffd23f;
+  color: #fff;
+}
+
+.menu .page {
+  display: grid;
+  gap: inherit;
+}
+
+.menu .page[hidden] {
+  display: none;
+}
+
+/* The career: the trophies, won or still an outline, over the season as three leaves of a calendar. */
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.shelf li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.shelf .now {
+  color: #ffd23f;
+}
+
+.shelf img {
+  width: 52px;
+  height: 52px;
+  /* The words for it are for those who do not see it. */
+  font-size: 0;
+}
+
+.shelf .open {
+  opacity: 0.6;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  overflow: hidden;
+  padding-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+  text-align: center;
+}
+
+.card .month {
+  width: 100%;
+  padding: 3px 0;
+  background: rgba(255, 255, 255, 0.2);
+  font: 800 14px/1.3 system-ui, -apple-system, sans-serif;
+}
+
+.card .course {
+  width: 34px;
+  height: 34px;
+}
+
+.card .course svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.card .name {
+  display: grid;
+  place-items: center;
+  height: 2.3em;
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.card .number {
+  font: 800 34px/1 system-ui, -apple-system, sans-serif;
+}
+
+.card .word {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+}
+
+.card.due {
+  outline: 2px solid #ffd23f;
+  outline-offset: -2px;
+  background: rgba(255, 210, 63, 0.12);
+}
+
+.card.due .month {
+  background: #ffd23f;
+  color: #101418;
+}
+
+.card.due :is(.number, .word) {
+  color: #ffd23f;
+}
+
+.career .words {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+#overlay .screen .two {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-height: 54px;
+}
+
+.two .about {
+  font: 600 13px/1.2 system-ui, -apple-system, sans-serif;
+  opacity: 0.75;
+}
+
+.ways {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+
+.ways[hidden] {
+  display: none;
+}
+
+/* The end of a won season. */
+#overlay .won {
+  justify-content: space-between;
+  background: linear-gradient(rgba(5, 7, 10, 0.9), rgba(5, 7, 10, 0.78) 36%, rgba(5, 7, 10, 0.45) 60%, rgba(5, 7, 10, 0.7));
+}
+
+.won .stand {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  min-height: 0;
+  text-align: center;
+}
+
+.won h2 {
+  font-size: 26px;
+}
+
+.won .stand p {
+  margin: 2px 0 0;
+}
+
+.won img {
+  /* What the panel leaves of the height. */
+  --size: min(88vw, 100vh - 440px - env(safe-area-inset-top) - var(--below), 380px);
+  width: var(--size);
+  height: var(--size);
+}
+
+/* Where it is tight upright, the name takes one line. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .menu .title {
+    display: block;
+    margin-top: 6px;
+    font-size: clamp(26px, 9.2vw, 36px);
+    white-space: nowrap;
+  }
+
+  .menu .panel {
+    gap: 8px;
+    padding-top: 10px;
+  }
+
+  .menu .shelf img {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* The smallest phones upright: close up, so that all of it fits. */
 @media (orientation: portrait) and (max-height: 600px) {
   .menu .panel {
     gap: 6px;
+    padding: 6px 12px 8px;
+  }
+
+  /* Sound and "How to play" are on the other page: here is no room for them. */
+  .menu .career:not([hidden]) ~ .row {
+    display: none;
+  }
+
+  .menu .shelf img {
+    width: 42px;
+    height: 42px;
+  }
+
+  .menu .card {
+    gap: 3px;
+    padding-bottom: 5px;
+  }
+
+  .cards .name {
+    font-size: 12.5px;
+    letter-spacing: -0.02em;
+  }
+
+  .won .panel {
+    gap: 6px;
     padding: 10px 12px;
+  }
+
+  .won img {
+    --size: min(88vw, 100vh - 372px - env(safe-area-inset-top) - var(--below), 380px);
   }
 }
 
@@ -725,6 +965,14 @@ body {
   line-height: 1.25;
 }
 
+.howto .aside {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .howto .icon {
   display: flex;
   color: #ffd23f;
@@ -753,6 +1001,47 @@ body {
 
   #overlay .menu .mode {
     min-height: 56px;
+  }
+
+  /* No room above the pages: the tabs stand at the left, under the name of the game. */
+  #overlay .menu .tabs {
+    position: absolute;
+    left: calc(env(safe-area-inset-left) + 2vw);
+    bottom: calc(var(--below) + 68px);
+    width: min(262px, 38%);
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 24px;
+    background: rgba(10, 14, 18, 0.88);
+  }
+
+  #overlay .menu .tabs button {
+    border-bottom: 0;
+    font-size: 15px;
+  }
+
+  #overlay .menu .tabs button[aria-selected='true'] {
+    background: #ffd23f;
+    color: #101418;
+  }
+
+  #overlay .won {
+    flex-direction: row;
+    justify-content: center;
+    gap: 20px;
+    background: rgba(5, 7, 10, 0.78);
+  }
+
+  .won .stand {
+    flex: 0 1 300px;
+  }
+
+  .won .panel {
+    width: min(350px, 55%);
+  }
+
+  .won img {
+    --size: min(40vw, 100vh - 110px - var(--below), 300px);
   }
 
   /* The average and the ways on beside the stops. */
@@ -821,6 +1110,11 @@ body {
   .howto h2 {
     font-size: 19px;
   }
+
+  .howto .aside {
+    font-size: 13px;
+    line-height: 1.15;
+  }
 }
 
 /* While a screen is open the game's own controls are neither seen nor reached by Tab. */
@@ -840,6 +1134,29 @@ body {
     width: min(360px, 55%);
     gap: 6px;
     padding: 10px 16px;
+  }
+
+  /* Sound and "How to play" are on the other page: here is no room for them. */
+  .menu .career:not([hidden]) ~ .row {
+    display: none;
+  }
+
+  .menu .career {
+    gap: 5px;
+  }
+
+  .menu .shelf img {
+    width: 34px;
+    height: 34px;
+  }
+
+  .menu .card {
+    gap: 2px;
+    padding-bottom: 5px;
+  }
+
+  .menu .card .course {
+    display: none;
   }
 
   #overlay .menu .mode {

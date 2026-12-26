@@ -1,14 +1,21 @@
-/* The start menu, over the idle pit lane: the track, the class, and the two ways to play with them. */
+/*
+ * The start menu, over the idle pit lane, on two tabs. Free drive: the track, the class, and the two ways to play with
+ * them. Career: see career-page.ts.
+ */
 import { CLASS_NAMES } from '../cars/list.ts';
 import type { ClassId } from '../cars/shape.ts';
 import { dueStop, raceName, stopName } from '../race/course.ts';
 import { bestsOf } from '../storage.ts';
-import type { Saved } from '../storage.ts';
+import type { Saved, Tab } from '../storage.ts';
 import { trackInfo } from '../track/list.ts';
 import type { TrackId } from '../track/list.ts';
+import type { Way } from '../career/page.ts';
+import { createCareerPage } from './career-page.ts';
 import { createClassBar } from './class-bar.ts';
 import { button, element } from './press.ts';
+import { createTabs } from './tabs.ts';
 import { createTrackRow } from './track-row.ts';
+import type { Trophies } from './trophies.ts';
 
 export interface MenuActions {
   quick(): void;
@@ -20,15 +27,20 @@ export interface MenuActions {
   update(): void;
   track(id: TrackId): void;
   car(id: ClassId): void;
+  tab(tab: Tab): void;
+  career(way: Way): void;
 }
 
-export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: readonly TrackId[], classes: readonly ClassId[]) {
+export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: readonly TrackId[], classes: readonly ClassId[], trophies: Trophies) {
   const screen = element('div', 'screen menu', overlay);
   screen.hidden = true;
   const title = element('h1', 'title', screen);
   element('span', '', title, 'Pitstop');
   element('span', '', title, 'Cleaner');
-  const panel = element('div', 'panel', screen);
+  const sheet = element('div', 'panel', screen);
+  const tabs = createTabs(sheet, [['free', 'Free drive'], ['career', 'Career']] as const, (tab) => actions.tab(tab));
+  const panel = tabs.pages.free;
+  const career = createCareerPage(tabs.pages.career, trophies, (way) => actions.career(way));
   // One track is no choice.
   const chooser = tracks.length > 1 ? createTrackRow(panel, tracks, (id) => actions.track(id)) : null;
   const bar = classes.length > 1 ? createClassBar(panel, classes, (id) => actions.car(id)) : null;
@@ -51,15 +63,20 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
     } else if (performance.now() - asked >= 400) actions.newRace();
   });
   fresh.setAttribute('aria-live', 'polite');
-  const row = element('div', 'row', panel);
+  const row = element('div', 'row', sheet);
   const sound = button('quiet', row, '', () => actions.sound());
   button('quiet', row, 'How to play', () => actions.help());
-  const update = button('quiet update', panel, 'New version: load it', () => actions.update());
+  const update = button('quiet update', sheet, 'New version: load it', () => actions.update());
   update.hidden = true;
   let going = false;
+  let tab: Tab = 'free';
 
   return {
-    show(saved: Saved): void {
+    /** `missing`: the car or the track of the career was not to be had. */
+    show(saved: Saved, missing = false): void {
+      tab = saved.tab;
+      tabs.show(tab);
+      career.show(tab === 'career' ? saved.career : null, missing);
       chooser?.show(saved.track);
       bar?.show(saved.car);
       // A race to continue counts for its own track and class, so it is that best which stands beside it.
@@ -87,10 +104,12 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
       screen.hidden = false;
     },
     hide(): void {
+      career.show(null);
       screen.hidden = true;
     },
     focus(): void {
-      (going ? race : quick).b.focus({ preventScroll: true });
+      if (tab === 'career') career.focus();
+      else (going ? race : quick).b.focus({ preventScroll: true });
     },
     offerUpdate(): void {
       update.hidden = false;

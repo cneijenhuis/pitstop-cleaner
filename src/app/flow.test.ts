@@ -55,6 +55,13 @@ describe('the screens of a race', () => {
     expect(run(startFlow(true), 'race', 'over', 'total', 'back')).toEqual(['playing stop', 'results', 'total clear', 'menu idle']);
   });
 
+  it('leads from the result of a race to a trophy, and from there to the menu', () => {
+    const race = ['race', 'over', 'total', 'won'] as const;
+    expect(run(startFlow(true), ...race, 'won', 'menu')).toEqual(['playing stop', 'results', 'total clear', 'won', 'won', 'menu idle']);
+    expect(run(startFlow(true), ...race, 'back')).toEqual(['playing stop', 'results', 'total clear', 'won', 'menu idle']);
+    expect(run(startFlow(true), 'won', 'race', 'won')).toEqual(['menu', 'playing stop', 'playing']);
+  });
+
   it('lets nothing of a race happen to a single stop', () => {
     expect(run(startFlow(true), 'quick', 'over', 'next', 'total', 'again')).toEqual(['playing begin', 'results', 'results', 'results', 'playing']);
   });
