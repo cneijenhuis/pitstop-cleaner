@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newCareer, startDue } from './career/career.ts';
 import { AWAY_KEY, CAREER_KEY, CLASS_KEY, STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
+import type { Saved } from './storage.ts';
 
 function memory(text?: string) {
   const kept = new Map<string, string>(text === undefined ? [] : [[STORAGE_KEY, text]]);
@@ -172,5 +173,83 @@ describe('classes', () => {
       store.setItem(CAREER_KEY, text);
       expect(createStorage(() => store).load()).toEqual({ ...defaults(), seen: true, race, best: { normal: { points: 9 } } });
     }
+  });
+});
+
+describe('two tabs of the browser', () => {
+  const race = { track: 'spank' as const, seed: 5, points: [70], counts: true };
+  /** Both have read the same. */
+  const two = (start = defaults()) => {
+    const store = memory();
+    createStorage(() => store).save(start);
+    const tabs = [createStorage(() => store), createStorage(() => store)] as const;
+    const [a, b] = tabs.map((t) => t.load()) as [Saved, Saved];
+    return { store, tabs, a, b, now: () => createStorage(() => store).load() };
+  };
+
+  it('keep the better of their bests, whoever writes last', () => {
+    const { tabs, a, b, now } = two();
+    improve(a, 'lons', 'normal', 80);
+    improve(a, 'spank', 'race', 60, 'gt3');
+    improve(b, 'lons', 'normal', 70);
+    improve(b, 'nightona', 'race', 50);
+    tabs[0].save(a);
+    tabs[1].save(b);
+    expect([bestsOf(now(), 'lons'), bestsOf(now(), 'spank', 'gt3'), bestsOf(now(), 'nightona')]).toEqual([{ normal: { points: 80 } }, { race: { points: 60 } }, { race: { points: 50 } }]);
+    // Then 75 is no new best here either.
+    tabs[1].refresh(b);
+    expect(improve(b, 'lons', 'normal', 75)).toBe(false);
+  });
+
+  it('do not undo a race of the career, a season or a trophy of each other', () => {
+    const { tabs, a, b, now } = two({ ...defaults(), career: { ...newCareer(), results: [92, 91] } });
+    // The one is in a stop of the third race while the other wins with it, and goes on.
+    b.career = startDue(b.career, 3);
+    tabs[1].save(b);
+    a.career = { ...newCareer(['bronze']), championship: 1, results: [95] };
+    tabs[0].save(a);
+    b.career = { ...b.career, race: { ...b.career.race!, points: [50, 50] } };
+    tabs[1].save(b);
+    tabs[1].save(b);
+    expect(now().career).toEqual(a.career);
+    // It plays on with its own until it is back in the menu.
+    expect(b.career.race!.points).toEqual([50, 50]);
+    tabs[1].adopt(b);
+    expect(b.career).toEqual(a.career);
+  });
+
+  it('leave a race outside the career as the one that drove it left it', () => {
+    const { tabs, a, b, now } = two({ ...defaults(), race, raceCar: 'gt3' });
+    delete a.race;
+    tabs[0].save(a);
+    // The sound switched off, nothing driven: the finished race does not come back.
+    b.sound = false;
+    tabs[1].save(b);
+    expect([now().race, now().sound]).toEqual([undefined, false]);
+    tabs[1].adopt(b);
+    b.race = { ...race, seed: 8 };
+    tabs[1].save(b);
+    tabs[0].save(a);
+    expect(now().race?.seed).toBe(8);
+  });
+
+  it('lose nothing where the storage is emptied, damaged or full', () => {
+    const { store, tabs, a } = two({ ...defaults(), career: { ...newCareer(), results: [92] }, race });
+    store.setItem(CAREER_KEY, '');
+    store.setItem(STORAGE_KEY, '');
+    tabs[0].adopt(a);
+    tabs[0].save(a);
+    expect([a.career.results, a.race, tabs[1].load().career.results]).toEqual([[92], race, [92]]);
+    const { setItem } = store;
+    a.career = { ...a.career, results: [92, 90] };
+    store.setItem = () => {
+      throw new Error('full');
+    };
+    tabs[0].save(a);
+    tabs[0].adopt(a);
+    expect(a.career.results).toEqual([92, 90]);
+    store.setItem = setItem;
+    tabs[0].save(a);
+    expect(tabs[1].load().career.results).toEqual([92, 90]);
   });
 });

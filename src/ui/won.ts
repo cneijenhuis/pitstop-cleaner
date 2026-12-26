@@ -21,8 +21,15 @@ export function createWon(overlay: HTMLElement, trophies: Trophies, actions: Won
   const stand = element('div', 'stand', screen);
   const heading = element('h2', '', stand);
   const what = element('p', '', stand);
-  const image = element('img', '', stand);
+  const trophy = element('div', 'trophy', stand);
+  const image = element('img', '', trophy);
   image.alt = '';
+  // A gleam that runs over the metal, and over nothing beside it.
+  const gleam = element('div', 'gleam', trophy);
+  image.addEventListener('load', () => {
+    gleam.style.maskImage = `url("${image.src}")`;
+    trophy.classList.toggle('here', true);
+  });
   const panel = element('div', 'panel', screen);
   const cards = createSeasonCards(panel);
   const on = twoLines('primary', panel, () => actions.on());
@@ -34,11 +41,16 @@ export function createWon(overlay: HTMLElement, trophies: Trophies, actions: Won
     show(career: Career | null): void {
       screen.hidden = !career;
       trophies.large(image, career ? championshipOf(career).trophy : null);
-      if (!career) return;
-      const { trophy, car } = championshipOf(career);
+      if (!career) {
+        trophy.classList.toggle('here', false);
+        gleam.removeAttribute('style');
+        return;
+      }
+      const { trophy: metal, car } = championshipOf(career);
       const page = pageOf(career);
-      heading.textContent = trophyName(trophy);
-      what.textContent = `${CLASS_NAMES[car]} championship won`;
+      heading.textContent = trophyName(metal);
+      trophy.setAttribute('data-metal', metal);
+      what.textContent = page.main.text === 'New career' ? 'All three championships won' : `${CLASS_NAMES[car]} championship won`;
       cards.show(page.cards);
       on.show(page.main);
     },

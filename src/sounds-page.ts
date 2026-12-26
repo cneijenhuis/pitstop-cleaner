@@ -1,6 +1,6 @@
 /* A page to listen to the sounds of the game one by one, made by the same code. Not linked from the game. */
 import { Background } from './audio/background.ts';
-import { GROUPS } from './audio/balance.ts';
+import { CHEER, GROUPS } from './audio/balance.ts';
 import { SoundEngine } from './audio/engine.ts';
 import { SoundState } from './audio/levels.ts';
 import { motorParts } from './audio/motor-voice.ts';
@@ -13,7 +13,7 @@ import type { EngineKind } from './audio/schedule.ts';
 import { HYPERCAR_ENGINE } from './cars/hypercar-engine.ts';
 import { LMP2 } from './cars/lmp2.ts';
 import type { ClassId, Engine } from './cars/shape.ts';
-import { clank, gun, putDown } from './audio/samples.ts';
+import { cheer, clank, gun, putDown } from './audio/samples.ts';
 import { straightPan } from './audio/stereo.ts';
 import { StopSounds } from './audio/stop-sounds.ts';
 import { passBy } from './audio/traffic.ts';
@@ -115,6 +115,7 @@ const SOUNDS: [title: string, sounds: [name: string, sound: Sound][]][] = [
     ['Crowd and garages (40 s, with single sounds and cheers)', background(40)],
     ['Air gun in another garage (louder than in the game)', sample(gun, 0.2, 0.6)],
     ['Clank (louder than in the game)', sample(clank, 0.2, 0.6)],
+    ['The crew cheers for a trophy', sample(cheer, CHEER, 2.3)],
     ['Tool put down (louder than in the game)', sample(putDown, 0.2, 0.6)],
   ]],
   ['Our own car and crew', [

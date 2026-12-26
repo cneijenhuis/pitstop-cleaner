@@ -170,6 +170,23 @@ export function createSound(host: SoundHost = browser()) {
         pit = null;
       }
     },
+    /** A cheer may be wanted soon. */
+    prepareCheer(): void {
+      try {
+        if (on) pit?.prepareCheer();
+      } catch {
+        // Then it takes its moment later.
+      }
+    },
+    /** The crew cheers. Call it from the tap that leads there: that wakes the sound first, if it slept. */
+    cheer(): void {
+      if (!on || paused) return;
+      try {
+        pit?.cheer();
+      } catch {
+        // Without it, then.
+      }
+    },
     /** For the debug readout: 'off' before the first gesture, 'failed' without support, else the context's state. */
     get state(): string {
       return failed ? 'failed' : (ctx?.state ?? 'off');

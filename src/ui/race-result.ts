@@ -21,6 +21,7 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
   const heading = element('h2', '', head);
   const average = element('div', 'average', head);
   const fresh = element('div', 'fresh', head);
+  const verdict = element('p', 'verdict', head);
   const list = element('ol', '', panel);
   const rows = Array.from({ length: STOP_COUNT }, () => {
     const row = element('li', '', list);
@@ -35,9 +36,9 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
   return {
     /**
      * The five stops' points on a track, `named` with track and class where there is a choice; null takes the screen
-     * away. `career`: it was a race of the career, which leads on to its season. `counts`: its result counts.
+     * away. `career`: what the race means for the season it belongs to, and where the way on leads. `counts`: its result counts.
      */
-    show(result: { points: readonly number[]; best: boolean; track: TrackId; named: string; career?: boolean; counts?: boolean } | null): void {
+    show(result: { points: readonly number[]; best: boolean; track: TrackId; named: string; career?: { words: string; on: string } | null; counts?: boolean } | null): void {
       screen.hidden = !result;
       if (!result) return;
       heading.textContent = [raceName(result.track), result.named].filter(Boolean).join(' \u00b7 ');
@@ -45,6 +46,9 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
       const lost = !!result.career && result.counts === false;
       fresh.textContent = lost ? 'Does not count for the career' : 'New best';
       fresh.hidden = !result.best && !lost;
+      verdict.hidden = !result.career || lost;
+      verdict.textContent = result.career?.words ?? '';
+      if (result.career) onward.textContent = lost ? 'To the season' : result.career.on;
       menu.hidden = again.hidden = !!result.career;
       onward.hidden = !result.career;
       courseOf(result.track).stops.forEach((stop, i) => {

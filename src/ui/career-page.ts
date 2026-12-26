@@ -4,6 +4,7 @@ import { CHAMPIONSHIPS } from '../career/career.ts';
 import type { Career } from '../career/career.ts';
 import { pageOf, trophyName } from '../career/page.ts';
 import type { Action, Page, Way } from '../career/page.ts';
+import type { Note } from './menu.ts';
 import { button, element } from './press.ts';
 import { createSeasonCards } from './season-cards.ts';
 import type { Trophies } from './trophies.ts';
@@ -40,36 +41,43 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
   words.setAttribute('role', 'status');
   let page: Page | null = null;
   let since = 0;
-  /** "New season" that would drop stops already driven is asked for twice. */
-  let asked: number | null = null;
+  /** A way that throws something away is asked for twice: which one was, and when. */
+  let asked: { way: Way; at: number } | null = null;
   const press = (action: Action | undefined, b: HTMLButtonElement) => {
     const now = performance.now();
     if (!action || now - since < GUARD) return;
-    if (action.way === 'season' && page!.atRisk) {
-      if (asked === null) {
-        asked = now;
-        b.textContent = 'Tap again to drop this race';
+    if (action.ask) {
+      if (asked?.way !== action.way) {
+        // Only one of them asks at a time.
+        label();
+        asked = { way: action.way, at: now };
+        b.textContent = action.ask;
         return;
       }
-      if (now - asked < GUARD) return;
+      if (now - asked.at < GUARD) return;
     }
     choose(action.way);
   };
+  const label = () => others.forEach((b, i) => void (b.textContent = page?.others[i]?.text ?? ''));
   const main = twoLines('primary', parent, () => press(page?.main, main.b));
+  main.b.setAttribute('aria-live', 'polite');
   const row = element('div', 'ways', parent);
   const others = [0, 1].map((i) => {
     const b: HTMLButtonElement = button('outline', row, '', () => press(page?.others[i], b));
+    b.setAttribute('aria-live', 'polite');
     return b;
   });
 
   return {
-    /** The career as it is; null when the page is not seen. */
-    show(career: Career | null, missing = false): void {
+    /** The career as it is, with `note` in place of what it, or its main button, says; null when the page is not seen. */
+    show(career: Career | null, note: Note | null = null): void {
       if (!career) {
         page = null;
         return;
       }
       const next = pageOf(career);
+      // "Drive on" has no second line.
+      const onButton = !!note?.busy && note.at === 'career';
       if (JSON.stringify(next) !== JSON.stringify(page)) since = performance.now();
       page = next;
       asked = null;
@@ -81,13 +89,13 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
         trophies.small(image, has ? trophy : 'outline');
       }
       cards.show(next.cards);
-      words.textContent = missing ? 'The car could not be loaded. Try again when you are online.' : next.words;
-      main.show(next.main);
+      words.textContent = note && !onButton ? note.words : next.words;
+      main.show(onButton ? { ...next.main, about: note.words } : next.main);
       row.hidden = !next.others.length;
       others.forEach((b, i) => {
         b.hidden = !next.others[i];
-        b.textContent = next.others[i]?.text ?? '';
       });
+      label();
     },
     focus(): void {
       main.b.focus({ preventScroll: true });

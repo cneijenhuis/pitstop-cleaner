@@ -1,7 +1,7 @@
 /*
  * The trophies of the career: the player's spray bottle on a plinth between two branches of laurel, in three metals. They
- * are drawn as pictures by a renderer of their own, which is given up again at once: nothing of them stays in the
- * game's scene or in the memory of the graphics.
+ * are drawn as pictures by a renderer of their own. Not a part of the built game: `tools/draw-trophies.mjs` makes the files in
+ * `src/ui/trophies/` with it.
  */
 import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, CatmullRomCurve3, Color, CylinderGeometry, DirectionalLight, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, PMREMGenerator, PerspectiveCamera, Scene, Shape, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import type { BufferGeometry } from 'three';
@@ -229,7 +229,7 @@ export function trophyPictures(looks: readonly Look[], size: number): string[] {
       const { element, pen } = canvas(size);
       pen.imageSmoothingQuality = 'high';
       pen.drawImage(outline ? lines(renderer.domElement, drawn, (drawn / 52) * 1.3) : renderer.domElement, 0, 0, size, size);
-      return element.toDataURL();
+      return element.toDataURL('image/webp', 0.88);
     });
     reflections.dispose();
     maps.dispose();

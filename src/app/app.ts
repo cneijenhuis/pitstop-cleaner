@@ -4,6 +4,8 @@
  */
 import { CLASS_NAMES, isClass, OFFERED } from '../cars/list.ts';
 import { championshipOf, driveOn, dueRace, keepRace, newSeason, nextChampionship, startAgain, startDue, won } from '../career/career.ts';
+import type { Career } from '../career/career.ts';
+import { verdictOf } from '../career/page.ts';
 import type { Way } from '../career/page.ts';
 import type { ClassId } from '../cars/shape.ts';
 import type { Level } from '../dirt/levels.ts';
@@ -21,10 +23,10 @@ import type { TrackId } from '../track/list.ts';
 import { createHowto } from '../ui/howto.ts';
 import type { Input } from '../ui/howto.ts';
 import { createMenu } from '../ui/menu.ts';
+import type { Note, Start } from '../ui/menu.ts';
 import { createPause } from '../ui/pause.ts';
 import { createRaceResult } from '../ui/race-result.ts';
 import { createTrophies } from '../ui/trophies.ts';
-import type { TrophyPictures } from '../ui/trophies.ts';
 import { createWon } from '../ui/won.ts';
 import { advance, frozen, startFlow } from './flow.ts';
 import type { FlowEvent } from './flow.ts';
@@ -48,7 +50,7 @@ interface Game {
 
 export interface AppOptions {
   overlay: HTMLElement;
-  sound: { on: boolean; paused: boolean };
+  sound: { on: boolean; paused: boolean; cheer?(): void; prepareCheer?(): void };
   /** The windscreen of a new round. */
   seed: () => number;
   /** The address's parameters. */
@@ -58,8 +60,6 @@ export interface AppOptions {
   register?: typeof registerServiceWorker;
   /** Runs something once the screen as it is now has been painted; replaced in tests. */
   afterPaint?: (run: () => void) => void;
-  /** Pictures of the trophies; without it there are none. */
-  pictures?: TrophyPictures;
   /** The tracks offered; replaced in tests. */
   tracks?: readonly TrackId[];
   /** The classes offered; replaced in tests. */
@@ -68,6 +68,16 @@ export interface AppOptions {
 
 /** The parameters that make a round another one than everybody else's. `hard` is for tests only. */
 const CHANGING = ['seed', 'dirt', 'stop', 'debug', 'hard'];
+
+/** How long a tap waits for a car that is fetched (ms). It is fetched on after that, and there the sooner next time. */
+const FETCH_LIMIT = 15_000;
+
+/** The same, but it fails when it takes too long. */
+const inTime = (coming: Promise<unknown>): Promise<unknown> =>
+  new Promise((done, fail) => {
+    const late = setTimeout(() => fail(new Error('the car takes too long')), FETCH_LIMIT);
+    coming.then(done, fail).finally(() => clearTimeout(late));
+  });
 
 export function createApp(options: AppOptions) {
   const { overlay, sound } = options;
@@ -90,10 +100,13 @@ export function createApp(options: AppOptions) {
   if (!classes.includes(saved.car)) saved.car = 'lmp2';
   // An address that asks for one of them means Free drive.
   if (asked || wanted) saved.tab = 'free';
+  /** A tap on a way to play waits for its car: where to say so, and the career it would go on with. */
+  let starting: { at: Start; career?: Career } | null = null;
   /** Where and in what is driven from here: as chosen in Free drive, or as the career has it. */
   const goal = (): { track: TrackId; car: ClassId } => {
     if (saved.tab === 'free') return { track: saved.track, car: saved.car };
-    const { career } = saved;
+    // A race about to start may be the last one again.
+    const career = starting?.career ?? saved.career;
     const { races, car } = championshipOf(career);
     return { track: races[dueRace(career) ?? races.length - 1]!.track, car };
   };
@@ -137,70 +150,88 @@ export function createApp(options: AppOptions) {
   /** The track and class the scene shows. It comes with the LMP2 at Me Lons. */
   let there: TrackId = 'lons';
   let driven: ClassId = 'lmp2';
-  /** The career's car or track was not to be had. */
-  let missing = false;
-  /** The car chosen is still to be fetched. Whoever wants to drive waits for it; false: it is not to be had. */
-  let waiting: Promise<boolean> | null = null;
-  const build = () => {
+  /** What Free drive last showed: what it goes back to. The career's car and track are no choice of the player's. */
+  let home: { track: TrackId; car: ClassId } = { track: 'lons', car: 'lmp2' };
+  /** A car or a track that was not to be had, in words, and where they are said. */
+  let lost: Note | null = null;
+  /** The car chosen is still to be fetched. Whoever wants to drive waits for it. */
+  let waiting: Promise<void> | null = null;
+  const build = (): void => {
     if (!unbuilt) return;
     unbuilt = false;
-    let failed = false;
+    waiting = null;
     const { track, car } = goal();
     const free = saved.tab === 'free';
-    // Free drive then shows what the scene has; the career cannot drive with anything else, and says so.
-    const without = (back: () => void) => (free ? back() : void (missing = true));
-    // A build that fails must not stop the game, now or at every start: stay with what the scene has.
-    const attempt = (run: () => void, back: () => void) => {
-      try {
-        run();
-      } catch (error) {
-        console.error(error);
-        back();
-        failed = true;
+    // A build that fails must not stop the game, now or at every start: Free drive goes back to what it showed before.
+    // The career cannot drive with anything else, and says so.
+    const without = (what: 'track' | 'car', error: unknown): void => {
+      console.error(error);
+      const name = what === 'track' ? trackInfo(track).name : CLASS_NAMES[car];
+      lost = { at: starting?.at ?? (free ? 'quick' : 'career'), words: free ? `${name} could not be loaded` : `The ${what} could not be loaded. Check the connection.` };
+      if (free) {
+        if (what === 'track') saved.track = home.track !== track ? home.track : there;
+        else saved.car = home.car !== car ? home.car : driven;
+        unbuilt = saved.track !== there || saved.car !== driven;
       }
+      storage.save(saved);
+      build();
+      if (flow.screen === 'menu') showMenu();
     };
     if (track !== there) {
-      attempt(() => {
+      try {
         game.setTrack?.(track);
         there = track;
-      }, () => without(() => (saved.track = there)));
+      } catch (error) {
+        return without('track', error);
+      }
     }
     const coming = car === driven ? null : game.fetchClass?.(car);
     if (coming) {
       // Chosen in the first moments of the game, or without a connection.
-      const wait = coming.then(() => true, (error: unknown) => {
-        console.error(error);
-        return false;
-      }).then((there) => {
+      const wait = inTime(coming).then(() => null, (error: unknown) => ({ error })).then((failed) => {
         // Another choice since then waits for itself.
-        if (waiting !== wait) return there;
+        if (waiting !== wait) return;
         waiting = null;
-        const now = goal();
-        if (!there && now.car === car) {
-          without(() => (saved.car = driven));
-          storage.save(saved);
-          if (flow.screen === 'menu') menu.show(saved, missing);
-          // Asked for again when somebody wants to drive.
-          if (saved.tab === 'career') return false;
-        }
+        if (failed) return without('car', failed.error);
         unbuilt = true;
         build();
-        return there;
       });
       waiting = wait;
-    } else {
-      waiting = null;
-      if (car !== driven) {
-        attempt(() => {
-          game.setClass?.(car);
-          driven = car;
-        }, () => without(() => (saved.car = driven)));
+      return;
+    }
+    if (car !== driven) {
+      try {
+        game.setClass?.(car);
+        driven = car;
+      } catch (error) {
+        return without('car', error);
       }
     }
-    if (failed) {
-      storage.save(saved);
-      if (flow.screen === 'menu') menu.show(saved, missing);
-    }
+    if (free) home = { track, car };
+  };
+  /**
+   * Runs once the scene has what is chosen, or the track and car `career` needs. If those are not to be had, or
+   * anything else is chosen or opened meanwhile, it does not run, and all is as before.
+   */
+  const whenThere = (at: Start, run: () => void, career?: Career): void => {
+    if (starting?.at === at && waiting) return;
+    const mine = (starting = { at, career });
+    lost = null;
+    // The career may want what failed the last time, or another race than the scene shows.
+    if (career) unbuilt = true;
+    const go = (): void => {
+      build();
+      if (waiting) {
+        showMenu();
+        return void waiting.then(() => starting === mine && go());
+      }
+      starting = null;
+      if (!lost) run();
+    };
+    go();
+  };
+  const showMenu = () => {
+    if (flow.screen === 'menu') menu.show(saved, starting && waiting ? { at: starting.at, words: 'Fetching the car\u2026', busy: true } : lost);
   };
   /** The menu names it at once; building takes a moment, after that has been painted. */
   const chosen = () => {
@@ -209,7 +240,8 @@ export function createApp(options: AppOptions) {
     show();
   };
   const rebuild = () => {
-    missing = false;
+    starting = null;
+    lost = null;
     unbuilt = true;
     afterPaint(build);
   };
@@ -223,88 +255,56 @@ export function createApp(options: AppOptions) {
     saved.car = id;
     chosen();
   };
-  const newRace = (): void => {
-    build();
-    // The race there is goes only once the car for the new one is there.
-    const chosenCar = saved.car;
-    if (waiting) return void waiting.then((there) => there && saved.car === chosenCar && (flow.screen === 'menu' || flow.screen === 'total') && newRace());
+  /** The race there is goes only once the car for the new one is there. */
+  const newRace = (at: Start) => whenThere(at, () => {
     saved.race = startRace(options.seed(), counts, saved.track);
     saved.raceCar = saved.car;
     storage.save(saved);
     send('race');
-  };
+  });
   /** A race goes on at its track and in its class, which the menu shows from then on. */
   const race = () => {
-    if (!saved.race) return newRace();
+    if (!saved.race) return newRace('race');
     const { track } = saved.race;
     const car = saved.raceCar;
     choose(track);
     if (classes.includes(car)) chooseClass(car);
-    build();
     // Not to be had: the race waits, rather than go on elsewhere or in another car.
-    if (saved.track === track && saved.car === car) send('race');
+    whenThere('race', () => saved.track === track && saved.car === car && send('race'));
   };
   const chooseTab = (tab: Tab) => {
     if (tab === saved.tab) return;
     saved.tab = tab;
     chosen();
   };
-  /** A race of the career is about to start and waits for its car. */
-  let starting = false;
-  /**
-   * Starts the race of the career that is due or left, or the last one again, once the scene has its track and car. If
-   * those are not to be had, or the player has gone elsewhere meanwhile, the career is as before.
-   */
-  const careerRace = (begin: typeof startDue) => {
-    if (starting) return;
-    const before = saved.career;
-    const next = before.race ? before : begin(before, options.seed(), counts);
+  /** Starts the race of the career that is due or left, or the last one again. */
+  const careerRace = (begin: typeof startDue, at: Start = 'career') => {
+    const next = saved.career.race ? saved.career : begin(saved.career, options.seed(), counts);
     if (!next.race) return;
-    saved.career = next;
-    const here = () => flow.screen === 'menu' && saved.tab === 'career' && saved.career === next;
-    const go = (): void => {
-      const { track, car } = goal();
-      missing = false;
-      unbuilt = true;
-      build();
-      if (waiting) {
-        // Tried once more: what was said of the last time no longer holds.
-        menu.show({ ...saved, career: before });
-        return void waiting.then((there) => (there && here() ? go() : off()));
-      }
-      if (there !== track || driven !== car) return off();
-      starting = false;
+    whenThere(at, () => {
+      saved.career = next;
       storage.save(saved);
       send('race');
-    };
-    const off = () => {
-      starting = false;
-      if (saved.career === next) saved.career = before;
-      // What was kept meanwhile had the race in it.
-      storage.save(saved);
-      if (flow.screen === 'menu') menu.show(saved, missing);
-    };
-    starting = true;
-    go();
+    }, next);
   };
   const career = (way: Way) => {
     if (way === 'race') careerRace(startDue);
     else if (way === 'again') careerRace(startAgain);
-    else if (way === 'on') careerRace((lost, seed, honest) => startDue(driveOn(lost), seed, honest));
-    else if (!starting) {
+    else if (way === 'on') careerRace((lost, seed, honest) => startDue(driveOn(lost), seed, honest), 'on');
+    else {
       saved.career = way === 'season' ? newSeason(saved.career) : nextChampionship(saved.career);
       storage.save(saved);
       if (flow.screen === 'won') send('menu');
       else chosen();
     }
   };
-  const trophies = createTrophies(options.pictures, afterPaint);
+  const trophies = createTrophies();
   const menu = createMenu(overlay, {
     tab: chooseTab,
     career,
-    quick: () => send('quick'),
+    quick: () => whenThere('quick', () => send('quick')),
     race,
-    newRace,
+    newRace: () => newRace('new'),
     sound: toggle,
     help,
     update: () => load?.(),
@@ -322,7 +322,7 @@ export function createApp(options: AppOptions) {
   const howto = createHowto(overlay, options.input, () => send('close'));
   /** On from the result of a career race: to the trophy it won, or to the season. */
   const onward = () => send(won(saved.career) && !!done?.counts ? 'won' : 'menu');
-  const total = createRaceResult(overlay, { again: () => ready() && newRace(), menu: () => ready() && send('menu'), onward: () => ready() && onward() });
+  const total = createRaceResult(overlay, { again: () => ready() && newRace('new'), menu: () => ready() && send('menu'), onward: () => ready() && onward() });
   const victory = createWon(overlay, trophies, { on: () => ready() && career('next'), menu: () => ready() && send('menu') });
   /** The race's result takes no press while it is new, nor does the trophy. */
   const ready = () => shown >= CARD_GUARD;
@@ -334,7 +334,7 @@ export function createApp(options: AppOptions) {
   /** The corner button is only there while there is a round to pause. */
   let able = false;
   function show(): void {
-    if (flow.screen === 'menu') menu.show(saved, missing);
+    if (flow.screen === 'menu') showMenu();
     else menu.hide();
     able = flow.screen === 'playing' && game.round.phase !== 'over';
     pause.show(flow.screen === 'paused', able, saved.sound, flow.mode === 'quick');
@@ -354,15 +354,10 @@ export function createApp(options: AppOptions) {
   }
 
   function send(event: FlowEvent): void {
-    if (event === 'quick' || event === 'race') {
-      build();
-      // Not for another car than the one the tap was made with.
-      const car = saved.car;
-      if (waiting) return void waiting.then((there) => there && saved.car === car && send(event));
-    }
     const next = advance(flow, event);
     if (next.flow === flow) return;
     flow = next.flow;
+    starting = null;
     if (flow.screen === 'total') owed = false;
     if (flow.seen !== saved.seen) {
       saved.seen = flow.seen;
@@ -370,7 +365,6 @@ export function createApp(options: AppOptions) {
     }
     game.paused = frozen(flow);
     sound.paused = frozen(flow);
-    if (next.effect === 'begin' || next.effect === 'same' || next.effect === 'stop') build();
     if (next.effect === 'begin') {
       game.setTime(DUSK);
       game.begin(options.seed(), level());
@@ -392,8 +386,16 @@ export function createApp(options: AppOptions) {
       game.idle();
       game.setTime(DUSK);
       worker.check();
+      // Played on in another tab meanwhile.
+      storage.adopt(saved);
       // After a race the career may be due elsewhere.
       if (there !== goal().track || driven !== goal().car) rebuild();
+    }
+    if (flow.screen === 'won') sound.cheer?.();
+    // The next tap leads to the trophy: its picture and the cheer are to be there at once.
+    if (flow.screen === 'total' && done?.career && won(saved.career)) {
+      trophies.prepare(championshipOf(saved.career).trophy);
+      afterPaint(() => sound.prepareCheer?.());
     }
     if (flow.screen === 'total' || flow.screen === 'won') shown = 0;
     // A focused button of the screen that goes would take the next Space or Enter.
@@ -423,9 +425,9 @@ export function createApp(options: AppOptions) {
   // Another tab has written: a menu takes that over, so that its next save does not undo it.
   window.addEventListener('storage', () => {
     if (flow.screen !== 'menu') return;
-    const { tab, track, car, sound: on } = saved;
-    delete saved.race;
-    Object.assign(saved, storage.load(), { tab, track, car, sound: on, seen: flow.seen });
+    storage.adopt(saved);
+    // A race of the career about to start may no longer be the one due.
+    if (starting?.career) starting = null;
     if (there !== goal().track || driven !== goal().car) rebuild();
     show();
   });
@@ -438,15 +440,17 @@ export function createApp(options: AppOptions) {
     due = false;
     const race = recordStop(current(), stop, score(record).total);
     if (finished(race)) {
+      storage.refresh(saved);
       const career = saved.tab === 'career';
       const car = career ? goal().car : saved.raceCar;
       const best = race.counts && counts && improve(saved, race.track, 'race', raceResult(race.points), car);
       // Where and in what it was driven, as far as there was a choice.
       const named = [career || tracks.length > 1 ? trackInfo(race.track).name : '', career || classes.length > 1 ? CLASS_NAMES[car] : ''].filter(Boolean).join(' \u00b7 ');
-      done = { points: race.points, best, track: race.track, named, career, counts: race.counts };
+      done = { points: race.points, best, track: race.track, named, counts: race.counts };
       owed = true;
     }
     keep(race);
+    if (finished(race) && saved.tab === 'career') done!.career = verdictOf(saved.career);
     storage.save(saved);
   }
 
@@ -459,6 +463,7 @@ export function createApp(options: AppOptions) {
   return {
     /** For the results: keeps a new best of Quick Stop, and says so. A race has its best only at its end. */
     best(points: number): boolean {
+      storage.refresh(saved);
       if (flow.mode === 'race' || !counts || !improve(saved, saved.track, level(), points, saved.car)) return false;
       storage.save(saved);
       return true;

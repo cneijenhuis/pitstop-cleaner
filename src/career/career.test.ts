@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { recordStop } from '../race/course.ts';
 import { BUILT } from '../track/list.ts';
-import { CHAMPIONSHIPS, driveOn, dueRace, keepRace, needed, newCareer, newSeason, nextChampionship, open, outOfReach, parseCareer, repeatable, startAgain, startDue, winnable, won } from './career.ts';
+import { CHAMPIONSHIPS, driveOn, dueRace, keepRace, mergeCareers, needed, newCareer, newSeason, nextChampionship, open, outOfReach, parseCareer, repeatable, startAgain, startDue, winnable, won } from './career.ts';
 import type { Career } from './career.ts';
-import { pageOf } from './page.ts';
+import { pageOf, verdictOf } from './page.ts';
 
 const [GT3, LMP2, HYPERCAR] = CHAMPIONSHIPS;
 /** Drives stops of `points` each in the race that is on. */
@@ -121,6 +121,42 @@ describe('a career that was kept', () => {
   });
 });
 
+describe('two tabs with one career', () => {
+  const base = drive(newCareer(), 92);
+  const counted = (theirs: Career, mine: Career, from = base) => {
+    const both = mergeCareers(from, theirs, mine);
+    // It does not matter which of them writes last.
+    expect(mergeCareers(from, mine, theirs).career).toEqual(both.career);
+    return both.career;
+  };
+
+  it('keeps what only one of them has done', () => {
+    const more = drive(base, 91);
+    expect(mergeCareers(base, more, base)).toEqual({ career: more, own: false });
+    expect(mergeCareers(base, base, more)).toEqual({ career: more, own: true });
+    const lost = drive(newCareer(), 60);
+    expect(counted(lost, newSeason(lost), lost)).toEqual(newCareer());
+    expect(counted(lost, driveOn(lost), lost).drivenOn).toBe(true);
+  });
+
+  it('puts a race driven before stops, a repeated one before the first try, and a won season before all', () => {
+    expect(counted(drive(base, 91), stops(startDue(base, 5), 100, 4))).toEqual(drive(base, 91));
+    const lost = drive(newCareer(), 92, 60);
+    expect(counted(again(lost, 88), stops(startAgain(lost, 5), 100, 4), lost)).toEqual(again(lost, 88));
+    const won = drive(base, 90, 90);
+    const next = nextChampionship(won);
+    expect(counted(next, drive(base, 91))).toEqual(next);
+    expect(counted(next, stops(startDue(base, 5), 100, 2))).toEqual(next);
+  });
+
+  it('keeps the trophies of both', () => {
+    const end = drive({ ...at(2, ['bronze', 'silver']), results: [90, 90] }, 95);
+    const other = { ...at(1, ['bronze']), results: [100] };
+    expect(counted(end, other, at(1, ['bronze'])).trophies).toEqual(['bronze', 'silver', 'gold']);
+    expect(mergeCareers(newCareer(), newCareer(['bronze']), newCareer(['silver'])).career.trophies).toEqual(['bronze', 'silver']);
+  });
+});
+
 describe('the page of the career', () => {
   const said = (c: Career) => {
     const { cards, words, main, others } = pageOf(c);
@@ -128,10 +164,12 @@ describe('the page of the career', () => {
   };
 
   it('says what is due and what it needs', () => {
-    expect(said(newCareer())).toEqual(['85 needed *, \u2013 to come, \u2013 to come', 'Bronze needs 90 in two races and 85 in the third.', 'Race']);
-    expect(said(drive(newCareer(), 92, 86))).toEqual(['92 points, 86 points, 90 needed *', '90 points win the Bronze Spray Bottle.', 'Race']);
+    expect(said(newCareer())).toEqual(['85+ needed *, \u2013 to come, \u2013 to come', 'For bronze: 90 points in two races, 85 in the other.', 'Race']);
+    expect(said(drive(newCareer(), 92))[1]).toBe('For bronze: 90 points in one race, 85 in the other.');
+    expect(said(drive(newCareer(), 86)).slice(0, 2)).toEqual(['86 points, 90+ needed *, \u2013 to come', 'For bronze: 90 points in both races to come.']);
+    expect(said(drive(newCareer(), 92, 86))).toEqual(['92 points, 86 points, 90+ needed *', '90 points win the Bronze Spray Bottle.', 'Race']);
     expect(pageOf(drive(newCareer(), 92, 86)).main.about).toBe('Spank-Old-Champs, GT3');
-    expect(said(at(2, ['bronze', 'silver']))[1]).toBe('Gold needs 90 in all three races.');
+    expect(said(at(2, ['bronze', 'silver']))[1]).toBe('For gold: 90 points in all three races.');
     expect(pageOf(stops(startDue(newCareer(), 1), 90, 2)).main).toEqual({ way: 'race', text: 'Continue race', about: 'Neub\u00fcrgerring \u00b7 Stop\u00a03\u00a0of\u00a05' });
   });
 
@@ -141,8 +179,18 @@ describe('the page of the career', () => {
     expect(said(driveOn(lost))).toEqual(['92 points, 79 points, \u2013 to drive *', 'Bronze is out of reach: every race needs 85.', 'Race, New season']);
     expect(said(drive(newCareer(), 88, 88))[1]).toBe('Bronze is out of reach: two races need 90.');
     const redo = stops(startAgain(lost, 1), 50, 1);
-    expect(said(redo)).toEqual(['92 points, 79 points *, \u2013 to come', '79 counts until this race is better.', 'Continue race, New season']);
-    expect([pageOf(redo).atRisk, pageOf(startAgain(lost, 1)).atRisk]).toEqual([true, false]);
+    expect(said(redo)).toEqual(['92 points, 85+ needed *, \u2013 to come', '79 so far. 85 keeps bronze in reach.', 'Continue race, New season']);
+    // What would be gone for good is asked for.
+    const asks = (c: Career) => pageOf(c).others.map((a) => a.ask);
+    expect([asks(redo), asks(startAgain(lost, 1)), asks(lost), asks(driveOn(lost))]).toEqual([['Tap again to drop this race'], ['Drop results?'], ['Drop results?', 'Give up bronze?'], [undefined]]);
+  });
+
+  it('says beside the result of a race whether it was enough', () => {
+    const words = (c: Career) => Object.values(verdictOf(c)).join(' ');
+    expect(words(drive(newCareer(), 85))).toBe('Enough: bronze is in reach. To the season');
+    expect(words(drive(newCareer(), 84))).toBe('Bronze is out of reach. To the season');
+    expect(words(drive(newCareer(), 90, 90, 84))).toBe('Not enough: bronze missed. To the season');
+    expect(words(drive(newCareer(), 90, 90, 85))).toBe('The Bronze Spray Bottle is yours. To the trophy');
   });
 
   it('ends a season with what was missing, or with its trophy', () => {

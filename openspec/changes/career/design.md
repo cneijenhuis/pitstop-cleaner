@@ -24,8 +24,10 @@
 - **No red** for a missed season; words and an empty outline tell it.
 - **Where it is driven** follows the tab (`goal()` in `app.ts`): the career's track and class, or those chosen in Free drive. So nothing of the choice is ever overwritten. An address with a track or class opens Free drive.
 - **A career race is a race** to the flow; only its last screen leads on ("Go on") to the season or, through one more screen, to the trophy.
-- **A car that cannot be loaded** (GT3 without a network before its first loading): the page says so and nothing else is driven in its place; the career stays as it was.
-- **Pictures, not a scene**: the trophies are drawn once by a second renderer that gives its context back at once. The small ones (four, about 50 kB) are kept, the large one goes with its screen. Nothing is added to the game's scene, draw calls or memory while playing.
+- **A car that is still to be fetched** (GT3 in the first moments, or without a network before its first loading): the line of the button that was tapped says "Fetching the car…". After 15 s, counted from when it was first asked for, or when it fails, nothing starts. Free drive then goes back to the track and car it last showed itself (never to the career's) and says what could not be loaded; the career stays as it was and says so. Any other choice drops the start.
+- **Two browser tabs**: before writing, what another tab has written meanwhile is taken in. Bests: the better one. Trophies: all of both. The career: the one further on since both last agreed (a won season, then races driven, then stops); one tab's race may so be lost to the career, never to the bests. The race outside the career: the one driven here, else the stored one. A page in a stop plays on with its own and takes the rest over in the menu.
+- **Pictures, not a scene**: the trophies are files, small ones (metals and outline, for two and three pixels to one) and large ones, about 250 kB together, kept for offline use with the rest. So neither the Career tab nor the winning screen needs a second WebGL context, and what moves there (rising, glow, gleam) is CSS.
+- **Cheer**: the crew calls and claps for 2 s when the trophy comes up, and the crowd swells with it. Worked out by the game like all its sounds, started by the tap that leads there, silent with the sound switch off.
 - **Low screens** (320x568 and phones on their side): sound and "How to play" stand only under Free drive; "New version" is on both tabs everywhere.
 
 ## Risks
