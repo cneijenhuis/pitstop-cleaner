@@ -388,7 +388,7 @@ export interface DrawnDirt {
 }
 
 export function addDirt(first: MeshStandardMaterial, grid: DirtGrid): DrawnDirt {
-  const { dirt, wet, update, clear } = createDirtTextures(grid);
+  let textures = createDirtTextures(grid);
   const noise = tile(createNoise(), NOISE_SIZE);
   const drops = tile(createDroplets(), DROPS_SIZE);
   const patchOn = (glass: MeshStandardMaterial): void => {
@@ -397,8 +397,8 @@ export function addDirt(first: MeshStandardMaterial, grid: DirtGrid): DrawnDirt 
     glass.defines = { ...glass.defines, USE_UV: '' };
     glass.onBeforeCompile = (shader, renderer) => {
       clean.call(glass, shader, renderer);
-      shader.uniforms['dirtCells'] = { value: dirt };
-      shader.uniforms['dirtWet'] = { value: wet };
+      shader.uniforms['dirtCells'] = { value: textures.dirt };
+      shader.uniforms['dirtWet'] = { value: textures.wet };
       shader.uniforms['dirtDrops'] = { value: drops };
       shader.uniforms['hourDust'] = hour.hourDust;
       shader.uniforms['dirtNoise'] = { value: noise };
@@ -411,11 +411,17 @@ export function addDirt(first: MeshStandardMaterial, grid: DirtGrid): DrawnDirt 
   };
   patchOn(first);
   return {
-    update,
+    update: () => textures.update(),
     onto(glass) {
-      clear();
+      // A glass with another number of cells needs textures of its own.
+      if (textures.dirt.image.width !== GRID_W || textures.dirt.image.height !== GRID_H) {
+        textures.dirt.dispose();
+        textures.wet.dispose();
+        grid.clear();
+        textures = createDirtTextures(grid);
+      } else textures.clear();
       patchOn(glass);
-      update();
+      textures.update();
     },
   };
 }

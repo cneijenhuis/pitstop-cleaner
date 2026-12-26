@@ -56,7 +56,7 @@ onShape(({ port: { at, normal } }) => {
 
 export const CARBON = 0x15181a;
 const TEAL_DARK = 0x0a4a52;
-const YELLOW = 0xe0a410;
+export const YELLOW = 0xe0a410;
 export const RIM = 0x1d2124;
 /** Darker than the trim: the pit lamps light the wiper almost head-on. */
 export const WIPER = 0x0a0c0d;
@@ -833,14 +833,20 @@ export interface CarParts {
   trim: BufferGeometry[];
   /** Unlit and brighter than white, in this colour. */
   lamps: { geometry: BufferGeometry; hex: number }[];
+  /** The bodywork has colours of its own that darken the livery: baked shade. */
+  shaded?: boolean;
+  /** A rim of its own for the wheels, instead of the one with thin spokes (see `buildWheels`). */
+  rim?: BufferGeometry;
+  /** The cabin with all but the driver, the seat and the steering wheel, instead of the prototypes' tub. */
+  cabin?: BufferGeometry[];
 }
 
-export function assembleCar({ body: bodywork, map, roughnessMap, trim: trimmings, lamps: lit }: CarParts): Car {
+export function assembleCar({ body: bodywork, map, roughnessMap, trim: trimmings, lamps: lit, shaded, rim, cabin }: CarParts): Car {
   const group = new Group();
   group.name = 'car';
 
   // Body paint: one mesh with the livery atlas.
-  const body = new Mesh(bodywork, new MeshStandardMaterial({ map, roughnessMap, roughness: 1, metalness: 0.1 }));
+  const body = new Mesh(bodywork, new MeshStandardMaterial({ map, roughnessMap, roughness: 1, metalness: 0.1, vertexColors: shaded ?? false }));
   body.castShadow = true;
   body.receiveShadow = true;
   body.name = 'car-body';
@@ -874,7 +880,7 @@ export function assembleCar({ body: bodywork, map, roughnessMap, trim: trimmings
   windscreen.renderOrder = 2;
 
   // Unlit parts in one mesh: the lit display and lamps of the cockpit, and those of the bodywork.
-  const cockpit = buildCockpit();
+  const cockpit = buildCockpit(cabin);
   const lamps: BufferGeometry[] = [...cockpit.glow];
   // Lamp colours are boosted above 1 so they stay bright white or amber after tone mapping.
   const glow = (g: BufferGeometry, hex: number) => {
@@ -892,8 +898,10 @@ export function assembleCar({ body: bodywork, map, roughnessMap, trim: trimmings
   const lampMaterial = new MeshBasicMaterial({ vertexColors: true });
   const lampMesh = new Mesh(mergeAll(lamps), lampMaterial);
   lampMesh.name = 'car-lamps';
+  // A mesh with baked shade has its black linings in here: without them light would fall through the car.
+  lampMesh.castShadow = shaded ?? false;
 
-  const wheels = buildWheels();
+  const wheels = buildWheels(rim);
   group.add(body, trimMesh, farPort, lampMesh, cockpit.group, wheels.mesh, windscreen);
   const reflect = (env: Texture | null) => {
     aimReflections(glass, env);

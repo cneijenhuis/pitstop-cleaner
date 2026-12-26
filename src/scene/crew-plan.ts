@@ -503,7 +503,7 @@ onShape((shape) => {
   // As far from the filler, and from where he pats, as his arms were found to reach.
   Object.assign(FUEL_WORK, { x: -1.445 - (shape.port.at.x - LMP2.port.at.x), z: 0.06 + port });
   Object.assign(PAT_POINT, { x: -shape.pat.x, y: shape.pat.y, z: shape.pat.z });
-  Object.assign(FUEL_PAT, { x: -1.215 - 0.6 * fit.wide, z: -0.36 + (shape.pat.z - LMP2.pat.z) });
+  Object.assign(FUEL_PAT, { x: -1.215 - (shape.cleanerPose === 'kneel' ? 1.3 : 0.6) * fit.wide, z: -0.36 + (shape.pat.z - LMP2.pat.z) });
   CONTROL_WAIT.z = -3.68 - long;
   // Before the nose, which is narrow on any car: they go forward with it, not out, where an upright picture ends.
   Object.assign(CONTROL_STOP, { x: TRACK * (1.17 - fit.wide - fit.long / 4), z: -3.41 - long });

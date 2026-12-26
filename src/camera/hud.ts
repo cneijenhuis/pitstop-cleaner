@@ -1,4 +1,5 @@
 import type { Controls, Tool } from '../tools/controls.ts';
+import { carShape } from '../cars/current.ts';
 import { HOP_OFF, toolButtons } from '../tools/hud-layout.ts';
 import type { InputTarget } from './input.ts';
 import { TAP_MAX_DISTANCE } from './pointer.ts';
@@ -121,7 +122,7 @@ export function createHud(
         bottle.setAttribute('aria-pressed', String(tool === 'spray'));
         cloth.setAttribute('aria-pressed', String(tool === 'cloth'));
       }
-      const next = `${width} ${height} ${fovY} ${tool}`;
+      const next = `${width} ${height} ${fovY} ${tool} ${carShape().id}`;
       if (next !== size) {
         size = next;
         const rects = toolButtons(width, height, fovY, tool);

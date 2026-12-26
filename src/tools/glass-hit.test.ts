@@ -1,3 +1,4 @@
+import { carShape } from '../cars/current.ts';
 import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Raycaster, Vector2, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../camera/rig.ts';
@@ -95,7 +96,7 @@ describe('screenToGlass', () => {
     const [from, to] = [{ x: 95, y: 420 }, { x: 295, y: 430 }];
     const pieces = glassSegments(view, from, to);
     expect(pieces.length).toBeGreaterThan(5);
-    expect(pieces.length).toBeLessThanOrEqual(25);
+    expect(pieces.length).toBeLessThanOrEqual(carShape().cleanerPose === 'kneel' ? 30 : 25);
     expect(pieces[0]![0]).toEqual(screenToGlass(view, from));
     expect(pieces[pieces.length - 1]![1]).toEqual(screenToGlass(view, to));
     for (let i = 1; i < pieces.length; i++) expect(pieces[i]![0]).toEqual(pieces[i - 1]![1]);

@@ -110,3 +110,10 @@ export const GOOD_STOP: Pass[] = goodStop();
 
 /** Wiping without ever spraying. */
 export const CARELESS_STOP: Pass[] = [{ action: 'wipe', path: rows(170) }];
+
+/** A faster and coarser player: fewer squirts, then the cloth quickly (`BRISK_SPEED`) over the whole glass. */
+export const briskStop = (): Pass[] => [
+  { action: 'spray', path: spots(240, 210) },
+  { action: 'wipe', path: rows(170) },
+];
+export const BRISK_SPEED = 800;

@@ -52,6 +52,8 @@ export interface DirtCopy {
 /** Copies the dirt of `grid` into `copy`, or into a new one. */
 export function copyDirt(grid: DirtGrid, copy?: DirtCopy): DirtCopy {
   if (!copy) return { dust: grid.dust.slice(), bugs: grid.bugs.slice(), rubber: grid.rubber.slice() };
+  // A copy made on another car's glass may not fit this one.
+  if (copy.dust.length !== grid.dust.length) return Object.assign(copy, copyDirt(grid));
   copy.dust.set(grid.dust);
   copy.bugs.set(grid.bugs);
   copy.rubber.set(grid.rubber);

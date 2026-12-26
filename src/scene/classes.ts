@@ -15,6 +15,8 @@ export interface CarClass {
   shape: CarShape;
   /** The car with all it shows. Only to be called while its shape is the current one (see `cars/current.ts`). */
   build(): Car;
+  /** Fetches what `build` needs besides the code, if it needs anything: a car is built at once. Null when it is there. */
+  load?(): Promise<void> | null;
 }
 
 /** The classes that are offered, in the order of the menu: GT3, LMP2, Hypercar. One is here once its car is built. */

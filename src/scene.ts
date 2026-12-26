@@ -415,6 +415,8 @@ export function createScene(
       zone = sight;
       grid.weight = sight.weight;
       camRig.frame({ outline: glassOutline(), center: glassCenter() });
+      // Where the hands rest also depends on the car.
+      hands.resize(size.width / size.height, size.fovY);
       // Its reflections and lamps, as the hour has them.
       light(hour);
       prepare(round.settings.seed, current());
@@ -423,6 +425,11 @@ export function createScene(
       renderer.compile(scene, camRig.camera);
       disposeCar(former);
       ui?.cover();
+    },
+    /** Fetches what the car of a class needs before `setClass`; null if all is there. Without a class: of all of them. */
+    fetchClass(id?: ClassId): Promise<unknown> | null {
+      if (id) return classOf(id, classes).load?.() ?? null;
+      return Promise.allSettled(classes.map((c) => c.load?.()));
     },
     /** The empty box, as behind the menu. */
     idle(): void {

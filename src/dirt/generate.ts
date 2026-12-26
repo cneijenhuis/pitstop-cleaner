@@ -1,7 +1,7 @@
 import { onShape } from '../cars/current.ts';
 import type { SightZone } from './sight-zone.ts';
 import { driverZone } from './sight-zone.ts';
-import { CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W, cellAt, cellCentre } from './grid.ts';
+import { MAX_W, CELL_COUNT, CELL_MM, DirtGrid, GLASS_CELLS, GLASS_MASK, GRID_H, GRID_W, cellAt, cellCentre } from './grid.ts';
 import { markStart } from './measure.ts';
 import { mulberry32, noise } from './random.ts';
 
@@ -16,8 +16,8 @@ const between = (r: Rand, lo: number, hi: number) => lo + (hi - lo) * r();
 const clamp01 = (v: number) => (v > 0 ? Math.min(v, 1) : 0);
 
 /** Lowest and highest glass row of every column (-1 where there is none). */
-const BOTTOM = new Int16Array(GRID_W).fill(-1);
-const TOP = new Int16Array(GRID_W).fill(-1);
+const BOTTOM = new Int16Array(MAX_W).fill(-1);
+const TOP = new Int16Array(MAX_W).fill(-1);
 /** Distance of every glass cell from the edge of the glass, in cells (chamfer distance). */
 function edgeDistance(): Float32Array {
   const d = new Float32Array(CELL_COUNT);
