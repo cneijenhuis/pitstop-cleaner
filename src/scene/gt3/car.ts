@@ -57,7 +57,8 @@ function trimmings(): BufferGeometry[] {
     // The wing: carbon with a yellow edge at the back.
     piece('wing', CARBON),
     piece('exhaust', 0x565d61),
-    piece('filler', 0x2a3236),
+    // Further forward than on the real car: at z 0.45 the fuel man reaches it beside the rear pair.
+    piece('filler', 0x2a3236).translate(0, 0.01, -0.17),
     piece('pins', 0x171f24),
     piece('jack', STEEL),
     piece('aerial', WELL),

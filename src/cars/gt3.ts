@@ -40,9 +40,9 @@ export const GT3: CarShape = {
   halfWidth: 1.032,
   halfLength: 2.445,
   height: 1.44,
-  pat: { x: 0.62, y: 1.09, z: -0.12 },
+  pat: { x: 0.62, y: 1.09, z: -0.33 },
   jacks: [[-0.86, -0.74], [0.86, -0.74], [-0.86, 0.74], [0.86, 0.74]],
   lamps: { front: { x: 0.7, y: 0.6, z: -1.95 }, rear: { x: 0.6, y: 0.71, z: 2.16 } },
   engine: { motor: 'v8', electric: false },
-  port: { at: { x: 0.79, y: 0.935, z: 0.62 }, normal: { x: 0.8, y: 0.6, z: 0 } },
+  port: { at: { x: 0.79, y: 0.935, z: 0.45 }, normal: { x: 0.8, y: 0.6, z: 0 } },
 };
