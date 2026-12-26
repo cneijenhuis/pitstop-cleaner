@@ -36,12 +36,15 @@ const SLIDE = JOINT.ballZ * (1 - Math.cos(TOE)) + (JOINT.ankle - JOINT.ballY) * 
 export const KNEE = { x: 0.125, z: 0 };
 /** How much further back the foot of the glass is than the LMP2's: what is done on the hood moves with it. */
 let back = 0;
+/** By how much of the way across the glass his trunk follows: less across the wider one of the GT3, or head and hands hurry. */
+let follow = 0.66;
 /** How far the nozzle is before the glass: a little more where a squarer glass has steep sides. */
 let before = 0;
 /** How far the cloth lies above the hood beside the glass: more where the bodywork rises beside a squarer glass. */
 let rest = 0;
 onShape((shape) => {
   back = fitOf(shape).glassZ;
+  follow = shape.cleanerPose === 'kneel' ? 0.55 : 0.66;
   rest = (shape.glass.square ?? 2) > 2 ? 0.014 : 0.005;
   before = (shape.glass.square ?? 2) > 2 ? 0.29 : 0.27;
   KNEE.z = -1.4 + back;
@@ -66,7 +69,7 @@ export function reachFor(at: GlassPoint, spray: number, o: Trunk): Trunk {
   surfaceAt(at.x, at.y, 0, work);
   const { px, pz } = work;
   const mix = (a: number, b: number) => a + (b - a) * spray;
-  o.x = 0.66 * px + mix(0.061, -0.028);
+  o.x = follow * px + mix(0.061, -0.028);
   o.z = back + mix(-1.4 + 0.361 * (pz - back + 1.15), -1.349 + 0.236 * (pz - back + 1.15));
   o.twist = mix(0.559 + 0.105 * px, 0.2 - 0.189 * px);
   o.knees[0]!.x = KNEE.x + 0.345 * px;

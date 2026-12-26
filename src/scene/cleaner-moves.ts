@@ -59,6 +59,12 @@ const BODY = [
 let KEYS: readonly (readonly number[])[];
 /** How much further back the foot of the glass is than the LMP2's. */
 let glassBack = 0;
+/**
+ * The higher hood of the GT3: the foot swings a little less over it on the hop, so that it is not quicker than a person;
+ * and the right elbow is held further out while the hand goes to the cloth, which there passes close under the shoulder
+ * and would turn the elbow over in one step.
+ */
+let [swing, elbowOut] = [0.31, 0];
 const COLUMNS = 7;
 
 /** Where a foot is set down on the way: from `down` until `off` of it, on the ground (x, z, heading). */
@@ -78,6 +84,7 @@ const ON_HOOD = [0, 0, 0, 0, 0.5, 1, 1] as const;
 onShape((shape) => {
   const { wide, long, glassY, glassZ } = fitOf(shape);
   glassBack = glassZ;
+  [swing, elbowOut] = shape.cleanerPose === 'kneel' ? [0.29, 0.6] : [0.31, 0];
   Object.assign(PLACE, { x: STAND_POSITION.x, z: STAND_POSITION.z });
   Object.assign(BACK, { x: 2.15 + wide, z: -3.35 - long });
   KEYS = WAY.map(([t, x, z], i) => [t, x, BODY[i]![0] + ON_HOOD[i]! * glassY, z, ...BODY[i]!.slice(1)]);
@@ -195,7 +202,7 @@ export function cleanerMoves(track: CleanerTrack) {
     const rise = onto ? smooth(0, 0.8, u) : go;
     const target = to ?? from;
     p[f] = mix(end(from, 0), end(target, 0), go);
-    p[f + 1] = mix(end(from, 1), end(target, 1), rise) + (onto ? 0.31 : 0.09) * Math.sin(Math.PI * u) ** 2;
+    p[f + 1] = mix(end(from, 1), end(target, 1), rise) + (onto ? swing : 0.09) * Math.sin(Math.PI * u) ** 2;
     p[f + 2] = mix(end(from, 2), end(target, 2), go);
     p[f + 4] = mix(end(from, 3), end(target, 3), go);
     // A flat sole needs a little more room on the bent hood than toes do.
@@ -365,7 +372,7 @@ export function cleanerMoves(track: CleanerTrack) {
     handOnBottle(figure.bottle, left);
     const wide = mix(0.15, 0.2, up);
     setHand(p, 0, left, figure.floor, mix(mix(wide, 0.85, spraying) + 0.5 * fall, -0.15, tuck));
-    setHand(p, 1, right, figure.floor, mix(wide + 0.6 * fall, -0.15, tuck));
+    setHand(p, 1, right, figure.floor, mix(wide + 0.6 * fall, -0.15, tuck) + elbowOut * Math.sin(Math.PI * clamp(wiping, 0, 1)));
     hands(p, left);
     hands(p, right);
     figure.pull = now.pull;
