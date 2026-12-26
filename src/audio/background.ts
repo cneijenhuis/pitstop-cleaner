@@ -93,20 +93,21 @@ export class Background {
     }
   }
 
+  /** The crowd: its upper bands swell and rise a little, then settle again. */
+  cheer(at: number, strength: number, length: number): void {
+    this.crowd.forEach((band, i) => {
+      if (!i) return;
+      band.level.gain.cancelScheduledValues(at);
+      band.level.gain.setTargetAtTime(band.base * (1.6 + 1.4 * strength), at, 0.45);
+      band.band.frequency.setTargetAtTime(band.hz * 1.18, at, 0.6);
+      band.band.frequency.setTargetAtTime(band.hz, at + length, 0.8);
+      band.next = at + length;
+    });
+  }
+
   private play(event: PitEvent, at: number): void {
     const { kind, strength, length, side } = event;
-    if (kind === 'cheer') {
-      // The upper bands swell and rise a little, then settle again.
-      this.crowd.forEach((band, i) => {
-        if (!i) return;
-        band.level.gain.cancelScheduledValues(at);
-        band.level.gain.setTargetAtTime(band.base * (1.6 + 1.4 * strength), at, 0.45);
-        band.band.frequency.setTargetAtTime(band.hz * 1.18, at, 0.6);
-        band.band.frequency.setTargetAtTime(band.hz, at + length, 0.8);
-        band.next = at + length;
-      });
-      return;
-    }
+    if (kind === 'cheer') return this.cheer(at, strength, length);
     const source = this.ctx.createBufferSource();
     source.buffer = this.samples[kind];
     source.playbackRate.value = 0.85 + 0.15 * (side + 1);

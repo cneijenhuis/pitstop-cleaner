@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ToolState } from '../tools/tools.ts';
 import { createSound } from './sound.ts';
 
-const pit = vi.hoisted(() => ({ made: vi.fn(), update: vi.fn(), hush: vi.fn() }));
+const pit = vi.hoisted(() => ({ made: vi.fn(), update: vi.fn(), hush: vi.fn(), cheer: vi.fn() }));
 vi.mock('./pit.ts', () => ({
   PitSounds: class {
     constructor() {
@@ -10,6 +10,7 @@ vi.mock('./pit.ts', () => ({
     }
     update = pit.update;
     hush = pit.hush;
+    cheer = pit.cheer;
   },
 }));
 vi.mock('./engine.ts', () => ({
@@ -32,7 +33,16 @@ describe('the pit around the tools', () => {
     const moment = { phase: 'stopped', t: 2, stop: 30 } as const;
     sound.update(1 / 60, tools, moment, 0.5);
     expect(pit.update).toHaveBeenLastCalledWith(true, moment, 0.5, undefined);
+    sound.cheer();
+    expect(pit.cheer).toHaveBeenCalledTimes(1);
+    // Not with the sound off, nor asleep.
+    sound.on = false;
+    sound.cheer();
+    sound.on = true;
+    pit.hush.mockClear();
     sound.paused = true;
+    sound.cheer();
+    expect(pit.cheer).toHaveBeenCalledTimes(1);
     expect(pit.hush).toHaveBeenCalledTimes(1);
     sound.paused = false;
     // Leaving the page gives all up; the next gesture makes it anew.

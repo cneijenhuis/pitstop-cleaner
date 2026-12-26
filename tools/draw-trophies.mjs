@@ -1,4 +1,4 @@
-// Draws the small pictures of the trophies into src/ui/trophies/, from src/scene/trophy.ts. Run by hand after a change there:
+// Draws the pictures of the trophies into src/ui/trophies/, from src/scene/trophy.ts. Run by hand after a change there:
 //   npx vite --port 5199 &   node tools/draw-trophies.mjs <path of the playwright package> http://localhost:5199/
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,20 +10,15 @@ const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable
 const page = await browser.newPage();
 await page.goto(address);
 mkdirSync(out, { recursive: true });
-// For 52 px, on screens of two and of three pixels to one.
-for (const scale of [2, 3]) {
-  const looks = ['outline', 'bronze', 'silver', 'gold'];
+/** Files `name` of these looks, `size` pixels wide and high. */
+async function draw(looks, size, name) {
   const pictures = await page.evaluate(async ([looks, size]) => {
     const { trophyPictures } = await import('/src/scene/trophy.ts');
-    return Promise.all(trophyPictures(looks, size).map(async (address) => {
-      const image = new Image();
-      image.src = address;
-      await image.decode();
-      const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
-      canvas.getContext('2d').drawImage(image, 0, 0);
-      return canvas.toDataURL('image/webp', 0.9).split(',')[1];
-    }));
-  }, [looks, 52 * scale]);
-  pictures.forEach((data, i) => writeFileSync(new URL(`${looks[i]}-${scale}x.webp`, out), Buffer.from(data, 'base64')));
+    return trophyPictures(looks, size);
+  }, [looks, size]);
+  pictures.forEach((data, i) => writeFileSync(new URL(`${looks[i]}-${name}.webp`, out), Buffer.from(data.split(',')[1], 'base64')));
 }
+// For 52 px, on screens of two and of three pixels to one; the large ones for up to 380 px.
+for (const scale of [2, 3]) await draw(['outline', 'bronze', 'silver', 'gold'], 52 * scale, `${scale}x`);
+await draw(['bronze', 'silver', 'gold'], 960, 'large');
 await browser.close();

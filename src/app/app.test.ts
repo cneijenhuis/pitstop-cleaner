@@ -52,7 +52,7 @@ function setup({ search = '', stored = undefined as object | undefined, tracks =
   vi.stubGlobal('document', page);
   vi.stubGlobal('window', win);
   const overlay = new Fake();
-  const sound = { on: true, paused: false };
+  const sound = { on: true, paused: false, cheer: vi.fn() };
   const game = { begin: vi.fn(), idle: vi.fn(), setTime: vi.fn(), setTrack: vi.fn(), setClass: vi.fn(), fetchClass: vi.fn((): Promise<unknown> | null => null), seed: 5, paused: false, round: { phase: 'ready' }, record: null as RoundRecord | null };
   const load = vi.fn();
   let offer = () => {};
@@ -703,7 +703,9 @@ describe('the career', () => {
     const s = start({ career: { results: [92, 90] } });
     s.tap('Race');
     s.drive(1);
+    expect(s.sound.cheer).not.toHaveBeenCalled();
     s.tap('To the trophy', s.total);
+    expect(s.sound.cheer).toHaveBeenCalledOnce();
     expect([s.won.hidden, s.menu.hidden, s.career().trophies]).toEqual([false, true, ['bronze']]);
     expect(s.won.all().map((e) => e.textContent)).toEqual(expect.arrayContaining(['Bronze Spray Bottle', 'GT3 championship won', 'On to LMP2']));
     s.tap('On to LMP2', s.won);

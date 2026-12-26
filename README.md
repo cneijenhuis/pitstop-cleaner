@@ -95,7 +95,7 @@ A race is one as above; its result, as shown, counts for the season and for the 
 trophies, the season and what the next race needs. A result stands as long as the season can be won. If it puts the
 season out of reach, that race can be done again (new windscreens, as often as wanted, the better result counts), or the player
 begins a new season or drives on, after which the race cannot be done again; what would throw results or the trophy away asks for
-a second tap. The result of a race says whether it was enough. A won season shows its trophy and opens the
+a second tap. The result of a race says whether it was enough. A won season shows its trophy, to a cheer of the crew, and opens the
 next championship; after gold the career can begin anew, and the trophies stay. The career has its own unfinished race
 beside the one of Free drive, and never changes the track and class chosen there. Races changed by the address do not count.
 `src/career/` is pure: `career.ts` the seasons, `page.ts` what the page says of them.
@@ -155,7 +155,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
 - `src/main.ts`: wires canvas, resize handling, loop and the `?debug` readout. Pauses while the page is hidden.
 - `src/app/`: the screens around the round: `flow.ts` (pure: which screen follows which) and `app.ts` (tells scene
   and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts`,
-  `tabs.ts`, `career-page.ts`, `season-cards.ts`, `won.ts`, `trophies.ts` (when a picture of a trophy is made and let go),
+  `tabs.ts`, `career-page.ts`, `season-cards.ts`, `won.ts`, `trophies.ts` (their pictures),
   `race-result.ts`, `signs.ts` and `press.ts` are their DOM; `src/storage.ts` what is kept.
 - `src/pwa/`: `sw-source.ts` (the service worker, as text), `register.ts` (registers it, offers new versions) and
   `standalone.ts` (full height in iOS home-screen mode). `build/sw-plugin.ts` writes `dist/sw.js` with the list of
@@ -172,9 +172,8 @@ engine fires on the way down the lane. All of it steps back a little while a too
   the painted parts, `trim.ts` carbon and lamps, `livery.ts` the paint), `gt3.ts` the GT3. `current.ts` holds the one there is: a module that works anything out from the measures
   hands that work to `onShape`, which does it again for every other car. `fit.ts` is how far a car differs from the
   LMP2, around which crew, player and replay were planned; `list.ts` the classes, those offered and their names.
-- `src/scene/trophy.ts`: the trophies as pictures, drawn by a renderer of their own that is given up at once. In the game only
-  the large one of a won season is; the small ones are files in `src/ui/trophies/` (60 kB), made from it by hand with
-  `tools/draw-trophies.mjs`: run it again after a change to the trophy.
+- `src/scene/trophy.ts`: the trophies in three metals. It is not in the built game: `tools/draw-trophies.mjs` makes the pictures in
+  `src/ui/trophies/` with it (run by hand after a change; how is said at its top).
 - `src/scene/classes.ts`: each class with what builds its car, and the freeing of one. `setClass(id)` on the
   scene changes the car between stops: built first (on failure the former one stays), and its shaders compiled
   before the former one is freed. A new class needs a shape, a builder, its line here and in `list.ts`.

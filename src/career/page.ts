@@ -80,7 +80,7 @@ export function pageOf(career: Career): Page {
     return { track, name: trackInfo(track).name, month, due: waits, number, word };
   });
   const named = (index: number) => trackInfo(races[index]!.track).name;
-  const drops = career.race?.points.length ? 'Tap again to drop this race' : repeatable(career) && career.results.length > 1 ? 'Drop all results?' : '';
+  const drops = career.race?.points.length ? 'Tap again to drop this race' : repeatable(career) && career.results.length > 1 ? 'Drop results?' : '';
   const season: Action = { way: 'season', text: 'New season', ...(drops && { ask: drops }) };
   const page = (words: string, main: Action, ...others: Action[]): Page => ({ car, cards, words, main, others });
 

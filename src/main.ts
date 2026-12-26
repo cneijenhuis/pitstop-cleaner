@@ -5,7 +5,6 @@ import { computeSize } from './engine/sizing.ts';
 import { parseDirtParams } from './dirt/params.ts';
 import { createSound } from './audio/sound.ts';
 import { createScene } from './scene.ts';
-import { trophyPictures } from './scene/trophy.ts';
 import { parseStop } from './round/round.ts';
 import { createApp } from './app/app.ts';
 import { watchStandalone } from './pwa/standalone.ts';
@@ -21,7 +20,6 @@ const app = createApp({
   seed: () => dirt().seed,
   search: location.search,
   input: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse',
-  pictures: trophyPictures,
 });
 const game = createScene(canvas, dirt(), overlay, {
   stop: parseStop(location.search),

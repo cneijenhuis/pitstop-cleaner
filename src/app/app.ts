@@ -27,7 +27,6 @@ import type { Note, Start } from '../ui/menu.ts';
 import { createPause } from '../ui/pause.ts';
 import { createRaceResult } from '../ui/race-result.ts';
 import { createTrophies } from '../ui/trophies.ts';
-import type { TrophyPictures } from '../ui/trophies.ts';
 import { createWon } from '../ui/won.ts';
 import { advance, frozen, startFlow } from './flow.ts';
 import type { FlowEvent } from './flow.ts';
@@ -51,7 +50,7 @@ interface Game {
 
 export interface AppOptions {
   overlay: HTMLElement;
-  sound: { on: boolean; paused: boolean };
+  sound: { on: boolean; paused: boolean; cheer?(): void; prepareCheer?(): void };
   /** The windscreen of a new round. */
   seed: () => number;
   /** The address's parameters. */
@@ -61,8 +60,6 @@ export interface AppOptions {
   register?: typeof registerServiceWorker;
   /** Runs something once the screen as it is now has been painted; replaced in tests. */
   afterPaint?: (run: () => void) => void;
-  /** Pictures of the trophies; without it there are none. */
-  pictures?: TrophyPictures;
   /** The tracks offered; replaced in tests. */
   tracks?: readonly TrackId[];
   /** The classes offered; replaced in tests. */
@@ -301,7 +298,7 @@ export function createApp(options: AppOptions) {
       else chosen();
     }
   };
-  const trophies = createTrophies(options.pictures, afterPaint);
+  const trophies = createTrophies();
   const menu = createMenu(overlay, {
     tab: chooseTab,
     career,
@@ -393,6 +390,12 @@ export function createApp(options: AppOptions) {
       storage.adopt(saved);
       // After a race the career may be due elsewhere.
       if (there !== goal().track || driven !== goal().car) rebuild();
+    }
+    if (flow.screen === 'won') sound.cheer?.();
+    // The next tap leads to the trophy: its picture and the cheer are to be there at once.
+    if (flow.screen === 'total' && done?.career && won(saved.career)) {
+      trophies.prepare(championshipOf(saved.career).trophy);
+      afterPaint(() => sound.prepareCheer?.());
     }
     if (flow.screen === 'total' || flow.screen === 'won') shown = 0;
     // A focused button of the screen that goes would take the next Space or Enter.

@@ -1,5 +1,5 @@
 /*
- * Short sounds, worked out sample by sample: air gun, fuel flow, and knocks. Pure; each starts and ends
+ * Short sounds, worked out sample by sample: air gun, fuel flow, knocks and a cheer. Pure; each starts and ends
  * at silence (the fuel loops instead) and peaks at 1 or less.
  */
 import { mulberry32 } from '../dirt/random.ts';
@@ -140,4 +140,69 @@ export function starter(rate: number, seconds = 0.3): Samples {
     out[i] = chug * (low(teeth) * 0.7 + low(random() * 2 - 1) * 0.9);
   }
   return finish(out, rate, 0.9, 0.006);
+}
+
+/** How the voices of the crew cheer: when (s), how long, the pitch (Hz) and how loud. */
+const VOICES = [
+  [0.02, 1.25, 148, 1],
+  [0.09, 0.95, 192, 0.8],
+  [0.16, 1.45, 121, 0.9],
+  [0.3, 1.0, 226, 0.6],
+  [0.72, 1.05, 171, 0.7],
+] as const;
+
+/** The crew cheers: a few men call out together, and all clap. No words, only the sound of "yeah". */
+export function cheer(rate: number, seconds = 2.2): Samples {
+  const random = mulberry32(51);
+  const out = new Float32Array(Math.round(seconds * rate));
+  for (const [at, length, pitch, level] of VOICES) {
+    const from = Math.round(at * rate);
+    const n = Math.min(out.length - from, Math.round(length * rate));
+    // What the mouth lets through: from "ye" to "ah".
+    const mouth = [[420, 760, 90, 1], [2050, 1180, 130, 0.55], [2700, 2500, 200, 0.22]].map(([a, b, width, share]) => ({ a: a!, b: b!, r: Math.exp((-Math.PI * width!) / rate), share: share!, c: 0, y1: 0, y2: 0 }));
+    const soft = smoother(rate, 2600);
+    const rough = smoother(rate, 60);
+    let phase = random();
+    let drift = 0;
+    let last = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      drift += 0.002 * (random() * 2 - 1 - drift * 2);
+      // Up at once, then slowly down.
+      phase = (phase + (pitch * (1.12 + 0.3 * Math.sin(Math.PI * Math.min(1, u * 1.35)) - 0.18 * u + 3 * drift)) / rate) % 1;
+      // The throat opens and shuts, hoarse as somebody who calls across the lane; only its changes are heard.
+      const throat = soft(phase < 0.6 ? Math.sin((Math.PI * phase) / 0.6) : 0) * (1 + 9 * rough(random() * 2 - 1));
+      const x = ((throat - last) * rate) / 6000 + 0.35 * throat * (random() * 2 - 1);
+      last = throat;
+      let v = 0;
+      for (const m of mouth) {
+        if (i % 32 === 0) m.c = 2 * m.r * Math.cos((TAU * (m.a + (m.b - m.a) * Math.min(1, u * 3.5))) / rate);
+        const y = (1 - m.r) * x + m.c * m.y1 - m.r * m.r * m.y2;
+        m.y2 = m.y1;
+        m.y1 = y;
+        v += m.share * y;
+      }
+      const loud = Math.min(1, i / (0.05 * rate)) * Math.min(1, (1 - u) / 0.45) ** 1.5;
+      out[from + i]! += level * loud * v;
+    }
+  }
+  finish(out, rate, 0.62);
+  // Nine pairs of hands, each at its own pace.
+  for (let hands = 0; hands < 9; hands++) {
+    const every = 0.19 + 0.05 * random();
+    const hz = 900 + 900 * random();
+    for (let at = 0.1 + 0.3 * random(); at < seconds - 0.12; at += every * (0.9 + 0.2 * random())) {
+      const from = Math.round(at * rate);
+      const low = smoother(rate, hz * 1.8);
+      const lower = smoother(rate, hz * 0.6);
+      const air = smoother(rate, 3200);
+      const level = (0.5 + 0.35 * random()) * Math.min(1, (seconds - at) / 0.9);
+      for (let i = from; i < Math.min(out.length, from + 0.06 * rate); i++) {
+        const n = low(random() * 2 - 1);
+        // Dull enough to come from a few metres away.
+        out[i]! += level * 1.6 * air(n - lower(n)) * Math.exp(-(i - from) / (0.011 * rate));
+      }
+    }
+  }
+  return finish(out, rate, 0.9, 0.004);
 }

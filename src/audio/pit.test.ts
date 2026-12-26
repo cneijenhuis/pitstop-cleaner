@@ -9,7 +9,7 @@ import { motorParts } from './motor-voice.ts';
 import { FIRE_AT, ownEngine } from './own-car.ts';
 import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
 import { PitSounds } from './pit.ts';
-import { clank, clunk, fuel, gun, knock, putDown, ratchet, starter, thud } from './samples.ts';
+import { cheer, clank, clunk, fuel, gun, knock, putDown, ratchet, starter, thud } from './samples.ts';
 import type { ClassId } from '../cars/shape.ts';
 import { useShape } from '../cars/current.ts';
 import { LMP2 } from '../cars/lmp2.ts';
@@ -624,6 +624,7 @@ describe('samples', () => {
     ['put down', putDown(rate)],
     ['gun', gun(rate)],
     ['starter', starter(rate)],
+    ['cheer', cheer(rate)],
   ])('%s starts and ends in silence and stays within range', (_, data) => {
     expect(Math.abs(data[0]!) + Math.abs(data.at(-1)!)).toBe(0);
     expect(data.every((v) => Math.abs(v) <= 1)).toBe(true);

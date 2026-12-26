@@ -182,7 +182,7 @@ describe('the page of the career', () => {
     expect(said(redo)).toEqual(['92 points, 85+ needed *, \u2013 to come', '79 so far. 85 keeps bronze in reach.', 'Continue race, New season']);
     // What would be gone for good is asked for.
     const asks = (c: Career) => pageOf(c).others.map((a) => a.ask);
-    expect([asks(redo), asks(startAgain(lost, 1)), asks(lost), asks(driveOn(lost))]).toEqual([['Tap again to drop this race'], ['Drop all results?'], ['Drop all results?', 'Give up bronze?'], [undefined]]);
+    expect([asks(redo), asks(startAgain(lost, 1)), asks(lost), asks(driveOn(lost))]).toEqual([['Tap again to drop this race'], ['Drop results?'], ['Drop results?', 'Give up bronze?'], [undefined]]);
   });
 
   it('says beside the result of a race whether it was enough', () => {
