@@ -171,7 +171,9 @@ engine fires on the way down the lane. All of it steps back a little while a too
   the painted parts, `trim.ts` carbon and lamps, `livery.ts` the paint), `gt3.ts` the GT3. `current.ts` holds the one there is: a module that works anything out from the measures
   hands that work to `onShape`, which does it again for every other car. `fit.ts` is how far a car differs from the
   LMP2, around which crew, player and replay were planned; `list.ts` the classes, those offered and their names.
-- `src/scene/trophy.ts`: the trophies as pictures, drawn by a renderer of their own that is given up at once.
+- `src/scene/trophy.ts`: the trophies as pictures, drawn by a renderer of their own that is given up at once. In the game only
+  the large one of a won season is; the small ones are files in `src/ui/trophies/` (60 kB), made from it by hand with
+  `tools/draw-trophies.mjs`: run it again after a change to the trophy.
 - `src/scene/classes.ts`: each class with what builds its car, and the freeing of one. `setClass(id)` on the
   scene changes the car between stops: built first (on failure the former one stays), and its shaders compiled
   before the former one is freed. A new class needs a shape, a builder, its line here and in `list.ts`.
