@@ -52,7 +52,7 @@ When a result makes it impossible to win the season, the career SHALL say so and
 - **THEN** it can be continued, and the former result is kept until it is finished
 
 ### Requirement: Trophies
-Winning a championship SHALL give a trophy in the shape of a spray can: bronze for GT3, silver for LMP2, gold for Hypercar. It SHALL be shown large when it is won, and in the career ever after. Trophies not yet won SHALL be shown as an outline. The trophies SHALL carry no real brand.
+Winning a championship SHALL give a trophy in the shape of the player's spray bottle in a laurel wreath: bronze for GT3, silver for LMP2, gold for Hypercar. It SHALL be shown large when it is won, and in the career ever after. Trophies not yet won SHALL be shown as an outline. The trophies SHALL carry no real brand.
 
 #### Scenario: Handed over
 - **WHEN** the third race completes a won season
@@ -63,7 +63,7 @@ Winning a championship SHALL give a trophy in the shape of a spray can: bronze f
 - **THEN** all three trophies are shown, and the player can begin a new career with GT3 without losing them
 
 ### Requirement: Career screen
-The career SHALL have a screen of its own, one tap from the menu. It SHALL show the championship, its three races in order with month, track and result, what is still needed, and the trophies. One tap SHALL start or continue the race that is due. It SHALL fit 320x568, 375x667, 667x375, 390x844 and 844x390 unscrolled, with controls of 44 px or more. A missed race SHALL NOT be shown in red.
+The menu SHALL have two tabs, Free drive on the left and Career on the right, and SHALL open on the one used last. Career SHALL show the championship, its three races in order with month, track and result, what is still needed, and the trophies. One tap SHALL start or continue the race that is due. It SHALL fit 320x568, 375x667, 667x375, 390x844 and 844x390 unscrolled, with controls of 44 px or more. A missed race SHALL NOT be shown in red.
 
 #### Scenario: What is needed
 - **WHEN** the first two GT3 races gave 92 and 86 points
