@@ -1,6 +1,7 @@
 /*
- * The change of the class while the game runs, with the real car, box and crew, both classes.
+ * The change of the class while the game runs, with the real cars, box and crew, every class.
  */
+import { readFileSync } from 'node:fs';
 import { Mesh, Object3D, PerspectiveCamera, Scene, ShaderLib, SkinnedMesh, Texture } from 'three';
 import { CameraRig } from '../camera/rig.ts';
 import { generate } from '../dirt/generate.ts';
@@ -21,6 +22,8 @@ import { createScene } from '../scene.ts';
 import { buildCar } from './car.ts';
 import { CLASSES } from './classes.ts';
 import { buildGt3 } from './gt3/car.ts';
+import { keepGt3 } from './gt3/data.ts';
+import { GT3 } from '../cars/gt3.ts';
 import { buildHypercar } from './hypercar/car.ts';
 import type { CarClass } from './classes.ts';
 
@@ -48,10 +51,15 @@ vi.mock('./pit/signs.ts', async (original) => ({ ...(await original<typeof impor
 vi.mock('./tracks/lons/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/lons/ground.ts')>()), createLaneTexture: () => new Texture() }));
 vi.mock('./crew-kit.ts', async (original) => ({ ...(await original<typeof import('./crew-kit.ts')>()), createCrewSheet: () => ({}) }));
 vi.mock('./textures.ts', async (original) => ({ ...(await original<typeof import('./textures.ts')>()), createLiveryTexture: () => new Texture(), createRoughnessTexture: () => new Texture() }));
+vi.mock('./gt3/livery.ts', async (original) => ({ ...(await original<object>()), createGt3Livery: () => new Texture(), createGt3Roughness: () => new Texture() }));
 vi.mock('./hypercar/livery.ts', async (original) => ({ ...(await original<object>()), createHyperLivery: () => new Texture(), createHyperRoughness: () => new Texture() }));
 vi.mock('./lighting.ts', () => ({ applyLighting() {}, createEnvironment: () => new Texture(), createLightRig() {} }));
 vi.mock('./hands.ts', () => ({ createHands: () => ({ scene: new Scene(), light() {}, camera: new PerspectiveCamera(), update() {}, use() {}, apply() {}, resize() {} }) }));
 vi.mock('../camera/input.ts', () => ({ attachInput: () => () => {} }));
+
+// The GT3's body, which the game has fetched before it changes to that class.
+const body = readFileSync('src/scene/gt3/body.bin');
+keepGt3(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer);
 
 /** Every geometry, material, texture and skeleton below `root`, the reflection maps left out. */
 function resources(root: Object3D): Set<object> {
@@ -104,12 +112,24 @@ describe('a change of class while the game runs', () => {
     expect(driverZone().weight).toEqual(lmp2Cells);
   });
 
-  it('frees all of the former car and keeps no more after twenty changes than after two', () => {
+  it('puts the GT3 in place, and back', () => {
+    const lmp2Cells = driverZone().weight.slice();
+    game.setClass('gt3');
+    game.render(1);
+    expect(carShape()).toBe(GT3);
+    expect(driverZone().weight).not.toEqual(lmp2Cells);
+    game.setClass('lmp2');
+    game.render(1);
+    expect(driverZone().weight).toEqual(lmp2Cells);
+  });
+
+  it('frees all of the former car and keeps no more after twenty-one changes than after three', () => {
+    game.setClass('gt3');
     game.setClass('hypercar');
     game.setClass('lmp2');
     const first = all();
     const times: number[] = [];
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 21; i++) {
       const former = car();
       const wheels = scene.getObjectByName('car-wheels')!;
       const its = new Set([...resources(former), ...resources(wheels)]);
@@ -121,7 +141,7 @@ describe('a change of class while the game runs', () => {
         else vi.spyOn(thing, 'dispose').mockImplementation(() => void freed.add(r));
       }
       const t = busy();
-      game.setClass(i % 2 ? 'lmp2' : 'hypercar');
+      game.setClass((['gt3', 'hypercar', 'lmp2'] as const)[i % 3]!);
       times.push(busy() - t);
       game.render(1);
       expect(car()).not.toBe(former);
@@ -216,7 +236,7 @@ describe('a change of class while the game runs', () => {
   }, 60000);
 
   it('keeps the former car and class if the other cannot be built', () => {
-    const broken: CarClass = { shape: { ...HYPERCAR, id: 'gt3' }, build: () => { throw new Error('no car'); } };
+    const broken: CarClass = { shape: { ...GT3 }, build: () => { throw new Error('no car'); } };
     const whole = classes.splice(0, classes.length, broken, ...CLASSES.filter((c) => c.shape.id !== 'gt3'));
     const former = car();
     expect(() => game.setClass('gt3')).toThrow('no car');
