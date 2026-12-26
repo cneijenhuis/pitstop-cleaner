@@ -17,6 +17,15 @@ import { createTabs } from './tabs.ts';
 import { createTrackRow } from './track-row.ts';
 import type { Trophies } from './trophies.ts';
 
+/** The ways to play, as the places where the menu says how one of them stands. */
+export type Start = 'quick' | 'race' | 'new' | 'career';
+
+/** Words in place of what a way to play says of itself: its car is on the way, or was not to be had. */
+export interface Note {
+  at: Start;
+  words: string;
+}
+
 export interface MenuActions {
   quick(): void;
   /** Goes on with the race left unfinished, or starts one. */
@@ -50,8 +59,8 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
     return { b, name: element('span', 'name', words, name), about: element('span', 'about', words), best: element('span', 'best', b) };
   };
   const quick = mode('primary', 'Quick Stop', () => actions.quick());
-  quick.about.textContent = 'One pit stop';
   const race = mode('outline', 'Race', () => actions.race());
+  for (const { about } of [quick, race]) about.setAttribute('aria-live', 'polite');
   /** A race with a stop in it is dropped only by a second tap; a double tap is none. */
   let atRisk = false;
   let asked: number | null = null;
@@ -72,11 +81,10 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
   let tab: Tab = 'free';
 
   return {
-    /** `missing`: the car or the track of the career was not to be had. */
-    show(saved: Saved, missing = false): void {
+    show(saved: Saved, note: Note | null = null): void {
       tab = saved.tab;
       tabs.show(tab);
-      career.show(tab === 'career' ? saved.career : null, missing);
+      career.show(tab === 'career' ? saved.career : null, note?.at === 'career' ? note.words : null);
       chooser?.show(saved.track);
       bar?.show(saved.car);
       // A race to continue counts for its own track and class, so it is that best which stands beside it.
@@ -99,7 +107,9 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
       fresh.hidden = !going;
       atRisk = !!saved.race?.points.length;
       asked = null;
-      fresh.textContent = 'New race';
+      fresh.textContent = note?.at === 'new' ? note.words : 'New race';
+      quick.about.textContent = note?.at === 'quick' ? note.words : 'One pit stop';
+      if (note?.at === 'race') race.about.textContent = note.words;
       sound.textContent = saved.sound ? 'Sound on' : 'Sound off';
       screen.hidden = false;
     },

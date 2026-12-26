@@ -63,8 +63,8 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
   });
 
   return {
-    /** The career as it is; null when the page is not seen. */
-    show(career: Career | null, missing = false): void {
+    /** The career as it is, with `note` in place of what it says; null when the page is not seen. */
+    show(career: Career | null, note: string | null = null): void {
       if (!career) {
         page = null;
         return;
@@ -81,7 +81,7 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
         trophies.small(image, has ? trophy : 'outline');
       }
       cards.show(next.cards);
-      words.textContent = missing ? 'The car could not be loaded. Try again when you are online.' : next.words;
+      words.textContent = note ?? next.words;
       main.show(next.main);
       row.hidden = !next.others.length;
       others.forEach((b, i) => {

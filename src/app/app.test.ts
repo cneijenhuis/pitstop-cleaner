@@ -756,7 +756,7 @@ describe('the career', () => {
     s.press(s.find(s.menu, 'Career'));
     s.tap('Race');
     await new Promise((done) => setTimeout(done));
-    expect([s.said(), s.game.begin.mock.calls.length, s.career()?.race]).toEqual(['The car could not be loaded. Try again when you are online.', 0, undefined]);
+    expect([s.said(), s.game.begin.mock.calls.length, s.career()?.race]).toEqual(['The car could not be loaded. Check the connection.', 0, undefined]);
     // Free drive is as it was.
     s.press(s.find(s.menu, 'Free drive'));
     expect(s.game.setClass).not.toHaveBeenCalled();
@@ -839,3 +839,98 @@ describe('a new race whose car is still to be fetched', () => {
   });
 });
 
+describe('a tap on a way to play while its car is fetched', () => {
+  afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals(), vi.restoreAllMocks()));
+  /** The GT3 comes, or fails, when it is told to; the others are there. */
+  const start = (o: Parameters<typeof setup>[0] = {}) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = setup({ stored: seen, classes: OFFERED, tracks: BUILT, ...o });
+    let there = false;
+    let [yes, no] = [() => {}, () => {}];
+    s.game.fetchClass.mockImplementation((...[id]: unknown[]) => (id !== 'gt3' || there ? null : new Promise<void>((done, fail) => ([yes, no] = [done, () => fail(new Error('offline'))]))));
+    const settle = () => vi.advanceTimersByTimeAsync(1);
+    const chosen = () => s.menu.all().find((e) => e.className === 'class-bar')!.children.find((b) => b.attributes['aria-pressed'] === 'true')!.textContent;
+    const come = () => ((there = true), yes(), settle());
+    const fail = () => (no(), settle());
+    const press = (words: string) => (vi.advanceTimersByTime(500), s.press(s.find(s.menu, words)));
+    const says = (words: string) => s.find(s.menu, words) !== undefined;
+    return { ...s, come, fail, press, says, chosen, page: s.menu.all().find((e) => e.className === 'page career')! };
+  };
+
+  it('is answered in the line of what was tapped, and starts once', async () => {
+    const s = start();
+    s.press('GT3');
+    expect(s.says('Fetching the car\u2026')).toBe(false);
+    s.press('Quick Stop');
+    s.press('Quick Stop');
+    expect([s.find(s.menu, 'Fetching the car\u2026') === s.find(s.menu, 'Quick Stop'), s.says('One pit stop')]).toEqual([true, false]);
+    // The later one of two is meant.
+    s.press('Race');
+    expect([s.find(s.menu, 'Fetching the car\u2026') === s.find(s.menu, 'Race'), s.says('One pit stop')]).toEqual([true, true]);
+    await s.come();
+    expect([s.game.begin.mock.calls.length, s.app.race() !== null, s.menu.hidden]).toEqual([1, true, true]);
+  });
+
+  it('waits no longer than 15 seconds, then is back with the former car, and says so until something is chosen', async () => {
+    const s = start();
+    s.press('Hypercar');
+    s.press('GT3');
+    // From when it is first asked for: half a second before this tap.
+    s.press('Quick Stop');
+    await vi.advanceTimersByTimeAsync(14_400);
+    expect([s.says('Fetching the car\u2026'), s.chosen()]).toEqual([true, 'GT3']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect([s.says('GT3 could not be loaded'), s.chosen(), s.game.begin.mock.calls.length, s.menu.hidden]).toEqual([true, 'Hypercar', 0, false]);
+    // Late, but it came: the next time it is there at once.
+    await s.come();
+    expect([s.chosen(), s.game.begin.mock.calls.length]).toEqual(['Hypercar', 0]);
+    s.press('GT3');
+    expect(s.says('GT3 could not be loaded')).toBe(false);
+    s.press('Quick Stop');
+    expect([s.game.setClass.mock.lastCall, s.game.begin.mock.calls.length]).toEqual([['gt3'], 1]);
+  });
+
+  it('is dropped by another tab of the menu, a choice or the instructions', async () => {
+    for (const other of ['Career', 'LMP2', 'How to play']) {
+      const s = start();
+      s.press('GT3');
+      s.press('Quick Stop');
+      s.press(other);
+      await s.come();
+      expect([other, s.game.begin.mock.calls.length]).toEqual([other, 0]);
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the career as it is where its car takes too long', async () => {
+    const s = start();
+    s.press('Career');
+    const race = s.page.all().find((e) => e.className.startsWith('primary'))!;
+    vi.advanceTimersByTime(500);
+    race.dispatchEvent(Object.assign(new Event('click'), { detail: 0 }));
+    expect(s.find(s.page, 'Fetching the car\u2026')).toBeDefined();
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(s.find(s.page, 'The car could not be loaded. Check the connection.')).toBeDefined();
+    expect((JSON.parse(s.kept.get(CAREER_KEY)!) as { career: Career }).career.race).toBeUndefined();
+  });
+
+  it('never makes the car or the track of the career the choice of Free drive', async () => {
+    const race = { track: 'spank', seed: 3, points: [], counts: true, car: 'gt3' };
+    const s = start({ career: { championship: 2, trophies: ['bronze', 'silver'] }, stored: { ...seen, track: 'spank' }, classesStored: { car: 'gt3', others: {}, race } });
+    expect([s.game.setTrack.mock.lastCall, s.game.setClass.mock.lastCall]).toEqual([['nightona'], ['hypercar']]);
+    s.press('Free drive');
+    await s.fail();
+    expect([s.says('GT3 could not be loaded'), s.chosen(), s.game.setClass.mock.lastCall, s.read().track]).toEqual([true, 'LMP2', ['lmp2'], 'spank']);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    // A track that cannot be built, after the career's was shown.
+    const t = start({ stored: { ...seen, track: 'spank' }, career: {}, classes: ['lmp2'] });
+    t.game.setTrack.mockImplementation((...[id]: unknown[]) => {
+      if (id === 'spank') throw new Error('no memory');
+    });
+    t.press('Free drive');
+    expect([t.read().track, t.game.setTrack.mock.lastCall, t.says('Spank-Old-Champs could not be loaded')]).toEqual(['lons', ['lons'], true]);
+  });
+});

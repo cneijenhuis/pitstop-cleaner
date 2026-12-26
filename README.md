@@ -25,12 +25,15 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
   switch and "How to play". Before the first stop the instructions come by themselves, once. On a low screen a
   new version is offered in the bottom left corner, and the tabs stand above it; the smallest screens have sound and "How to
   play" only under Free drive.
+- A tap on a way to play whose car is still to be fetched says so in its line and starts when it is there; after 15 s (or without
+  a network) Free drive is back with its former car and says so, and the career waits.
 - A button in the top left corner, Escape or P pauses: time, car, crew, dirt and sound stand still. Hiding the page
   does the same. The pause offers going on, in Quick Stop starting the stop again, the menu, the sound switch and the
   instructions.
 - Kept on the device: for each track and class the best points of Quick Stop and of a race (older ones are Me Lons'
   and the LMP2's), the track and class chosen, an unfinished race with its track and class, the sound switch and whether
-  the instructions were seen; under a key of its own the career with its unfinished race, and the tab. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
+  the instructions were seen; under a key of its own the career with its unfinished race, and the tab.
+  Two browser tabs keep each other's bests, trophies and finished races. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
   `dirt`, `stop`, `debug` or `hard` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
   background and offered in the menu ("New version: load it"); else it takes over once the game has been closed.
