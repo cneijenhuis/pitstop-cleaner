@@ -5,6 +5,8 @@ import { button, element } from './press.ts';
 import { SIGNS } from './signs.ts';
 
 export interface RaceResultActions {
+  /** On to the season, in the career. */
+  onward(): void;
   again(): void;
   menu(): void;
 }
@@ -18,7 +20,7 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
   const head = element('div', 'head', panel);
   const heading = element('h2', '', head);
   const average = element('div', 'average', head);
-  const fresh = element('div', 'fresh', head, 'New best');
+  const fresh = element('div', 'fresh', head);
   const list = element('ol', '', panel);
   const rows = Array.from({ length: STOP_COUNT }, () => {
     const row = element('li', '', list);
@@ -26,17 +28,25 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
     return { sign: sign!, time: time!, word: word!, points: points! };
   });
   const row = element('div', 'row', panel);
-  button('quiet', row, 'Menu', () => actions.menu());
+  const menu = button('quiet', row, 'Menu', () => actions.menu());
   const again = button('primary', row, 'New race', () => actions.again());
+  const onward = button('primary', row, 'Go on', () => actions.onward());
 
   return {
-    /** The five stops' points on a track, `named` with track and class where there is a choice; null takes the screen away. */
-    show(result: { points: readonly number[]; best: boolean; track: TrackId; named: string } | null): void {
+    /**
+     * The five stops' points on a track, `named` with track and class where there is a choice; null takes the screen
+     * away. `career`: it was a race of the career, which leads on to its season. `counts`: its result counts.
+     */
+    show(result: { points: readonly number[]; best: boolean; track: TrackId; named: string; career?: boolean; counts?: boolean } | null): void {
       screen.hidden = !result;
       if (!result) return;
       heading.textContent = [raceName(result.track), result.named].filter(Boolean).join(' \u00b7 ');
       average.textContent = String(raceResult(result.points));
-      fresh.hidden = !result.best;
+      const lost = !!result.career && result.counts === false;
+      fresh.textContent = lost ? 'Does not count for the career' : 'New best';
+      fresh.hidden = !result.best && !lost;
+      menu.hidden = again.hidden = !!result.career;
+      onward.hidden = !result.career;
       courseOf(result.track).stops.forEach((stop, i) => {
         const row = rows[i]!;
         row.sign.innerHTML = SIGNS[stop.sign];
@@ -46,7 +56,7 @@ export function createRaceResult(overlay: HTMLElement, actions: RaceResultAction
       });
     },
     focus(): void {
-      again.focus({ preventScroll: true });
+      (onward.hidden ? again : onward).focus({ preventScroll: true });
     },
   };
 }

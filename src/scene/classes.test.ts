@@ -217,13 +217,12 @@ describe('a change of class while the game runs', () => {
 
   it('keeps the former car and class if the other cannot be built', () => {
     const broken: CarClass = { shape: { ...HYPERCAR, id: 'gt3' }, build: () => { throw new Error('no car'); } };
-    const whole = classes.findIndex((c) => c.shape.id === 'gt3');
-    const [kept] = classes.splice(whole, 1, broken);
+    const whole = classes.splice(0, classes.length, broken, ...CLASSES.filter((c) => c.shape.id !== 'gt3'));
     const former = car();
     expect(() => game.setClass('gt3')).toThrow('no car');
     expect(carShape()).toBe(LMP2);
     expect(car()).toBe(former);
     expect(former.parent).toBe(scene);
-    classes.splice(whole, 1, kept!);
+    classes.splice(0, classes.length, ...whole);
   });
 });

@@ -4,6 +4,8 @@
  */
 import { CLASS_IDS, isClass } from './cars/list.ts';
 import type { ClassId } from './cars/shape.ts';
+import { newCareer, parseCareer } from './career/career.ts';
+import type { Career } from './career/career.ts';
 import type { Level } from './dirt/levels.ts';
 import { parseRace } from './race/course.ts';
 import type { Race } from './race/course.ts';
@@ -22,6 +24,12 @@ export const AWAY_KEY = 'pitstop-cleaner-tracks';
  * of theirs left unfinished, which a version without classes would else drive on with an LMP2.
  */
 export const CLASS_KEY = 'pitstop-cleaner-classes';
+
+/** The career with its own unfinished race, and the menu's tab: versions without a career leave it alone. */
+export const CAREER_KEY = 'pitstop-cleaner-career';
+
+/** The menu's tabs. */
+export type Tab = 'free' | 'career';
 
 export interface Best {
   points: number;
@@ -49,9 +57,12 @@ export interface Saved {
   /** The race left unfinished, and the class it is driven in. */
   race?: Race;
   raceCar: ClassId;
+  /** The tab used last. */
+  tab: Tab;
+  career: Career;
 }
 
-export const defaults = (): Saved => ({ sound: true, seen: false, track: 'lons', car: 'lmp2', best: {}, away: {}, others: {}, raceCar: 'lmp2' });
+export const defaults = (): Saved => ({ sound: true, seen: false, track: 'lons', car: 'lmp2', best: {}, away: {}, others: {}, raceCar: 'lmp2', tab: 'free', career: newCareer() });
 
 export const bestsOf = (saved: Saved, track: TrackId, car: ClassId = 'lmp2'): Readonly<Bests> => {
   if (car !== 'lmp2') return saved.others[car]?.[track] ?? {};
@@ -116,6 +127,11 @@ function parseClasses(text: string): Classes {
   return classes;
 }
 
+function parseCareerKey(text: string): Pick<Saved, 'tab' | 'career'> {
+  const data = JSON.parse(text) as { tab?: unknown; career?: unknown } | null;
+  return { tab: data?.tab === 'career' ? 'career' : 'free', career: parseCareer(data?.career) };
+}
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** `store` is asked for each time: merely touching `localStorage` can throw. */
@@ -133,14 +149,16 @@ export function createStorage(store: () => Store = () => window.localStorage) {
     load(): Saved {
       const saved = { ...read(STORAGE_KEY, parse, defaults), away: read(AWAY_KEY, parseAway, () => ({})) };
       const { car, others, race } = read(CLASS_KEY, parseClasses, (): Classes => ({ car: 'lmp2', others: {} }));
-      Object.assign(saved, { car, others });
+      Object.assign(saved, { car, others }, read(CAREER_KEY, parseCareerKey, () => ({ tab: 'free' as const, career: newCareer() })));
       // A race under the first key is the newer one: only a version without classes leaves both.
       if (!saved.race && race) Object.assign(saved, { race: race.race, raceCar: race.car });
       return saved;
     },
-    save({ away, car, others, race, raceCar, ...rest }: Saved): void {
+    save({ away, car, others, race, raceCar, tab, career, ...rest }: Saved): void {
       try {
         const lmp2 = raceCar === 'lmp2';
+        // Result, season and trophy in one go.
+        store().setItem(CAREER_KEY, JSON.stringify({ tab, career }));
         store().setItem(STORAGE_KEY, JSON.stringify({ ...rest, race: lmp2 ? race : undefined }));
         store().setItem(AWAY_KEY, JSON.stringify(away));
         store().setItem(CLASS_KEY, JSON.stringify({ car, others, race: !lmp2 && race ? { ...race, car: raceCar } : undefined }));

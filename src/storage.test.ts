@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AWAY_KEY, CLASS_KEY, STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
+import { newCareer, startDue } from './career/career.ts';
+import { AWAY_KEY, CAREER_KEY, CLASS_KEY, STORAGE_KEY, bestsOf, createStorage, defaults, improve } from './storage.ts';
 
 function memory(text?: string) {
   const kept = new Map<string, string>(text === undefined ? [] : [[STORAGE_KEY, text]]);
@@ -11,7 +12,7 @@ describe('what is kept on the device', () => {
     const store = memory();
     const storage = createStorage(() => store);
     expect(storage.load()).toEqual(defaults());
-    const saved = { sound: false, seen: true, track: 'spank' as const, car: 'lmp2' as const, raceCar: 'lmp2' as const, others: {}, best: { hard: { points: 71 }, race: { points: 64 } }, away: { spank: { normal: { points: 55 } } }, race: { track: 'spank' as const, seed: 5, points: [70, 80], counts: true } };
+    const saved = { sound: false, seen: true, track: 'spank' as const, car: 'lmp2' as const, raceCar: 'lmp2' as const, others: {}, best: { hard: { points: 71 }, race: { points: 64 } }, away: { spank: { normal: { points: 55 } } }, race: { track: 'spank' as const, seed: 5, points: [70, 80], counts: true }, tab: 'career' as const, career: startDue({ ...newCareer(['bronze']), championship: 1, results: [91] }, 3) };
     storage.save(saved);
     expect(createStorage(() => store).load()).toEqual(saved);
   });
@@ -147,6 +148,29 @@ describe('classes', () => {
       createStorage(() => store).save({ ...defaults(), seen: true });
       store.setItem(CLASS_KEY, text);
       expect(createStorage(() => store).load()).toEqual({ ...defaults(), seen: true });
+    }
+  });
+
+  it('keeps the career, its race and the race outside it apart, over a version without a career', () => {
+    const store = memory();
+    const storage = createStorage(() => store);
+    const career = startDue({ ...newCareer(), results: [92, 86] }, 3);
+    storage.save({ ...defaults(), race, raceCar: 'hypercar', career, tab: 'career' });
+    // Rewrites the keys it knows.
+    const own = store.getItem(CAREER_KEY);
+    older(store, (data) => (data.seen = true));
+    store.setItem(CLASS_KEY, '{"car":"lmp2","others":{}}');
+    expect(store.getItem(CAREER_KEY)).toBe(own);
+    const saved = storage.load();
+    expect([saved.career, saved.tab, saved.race, saved.seen]).toEqual([career, 'career', undefined, true]);
+  });
+
+  it('begins a new career on damaged text, and keeps the rest', () => {
+    for (const text of ['{', 'null', '7', '{"tab":4,"career":{"championship":"x"}}']) {
+      const store = memory();
+      createStorage(() => store).save({ ...defaults(), seen: true, race, best: { normal: { points: 9 } } });
+      store.setItem(CAREER_KEY, text);
+      expect(createStorage(() => store).load()).toEqual({ ...defaults(), seen: true, race, best: { normal: { points: 9 } } });
     }
   });
 });
