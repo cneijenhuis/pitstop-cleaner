@@ -910,7 +910,7 @@ describe('a tap on a way to play while its car is fetched', () => {
     const race = s.page.all().find((e) => e.className.startsWith('primary'))!;
     vi.advanceTimersByTime(500);
     race.dispatchEvent(Object.assign(new Event('click'), { detail: 0 }));
-    expect(s.find(s.page, 'Fetching the car\u2026')).toBeDefined();
+    expect(s.find(s.page, 'Fetching the car\u2026')).toBe(race);
     await vi.advanceTimersByTimeAsync(15_100);
     expect(s.find(s.page, 'The car could not be loaded. Check the connection.')).toBeDefined();
     expect((JSON.parse(s.kept.get(CAREER_KEY)!) as { career: Career }).career.race).toBeUndefined();

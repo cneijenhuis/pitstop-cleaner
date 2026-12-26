@@ -18,12 +18,14 @@ import { createTrackRow } from './track-row.ts';
 import type { Trophies } from './trophies.ts';
 
 /** The ways to play, as the places where the menu says how one of them stands. */
-export type Start = 'quick' | 'race' | 'new' | 'career';
+export type Start = 'quick' | 'race' | 'new' | 'career' | 'on';
 
 /** Words in place of what a way to play says of itself: its car is on the way, or was not to be had. */
 export interface Note {
   at: Start;
   words: string;
+  /** It is on the way: said by the button itself. */
+  busy?: boolean;
 }
 
 export interface MenuActions {
@@ -84,7 +86,7 @@ export function createMenu(overlay: HTMLElement, actions: MenuActions, tracks: r
     show(saved: Saved, note: Note | null = null): void {
       tab = saved.tab;
       tabs.show(tab);
-      career.show(tab === 'career' ? saved.career : null, note?.at === 'career' ? note.words : null);
+      career.show(tab === 'career' ? saved.career : null, note);
       chooser?.show(saved.track);
       bar?.show(saved.car);
       // A race to continue counts for its own track and class, so it is that best which stands beside it.

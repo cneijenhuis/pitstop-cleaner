@@ -4,6 +4,7 @@ import { CHAMPIONSHIPS } from '../career/career.ts';
 import type { Career } from '../career/career.ts';
 import { pageOf, trophyName } from '../career/page.ts';
 import type { Action, Page, Way } from '../career/page.ts';
+import type { Note } from './menu.ts';
 import { button, element } from './press.ts';
 import { createSeasonCards } from './season-cards.ts';
 import type { Trophies } from './trophies.ts';
@@ -56,6 +57,7 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
     choose(action.way);
   };
   const main = twoLines('primary', parent, () => press(page?.main, main.b));
+  main.b.setAttribute('aria-live', 'polite');
   const row = element('div', 'ways', parent);
   const others = [0, 1].map((i) => {
     const b: HTMLButtonElement = button('outline', row, '', () => press(page?.others[i], b));
@@ -63,13 +65,15 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
   });
 
   return {
-    /** The career as it is, with `note` in place of what it says; null when the page is not seen. */
-    show(career: Career | null, note: string | null = null): void {
+    /** The career as it is, with `note` in place of what it, or its main button, says; null when the page is not seen. */
+    show(career: Career | null, note: Note | null = null): void {
       if (!career) {
         page = null;
         return;
       }
       const next = pageOf(career);
+      // "Drive on" has no second line.
+      const onButton = !!note?.busy && note.at === 'career';
       if (JSON.stringify(next) !== JSON.stringify(page)) since = performance.now();
       page = next;
       asked = null;
@@ -81,8 +85,8 @@ export function createCareerPage(parent: HTMLElement, trophies: Trophies, choose
         trophies.small(image, has ? trophy : 'outline');
       }
       cards.show(next.cards);
-      words.textContent = note ?? next.words;
-      main.show(next.main);
+      words.textContent = note && !onButton ? note.words : next.words;
+      main.show(onButton ? { ...next.main, about: note.words } : next.main);
       row.hidden = !next.others.length;
       others.forEach((b, i) => {
         b.hidden = !next.others[i];

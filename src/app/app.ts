@@ -233,7 +233,7 @@ export function createApp(options: AppOptions) {
     go();
   };
   const showMenu = () => {
-    if (flow.screen === 'menu') menu.show(saved, starting && waiting ? { at: starting.at, words: 'Fetching the car\u2026' } : lost);
+    if (flow.screen === 'menu') menu.show(saved, starting && waiting ? { at: starting.at, words: 'Fetching the car\u2026', busy: true } : lost);
   };
   /** The menu names it at once; building takes a moment, after that has been painted. */
   const chosen = () => {
@@ -280,10 +280,10 @@ export function createApp(options: AppOptions) {
     chosen();
   };
   /** Starts the race of the career that is due or left, or the last one again. */
-  const careerRace = (begin: typeof startDue) => {
+  const careerRace = (begin: typeof startDue, at: Start = 'career') => {
     const next = saved.career.race ? saved.career : begin(saved.career, options.seed(), counts);
     if (!next.race) return;
-    whenThere('career', () => {
+    whenThere(at, () => {
       saved.career = next;
       storage.save(saved);
       send('race');
@@ -292,7 +292,7 @@ export function createApp(options: AppOptions) {
   const career = (way: Way) => {
     if (way === 'race') careerRace(startDue);
     else if (way === 'again') careerRace(startAgain);
-    else if (way === 'on') careerRace((lost, seed, honest) => startDue(driveOn(lost), seed, honest));
+    else if (way === 'on') careerRace((lost, seed, honest) => startDue(driveOn(lost), seed, honest), 'on');
     else {
       saved.career = way === 'season' ? newSeason(saved.career) : nextChampionship(saved.career);
       storage.save(saved);
