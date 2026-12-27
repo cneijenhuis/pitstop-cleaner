@@ -33,7 +33,7 @@ function hood(width: number, height: number, at?: { x: number; y: number }, acti
     const lean = new Lean();
     lean.reset(pose);
     for (let i = 0; i < 40; i++) {
-      lean.work({ action, aim: at, finger: null, under: null }, 1);
+      lean.work({ action, aim: at, finger: null, under: null });
       lean.step(0.05, pose, aspect >= 1, false);
     }
     pose = lean.pose;

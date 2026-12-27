@@ -230,7 +230,7 @@ export class CameraController {
 
   /** On the hood, after `update` and what the tools did: the place they are at, for the lean of the next step. */
   work(work: Readonly<Work>): void {
-    if (this.phase === 'hood') this.leaning.work(work, Math.tan((fovFor(this.aspect) * DEG) / 2));
+    if (this.phase === 'hood') this.leaning.work(work);
   }
 
   /** The view on the hood without the sway of the head: what the finger is held on. In the world, not in the plan. */

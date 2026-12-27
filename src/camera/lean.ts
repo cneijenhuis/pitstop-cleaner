@@ -37,10 +37,11 @@ export const CALM = 0.2;
 const STAY = { wipe: 0.5, spray: 0.9 } as const;
 /** Time of each of the three equal filters in a row that everything goes through (s): soft at both ends, never past the end. */
 const SOFT = 0.2;
-/** Way of the finger, as a share of the height of the screen, over which the turn that held it goes away. */
-const LET_GO = 0.3;
-/** And how fast at most (radians/s): a few mm on the glass in a step, should the finger have just stopped. */
-const UNSEEN = 0.11;
+/**
+ * How far the glass may slip under a moving finger, for eyes and view to get to the lean: metres per second, and as a
+ * share of what the finger does itself.
+ */
+const SLIP = { most: 0.1, share: 0.5 };
 /** How fast it goes away without a finger (1/s, critically damped), and the eyes to the lean with one. */
 const BACK = 5;
 /** The view turns at most this fast for a finger that is held (radians/s), and gets there at this rate (radians/s²). */
@@ -48,9 +49,6 @@ const PACE = { most: 0.4, gain: 1.5 };
 /** How far it turns at most from the view without lean, and the middle of the glass goes from its place on the screen (tangent);
  * for reduced motion this share of it. */
 const STRAIN = { turn: 14 * DEG, shift: 0.11, calm: 0.35 };
-/** From this share of it on, a moving finger lets go only of a turn that brings the glass back into the picture. */
-const EASY = 0.8;
-
 /** A point on the screen as tangents of the angles from its middle: to the right and up. */
 export interface Ray {
   x: number;
@@ -163,6 +161,7 @@ export class Lean {
   private held = false;
   private readonly under: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly finger: Ray = { x: 0, y: 0 };
+  /** On the screen, as a tangent. */
   private way = 0;
   /** The turn has let go of a little in the last step. */
   private slid = false;
@@ -190,8 +189,8 @@ export class Lean {
     this.put(rest);
   }
 
-  /** What was done on the glass in this step, for the next one. `height`: half that of the picture as a tangent. */
-  work({ action, aim, finger, under }: Readonly<Work>, height: number): void {
+  /** What was done on the glass in this step, for the next one. */
+  work({ action, aim, finger, under }: Readonly<Work>): void {
     if (action && aim) {
       this.aim.x = aim.x;
       this.aim.y = aim.y;
@@ -205,7 +204,7 @@ export class Lean {
     }
     const holds = finger !== null && under !== null;
     if (holds) {
-      const moved = this.held ? Math.hypot(finger.x - this.finger.x, finger.y - this.finger.y) / (2 * height) : 0;
+      const moved = this.held ? Math.hypot(finger.x - this.finger.x, finger.y - this.finger.y) : 0;
       // Resting, it holds the place it first had: measured anew each time, small errors would add up.
       if (!this.held || moved > 0 || this.slid) glassPlace(under, this.under);
       this.way += moved;
@@ -241,26 +240,14 @@ export class Lean {
       const [x, y, z] = [0, 1, 2].map((i) => (off[i]! + (going[i]! + BACK * off[i]!) * dt) * e) as [number, number, number];
       const { position } = pose;
       this.follow(rest, position.x + x, position.y + y, position.z + z, dt);
+      this.slip(rest, dt);
       const { trial } = this;
-      const [a, b] = [trial.yaw - pose.yaw, trial.pitch - pose.pitch];
-      const keep = Math.max(Math.exp(-this.way / LET_GO), 1 - (UNSEEN * dt) / (Math.hypot(a, b) || 1));
-      const now = [trial.position.x - position.x, trial.position.y - position.y, trial.position.z - position.z, a * keep, b * keep];
+      const now = [trial.position.x - position.x, trial.position.y - position.y, trial.position.z - position.z, trial.yaw - pose.yaw, trial.pitch - pose.pitch];
       for (let i = 0; i < 5; i++) {
         going[i] = (now[i]! - off[i]!) / dt;
         off[i] = now[i]!;
       }
-      // Not where the eyes are still off so far that this would push the glass out of the picture.
-      const kept = this.strain(rest, trial);
       copy(trial, pose);
-      pose.yaw -= a * (1 - keep);
-      pose.pitch -= b * (1 - keep);
-      const after = this.strain(rest, pose);
-      if (after > kept && after > EASY) {
-        copy(trial, pose);
-        off[3] = a;
-        off[4] = b;
-        going[3] = going[4] = 0;
-      }
     }
     this.slid = this.way > 0;
     this.way = 0;
@@ -293,6 +280,38 @@ export class Lean {
       if (low === 0 || !fits(low)) copy(before, trial);
     }
     this.pace = turn();
+  }
+
+  /**
+   * Under a moving finger `trial` comes nearer to the lean, eyes and turn at once: each alone would push the glass out
+   * of the picture, and the view would stay with the last place for as long as the finger is down.
+   */
+  private slip(rest: Readonly<Pose>, dt: number): void {
+    if (this.way === 0) return;
+    const { pose, before, trial, under, finger, ray } = this;
+    const far = Math.hypot(under.x - trial.position.x, under.y - trial.position.y, under.z - trial.position.z);
+    rayTo(pose, under, ray);
+    const all = Math.hypot(ray.x - finger.x, ray.y - finger.y) * far;
+    const most = Math.min(SLIP.most * dt, SLIP.share * this.way * far);
+    let share = Math.min(1 - Math.exp(-BACK * dt), most / Math.max(all, 1e-6));
+    const { x, y, z } = trial.position;
+    const { yaw, pitch } = trial;
+    const strained = Math.max(1, this.strain(rest, trial));
+    const turn = () => Math.hypot(trial.yaw - before.yaw, trial.pitch - before.pitch);
+    const pace = Math.max(PACE.most * dt, turn());
+    for (let i = 0; i < 6; i++, share /= 2) {
+      trial.position.x = x + (pose.position.x - x) * share;
+      trial.position.y = y + (pose.position.y - y) * share;
+      trial.position.z = z + (pose.position.z - z) * share;
+      trial.yaw = yaw + (pose.yaw - yaw) * share;
+      trial.pitch = pitch + (pose.pitch - pitch) * share;
+      if (turn() <= pace && this.strain(rest, trial) <= strained) return;
+    }
+    trial.position.x = x;
+    trial.position.y = y;
+    trial.position.z = z;
+    trial.yaw = yaw;
+    trial.pitch = pitch;
   }
 
   /** How near a view is to the furthest that is allowed: 1 there. */

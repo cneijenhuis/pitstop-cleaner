@@ -344,7 +344,7 @@ export function cleanerTrack(recording: Recording, mirrored = false): CleanerTra
     lean.step(STEP, rest, false, false);
     v.x[i] = v.x[i]! + LEANS * (lean.pose.position.x - rest.position.x);
     v.z[i] = v.z[i]! + LEANS * Math.max(0, lean.pose.position.z - rest.position.z);
-    if (dist[i] === 0) lean.work({ action: kind[i] ? 'spray' : 'wipe', aim: { x: px[i]!, y: py[i]! }, finger: null, under: null }, 1);
+    if (dist[i] === 0) lean.work({ action: kind[i] ? 'spray' : 'wipe', aim: { x: px[i]!, y: py[i]! }, finger: null, under: null });
   }
 
   // The knees stay where they are until the trunk is too far to one side, then go after it one by one.

@@ -190,6 +190,8 @@ const BELOW = 0.19;
 const CLOSER = 0.32;
 /** The bottle stays inside this share of the picture's half width and height. */
 const EDGE_X = 0.62;
+/** On a wide picture it may go further out: low at the side of the glass there is no room below the aim. */
+const EDGE_WIDE = 0.72;
 const EDGE_Y = 0.42;
 /**
  * The GT3's glass reaches nearly to the edges of a wide picture and low in it: there the hand may go further out and
@@ -220,7 +222,7 @@ export function sprayingHand(view: Matrix4, x: number, y: number, nearX: number,
   const ny = clamp(py - BELOW, -tan * (wide?.y ?? EDGE_Y), tan);
   // Where the lower edge leaves no room below, step aside instead: the hand never covers the aim.
   const missing = clamp((BELOW - (py - ny)) / BELOW, 0, 1);
-  const nx = Math.max(px - (wide?.aside ?? ASIDE) - 0.16 * missing, -tan * aspect * (wide?.x ?? EDGE_X));
+  const nx = Math.max(px - (wide?.aside ?? ASIDE) - 0.16 * missing, -tan * aspect * (wide?.x ?? (aspect < 1 ? EDGE_X : EDGE_WIDE)));
   const near = depth * (1 - CLOSER);
   nozzle.set(nx * near, ny * near, -near);
 

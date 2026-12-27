@@ -40,7 +40,7 @@ it.each([[390, 844], [393, 660], [844, 390]])('the wiping arm follows a stroke f
       const t = i * DT - 1;
       const x = high + (low - high) * (soft(t / way) - soft((t - way - 0.5) / way));
       lean.step(DT, rest, aspect >= 1, false);
-      lean.work({ action: 'wipe', aim: { x, y }, finger: null, under: null }, tan);
+      lean.work({ action: 'wipe', aim: { x, y }, finger: null, under: null });
       const { position, yaw, pitch } = lean.pose;
       camera.position.set(position.x, position.y, position.z);
       camera.rotation.set(pitch, Math.PI - yaw, 0, 'YXZ');
