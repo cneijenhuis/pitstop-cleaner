@@ -5,5 +5,5 @@
 - [x] 1.3 Points as before. Verify: scripts over 20 seeds with and without.
 - [x] 1.4 Cleaner in the replay. Verify: limits and clearances tested, pictures of far strokes.
 - [x] 1.5 Reduced motion, budget, README. Verify: measured.
-- [ ] 1.6 Review. Verify: score.
+- [x] 1.6 Review. Verify: score. (Technical: approved after two rounds. Look: 8.3, its patch, by its own judgement 9.0, built in with `near` a little smaller.)
 - [ ] 1.7 Played by the user.
