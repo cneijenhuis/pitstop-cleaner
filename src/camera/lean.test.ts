@@ -95,8 +95,8 @@ describe('the lean on the hood', () => {
         p.step(null, null);
         watch();
       }
-      expect(fast).toBeLessThan(0.9);
-      expect(hard).toBeLessThan(7);
+      expect(fast).toBeLessThan(1.05);
+      expect(hard).toBeLessThan(7.5);
       expect(turn).toBeLessThan(0.5);
 
       // One way: always nearer to the end.

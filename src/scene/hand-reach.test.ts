@@ -266,13 +266,15 @@ describe('the arm on an upright phone', () => {
     expect(elbow.wide).toBeGreaterThan(arm[3]!.wide * (tall() ? 1.3 : 1.2));
     expect(arm[14]!.wide).toBeGreaterThan(elbow.wide * (tall() ? 1 : 0.98));
     const last = arm.at(-1)!;
-    expect((last.x - 195) * side).toBeGreaterThan(195);
+    // The shoulder of the wiping arm comes along to the other side: there it ends below the picture, still on its own half.
+    expect((last.x - 195) * side).toBeGreaterThan(side > 0 ? 140 : 195);
+    if ((last.x - 195) * side < 195) expect(last.y).toBeGreaterThan(844);
     // Where it crosses the lower edge or the side: never in the middle.
     const below = arm.findIndex((ring) => ring.y > 844);
     const [a, b] = below > 0 ? [arm[below - 1]!, arm[below]!] : [arm[14]!, last];
     const t = below > 0 ? (844 - a.y) / (b.y - a.y) : 1;
     // The larger hand at the very edge of the other side is nearly below its own elbow: there the arm comes up from the middle.
-    if (tall() || (arm[0]!.x - 195) * side > -135) expect((a.x + (b.x - a.x) * t - 195) * side).toBeGreaterThan(tall() ? 40 : 10);
+    if (tall() || (arm[0]!.x - 195) * side > -135) expect((a.x + (b.x - a.x) * t - 195) * side).toBeGreaterThan(side < 0 ? (tall() ? 40 : 10) : 5);
   };
 
   it('bends the wiping arm over the hood and brings it in from the lower right', () => {

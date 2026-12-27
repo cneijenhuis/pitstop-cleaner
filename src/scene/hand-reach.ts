@@ -58,8 +58,8 @@ const ARM = {
   /** Share of the way from the hand to the shoulder at which the elbow is, across and up the picture and in depth. */
   wipe: { x: 0.26, y: 0.38, z: 0.5 },
   spray: { x: 0.5, y: 0.36, z: 0.5 },
-  /** The shoulders, outside the lower corners: shares of half the picture, and metres from the eye, at most this share of the hand's. */
-  shoulder: { x: 1.3, y: -1.5, z: 0.5, share: 0.6 },
+  /** The shoulders, outside the lower corners: shares of half the picture, and metres from the eye, at most this share of the hand's. The wiping arm's goes `along` with a hand on the other side: the body leans over. */
+  shoulder: { x: 1.3, along: 0.46, y: -1.5, z: 0.5, share: 0.6 },
   /**
    * On a wide screen the corners are further apart than shoulders are: there they are below the picture, so far to the
    * side (tangent), and go with a hand on the other side by this share, so that the arm crosses little of the glass.
@@ -79,6 +79,9 @@ const farGlass = (aspect: number) => (aspect < 1 && carShape().cleanerPose === '
 /** How much larger than on the glass itself the cloth at work is drawn. */
 export const clothScale = (aspect: number): number => farGlass(aspect)?.cloth ?? 1;
 
+/** The smaller of two tangents, without a corner where they are equal: the arm would jerk there. */
+const softMin = (a: number, b: number): number => (a + b - Math.hypot(a - b, 0.1)) / 2;
+
 /** Where the elbow and the shoulder of an arm are, from the place of its hand (metres). `hand` is -1 for the left. */
 function bentArm(from: Vector3, share: { x: number; y: number; z: number }, hand: -1 | 1, { tan, aspect }: Picture): void {
   const far = -from.z;
@@ -89,8 +92,9 @@ function bentArm(from: Vector3, share: { x: number; y: number; z: number }, hand
   const hx = from.x / far;
   const hy = from.y / far;
   const out = hand * hx;
-  const wide = Math.max(ARM.wide.x + ARM.wide.along * Math.min(0, out), out + ARM.wide.beside);
-  const x = hand * (aspect < 1 ? ARM.shoulder.x * tan * aspect : wide);
+  const over = softMin(0, out);
+  const wide = -softMin(-ARM.wide.x - ARM.wide.along * over, -out - ARM.wide.beside);
+  const x = hand * (aspect < 1 ? ARM.shoulder.x * tan * aspect + (hand > 0 ? ARM.shoulder.along * over : 0) : wide);
   shoulder.set(x * z, y * z, -z);
   elbow.set((hx + (x - hx) * share.x) * near, (hy + (y - hy) * share.y) * near, -near);
 }

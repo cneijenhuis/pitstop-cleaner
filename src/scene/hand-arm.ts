@@ -176,6 +176,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export function aimArm(elbow: Vector3, limits: { side: number; back: [number, number] }, out: Arm): void {
   const l = elbow.length() || 1;
   out.side = clamp(Math.asin(clamp(elbow.x / l, -1, 1)) / RAD, -limits.side, limits.side);
-  out.back = clamp(Math.atan2(-elbow.z, -elbow.y) / RAD, limits.back[0], limits.back[1]);
+  // An elbow nearly beside the wrist gives this angle no hold: from half its length forward on it changes gently.
+  out.back = clamp(Math.atan2(-elbow.z, Math.max(-elbow.y, l / 2)) / RAD, limits.back[0], limits.back[1]);
   out.stretch = Math.max(0, l + 60 - SLEEVE);
 }

@@ -27,8 +27,8 @@ interface Size {
   near: number;
   nearWide: number;
 }
-const LOW: Size = { turn: 12 * DEG, near: 0.17, nearWide: 0.12 };
-const KNEELING: Size = { turn: 9 * DEG, near: 0.17, nearWide: 0.1 };
+const LOW: Size = { turn: 13 * DEG, near: 0.19, nearWide: 0.12 };
+const KNEELING: Size = { turn: 11 * DEG, near: 0.19, nearWide: 0.1 };
 /** What of it a squirt gets: the bottle needs not be near, and taps at changing places need a calm picture. */
 const SPRAYING = 0.4;
 /** And players who asked for reduced motion. */
@@ -47,7 +47,7 @@ const BACK = 5;
 const PACE = { most: 0.4, gain: 1.5 };
 /** How far it turns at most from the view without lean, and the middle of the glass goes from its place on the screen (tangent);
  * for reduced motion this share of it. */
-const STRAIN = { turn: 14 * DEG, shift: 0.12, calm: 0.35 };
+const STRAIN = { turn: 14 * DEG, shift: 0.11, calm: 0.35 };
 /** From this share of it on, a moving finger lets go only of a turn that brings the glass back into the picture. */
 const EASY = 0.8;
 
