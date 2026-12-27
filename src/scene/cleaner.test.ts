@@ -92,6 +92,7 @@ function skeleton(moves: CleanerMoves) {
   };
 }
 
+interface Mean { head: number; trunk: number }
 /** Two minutes are covered by the others. */
 const KINDS = Object.entries(STOPS).filter(([name]) => name !== 'long');
 const spot = newSurface();
@@ -182,6 +183,40 @@ describe('the cleaner on the hood', () => {
       expect(sum / count, `${name} ${level}`).toBeLessThan(usual * FURTHER() * (behind ? 1.15 : 1));
       expect(near / count, `${name} ${level}`).toBeGreaterThan(behind ? 0.75 : 0.8);
     }
+  });
+
+  it('leans over to a far stroke with trunk and head, its knees where they are', () => {
+    const [middle, half] = [GLASS_UV_SIZE.u * 500, GLASS_UV_SIZE.u * 500 - 130];
+    // One long stroke at a time: in the middle, then at either side.
+    const at = (i: number) => middle + [0, -half, 0, half][Math.floor((i * STEP) / 2.5) % 4]!;
+    const still: Hands = (_random, i, finger) => {
+      const u = (i * STEP) % 2.5;
+      if (u > 2.1) return { reset: false, squirts: [], wiping: false, aim: null, strokes: [] };
+      const to = { x: at(i) + 20 * Math.sin(u * 6), y: 300 };
+      const from = { ...finger };
+      Object.assign(finger, to);
+      return { reset: false, squirts: [], wiping: true, aim: to, strokes: [[u < STEP ? to : from, to]] };
+    };
+    const { recording, moves } = played(STOPS.usual!, still);
+    const { show, at: bone, figure } = skeleton(moves);
+    const sums = new Map<number, { head: number; trunk: number; n: number }>();
+    for (let step = 1; step < recording.steps; step += 3) {
+      show(step);
+      const { now } = figure;
+      if (now.way < 0.999 || now.cloth < 1) continue;
+      const side = Math.sign(Math.round((now.clothX - middle) / 200));
+      const s = sums.get(side) ?? { head: 0, trunk: 0, n: 0 };
+      s.head += bone(HEAD)[0];
+      s.trunk += now.x;
+      s.n++;
+      sums.set(side, s);
+    }
+    const [right, mid, left] = [1, 0, -1].map((k) => sums.get(k)!).map((s) => ({ head: s.head / s.n, trunk: s.trunk / s.n })) as [Mean, Mean, Mean];
+    // His left is the left of the glass as the player sees it.
+    expect(left.trunk - mid.trunk).toBeGreaterThan(0.2);
+    expect(mid.trunk - right.trunk).toBeGreaterThan(0.2);
+    expect(left.head - mid.head).toBeGreaterThan(0.15);
+    expect(mid.head - right.head).toBeGreaterThan(0.15);
   });
 
   it('pulls the lever with every squirt', () => {

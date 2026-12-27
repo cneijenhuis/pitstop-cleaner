@@ -51,45 +51,50 @@ export function mixHandPose(a: HandPose, b: HandPose, t: number, out: HandPose):
 }
 
 /*
- * The GT3's wide glass on an upright phone is seen from 1.8 m, further than an arm is long. A straight arm to there is
- * a thin pole across half the picture. So there the hand is drawn larger, and the arm has an elbow above the hood: a
- * short forearm, and an upper arm that comes in from the lower corner on the arm's own side and grows towards the eye.
+ * The arm at work has an elbow in the picture: a short forearm, and an upper arm that comes in from the lower corner on
+ * the arm's own side and grows towards the eye. A straight one to a far corner looks like a pole.
  */
-const FAR_GLASS = {
-  /** Hand and forearm, and the cloth on the glass: it outgrows what is wiped by 17 mm at each side (25 at the ends), 5 to 7 pixels there. */
-  hand: 1.4,
-  cloth: 1.25,
+const ARM = {
   /** Share of the way from the hand to the shoulder at which the elbow is, across and up the picture and in depth. */
-  wipe: { x: 0.36, y: 0.42, z: 0.45 },
+  wipe: { x: 0.26, y: 0.38, z: 0.5 },
   spray: { x: 0.5, y: 0.36, z: 0.5 },
-  /** The shoulders, outside the lower corners: shares of half the picture, and metres from the eye. */
-  shoulder: { x: 1.3, y: -1.5, z: 0.5 },
-  /** The larger hand with the bottle needs more room at the side, and there is some below the glass. */
-  held: { aside: 0.2, x: 0.68, y: 0.7 },
+  /** The shoulders, outside the lower corners: shares of half the picture, and metres from the eye, at most this share of the hand's. */
+  shoulder: { x: 1.3, y: -1.5, z: 0.5, share: 0.6 },
+  /**
+   * On a wide screen the corners are further apart than shoulders are: there they are below the picture, so far to the
+   * side (tangent), and go with a hand on the other side by this share, so that the arm crosses little of the glass.
+   */
+  wide: { x: 0.5, along: 0.5, beside: 0.08 },
   girth: [1.12, 1.2] as [number, number],
 };
+
+/**
+ * The GT3's wide glass on an upright phone is seen from 1.5 to 1.8 m, further than an arm is long. There the hand is
+ * drawn a little larger, and the cloth, or the hand would hide it: it outgrows what is wiped by 7 mm at each side (10 at
+ * the ends), 2 to 3 pixels there. And the larger hand with the bottle needs more room at the side; there is some below the glass.
+ */
+const FAR_GLASS = { hand: 1.2, cloth: 1.1, held: { aside: 0.2, x: 0.72, y: 0.7 } };
 const farGlass = (aspect: number) => (aspect < 1 && carShape().cleanerPose === 'kneel' ? FAR_GLASS : null);
 
 /** How much larger than on the glass itself the cloth at work is drawn. */
 export const clothScale = (aspect: number): number => farGlass(aspect)?.cloth ?? 1;
 
-/** Where the elbow and the shoulder of a far arm are, from the place of its hand (metres). `hand` is -1 for the left. */
-function farArm(from: Vector3, share: { x: number; y: number; z: number }, hand: -1 | 1, { tan, aspect }: Picture): void {
-  const { x, y, z } = FAR_GLASS.shoulder;
-  shoulder.set(hand * x * tan * aspect * z, y * tan * z, -z);
+/** Where the elbow and the shoulder of an arm are, from the place of its hand (metres). `hand` is -1 for the left. */
+function bentArm(from: Vector3, share: { x: number; y: number; z: number }, hand: -1 | 1, { tan, aspect }: Picture): void {
+  const far = -from.z;
+  const z = Math.min(ARM.shoulder.z, far * ARM.shoulder.share);
+  const y = ARM.shoulder.y * tan;
   // On the picture, so that the bend is seen where it is meant to be at any distance.
-  const near = -from.z + (z + from.z) * share.z;
-  const hx = from.x / -from.z;
-  const hy = from.y / -from.z;
-  elbow.set((hx + (hand * x * tan * aspect - hx) * share.x) * near, (hy + (y * tan - hy) * share.y) * near, -near);
+  const near = far + (z - far) * share.z;
+  const hx = from.x / far;
+  const hy = from.y / far;
+  const out = hand * hx;
+  const wide = Math.max(ARM.wide.x + ARM.wide.along * Math.min(0, out), out + ARM.wide.beside);
+  const x = hand * (aspect < 1 ? ARM.shoulder.x * tan * aspect : wide);
+  shoulder.set(x * z, y * z, -z);
+  elbow.set((hx + (x - hx) * share.x) * near, (hy + (y - hy) * share.y) * near, -near);
 }
 
-/** Where the arms come from: below the picture, close to the player's body. */
-const RIGHT_ELBOW = new Vector3(0.3, -0.44, -0.2);
-/** The body leans after a hand on the left: metres the wiping elbow moves along per metre left of `LEAN_FROM`. */
-const LEAN = 0.55;
-const LEAN_FROM = 0.1;
-const LEFT_ELBOW = new Vector3(-0.26, -0.46, -0.16);
 /** What the wrists can do (degrees). The wiping arm always rises from the glass, which bulges towards it. */
 const WIPE_LIMITS = { side: 32, back: [-58, -12] as [number, number] };
 const GRIP_LIMITS = { side: 40, back: [-55, 50] as [number, number] };
@@ -121,10 +126,7 @@ const TILT = Math.atan(-CLOTH.slope);
 export function wipingHand(view: Matrix4, x: number, y: number, clothTurn: number, picture: Picture, out: HandPose): number {
   glassFrame(view, x, y, frame);
   const far = farGlass(picture.aspect);
-  // So the forearm stays steep and crosses less of the glass.
-  elbow.copy(RIGHT_ELBOW);
-  elbow.x -= LEAN * Math.max(0, LEAN_FROM - frame.p.x);
-  if (far) farArm(frame.p, far.wipe, 1, picture);
+  bentArm(frame.p, ARM.wipe, 1, picture);
   v.copy(elbow).sub(frame.p);
   const arm = Math.atan2(v.dot(frame.right), Math.max(0.05, -v.dot(frame.up)));
   const free = clamp(arm * ARM_SHARE, -0.15, MAX_TURN);
@@ -142,8 +144,7 @@ export function wipingHand(view: Matrix4, x: number, y: number, clothTurn: numbe
 
   q.copy(out.turn).invert();
   aimArm(fromWrist(v.copy(elbow), out), WIPE_LIMITS, out);
-  out.fold = far ? 1 : 0;
-  if (far) foldTo(v.length(), fromWrist(shoulder, out), far.girth, out);
+  foldTo(v.length(), fromWrist(shoulder, out), out);
   return turn;
 }
 
@@ -165,12 +166,17 @@ function fromGrip(p: Vector3, hand: HandPose): Vector3 {
   );
 }
 
-function foldTo(forearm: number, end: Vector3, girth: readonly [number, number], out: HandPose): void {
+/** The shortest forearm (mm). */
+const SHORTEST = 170;
+
+function foldTo(forearm: number, end: Vector3, out: HandPose): void {
   out.stretch = 0;
-  out.elbow.forearm = forearm;
+  out.fold = 1;
+  // Before a hand right at the lower edge there is still room for the cuff.
+  out.elbow.forearm = Math.max(forearm, SHORTEST);
   out.elbow.end.copy(end);
-  out.elbow.girth[0] = girth[0];
-  out.elbow.girth[1] = girth[1];
+  out.elbow.girth[0] = ARM.girth[0];
+  out.elbow.girth[1] = ARM.girth[1];
 }
 
 /** Nozzle to the left of and below the aimed point as seen on screen (tangents of the view angle). */
@@ -185,7 +191,7 @@ const EDGE_Y = 0.42;
  * The GT3's glass reaches nearly to the edges of a wide picture and low in it: there the hand may go further out and
  * lower, or it would have nowhere to be but on the aim.
  */
-const WIDE_GLASS = { aside: 0.3, x: 0.9, y: 0.68 };
+const WIDE_GLASS = { aside: 0.3, x: 0.92, y: 0.68 };
 const nozzle = new Vector3();
 const target = new Vector3();
 const side = new Vector3();
@@ -226,11 +232,8 @@ export function sprayingHand(view: Matrix4, x: number, y: number, nearX: number,
   out.position.copy(nozzle).sub(v);
 
   q.copy(out.turn).invert();
-  if (far) farArm(out.position, far.spray, -1, picture);
-  aimArm(fromGrip(far ? elbow : LEFT_ELBOW, out), GRIP_LIMITS, out);
-  out.fold = far ? 1 : 0;
-  if (far) {
-    const forearm = side.length();
-    foldTo(forearm, fromGrip(shoulder, out), far.girth, out);
-  }
+  bentArm(out.position, ARM.spray, -1, picture);
+  aimArm(fromGrip(elbow, out), GRIP_LIMITS, out);
+  const forearm = side.length();
+  foldTo(forearm, fromGrip(shoulder, out), out);
 }

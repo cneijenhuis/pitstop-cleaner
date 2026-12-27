@@ -10,3 +10,13 @@
 
 - Hitting a place while the view moves: spraying in quick taps must not miss.
 - Reduced motion: a fifth of the lean.
+
+## As built
+
+- `src/camera/lean.ts` (pure). The place worked at and the amount go through three equal low passes in a row (0.2 s each): soft at both ends, never past the end. A turn makes up exactly for what is left between finger and place while the finger is down; it goes away under the moving finger or, once lifted, critically damped. Where no turn can (a low place nearly below the eyes, seen far to the side) the eyes move by a few centimetres.
+- **Size**: the way to the side is given by the turn it brings (12 degrees at the edge of the glass, 9 when kneeling), so that low places before the player do not whirl the view; towards the place 17% of the distance upright, 10 to 12% in landscape. Squirts get 0.4 of it. No roll.
+- **Points**: the scripts played with a finger on the screen, 20 windscreens, differ by 0.05 to 0.2 points with and without the lean (all classes, both scripts). The suite holds it with six.
+- **Arm**: every class has an elbow. The GT3's hand on an upright phone is 1.2 times real size (was 1.4), its cloth 1.1 times (was 1.25).
+- **Replay**: nothing new is recorded. `cleaner-track.ts` runs the same `Lean` over the recorded strokes and adds half of the player's way to the trunk, on top of the reach of the hands. More (0.7) made the GT3's hectic hands move faster than the figure may. The knees stay where they were without it.
+- **Tests of the arm**: they now cover all classes. The GT3 keeps its limits. The two prototypes, whose glass is near, have wider ones: the elbow may lie just below the picture, the arm may cross the lower edge 10 px from the middle (GT3: 40), and at the edge of the far side that is not asked at all.
+- **Cost**: draw calls and triangles as before; 1 microsecond per step.

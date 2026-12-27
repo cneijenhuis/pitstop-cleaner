@@ -299,8 +299,13 @@ export function createScene(
       // Both ends of a move are aimed with one pose, so head bob alone never moves the cloth.
       strokes: moves.flatMap(([from, to]) => glassSegments(view, from, to)),
     };
-    const { currentPhase } = camRig.controller;
+    const { currentPhase, still } = camRig.controller;
     recorder.step(tools, input, currentPhase === 'hood' ? (controls.bottleHeld ? 'spray' : controls.active) : null, round.phase, dt);
+    // The finger is held on the place where the cloth was put.
+    const under = at && screenToGlass({ pose: still, ...size }, at);
+    const tan = Math.tan((size.fovY * Math.PI) / 360);
+    const finger = at && { x: ((at.x * 2 - size.width) / size.height) * tan, y: (1 - (at.y / size.height) * 2) * tan };
+    camRig.controller.work({ action: tools.state.action, aim: tools.state.aim, finger, under });
   }
 
   /** What is heard: the stop from where the player is, or the replay from where its camera is. */

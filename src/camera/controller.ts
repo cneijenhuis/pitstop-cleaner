@@ -12,6 +12,8 @@ import type { Pose } from './pose.ts';
 import { STAND_TARGET, hoodPoseAt, standingPose } from './pose.ts';
 import { carShape } from '../cars/current.ts';
 import { hoodLowOf } from './hood-view.ts';
+import { Lean } from './lean.ts';
+import type { Work } from './lean.ts';
 
 export type Phase = 'standing' | 'hood' | 'jumping';
 
@@ -90,7 +92,9 @@ export class CameraController {
   private leaving = false;
   /** The player has turned the view himself while the car leaves: it is his from then on. */
   private taken = false;
-  /** No turn after the leaving car, and no nod with the steps up to it (reduced motion). */
+  /** On the hood: how far the player leans to where the hand works. */
+  private readonly leaning = new Lean();
+  /** No turn after the leaving car, no nod with the steps up to it, and hardly any lean (reduced motion). */
   calm = false;
   private jumpFrom: Pose = standingPose();
   private jumpTo: Pose = standingPose();
@@ -113,6 +117,7 @@ export class CameraController {
   constructor(glass: Glass) {
     this.glass = glass;
     this.hood = hoodPoseFor(glass, this.aspect);
+    this.leaning.reset(this.hood);
     this.curr = this.compute();
     this.prev = this.curr;
   }
@@ -132,6 +137,7 @@ export class CameraController {
     this.look = { yaw: 0, pitch: 0 };
     this.stumble = null;
     this.lead = 0;
+    this.leaning.reset(this.hood);
     this.leaving = this.taken = false;
     this.clock = this.settled = this.board = this.prevBoard = 0;
     this.curr = this.prev = this.compute();
@@ -149,6 +155,7 @@ export class CameraController {
     if (Math.abs(aspect - this.aspect) < 1e-6) return;
     this.aspect = aspect;
     this.hood = hoodPoseFor(this.glass, aspect);
+    this.leaning.reset(this.hood);
     this.standing = standingPose(aspect);
     if (this.phase === 'jumping') {
       // Re-target the running jump to the poses for the new aspect, keeping its progress.
@@ -176,6 +183,7 @@ export class CameraController {
       this.jumpT = stance.progress;
     } else if (this.phase !== stance.at) {
       this.phase = stance.at;
+      this.leaning.reset(this.hood);
       if (this.phase === 'standing') this.look = { yaw: 0, pitch: 0 };
       this.settled = 0;
     }
@@ -216,9 +224,20 @@ export class CameraController {
     this.look = applyDrag(this.look, dx, dy, screenWidth);
   }
 
+  /** On the hood, after `update` and what the tools did: the place they are at, for the lean of the next step. */
+  work(work: Readonly<Work>): void {
+    if (this.phase === 'hood') this.leaning.work(work, Math.tan((fovFor(this.aspect) * DEG) / 2));
+  }
+
+  /** The view on the hood without the sway of the head: what the finger is held on. In the world, not in the plan. */
+  get still(): Readonly<Pose> {
+    return this.leaning.pose;
+  }
+
   update(dt: number): void {
     this.prev = this.curr;
     this.clock += dt;
+    if (this.phase === 'hood') this.leaning.step(dt, this.hood, this.aspect >= 1, this.calm);
     if (this.phase !== 'jumping') this.settled += dt;
     this.curr = this.compute();
     this.prevBoard = this.board;
@@ -258,7 +277,10 @@ export class CameraController {
   /** Pose without head bob. */
   private basePose(): Pose {
     if (this.phase === 'jumping') return jumpPose(this.jumpFrom, this.jumpTo, this.jumpT, this.calm);
-    if (this.phase === 'hood') return this.hood;
+    if (this.phase === 'hood') {
+      const { position, yaw, pitch } = this.leaning.pose;
+      return { position: { x: this.side * position.x, y: position.y, z: position.z }, yaw: this.side * yaw, pitch };
+    }
     const s = this.standing;
     return { position: s.position, yaw: s.yaw + this.look.yaw + this.lead, pitch: s.pitch + this.look.pitch };
   }

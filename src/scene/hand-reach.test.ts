@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { fovFor, hoodPoseFor } from '../camera/controller.ts';
 import { handLayout } from '../camera/hand-layout.ts';
 import { project } from '../camera/framing.ts';
+import { Lean } from '../camera/lean.ts';
 import { CameraRig } from '../camera/rig.ts';
 import { screenToGlass } from '../tools/glass-hit.ts';
 import { underCloth } from '../tools/wipe.ts';
@@ -23,11 +24,20 @@ import { glassCenter, glassOutline } from './windscreen.ts';
 const SIZES = [[390, 844], [844, 390], [1280, 800]] as const;
 const glass = { outline: glassOutline(), center: glassCenter() };
 
-/** The hood's view, as the pure code and as the drawing camera have it. */
-function hood(width: number, height: number) {
+/** The hood's view, as the pure code and as the drawing camera have it; with `at`, once the player leans to work there. */
+function hood(width: number, height: number, at?: { x: number; y: number }, action: 'wipe' | 'spray' = 'wipe') {
   const aspect = width / height;
   const fovY = fovFor(aspect);
-  const pose = hoodPoseFor(glass, aspect);
+  let pose = hoodPoseFor(glass, aspect);
+  if (at) {
+    const lean = new Lean();
+    lean.reset(pose);
+    for (let i = 0; i < 40; i++) {
+      lean.work({ action, aim: at, finger: null, under: null }, 1);
+      lean.step(0.05, pose, aspect >= 1, false);
+    }
+    pose = lean.pose;
+  }
   const { camera } = new CameraRig(glass);
   camera.position.set(pose.position.x, pose.position.y, pose.position.z);
   camera.rotation.set(pose.pitch, Math.PI - pose.yaw, 0, 'YXZ');
@@ -155,9 +165,9 @@ describe('wiping hand', () => {
 
   it('puts the palm on the aimed point, the arm above the glass and out of the picture at the lower edge', () => {
     for (const [w, height] of SIZES) {
-      const h = hood(w, height);
+      const upright = hood(w, height);
       const out = newHandPose();
-      for (const aim of aims(h)) {
+      for (const aim of aims(upright)) for (const h of [upright, hood(w, height, aim)]) {
         for (const cloth of [0, 0.8, 1.57]) {
           const turn = wipingHand(h.view, aim.x, aim.y, cloth, h, out);
           expect(turn).toBeGreaterThan(-0.4);
@@ -197,10 +207,10 @@ describe('spraying hand', () => {
     const shell = bottleShell().pos;
     const lift = (p: V3): V3 => [p[0], p[1] - GRIP_HEIGHT, p[2]];
     for (const [w, height] of SIZES) {
-      const h = hood(w, height);
+      const upright = hood(w, height);
       const out = newHandPose();
-      const scale = handLayout(h.aspect, h.fovY).left.scale;
-      for (const aim of aims(h)) {
+      const scale = handLayout(upright.aspect, upright.fovY).left.scale;
+      for (const aim of aims(upright)) for (const h of [upright, hood(w, height, aim, 'spray')]) {
         sprayingHand(h.view, aim.x, aim.y, aim.x, aim.y, h, scale, out);
         grip.bendArm(out);
         const m = matrix(out);
@@ -234,8 +244,8 @@ describe('spraying hand', () => {
   });
 });
 
-// Seen from 1.8 m on an upright phone, a straight arm is a thin pole across half the picture.
-describe.runIf(tall())('the arm to the far glass on an upright phone', () => {
+// A straight arm to a far corner looks like a pole across half the picture.
+describe('the arm on an upright phone', () => {
   const h = hood(390, 844);
   const out = newHandPose();
   /** The rings of the sleeve from the cuff to the end, on the picture: middle and largest width. */
@@ -251,15 +261,18 @@ describe.runIf(tall())('the arm to the far glass on an upright phone', () => {
   const natural = (arm: ReturnType<typeof rings>, side: -1 | 1) => {
     const elbow = arm[11]!;
     expect(elbow.y).toBeGreaterThan(arm[0]!.y + 50);
-    expect(elbow.y).toBeLessThan(844);
-    expect(elbow.wide).toBeGreaterThan(arm[3]!.wide * 1.3);
-    expect(arm[14]!.wide).toBeGreaterThan(elbow.wide);
+    // Below a hand that works low the elbow of the larger arms is just out of it.
+    if (tall() || arm[0]!.y < 560) expect(elbow.y).toBeLessThan(844);
+    expect(elbow.wide).toBeGreaterThan(arm[3]!.wide * (tall() ? 1.3 : 1.2));
+    expect(arm[14]!.wide).toBeGreaterThan(elbow.wide * (tall() ? 1 : 0.98));
     const last = arm.at(-1)!;
     expect((last.x - 195) * side).toBeGreaterThan(195);
     // Where it crosses the lower edge or the side: never in the middle.
-    const [a, b] = [arm[13]!, last];
-    const t = Math.min(1, Math.max(0, (844 - a.y) / (b.y - a.y)));
-    expect((a.x + (b.x - a.x) * t - 195) * side).toBeGreaterThan(40);
+    const below = arm.findIndex((ring) => ring.y > 844);
+    const [a, b] = below > 0 ? [arm[below - 1]!, arm[below]!] : [arm[14]!, last];
+    const t = below > 0 ? (844 - a.y) / (b.y - a.y) : 1;
+    // The larger hand at the very edge of the other side is nearly below its own elbow: there the arm comes up from the middle.
+    if (tall() || (arm[0]!.x - 195) * side > -135) expect((a.x + (b.x - a.x) * t - 195) * side).toBeGreaterThan(tall() ? 40 : 10);
   };
 
   it('bends the wiping arm over the hood and brings it in from the lower right', () => {
