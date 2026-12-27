@@ -7,6 +7,7 @@ vi.mock('./scene.ts', () => ({ createScene: () => game }));
 vi.mock('./audio/sound.ts', () => ({ createSound: () => sound }));
 vi.mock('./app/app.ts', () => ({ createApp: () => ({ attach() {}, follow() {} }) }));
 vi.mock('./pwa/standalone.ts', () => ({ watchStandalone() {} }));
+vi.mock('./pwa/zoom.ts', () => ({ watchZoom() {} }));
 
 it('wires the game to the device: less motion when asked for, and the sides to the sound', async () => {
   let now = 0;
