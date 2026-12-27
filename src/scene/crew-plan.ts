@@ -265,6 +265,8 @@ const GT3_PLACES: typeof NONE = {
   turns: { x: 0.5, z: 0.1, then: -0.75 },
   wide: 0.3, step: 0.65,
 };
+/** The Hypercar's rear old wheel is stood a little further along, out of the way of its gun mechanic's raised arm. */
+const HYPER_PLACES: typeof NONE = { ...NONE, stood: -0.07 };
 let own = NONE;
 /** A place beside the car. */
 const out = (x: number) => wider(x, fit.wide);
@@ -533,6 +535,7 @@ export const WATCHERS = [
 onShape((shape) => {
   fit = fitOf(shape);
   own = shape.id === 'gt3' ? GT3_PLACES : NONE;
+  if (shape.id === 'hypercar') own = HYPER_PLACES;
   const { long } = fit;
   /** How much further back the fuel filler is. */
   const port = shape.port.at.z - LMP2.port.at.z;
@@ -540,8 +543,11 @@ onShape((shape) => {
   END = -2.39 - long;
   ROUND = END - 0.46;
   // Well clear of any car, and near enough the middle for an upright picture.
-  RAISED[0].x = TRACK * (shape.id === 'gt3' ? 2.05 : 2.1);
+  RAISED[0].x = TRACK * 2.1;
   RAISED[1].x = TRACK * 2.7;
+  // With the GT3 the first one steps back a little further in, clear of the rear carrier who lifts a wheel behind him.
+  RAISED[0].z = 0.1;
+  if (shape.id === 'gt3') Object.assign(RAISED[0], { x: TRACK * 1.92, z: -0.07 });
   AIR_TOP.x = out(GARAGE * 1.4);
   Object.assign(FUEL_WAIT, { x: out(-1.86), z: 0.05 });
   // As far from the filler, and from where he pats, as his arms were found to reach.
