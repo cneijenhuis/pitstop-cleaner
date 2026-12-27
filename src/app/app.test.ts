@@ -176,7 +176,7 @@ describe('the screens and the game', () => {
     const plain = setup();
     expect(plain.app.best(60)).toBe(true);
     expect(plain.kept.get(STORAGE_KEY)).toContain('"points":60');
-    for (const search of ['?seed=1', '?dirt=0', '?stop=120', '?debug']) {
+    for (const search of ['?seed=1', '?dirt=0', '?stop=120', '?hard']) {
       vi.unstubAllGlobals();
       const changed = setup({ search });
       expect(changed.app.best(60)).toBe(false);
@@ -777,6 +777,20 @@ describe('the career', () => {
     expect(s.total.all().find((e) => e.className === 'fresh')).toMatchObject({ hidden: false, textContent: 'Does not count for the career' });
     s.tap('To the season', s.total);
     expect(s.career().results).toEqual([]);
+  });
+
+  it('counts with the readout of `?debug`, which changes no stop', () => {
+    const s = start({ career: {}, search: '?debug' });
+    s.tap('Race');
+    s.drive(1);
+    expect(s.career().results).toHaveLength(1);
+  });
+
+  it('counts a race again that was left uncounted and goes on at the plain address', () => {
+    const s = start({ career: { race: { track: 'neubuerger', seed: 1, points: [90, 90, 90, 90], counts: false } } });
+    s.tap('Continue race');
+    s.drive(1, 4);
+    expect(s.career().results).toHaveLength(1);
   });
 });
 

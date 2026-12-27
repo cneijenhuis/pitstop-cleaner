@@ -101,7 +101,7 @@ Quick Stop and Race SHALL stay open with every track and class, whatever the car
 - **THEN** the Hypercar can be driven at Loosail in Quick Stop and Race
 
 ### Requirement: Career kept on the device
-Championship, season, results, unfinished race and trophies SHALL be kept on the device after each stop. A stop broken off SHALL start again with the same windscreen. Races changed by address parameters SHALL NOT count for the career. Damaged storage SHALL NOT disturb the game, and an older version used in between SHALL NOT lose the career.
+Championship, season, results, unfinished race and trophies SHALL be kept on the device after each stop. A stop broken off SHALL start again with the same windscreen. Races changed by the address parameters `seed`, `dirt`, `stop` or `hard` SHALL NOT count for the career; `debug` SHALL change nothing. Damaged storage SHALL NOT disturb the game, and an older version used in between SHALL NOT lose the career.
 
 #### Scenario: Closed in the season
 - **WHEN** the game is closed during the fourth stop of the second race and opened the next day

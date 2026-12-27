@@ -66,8 +66,8 @@ export interface AppOptions {
   classes?: readonly ClassId[];
 }
 
-/** The parameters that make a round another one than everybody else's. `hard` is for tests only. */
-const CHANGING = ['seed', 'dirt', 'stop', 'debug', 'hard'];
+/** The parameters that make a round another one than everybody else's: `debug` only shows numbers. `hard` is for tests only. */
+const CHANGING = ['seed', 'dirt', 'stop', 'hard'];
 
 /** How long a tap waits for a car that is fetched (ms). It is fetched on after that, and there the sooner next time. */
 const FETCH_LIMIT = 15_000;
@@ -376,6 +376,10 @@ export function createApp(options: AppOptions) {
       // An address's change holds for the whole race.
       if (!counts && current().counts) {
         keep({ ...current(), counts: false });
+        storage.save(saved);
+      } else if (counts && !current().counts && saved.tab === 'career') {
+        // A race of the career cannot be dropped: left at such an address, it counts again where it goes on without one.
+        keep({ ...current(), counts: true });
         storage.save(saved);
       }
       due = true;

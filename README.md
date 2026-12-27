@@ -34,7 +34,7 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
   and the LMP2's), the track and class chosen, an unfinished race with its track and class, the sound switch and whether
   the instructions were seen; under a key of its own the career with its unfinished race, and the tab.
   Two browser tabs keep each other's bests, trophies and finished races. A best on Normal from an older version is Quick Stop's. Rounds (and races) with `seed`,
-  `dirt`, `stop`, `debug` or `hard` in the address set no best.
+  `dirt`, `stop` or `hard` in the address set no best.
 - The game can be added to the home screen and then plays without a network. A new version is fetched in the
   background and offered in the menu ("New version: load it"); else it takes over once the game has been closed.
 
