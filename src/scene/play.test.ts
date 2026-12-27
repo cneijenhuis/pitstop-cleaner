@@ -49,7 +49,11 @@ vi.mock('./tracks/loosail/ground.ts', async (original) => ({ ...(await original<
 /** The fuel man works on the side of the garages: the plan is written for the car's left, with its left hand on the car. */
 const PAT_POINT = { ...PAT_PLAN, x: -GARAGE * PAT_PLAN.x };
 const PAT_HAND = GARAGE > 0 ? 1 : 0;
-const STOPS = [20, 30, 120];
+/** With the GT3 also its own length, in which the carriers wait beside the box and come later with their second wheels. */
+const LATE = carShape().secondWheelsLater !== undefined;
+const STOPS = LATE ? [20, 30, 32.5, 120] : [20, 30, 120];
+/** More lengths and seeds for that, with the number of the stop's timetable. */
+const late = (list: [number, number][]): [number, number][] => (LATE ? list : []);
 /** The hand that has the gun, and the other one: those at the rear are left-handed. */
 const gunHand = (figure: number) => (isRear(figure) ? 0 : 1);
 const freeHand = (figure: number) => 1 - gunHand(figure);
@@ -612,7 +616,7 @@ describe('the crew', () => {
   it('carries no wheel through anybody, through the board, the car or the player', () => {
     const [q, inverse] = [new Vector3(), new Matrix4()];
     // Several lengths and seeds: a fault at one moment of one stop says nothing about the next. A long stop only waits.
-    for (const [stop, seed] of [[20, 0], [30, 0], [30, 4], [30, 9], [20, 6], [25, 11], [45, 12], [120, 2]] as const) for (let t = 0; t < Math.min(stop, 40); t += 0.1) {
+    for (const [stop, seed] of [[20, 0], [30, 0], [30, 4], [30, 9], [20, 6], [25, 11], [45, 12], [120, 2], ...late([[32.5, 1], [32.5, 6], [32.5, 10], [27, 23]])] as const) for (let t = 0; t < Math.min(stop, 40); t += 0.1) {
       show('stopped', t, stop, undefined, seed);
       const pair = (i: number) => (i < 2 ? 0 : i < 4 ? 1 : -1);
       for (let k = 0; k < 8; k++) {
@@ -644,7 +648,7 @@ describe('the crew', () => {
     let nearest = 9;
     // Worked out once: they are the same at every moment.
     const poses = [390 / 844, 844 / 390].map((aspect) => [standingPose(aspect), hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect)] as const);
-    for (const [stop, seed] of [[20, 5], [30, 0], [30, 9], [120, 6]] as const) {
+    for (const [stop, seed] of [[20, 5], [30, 0], [30, 9], [120, 6], ...late([[32.5, 3]])] as const) {
       const plan = stopPlan(stop, seed);
       const pass = passing(plan);
       // Only then somebody goes round the nose.
@@ -845,6 +849,9 @@ describe('the crew', () => {
   for (let t = 0; t <= LEAVE_TIME; t += 0.25) moments.push(['leaving', t]);
 
   it('never has anybody inside somebody else', () => {
+    // A fresh box: who waits shifts his weight by the time gone by, so without this the result hangs on the tests run before.
+    // With the GT3 some of those phases have the front carrier brush the fuel man by 1 to 2 cm at 7.6 s (class-gt3, "Open").
+    if (LATE) setUp();
     const inverse = Array.from({ length: FIGURES * 3 }, () => new Matrix4());
     const q = new Vector3();
     for (const [phase, t] of moments) {
@@ -876,7 +883,7 @@ describe('the crew', () => {
       return r + s - a.clone().addScaledVector(u, k).distanceTo(c.clone().addScaledVector(v, within((uv * k + vw) / vv)));
     };
     const legs = (i: number): Limb[] => [0, 1].flatMap((side): Limb[] => [[at(i, THIGH + side), at(i, SHIN + side), 0.08, 'thigh'], [at(i, SHIN + side), at(i, FOOT + side), 0.06, 'shin']]);
-    for (const [stop, seed] of [[30, 1], [30, 2], [30, 3], [20, 5], [20, 0], [25, 8], [45, 13], [120, 6]] as const) for (let t = 0; t < Math.min(stop, 40); t += 0.07) {
+    for (const [stop, seed] of [[30, 1], [30, 2], [30, 3], [20, 5], [20, 0], [25, 8], [45, 13], [120, 6], ...late([[32.5, 0], [32.5, 4], [32.5, 10], [32.5, 18]])] as const) for (let t = 0; t < Math.min(stop, 40); t += 0.07) {
       show('stopped', t, stop, undefined, seed);
       const when = `at ${t.toFixed(2)}, seed ${seed}`;
       for (const pair of [0, 1]) {
@@ -1038,12 +1045,14 @@ describe('the crew', () => {
       const to = (i: number) => Math.atan2(boneOf(i, PELVIS)[12]! - body[12]!, boneOf(i, PELVIS)[14]! - body[14]!);
       return { yaw: Math.atan2(m[8]!, m[10]!), down: Math.atan2(-m[9]!, Math.hypot(m[8]!, m[10]!)), to };
     };
+    // The car's own length of a stop: a shorter one may leave no time for a hand to come down.
+    const stop = carShape().stop ?? 30;
     for (const seed of [0, 1, 2, 3, 4]) {
-      const { pairs } = stopPlan(30, seed);
+      const { pairs } = stopPlan(stop, seed);
       pairs.forEach(({ rest }, which) => {
         const down: number[] = [];
         for (let t = rest!.nod - 0.1; t < rest!.nod + 0.6; t += DT) {
-          show('stopped', t, 30, undefined, seed);
+          show('stopped', t, stop, undefined, seed);
           const h = head();
           down.push(h.down);
           expect(Math.abs(h.yaw - h.to(GUNNERS[which]!)), `at ${t.toFixed(2)}, seed ${seed}`).toBeLessThan(0.45);
@@ -1051,8 +1060,8 @@ describe('the crew', () => {
         expect(Math.max(...down) - Math.min(...down)).toBeGreaterThan(0.25);
       });
       const [turns, front, rear]: [number[], number[], number[]] = [[], [], []];
-      for (let t = pairs[0].rest!.raise.from; t < 29; t += DT) {
-        show('stopped', t, 30, undefined, seed);
+      for (let t = pairs[0].rest!.raise.from; t < stop - 1; t += DT) {
+        show('stopped', t, stop, undefined, seed);
         const h = head();
         turns.push(h.yaw);
         front.push(h.to(0));

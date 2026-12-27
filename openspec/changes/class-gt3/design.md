@@ -29,6 +29,8 @@
 ## Open
 
 - `phiBottom` stays at 47.6°: from 48.2° the lower corners of the glass are under the resting hands in landscape.
+- Second wheels: put off by 5 s where the stop has room (less in a short `?stop=`, none at 20 s). The carriers fetch the wheel when they did before and wait a step further out. At 32.5 s about 1 stop in 800 has no time for a hand to come down before the release; it then stays up.
+- Front carrier and fuel man brush each other (up to 2 cm) around 7 to 8 s, depending on how the waiting man stands just then; older than the longer stop.
 - Not verified: iPhone.
 
 Decided while fitting (in effect):

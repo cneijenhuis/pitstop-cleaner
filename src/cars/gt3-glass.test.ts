@@ -50,7 +50,7 @@ function seen(width: number, height: number) {
 function points(shape: CarShape, seed: number, passes: () => Pass[], speed?: number): number {
   useShape(shape);
   const { bugs, grip } = levelOn(LEVELS.normal, shape.dirt);
-  return score({ ...play(generate(seed, 0.6, driverZone(), bugs), passes(), 30, { speed, grip }), overrun: 0 }).total;
+  return score({ ...play(generate(seed, 0.6, driverZone(), bugs), passes(), shape.stop ?? 30, { speed, grip }), overrun: 0 }).total;
 }
 
 const SEEDS = Array.from({ length: 20 }, (_, n) => n + 1);

@@ -176,7 +176,9 @@ export function createScene(
     full = false;
     if (calm) endReplay();
   };
-  const round = new Round({ stop: options.stop ?? DEFAULT_STOP, dirtiness: dirt.dirtiness, seed: dirt.seed }, () => ({
+  /** How long a stop takes now: as the address says, else as the class of the car there is. */
+  const stopTime = (): number => options.stop ?? carShape().stop ?? DEFAULT_STOP;
+  const round = new Round({ stop: stopTime(), dirtiness: dirt.dirtiness, seed: dirt.seed }, () => ({
     coverage: coverage(grid),
     quality: quality(grid),
     ...cleanedShares(before, grid, zone.inside),
@@ -199,7 +201,7 @@ export function createScene(
     recorder.drop();
     play.step(0, { phase: 'over', t: RUN_ON, stop: round.settings.stop, seed: round.settings.seed });
     play.apply(1);
-    round.reset({ seed, level });
+    round.reset({ seed, level, stop: stopTime() });
     plan = stopPlan(round.settings.stop, seed);
     const { bugs, grip } = levelOn(LEVELS[level], carShape().dirt);
     soil(grid, seed, round.settings.dirtiness, bugs);

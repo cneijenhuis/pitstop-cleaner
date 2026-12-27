@@ -3,7 +3,7 @@ import { JUMP_HURRY, JUMP_TIME, JUMP_WAIT } from '../camera/jump.ts';
 import { passing } from './passing.ts';
 import { stopPlan } from './stop-plan.ts';
 import { ARRIVE_TIME, LEAVE_TIME } from './phase.ts';
-import { CARD_GUARD, DEFAULT_STOP, PULL_OFF, Round, STUMBLE_TIME, parseStop } from './round.ts';
+import { CARD_GUARD, PULL_OFF, Round, STUMBLE_TIME, parseStop } from './round.ts';
 
 const DT = 1 / 60;
 
@@ -280,7 +280,7 @@ describe('stop parameter', () => {
     expect(parseStop('?stop=120&seed=3')).toBe(120);
     expect(parseStop('?stop=45.5')).toBe(45.5);
     for (const bad of ['', '?stop=', '?stop=9', '?stop=19.9', '?stop=121', '?stop=abc', '?stop=-20', '?stop=1e2']) {
-      expect(parseStop(bad)).toBe(DEFAULT_STOP);
+      expect(parseStop(bad)).toBeUndefined();
     }
   });
 });

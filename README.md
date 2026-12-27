@@ -45,7 +45,7 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
 2. Once it stands, tap again: two steps up to the car and a low hop onto the nose. If a mechanic is just passing
    there, it takes up to 0.6 s longer, so that nobody is run into. Trying while it still drives in makes you stumble, and you
    land one second later than you could have.
-3. The crew works for 30 seconds. No time is shown: the pit tells it, the car coming down and the fuel hose
+3. The crew works for 30 seconds (32.5 with the GT3). No time is shown: the pit tells it, the car coming down and the fuel hose
    coming off near the end.
 4. Hop off before the crew is done. You may jump back on while they still work. Staying on holds the car, and
    after 15 seconds of that the crew pulls you off. A jump just before the end is
@@ -275,7 +275,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
 ## Address parameters
 
 - `?seed=7`: a fixed windscreen (whole number up to 4294967295) instead of a new one for every stop.
-- `?stop=45`: seconds the crew works, 20 to 120 (30 without it). Invalid values are ignored.
+- `?stop=45`: seconds the crew works, 20 to 120 (without it 30, and 32.5 with the GT3). Invalid values are ignored.
 - `?dirt=0.8`: how dirty it is, 0 to 1 (0.6 without it). Invalid values are ignored.
 - `?track=spank`: chooses the track (`lons`, `spank`, `neubuerger`, `nightona`, `loosail`); by itself it changes no best.
 - `?class=hypercar`: chooses the class of the car, `lmp2` or `hypercar` (`src/cars/list.ts`).

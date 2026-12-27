@@ -177,6 +177,40 @@ describe('small mishaps', () => {
   });
 });
 
+describe('second wheels put off', () => {
+  const SEEDS = Array.from({ length: 200 }, (_, seed) => seed);
+
+  it('sends the carriers five seconds later with them where there is room, and keeps the end of the stop', () => {
+    for (const stop of [30, 32.5, 45, 120]) for (const seed of SEEDS) {
+      const plan = stopPlan(stop, seed, 5);
+      for (const { second, round, pick, bring, hand } of plan.pairs) {
+        const wheel = plan.wheels[second]!;
+        // He has the wheel ready and waits with it; the gun mechanic goes round shortly before him.
+        if (stop >= 32.5) expect(bring.from - pick.to, `seed ${seed}, ${stop}`).toBeCloseTo(5, 6);
+        expect(pick.from).toBeGreaterThan(plan.wheels[plan.pairs[0].second === second ? plan.pairs[0].first : plan.pairs[1].first]!.laid);
+        expect(bring.from - round.from).toBeGreaterThan(1.5);
+        expect(bring.from - round.from).toBeLessThan(5);
+        expect(hand.to).toBeLessThan(plan.down.from);
+        expect(wheel.laid).toBeLessThan(stop - 0.3);
+      }
+      expect([plan.done, plan.fuel.to, plan.down.from, plan.ignition]).toEqual([stop, stop - 2.6, stop - 1.3, stop - 0.3]);
+    }
+  });
+
+  it('puts them off less or not at all in a stop too short for it', () => {
+    for (const seed of SEEDS) {
+      for (const stop of [20, 22, 25, 28]) {
+        const plan = stopPlan(stop, seed, 5);
+        for (const { second, hand } of plan.pairs) {
+          expect(plan.wheels[second]!.tighten.to, `seed ${seed}, ${stop}`).toBeLessThan(stop - 2.4);
+          expect(hand.to).toBeLessThan(plan.down.from);
+        }
+        if (stop === 20) expect(plan.pairs.map((p) => p.bring.from - p.pick.to)).toEqual([0, 0]);
+      }
+    }
+  });
+});
+
 describe('hands at the end', () => {
   it.each([20, 22, 24, 30, 120])('go up when the work is done, for about 3 s until the nod, and again once the hose is off (stop %i)', (stop) => {
     for (let seed = 0; seed < 200; seed++) {

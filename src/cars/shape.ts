@@ -89,6 +89,10 @@ export interface Engine {
 }
 
 export interface CarShape {
+  /** Seconds a stop with it takes; 30 where not said. */
+  stop?: number;
+  /** How much later than usual its tyre carriers set out with the second new wheels (s). */
+  secondWheelsLater?: number;
   id: ClassId;
   /** As the menu shows it. */
   name: string;

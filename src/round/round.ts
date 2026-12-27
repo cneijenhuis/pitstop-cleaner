@@ -55,11 +55,11 @@ export type Stance =
   | { at: 'hood' }
   | { at: 'jumping'; to: 'hood' | 'standing'; progress: number };
 
-/** `?stop=` in seconds, from 20 to 120; anything else gives the usual 30. */
-export function parseStop(search: string): number {
+/** `?stop=` in seconds, from 20 to 120; with anything else the class of the car says how long (see `CarShape`). */
+export function parseStop(search: string): number | undefined {
   const value = new URLSearchParams(search).get('stop') ?? '';
   const stop = /^\d{1,3}(\.\d+)?$/.test(value) ? Number(value) : NaN;
-  return stop >= MIN_STOP && stop <= MAX_STOP ? stop : DEFAULT_STOP;
+  return stop >= MIN_STOP && stop <= MAX_STOP ? stop : undefined;
 }
 
 export class Round {

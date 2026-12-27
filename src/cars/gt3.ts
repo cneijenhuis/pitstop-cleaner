@@ -24,6 +24,9 @@ export const GT3: CarShape = {
     power: [[-0.35, 2.6], [0.4, 3], [1.4, 2.6], [2.2, 2.2]],
     deck: 0.9,
   },
+  // More time on the hood for its large glass; the crew takes some of it for its second wheels.
+  stop: 32.5,
+  secondWheelsLater: 5,
   dirt: { bugs: 0.45, grip: { dust: 2, rubber: 2.5, bugs: 2.5 } },
   /** Low and close to the glass, so that the helmet is seen under the edge of the roof by somebody who kneels high above it. */
   eye: { x: -0.34, y: 0.95, z: -0.3 },

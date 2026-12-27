@@ -380,7 +380,10 @@ export function gunnerKeys(which: 0 | 1, plan: StopPlan): Key[] {
   add(Math.max(0.05, begin - STEP_UP));
   add(begin, { x: GARAGE * WORK_X, z: z0 + 0.03, yaw: facing(GARAGE), pose: 'kneel', left: 'gun', gun: 'near' });
   wheel(pair.first);
-  // Up at once, and round the car with the gun, to the other side.
+  // Up at once, and round the car with the gun, to the other side. If the second new wheel comes late he stays at his
+  // first one until shortly before, rather than stand about over there.
+  const stays = pair.round.from - 0.6;
+  if (stays > plan.wheels[pair.first]!.tighten.to + 1) add(stays);
   add(pair.round.from, { gun: 'side', left: 'pose', pose: 'rest' });
   go(pair.round.to, { x: TRACK * WORK_X, z: z0 + 0.03, yaw: facing(TRACK), pose: 'kneel', left: 'gun', gun: 'near', gait: 'jog' }, [[out(1.84), z0 - 0.62], [out(1.7), END - 0.18], [out(0.75), ROUND], [out(-0.7), ROUND], [out(-1.35), END - 0.3], [out(-1.62), z0 - 0.6]], false, 0.95);
   wheel(pair.second);
@@ -437,9 +440,19 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
   const next = places(pair.second + 4).flat;
   const spot = before(next);
   const { pick, back } = pair;
-  go(pick.from, { ...spot, pose: 'low' }, [[out(GARAGE * 2.32), z0 - 0.08]], true);
+  // With the second wheel to come late he waits, and at the front goes to fetch it further out, past the gun mechanic,
+  // who is still at the first one; at the rear there is no time for the longer way, and no need.
+  const waits = pair.bring.from - pick.to > 0.05;
+  const wide = waits && which === 0;
+  go(pick.from, { ...spot, pose: 'low' }, [[out(GARAGE * (wide ? 2.6 : 2.32)), z0 - (wide ? 0.4 : 0.08)]], true);
   Object.assign(keys.at(-1)!, both, { tyre: pair.second + 4, at: 'flat' });
   add(pick.to, { pose: 'haul', at: 'belly' });
+  // Ready beside the box until it is time, a step back from the gun mechanic, and in again once that one has gone.
+  if (waits) {
+    go(pick.to + 1, { x: spot.x + GARAGE * 0.6, z: spot.z - 0.3, yaw: spot.yaw, pose: 'haul', gait: 'haul' }, [], true);
+    add(pair.bring.from - 1);
+    go(pair.bring.from, { ...spot, pose: 'haul', gait: 'haul' }, [], true);
+  }
   mount(pair.second, [[out(1.85) + rear.turns.x, z0 - 1.05 + rear.turns.z], [out(1.55) + rear.turns.then, END - 0.3], [out(0.7), ROUND], [out(-0.7), ROUND], [out(-1.5), END - 0.36], [out(-1.95), z0 - 0.5]], front.step);
   go(back.to, { ...before(places(pair.second).flat), pose: 'haul', gait: 'haul' }, [[out(TRACK * (2.62 + front.wide)), z0 + 0.72 - home], [out(TRACK * 2.78), z0 + 0.2 - home], [out(TRACK * 2.6), z0 - 0.35], [out(-1.5), END - 0.36], [out(-0.7), ROUND], [out(0.7), ROUND], [out(1.5), END - 0.33]], false, 0.8);
   add(lane.laid, { pose: 'low', at: 'flat' });

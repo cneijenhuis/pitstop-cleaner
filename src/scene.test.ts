@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InputTarget } from './camera/input.ts';
 import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from './round/phase.ts';
 import { CARD_GUARD } from './round/round.ts';
+import { useShape } from './cars/current.ts';
+import { GT3 } from './cars/gt3.ts';
+import { LMP2 } from './cars/lmp2.ts';
 import { createPlayer } from './replay/player.ts';
 import { createScene } from './scene.ts';
 import { lightingFor } from './scene/time-of-day.ts';
@@ -23,6 +26,7 @@ vi.mock('three', async (original) => ({
     info = { reset() {}, render: { calls: 0, triangles: 0 } };
     clear() {}
     clearDepth() {}
+    compile() {}
     setPixelRatio() {}
     setSize() {}
     render() {}
@@ -40,7 +44,7 @@ vi.mock('./scene/car.ts', () => ({
 }));
 // With a crew, whose clothes the replay's cleaner wears.
 vi.mock('./scene/pit.ts', () => ({ buildPit: () => ({ get mirrored() { return seen.mirrored; }, show: seen.show, ground: new MeshStandardMaterial(), group: new Object3D().add(Object.assign(new Mesh(undefined, new MeshStandardMaterial()), { name: 'crew' })) }) }));
-vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, shadowsChanged: false }) }));
+vi.mock('./scene/play.ts', () => ({ createPlay: () => ({ step: seen.play, apply() {}, setCar() {}, shadowsChanged: false }) }));
 vi.mock('./scene/lighting.ts', () => ({
   applyLighting: seen.lit,
   createEnvironment: (_: unknown, p: { time: number }, side: number) => {
@@ -630,5 +634,39 @@ describe('the same finger on either side', () => {
     seen.mirrored = false;
     expect(usual!.every((at) => at !== null)).toBe(true);
     expect(left).toEqual(usual);
+  });
+});
+
+describe('the length of a stop', () => {
+  const car = () => ({ group: new Group(), lampMaterial: new MeshStandardMaterial(), windscreen: new Mesh(new BufferGeometry(), new MeshStandardMaterial()), wheels: { mesh: new Object3D() }, reflect: seen.reflect }) as never;
+  const classes = [{ shape: GT3, build: car }, { shape: LMP2, build: car }];
+  /** The length of the stop that car and crew are shown, once one has begun. */
+  const length = (game: ReturnType<typeof createScene>) => {
+    game.begin(7, 'normal');
+    game.update(1 / 60);
+    return seen.play.mock.lastCall![1].stop as number;
+  };
+
+  it('is that of the class there is when the stop begins, also after a change of class', () => {
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, undefined, { classes });
+    try {
+      expect(length(game)).toBe(30);
+      game.setClass('gt3');
+      expect(length(game)).toBe(32.5);
+      game.setClass('lmp2');
+      expect(length(game)).toBe(30);
+    } finally {
+      useShape(LMP2);
+    }
+  });
+
+  it('is what the address says, for every class', () => {
+    const game = createScene({} as HTMLCanvasElement, { seed: 7, dirtiness: 0.6 }, undefined, { classes, stop: 45 });
+    try {
+      game.setClass('gt3');
+      expect(length(game)).toBe(45);
+    } finally {
+      useShape(LMP2);
+    }
   });
 });

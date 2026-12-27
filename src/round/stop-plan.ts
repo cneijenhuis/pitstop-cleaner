@@ -1,3 +1,4 @@
+import { carShape } from '../cars/current.ts';
 import { mulberry32 } from '../dirt/random.ts';
 import type { RoundMoment } from './phase.ts';
 
@@ -117,6 +118,9 @@ const LATEST = 2.45;
 /** The last old wheel is on the ground this long before the end (s). */
 const CLEAR = 0.35;
 
+/** Time kept for what goes wrong at the second wheel, when it is put off (s): two mishaps at their worst. */
+const ROOM = 2 * MISHAP[1];
+
 const span = (from: number, length: number): Span => ({ from, to: from + length });
 
 type Costs = Record<MishapKind, number>;
@@ -153,8 +157,11 @@ const NODDED = 0.7;
 const LOWER = 0.8;
 const DOWN = 1.2;
 
-/** A pair at its two wheels, one after the other, without a pause. */
-function work(which: 0 | 1, start: number, mishaps: readonly Mishap[]): { a: WheelPlan; b: WheelPlan; pair: PairPlan } {
+/**
+ * A pair at its two wheels, one after the other, without a pause, unless the second new wheel is to come `later`: then
+ * the carrier waits with it beside the box, and the gun mechanic at the first wheel before he goes round.
+ */
+function work(which: 0 | 1, start: number, mishaps: readonly Mishap[], later = 0): { a: WheelPlan; b: WheelPlan; pair: PairPlan } {
   const { first, second } = PAIRS[which];
   const cost = (wheel: number): Costs => {
     const all: Costs = { loosen: 0, tighten: 0, off: 0, on: 0 };
@@ -164,7 +171,8 @@ function work(which: 0 | 1, start: number, mishaps: readonly Mishap[]): { a: Whe
   const a = change(start, cost(first), 1.8, 1.05);
   const plain = change(0, { loosen: 0, tighten: 0, off: 0, on: 0 }, 0, 0).on.from;
   // Neither before he has done the first wheel, nor so early that the new one is not there in time.
-  const go = Math.max(a.tighten.to + 0.35, a.laid + 1.45 + BRING - plain - ROUND - 0.12);
+  const soonest = Math.max(a.tighten.to + 0.35, a.laid + 1.45 + BRING - plain - ROUND - 0.12);
+  const go = soonest + later;
   const b = change(go + ROUND + 0.12, cost(second), 1.75, BACK + 0.45);
   const bring = { from: b.on.from - BRING, to: b.on.from };
   return {
@@ -172,7 +180,8 @@ function work(which: 0 | 1, start: number, mishaps: readonly Mishap[]): { a: Whe
     pair: {
       first, second,
       round: span(go, ROUND),
-      pick: { from: bring.from - 0.6, to: bring.from },
+      // He has it ready, and waits with it if it is to come later.
+      pick: { from: bring.from - later - 0.6, to: bring.from - later },
       bring,
       back: { from: b.lifted.to, to: b.laid - 0.45 },
       hand: span(b.tighten.to + 0.05, 1),
@@ -187,7 +196,7 @@ function work(which: 0 | 1, start: number, mishaps: readonly Mishap[]): { a: Whe
  * `seed` will have it, the first of them always at a gun. The pairs work straight through, in a long stop as in a short one, and then wait for the
  * refuelling, which takes longest.
  */
-export function stopPlan(stop: number, seed = 0): StopPlan {
+export function stopPlan(stop: number, seed = 0, secondLater = carShape().secondWheelsLater ?? 0): StopPlan {
   const random = mulberry32((seed ^ 0x5bd1e995) >>> 0);
   const between = (a: number, b: number) => a + (b - a) * random();
   const starts = PAIRS.map(({ start }, which) => {
@@ -197,9 +206,11 @@ export function stopPlan(stop: number, seed = 0): StopPlan {
     const spare = stop - CLEAR - work(which as 0 | 1, start, []).b.laid;
     return start + Math.min(later, 0.35 * Math.max(0, spare));
   });
+  // The second wheels are put off as far as this stop has room for it.
+  const putOff = starts.map((start, which) => Math.min(secondLater, Math.max(0, stop - CLEAR - work(which as 0 | 1, start, []).b.laid - ROOM)));
   const mishaps: Mishap[] = [];
   const planned = (which: 0 | 1) => {
-    const done = work(which, starts[which]!, mishaps.filter((m) => m.wheel === PAIRS[which].first || m.wheel === PAIRS[which].second));
+    const done = work(which, starts[which]!, mishaps.filter((m) => m.wheel === PAIRS[which].first || m.wheel === PAIRS[which].second), putOff[which]);
     return { ...done, fits: done.b.tighten.to <= stop - LATEST && done.b.laid <= stop - CLEAR };
   };
   const draw = random();
