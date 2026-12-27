@@ -24,6 +24,8 @@
 - Replay angles that look over a low car do not look over a GT3: test hidden subjects, move angles for this class only.
 - More glass costs more in the shader and the grid: measure, budget as before.
 
+- **More time** (the user's wish after playing): 32.5 s, and the second new wheels come five seconds later. The carriers wait at the garage with the wheel ready; the gun mechanics do not stand about at the far side for it, but go round shortly before them.
+
 ## Open
 
 - `phiBottom` stays at 47.6°: from 48.2° the lower corners of the glass are under the resting hands in landscape.

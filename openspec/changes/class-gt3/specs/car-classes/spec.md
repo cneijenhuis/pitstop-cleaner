@@ -23,3 +23,18 @@ The windscreen of the GT3 SHALL carry mostly dust and rubber, and for its area a
 #### Scenario: Easiest of the three
 - **WHEN** the brisk script of the tests is played with the same 20 seeds on GT3 and LMP2
 - **THEN** the average on GT3 is at least 4 points higher, and the scripted good stop gets at least 97 on GT3
+
+### Requirement: More time with the GT3
+A stop with the GT3 SHALL take 32.5 seconds, those of the other classes 30 as before. With the GT3 the tyre carriers SHALL set out with the second new wheels five seconds later than with the other classes. All else that belongs to the end of a stop SHALL keep its distance to that end: hose, hands raised, car let down, engine.
+
+#### Scenario: Longer stop
+- **WHEN** the GT3 and the LMP2 stand in the box with the same seed
+- **THEN** the crew of the GT3 is done 2.5 seconds later after the car stands still
+
+#### Scenario: Second wheels
+- **WHEN** a stop with the GT3 runs with any seed
+- **THEN** the carriers wait five seconds longer beside the box, both second wheels are on in time, and nobody walks through anybody or anything
+
+#### Scenario: Length from the address
+- **WHEN** the address sets a stop length
+- **THEN** it holds for every class

@@ -8,3 +8,4 @@
 - [ ] 1.6 Contrast of dirt, budget, cost of a step, holes, start-up, offline. Verify: measured per track and hour.
 - [x] 1.7 Review in rounds, README. Verify: score.
 - [ ] 1.8 Played by the user on the phone, difficulty adjusted.
+- [ ] 1.9 Stop of 32.5 s, second wheels five seconds later. Verify: plan tested over seeds and lengths, clearances, sounds and hands still in time, points of the scripts.

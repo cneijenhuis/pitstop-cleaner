@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Hood pose framing
-On the hood the camera SHALL be low before the windscreen, at a place that suits the class, with a fixed view (no look-around). The whole windscreen SHALL be visible and fill at least 85% of the screen dimension that limits it: the width in portrait, the height on phones in landscape, and on wider-than-tall desktop windows whichever of the two the glass reaches first.
+On the hood the camera SHALL be low before the windscreen, at a place that suits the class, with a view that only the lean to the working hand moves (no look-around). The whole windscreen SHALL be visible and fill at least 85% of the screen dimension that limits it: the width in portrait, the height on phones in landscape, and on wider-than-tall desktop windows whichever of the two the glass reaches first.
 
 #### Scenario: Portrait framing
 - **WHEN** the hood pose is shown at 390x844
