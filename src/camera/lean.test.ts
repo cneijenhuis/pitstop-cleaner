@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { GLASS_CELLS, cellCentre } from '../dirt/grid.ts';
 import { glassCenter, glassOutline } from '../scene/windscreen.ts';
 import { screenToGlass } from '../tools/glass-hit.ts';
-import type { GlassPoint, ScreenPoint, ScreenView } from '../tools/glass-hit.ts';
+import type { GlassPoint, ScreenPoint } from '../tools/glass-hit.ts';
 import { CLOTH_SPEED } from '../tools/values.ts';
-import { CameraController, fovFor } from './controller.ts';
-import { project } from './framing.ts';
+import { player as aPlayer } from './lean-player.ts';
 import { glassPlace } from './lean.ts';
 import type { Vec3 } from './math.ts';
 import type { Pose } from './pose.ts';
@@ -20,35 +19,7 @@ const PLACES = [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.5, 0.5], [1, 0.5], [0, 1]
 const MIDDLE = PLACES[4]!;
 const off = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-/** A player on the hood, whose finger is at `finger` and whose tool is where `tool` says, or under the finger. */
-function player(width: number, height: number, { side = 1, calm = false }: { side?: 1 | -1; calm?: boolean } = {}) {
-  const camera = new CameraController({ outline: glassOutline(), center: glassCenter() });
-  camera.side = side;
-  camera.calm = calm;
-  camera.setAspect(width / height);
-  camera.follow({ at: 'hood' });
-  camera.update(DT);
-  const size = { width, height, fovY: fovFor(width / height) };
-  const tan = Math.tan((size.fovY * Math.PI) / 360);
-  const view = (pose: Readonly<Pose> = camera.still): ScreenView => ({ pose, ...size });
-  const rest: Pose = structuredClone(camera.still) as Pose;
-  return {
-    camera, size, rest, view,
-    pixel(at: GlassPoint, pose: Readonly<Pose> = camera.still): ScreenPoint {
-      const q = project({ ...pose, fovY: size.fovY, aspect: width / height }, glassPlace(at, { x: 0, y: 0, z: 0 }))!;
-      return { x: ((q.x + 1) / 2) * width, y: ((1 - q.y) / 2) * height };
-    },
-    step(action: 'wipe' | 'spray' | null, finger: ScreenPoint | null, tool?: GlassPoint, dt = DT) {
-      camera.update(dt);
-      const under = finger && screenToGlass(view(), finger);
-      camera.work({
-        action, aim: tool ?? under, under,
-        finger: finger && action !== 'spray' ? { x: ((finger.x * 2 - width) / height) * tan, y: (1 - (finger.y / height) * 2) * tan } : null,
-      });
-      return under;
-    },
-  };
-}
+const player = (width: number, height: number, options?: { side?: 1 | -1; calm?: boolean }) => aPlayer({ outline: glassOutline(), center: glassCenter() }, width, height, options);
 const way = (p: ReturnType<typeof player>) => off(p.camera.still.position, p.rest.position);
 
 describe('the lean on the hood', () => {
@@ -246,5 +217,22 @@ describe('the lean on the hood', () => {
     p.camera.follow({ at: 'hood' });
     p.camera.update(DT);
     expect(way(p)).toBe(0);
+  });
+
+  it('has a head that is still while a hand works, and sways again after it', () => {
+    const p = player(390, 844);
+    const sway = () => off(p.camera.view.position, p.camera.still.position);
+    for (let i = 0; i < 120; i++) p.step(null, null);
+    const finger = p.pixel(PLACES[6]!);
+    for (let i = 0; i < 120; i++) {
+      p.step('wipe', finger);
+      if (i > 16) expect(sway()).toBe(0);
+    }
+    let most = 0;
+    for (let i = 0; i < 240; i++) {
+      p.step(null, null);
+      most = Math.max(most, sway());
+    }
+    expect(most).toBeGreaterThan(0.003);
   });
 });

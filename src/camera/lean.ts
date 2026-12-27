@@ -12,7 +12,9 @@ import type { Vec3 } from './math.ts';
  *
  * Two things keep the finger on its place. The pose for a smoothed place of work holds that place where the resting
  * view has it. What is left between this and the finger is made up by a turn, exactly, for as long as the finger is
- * down; it goes away again under the moving finger, where nobody sees it, or once the finger is lifted.
+ * down. The view as it is fits the finger without any turn, so it can always stay: the eyes go on to the lean only as
+ * far as the turn for it is slow and small, and wait otherwise. What the view is off from the lean goes away under the
+ * moving finger, where nobody sees it, or once the finger is lifted.
  */
 
 /**
@@ -39,8 +41,15 @@ const SOFT = 0.2;
 const LET_GO = 0.3;
 /** And how fast at most (radians/s): a few mm on the glass in a step, should the finger have just stopped. */
 const UNSEEN = 0.11;
-/** How fast it goes away without a finger (1/s, critically damped). */
+/** How fast it goes away without a finger (1/s, critically damped), and the eyes to the lean with one. */
 const BACK = 5;
+/** The view turns at most this fast for a finger that is held (radians/s), and gets there at this rate (radians/s²). */
+const PACE = { most: 0.4, gain: 1.5 };
+/** How far it turns at most from the view without lean, and the middle of the glass goes from its place on the screen (tangent);
+ * for reduced motion this share of it. */
+const STRAIN = { turn: 14 * DEG, shift: 0.12, calm: 0.35 };
+/** From this share of it on, a moving finger lets go only of a turn that brings the glass back into the picture. */
+const EASY = 0.8;
 
 /** A point on the screen as tangents of the angles from its middle: to the right and up. */
 export interface Ray {
@@ -59,7 +68,6 @@ export interface Work {
   under: GlassPoint | null;
 }
 
-const AXES = ['x', 'y', 'z'] as const;
 const surface = newSurface();
 /** The point of the glass in the car's coordinates. */
 export function glassPlace(at: GlassPoint, out: Vec3): Vec3 {
@@ -81,25 +89,36 @@ export function rayTo({ position, yaw, pitch }: Readonly<Pose>, p: Readonly<Vec3
 }
 
 /**
- * Turns a pose so that it sees the point `p` along `ray`. No turn does it for a place nearly below the eyes that is seen
- * far to the side: then the eyes move by what is missing, a few centimetres.
+ * Turns a pose so that it sees the point `p` along `ray`; of the two turns that do, the one nearer to its own. False
+ * where none does: a place nearly below the eyes cannot be seen far to the side. Then it is as near as can be.
  */
-export function aimAt(pose: Pose, p: Readonly<Vec3>, ray: Readonly<Ray>): void {
+export function aimAt(pose: Pose, p: Readonly<Vec3>, ray: Readonly<Ray>): boolean {
   const { position } = pose;
   const [dx, dy, dz] = [p.x - position.x, p.y - position.y, p.z - position.z];
-  const far = Math.hypot(dx, dy, dz);
-  const long = Math.hypot(1, ray.x, ray.y);
-  const up = ((dy / far) * long) / Math.hypot(1, ray.y);
-  pose.pitch = Math.asin(Math.min(1, Math.max(-1, up))) - Math.atan(ray.y);
-  const [cos, sin] = [Math.cos(pose.pitch), Math.sin(pose.pitch)];
-  const ahead = cos - ray.y * sin;
-  pose.yaw = Math.atan2(-dx, dz) - Math.atan2(ray.x, ahead);
-  if (Math.abs(up) <= 1) return;
-  const [cy, sy] = [Math.cos(pose.yaw), Math.sin(pose.yaw)];
-  const k = far / long;
-  position.x = p.x + k * (sy * ahead + cy * ray.x);
-  position.y = p.y - k * (sin + ray.y * cos);
-  position.z = p.z - k * (cy * ahead - sy * ray.x);
+  const up = ((dy / Math.hypot(dx, dy, dz)) * Math.hypot(1, ray.x, ray.y)) / Math.hypot(1, ray.y);
+  const steep = Math.asin(Math.min(1, Math.max(-1, up)));
+  const tilt = Math.atan(ray.y);
+  const over = (steep < 0 ? -Math.PI : Math.PI) - steep;
+  pose.pitch = (Math.abs(over - tilt - pose.pitch) < Math.abs(steep - tilt - pose.pitch) ? over : steep) - tilt;
+  const yaw = Math.atan2(-dx, dz) - Math.atan2(ray.x, Math.cos(pose.pitch) - ray.y * Math.sin(pose.pitch));
+  pose.yaw = yaw + 2 * Math.PI * Math.round((pose.yaw - yaw) / (2 * Math.PI));
+  return Math.abs(up) <= 1;
+}
+
+function copy(from: Readonly<Pose>, to: Pose): void {
+  to.position.x = from.position.x;
+  to.position.y = from.position.y;
+  to.position.z = from.position.z;
+  to.yaw = from.yaw;
+  to.pitch = from.pitch;
+}
+
+function add(pose: Pose, off: readonly number[]): void {
+  pose.position.x += off[0]!;
+  pose.position.y += off[1]!;
+  pose.position.z += off[2]!;
+  pose.yaw += off[3]!;
+  pose.pitch += off[4]!;
 }
 
 /** Three equal low passes in a row, exact for a value that keeps still during the step. */
@@ -132,13 +151,14 @@ export class Lean {
   private readonly aim: GlassPoint = { x: 0, y: 0 };
   private action: 'wipe' | 'spray' = 'wipe';
   private since = Infinity;
-  /** The turn that keeps the finger on its place, and how fast it changes (radians, 1/s). */
-  private yaw = 0;
-  private pitch = 0;
-  /** What the eyes had to move for that. */
-  private readonly moved: Vec3 = { x: 0, y: 0, z: 0 };
-  private yawing = 0;
-  private pitching = 0;
+  /** What the view is off from the lean (x, y, z, yaw, pitch), and how fast that changes. */
+  private readonly off = [0, 0, 0, 0, 0];
+  private readonly going = [0, 0, 0, 0, 0];
+  /** The view of the step before, and one that is tried. */
+  private readonly before: Pose = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0 };
+  private readonly trial: Pose = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0 };
+  /** How fast it turned for the finger in the step before (radians/s). */
+  private pace = 0;
   /** What the finger holds, and how far it has gone since the last step. */
   private held = false;
   private readonly under: Vec3 = { x: 0, y: 0, z: 0 };
@@ -147,16 +167,24 @@ export class Lean {
   /** The turn has let go of a little in the last step. */
   private slid = false;
   private wide = false;
+  private calm = false;
   private readonly spot: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly ray: Ray = { x: 0, y: 0 };
   private readonly at: GlassPoint = { x: 0, y: 0 };
+  private readonly middle: Vec3 = { x: 0, y: 0, z: 0 };
+
+  /** A hand is on the glass, or was a moment ago. */
+  get busy(): boolean {
+    return this.since < STAY[this.action];
+  }
 
   /** Upright, as the player lands or once he is off. */
   reset(rest: Readonly<Pose>): void {
     this.much.set(0);
     this.since = Infinity;
-    this.yaw = this.pitch = this.yawing = this.pitching = 0;
-    this.moved.x = this.moved.y = this.moved.z = 0;
+    this.off.fill(0);
+    this.going.fill(0);
+    this.pace = 0;
     this.held = false;
     this.way = 0;
     this.put(rest);
@@ -190,50 +218,95 @@ export class Lean {
   /** One step from `rest`, the view without any lean. */
   step(dt: number, rest: Readonly<Pose>, wide: boolean, calm: boolean): void {
     this.wide = wide;
-    const busy = this.since < STAY[this.action];
+    this.calm = calm;
+    const { busy } = this;
     this.since += dt;
     this.x.step(this.aim.x, dt);
     this.y.step(this.aim.y, dt);
     this.much.step(busy ? (this.action === 'spray' ? SPRAYING : 1) * (calm ? CALM : 1) : 0, dt);
-    const { pose, moved } = this;
-    const { position } = pose;
+    const { pose, before, off, going } = this;
+    copy(pose, before);
     this.put(rest);
-    // It stays as it was for a moment: what is needed of it is found anew while the finger is down.
-    const gone = Math.exp(-BACK * dt);
-    for (const c of AXES) position[c] += moved[c] = moved[c] * gone;
-    if (this.held) {
-      const [yaw, pitch] = [pose.yaw - this.yaw, pose.pitch - this.pitch];
-      const [yawBefore, pitchBefore] = [this.yaw, this.pitch];
-      const { x, y, z } = position;
-      aimAt(pose, this.under, this.finger);
-      moved.x += position.x - x;
-      moved.y += position.y - y;
-      moved.z += position.z - z;
-      const [a, b] = [pose.yaw - yaw, pose.pitch - pitch];
-      const keep = Math.max(Math.exp(-this.way / LET_GO), 1 - (UNSEEN * dt) / (Math.hypot(a, b) || 1));
-      this.yaw = a * keep;
-      this.pitch = b * keep;
-      pose.yaw = yaw + this.yaw;
-      pose.pitch = pitch + this.pitch;
-      this.yawing = (this.yaw - yawBefore) / dt;
-      this.pitching = (this.pitch - pitchBefore) / dt;
+    const e = Math.exp(-BACK * dt);
+    if (!this.held) {
+      for (let i = 0; i < 5; i++) {
+        const a = going[i]! + BACK * off[i]!;
+        off[i] = (off[i]! + a * dt) * e;
+        going[i] = a * e - BACK * off[i]!;
+      }
+      add(pose, off);
+      this.pace = 0;
     } else {
-      const e = Math.exp(-BACK * dt);
-      const [a, b] = [this.yawing + BACK * this.yaw, this.pitching + BACK * this.pitch];
-      pose.yaw -= this.yaw;
-      pose.pitch -= this.pitch;
-      this.yaw = (this.yaw + a * dt) * e;
-      this.pitch = (this.pitch + b * dt) * e;
-      this.yawing = a * e - BACK * this.yaw;
-      this.pitching = b * e - BACK * this.pitch;
-      pose.yaw += this.yaw;
-      pose.pitch += this.pitch;
+      // Where the eyes would go: to the lean, and what they are off from it goes away.
+      const [x, y, z] = [0, 1, 2].map((i) => (off[i]! + (going[i]! + BACK * off[i]!) * dt) * e) as [number, number, number];
+      const { position } = pose;
+      this.follow(rest, position.x + x, position.y + y, position.z + z, dt);
+      const { trial } = this;
+      const [a, b] = [trial.yaw - pose.yaw, trial.pitch - pose.pitch];
+      const keep = Math.max(Math.exp(-this.way / LET_GO), 1 - (UNSEEN * dt) / (Math.hypot(a, b) || 1));
+      const now = [trial.position.x - position.x, trial.position.y - position.y, trial.position.z - position.z, a * keep, b * keep];
+      for (let i = 0; i < 5; i++) {
+        going[i] = (now[i]! - off[i]!) / dt;
+        off[i] = now[i]!;
+      }
+      // Not where the eyes are still off so far that this would push the glass out of the picture.
+      const kept = this.strain(rest, trial);
+      copy(trial, pose);
+      pose.yaw -= a * (1 - keep);
+      pose.pitch -= b * (1 - keep);
+      const after = this.strain(rest, pose);
+      if (after > kept && after > EASY) {
+        copy(trial, pose);
+        off[3] = a;
+        off[4] = b;
+        going[3] = going[4] = 0;
+      }
     }
     this.slid = this.way > 0;
     this.way = 0;
   }
 
-  /** The pose for the place worked at, with the turn that there is. */
+  /** Puts `trial` as far from the last view towards these eyes as it can be with the finger on its place and a calm view. */
+  private follow(rest: Readonly<Pose>, x: number, y: number, z: number, dt: number): void {
+    const { before, trial, under, finger } = this;
+    const from = before.position;
+    const strained = this.strain(rest, before);
+    const most = Math.min(PACE.most, this.pace + PACE.gain * dt);
+    const turn = () => Math.hypot(trial.yaw - before.yaw, trial.pitch - before.pitch) / dt;
+    const fits = (share: number): boolean => {
+      copy(before, trial);
+      trial.position.x += (x - from.x) * share;
+      trial.position.y += (y - from.y) * share;
+      trial.position.z += (z - from.z) * share;
+      if (!aimAt(trial, under, finger)) return false;
+      const now = this.strain(rest, trial);
+      // Slower towards the end of what is allowed, and never past it; back from there always.
+      return turn() <= most && (now <= strained || now - strained <= Math.max(0, 1 - strained) * BACK * dt);
+    };
+    if (!fits(1)) {
+      let [low, high] = [0, 1];
+      for (let i = 0; i < 7; i++) {
+        const share = (low + high) / 2;
+        if (fits(share)) low = share;
+        else high = share;
+      }
+      if (low === 0 || !fits(low)) copy(before, trial);
+    }
+    this.pace = turn();
+  }
+
+  /** How near a view is to the furthest that is allowed: 1 there. */
+  private strain(rest: Readonly<Pose>, pose: Readonly<Pose>): number {
+    this.at.x = GLASS_UV_SIZE.u * 500;
+    this.at.y = GLASS_UV_SIZE.v * 500;
+    glassPlace(this.at, this.middle);
+    const { x, y } = rayTo(rest, this.middle, this.ray);
+    rayTo(pose, this.middle, this.ray);
+    const most = this.calm ? STRAIN.calm : 1;
+    return Math.max(Math.hypot(pose.yaw - rest.yaw, pose.pitch - rest.pitch) / STRAIN.turn, Math.hypot(this.ray.x - x, this.ray.y - y) / STRAIN.shift) / most;
+  }
+
+  /** The lean for the place worked at. */
   private put(rest: Readonly<Pose>): void {
     const { pose, spot, at } = this;
     const much = this.much.value;
@@ -258,7 +331,5 @@ export class Lean {
       position.z += (spot.z - position.z) * near;
       aimAt(pose, spot, this.ray);
     }
-    pose.yaw += this.yaw;
-    pose.pitch += this.pitch;
   }
 }

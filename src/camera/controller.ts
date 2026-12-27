@@ -32,6 +32,8 @@ export function fovFor(aspect: number): number {
 /** Fraction of the limiting screen dimension the glass should fill on the hood (spec: at least 0.85). */
 export const HOOD_FILL = 0.9;
 const BOB_FADE_IN = 0.4;
+/** While a hand works the head is still: seconds for the sway to go, and to come back. */
+const HUSH = { go: 0.25, come: 1.5 };
 /** How much of the way to the arriving car the narrowest view turns, and how long it takes to turn there (s). */
 const WATCH = 0.6;
 const WATCH_TIME = 0.8;
@@ -107,6 +109,8 @@ export class CameraController {
   private jumpTarget: 'standing' | 'hood' = 'hood';
   private clock = 0;
   private settled = 0;
+  /** How much of the sway is left, 0 to 1. */
+  private sway = 1;
   private aspect = 1;
   private hood: Pose;
   private prev: Pose;
@@ -239,6 +243,8 @@ export class CameraController {
     this.clock += dt;
     if (this.phase === 'hood') this.leaning.step(dt, this.hood, this.aspect >= 1, this.calm);
     if (this.phase !== 'jumping') this.settled += dt;
+    const works = this.phase === 'hood' && this.leaning.busy;
+    this.sway = Math.min(1, Math.max(0, this.sway + (works ? -dt / HUSH.go : dt / HUSH.come)));
     this.curr = this.compute();
     this.prevBoard = this.board;
     if (this.phase !== 'jumping') this.board = this.phase === 'hood' ? 1 : 0;
@@ -289,7 +295,8 @@ export class CameraController {
     const base = this.basePose();
     if (this.phase === 'jumping') return base;
     if (this.stumble !== null) return stumbled(base, this.stumble);
-    const weight = Math.min(1, this.settled / BOB_FADE_IN);
+    // Soft at both ends.
+    const weight = Math.min(1, this.settled / BOB_FADE_IN) * this.sway * this.sway * (3 - 2 * this.sway);
     const o = bobOffset(this.clock, this.phase === 'hood' ? HOOD_BOB : STAND_BOB, weight);
     return { position: { x: base.position.x + this.side * o.x, y: base.position.y + o.y, z: base.position.z + o.z }, yaw: base.yaw, pitch: base.pitch };
   }
