@@ -30,7 +30,7 @@
 
 - `phiBottom` stays at 47.6°: from 48.2° the lower corners of the glass are under the resting hands in landscape.
 - Second wheels: put off by 5 s where the stop has room (less in a short `?stop=`, none at 20 s). The carriers fetch the wheel when they did before and wait a step further out. At 32.5 s about 1 stop in 800 has no time for a hand to come down before the release; it then stays up.
-- With some seeds the front gun mechanic's hand brushes the rear carrier (up to 4 cm) about 4.5 s before the second wheels are done; older than the longer stop.
+- LMP2: in a 20 s stop (seed 5, 15.5 s) the rear gun mechanic's raised arm goes up to 0.7 cm past the limit into the old rear left wheel, for a split second. Its plan is left as it is.
 - Not verified: iPhone.
 
 Decided while fitting (in effect):

@@ -54,11 +54,6 @@ const LATE = carShape().secondWheelsLater !== undefined;
 const STOPS = LATE ? [20, 30, 32.5, 120] : [20, 30, 120];
 /** More lengths and seeds for that, with the number of the stop's timetable. */
 const late = (list: [number, number][]): [number, number][] => (LATE ? list : []);
-/**
- * A fault of the Hypercar's own plan, not yet mended: in these stops (length, seed) the rear gun mechanic's arm goes
- * about 1 cm into the old rear left wheel. Left out where all is checked, and held to its size by its own test.
- */
-const KNOWN: readonly (readonly [number, number])[] = carShape().id === 'hypercar' ? [[20, 5], [25, 8]] : [];
 /** How deep the axis of figure `i`'s arms is in wheel `k` (with 0.045 m for the arm itself), the deepest of it. */
 function wheelInArm(k: number, i: number): number {
   const { r, w } = CORNERS[k % 4]!.axle;
@@ -909,27 +904,48 @@ describe('the crew', () => {
         const hose = Array.from({ length: AIR_BONES }, (_, k) => at(0, AIR + pair * AIR_BONES + k));
         for (let k = 1; k < AIR_BONES; k++) for (const limb of upper) expect(deep(limb, [hose[k - 1]!, hose[k]!, 0.012, 'hose']), `hose in ${limb[3]} of ${gunner} ${when}`).toBeLessThan(0.02);
       }
-      const known = KNOWN.some(([l, s]) => l === stop && s === seed);
-      for (let k = 0; k < 8; k++) for (let i = 0; i < 4; i++) if (!(known && k === 2 && i === 2)) expect(wheelInArm(k, i), `wheel ${k} in arm of ${i} ${when}`).toBeLessThan(0.05);
+      for (let k = 0; k < 8; k++) for (let i = 0; i < 4; i++) expect(wheelInArm(k, i), `wheel ${k} in arm of ${i} ${when}`).toBeLessThan(0.05);
     }
   }, 60000);
 
-  it.runIf(KNOWN.length)('has the known graze of the rear gun mechanic\'s arm with the Hypercar, and no worse', () => {
-    for (const [stop, seed] of KNOWN) {
-      // For a moment only, and more or less deep by how he breathes just then.
-      const moment = stop === 20 ? 15.54 : 17.92;
-      let deepest = -9;
+  // A split second each, and deeper or not by how he breathes just then: so at many such times. Not with the LMP2,
+  // whose plan still has it in the first of these, at up to 0.057 m.
+  it.runIf(carShape() !== LMP2)('keeps the rear gun mechanic\'s arms off the old rear left wheel as it is taken away', () => {
+    for (const [stop, seed, moment] of [[20, 5, 15.54], [25, 8, 17.92]] as const) {
       for (let phase = 0; phase < 40; phase++) {
         play.step(0.15, { phase: 'ready', t: 0, stop: 30 });
-        for (let t = moment - 0.2; t < moment + 0.2; t += 0.02) {
+        for (let t = moment - 0.3; t < moment + 0.3; t += 0.02) {
           show('stopped', t, stop, undefined, seed);
-          deepest = Math.max(deepest, wheelInArm(2, 2));
+          expect(wheelInArm(2, 2), `stop ${stop}, seed ${seed}, at ${t.toFixed(2)}, phase ${phase}`).toBeLessThan(0.05);
         }
       }
-      expect(deepest, `stop ${stop}, seed ${seed}`).toBeGreaterThan(0.05);
-      expect(deepest, `stop ${stop}, seed ${seed}`).toBeLessThan(0.07);
     }
   });
+
+  it('keeps the front gun mechanic clear of the rear carrier as he steps back with his hand up', () => {
+    const inverse = [new Matrix4(), new Matrix4(), new Matrix4()];
+    const q = new Vector3();
+    for (let phase = 0; phase < 4; phase++) {
+      play.step(1.55, { phase: 'ready', t: 0, stop: 30 });
+      for (const [stop, seed] of [[30, 8], [30, 32], [45, 16]] as const) for (let t = 21; t < 24; t += 0.2) {
+        show('stopped', t, stop, undefined, seed);
+        for (const [one, other] of [[0, 3], [3, 0]] as const) {
+          [PELVIS, CHEST, HEAD].forEach((bone, k) => inverse[k]!.copy(crew.skeleton.bones[other * BODY + bone]!.matrixWorld).invert());
+          const middle = boneOf(other, PELVIS);
+          let least = 9;
+          vertices(crew, (p, bone) => {
+            if (Math.floor(bone / BODY) !== one || Math.hypot(p.x - middle[12]!, p.z - middle[14]!) > 0.8) return;
+            for (let k = 0; k < 3; k++) {
+              q.copy(p).applyMatrix4(inverse[k]!);
+              const y = k === 2 ? 0.18 : k ? 0.1 : -0.02;
+              least = Math.min(least, Math.hypot(q.x / 0.15, (q.y - y) / 0.13, q.z / 0.11));
+            }
+          }, 3);
+          expect(least, `figure ${one} in ${other} at ${t.toFixed(1)}, stop ${stop}, seed ${seed}, phase ${phase}`).toBeGreaterThan(1);
+        }
+      }
+    }
+  }, 120000);
 
   it('keeps the front carrier and the fuel man apart, however he shifts his weight just then', () => {
     const inverse = [new Matrix4(), new Matrix4(), new Matrix4()];
