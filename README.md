@@ -157,6 +157,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
   and sound). `src/ui/menu.ts`, `pause.ts`, `howto.ts`,
   `tabs.ts`, `career-page.ts`, `season-cards.ts`, `won.ts`, `trophies.ts` (their pictures),
   `race-result.ts`, `signs.ts` and `press.ts` are their DOM; `src/storage.ts` what is kept.
+- `src/pwa/zoom.ts`: refuses pinch and double tap, and fits the game into what is seen if Safari has enlarged the page all the same.
 - `src/pwa/`: `sw-source.ts` (the service worker, as text), `register.ts` (registers it, offers new versions) and
   `standalone.ts` (full height in iOS home-screen mode). `build/sw-plugin.ts` writes `dist/sw.js` with the list of
   built files. `public/`: manifest and icons (placeholders: replace the four PNGs in `public/icons/`).

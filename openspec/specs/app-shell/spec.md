@@ -27,6 +27,10 @@ The app SHALL prevent pinch zoom, double-tap zoom, text selection, the long-pres
 - **WHEN** the player taps the canvas twice quickly
 - **THEN** the page does not zoom
 
+#### Scenario: Enlarged all the same
+- **WHEN** the browser shows the page enlarged, by whatever gesture or turn of the phone
+- **THEN** the whole game is fitted into the part that is seen, and taps still meet what is under the finger
+
 ### Requirement: Safe areas
 Overlay content SHALL stay inside the device safe-area insets; the canvas MAY extend under them.
 

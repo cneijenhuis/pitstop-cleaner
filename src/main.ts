@@ -8,6 +8,7 @@ import { createScene } from './scene.ts';
 import { parseStop } from './round/round.ts';
 import { createApp } from './app/app.ts';
 import { watchStandalone } from './pwa/standalone.ts';
+import { watchZoom } from './pwa/zoom.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -38,6 +39,7 @@ watchStandalone();
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const box = document.getElementById('app') as HTMLElement;
+watchZoom(box);
 
 // Size the drawing buffer from the element the canvas actually fills, not from the window: in iOS
 // home-screen mode the reported viewport can differ from the painted area, which would stretch the image.
