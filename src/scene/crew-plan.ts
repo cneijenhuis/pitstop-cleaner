@@ -260,7 +260,7 @@ const NONE = {
   wide: 0, step: 0.8,
 };
 const GT3_PLACES: typeof NONE = {
-  stood: 0, fourth: 0.15, laid: 0, flat: 0.5, side: -0.35, past: 0.7, home: -0.05, fetch: -0.45, kneel: 0.02, beside: 1.17, fuel: { x: 0.5, z: -0.29, yaw: 0.49 },
+  stood: 0, fourth: 0.15, laid: 0, flat: 0.5, side: -0.35, past: 0.7, home: -0.05, fetch: -0.45, kneel: 0.02, beside: 1.17, fuel: { x: 0.5, z: -0.22, yaw: 0.49 },
   spare: { x: -0.15, z: -0.15 }, lift: 1.14, reach: 1.06, mount: { x: -0.16, z: -0.5 },
   turns: { x: 0.5, z: 0.1, then: -0.75 },
   wide: 0.3, step: 0.65,
