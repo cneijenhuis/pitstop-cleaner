@@ -6,14 +6,12 @@ import type { Recording } from '../replay/recording.ts';
 import { stepsOf } from '../replay/player.ts';
 import { STEP } from '../engine/loop.ts';
 import { JUMP_TIME, wayAlong } from '../camera/jump.ts';
-import { Lean } from '../camera/lean.ts';
-import { hoodPoseFor } from '../camera/controller.ts';
 import { Round } from '../round/round.ts';
 import { LEAVE_TIME } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { STAND_POSITION } from '../camera/pose.ts';
 import { SQUIRT_TIME } from '../tools/values.ts';
-import { GLASS_UV_SIZE, glassCenter, glassOutline } from './windscreen.ts';
+import { GLASS_UV_SIZE } from './windscreen.ts';
 
 /*
  * What the cleaner does all through a recorded stop, worked out once from the recording: where he is on his way onto
@@ -55,8 +53,6 @@ const IDLE = [0.7, 1.9] as const;
 const TRUNK_WINDOW = 0.18;
 /** So far from its best place the trunk may be while a hand works (m). */
 const SLACK = [['x', 0.07], ['z', 0.05]] as const;
-/** Share of the player's own lean on an upright phone that his trunk leans further than the reach of the hands asks for. */
-const LEANS = 0.5;
 /** A knee is moved once it is this far off, and how long that takes (m, s). */
 const KNEE_OFF = 0.04;
 const KNEE_TIME = 0.22;
@@ -335,22 +331,10 @@ export function cleanerTrack(recording: Recording, mirrored = false): CleanerTra
     for (let k = 0; k < 2; k++) average(v[name], 4);
   }
 
-  // And as the player leaned, his knees where they would be without: worked out from the same strokes by the same function.
-  const upright = v.x.slice();
-  const lean = new Lean();
-  const rest = hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, 390 / 844);
-  lean.reset(rest);
-  for (let i = 0; i < n; i++) {
-    lean.step(STEP, rest, false, false);
-    v.x[i] = v.x[i]! + LEANS * (lean.pose.position.x - rest.position.x);
-    v.z[i] = v.z[i]! + LEANS * Math.max(0, lean.pose.position.z - rest.position.z);
-    if (dist[i] === 0) lean.work({ action: kind[i] ? 'spray' : 'wipe', aim: { x: px[i]!, y: py[i]! }, finger: null, under: null });
-  }
-
   // The knees stay where they are until the trunk is too far to one side, then go after it one by one.
   const wants = (i: number, s: 0 | 1) => {
     const j = Math.min(n - 1, i + 6);
-    return (s ? -KNEE.x : KNEE.x) + 0.5 * (upright[j]! - 0.03) * (1 - 0.7 * v.idle[j]!);
+    return (s ? -KNEE.x : KNEE.x) + 0.5 * (v.x[j]! - 0.03) * (1 - 0.7 * v.idle[j]!);
   };
   const knee = [wants(0, 0), wants(0, 1)];
   let moving: { side: 0 | 1; from: number; to: number; since: number } | null = null;

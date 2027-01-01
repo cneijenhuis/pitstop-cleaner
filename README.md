@@ -131,7 +131,6 @@ On the nose:
   in the middle of a wipe.
 - Up to two squirts a second; one tap made sooner is kept and sprayed next. About 15 squirts cover the glass.
 - The arm wipes at most 0.8 m/s. A quicker finger leaves the cloth behind, which then takes the straight way to it.
-- You lean over to where the hand works, and back by yourself; the place under a resting finger stays under it.
 - "Hop off" (top right) or E jumps back.
 
 Spray first and give the fluid time: dust loosens almost at once, rubber within a second, bugs within 2.5
@@ -233,7 +232,7 @@ engine fires on the way down the lane. All of it steps back a little while a too
   angles to bones), `hand-poses.ts` (grip on the bottle, fist round the cloth, flat hand), `hand-skin.ts` (control cage) and `hand-subdivide.ts`
   (smoothing), `hand-glove.ts` (glove, sleeve, contact shading, `GloveTrack` for the trigger pull and the opening hand), `hand-bottle.ts`,
   `hand-cloth.ts` (one cloth in two shapes: bunched and flat), `hand-mesh.ts` (vector and mesh helpers) and `hand-textures.ts` (canvas glove and weave).
-  At work: `hand-reach.ts` (hand on the glass, bottle aimed at it), `hand-arm.ts` (bending wrist and sleeve, and the elbow; hand and cloth are drawn a little larger for the GT3 on an upright phone),
+  At work: `hand-reach.ts` (hand on the glass, bottle aimed at it), `hand-arm.ts` (bending wrist and sleeve, and an elbow where the glass is far away: the GT3 on an upright phone, with hand and cloth drawn larger),
   `hand-sheet.ts` (the cloth between fist and exactly the wiped area), `glass-surface.ts` (millimetres on the glass back to
   space) and `mist.ts` (droplets from nozzle to glass, one draw call).
 - `src/round/`: the pit stop as pure logic. `round.ts` (phases, jumps, stumble, overrun, record), `phase.ts`
@@ -269,11 +268,9 @@ engine fires on the way down the lane. All of it steps back a little while a too
   `sight-zone.ts` (the driver's two sight zones from `DRIVER_EYE`), `measure.ts` (coverage and quality) and `params.ts`
   (`seed` and `dirt` address parameters).
 - `src/camera/`: pure logic (`pose`, `framing`, `jump`, `look`, `bob`, `pointer`, `hand-layout`, `hand-motion` = dip
-  on jumps and lag on turns, `swing` = loose ends of the cloth, `stumble`, `lean` = how the player leans over to the hand, `controller` = draws the poses the round asks for, in the car's coordinates) plus `rig.ts` (owns the `PerspectiveCamera`),
+  on jumps and lag on turns, `swing` = loose ends of the cloth, `stumble`, `controller` = draws the poses the round asks for, in the car's coordinates) plus `rig.ts` (owns the `PerspectiveCamera`),
   `input.ts` (canvas and key events) and `hud.ts` (the buttons over the hands and hop off).
-  The hood view turns with nothing but the lean: the eyes go up to 0.45 m over to where the hand works, turned so that the place
-  under the finger keeps its point on the screen; at least 80% of the glass stays in the picture, and reduced motion leaves a fifth.
-  The view's distance is computed from the aspect so the glass fills at least 85% of the
+  The hood view is fixed; its distance is computed from the aspect so the glass fills at least 85% of the
   limiting screen dimension (90% targeted), and the field of view is 60 degrees vertical in landscape and 50 degrees horizontal in portrait (`fovFor`).
 
 ## Address parameters

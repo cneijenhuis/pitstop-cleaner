@@ -25,6 +25,7 @@
 - More glass costs more in the shader and the grid: measure, budget as before.
 
 - **More time** (the user's wish after playing): 32.5 s, and the second new wheels come five seconds later. The carriers wait at the garage with the wheel ready; the gun mechanics do not stand about at the far side for it, but go round shortly before them.
+- **No lean of the view**: body and camera leaning to the working hand was built for all classes, played by the user and taken out again: calm, but the arm looked no shorter (commits bc6375c to 9cfce4c).
 
 ## Open
 
@@ -36,7 +37,7 @@
 Decided while fitting (in effect):
 - Fuel filler at z 0.45 (0.63 on the real car), so that the fuel man reaches it beside the rear pair.
 - The GT3 has its own crew places (`GT3_PLACES` in `crew-plan.ts`), its own axles for the way through the pit (`way.ts`) and a hidden edge of 10 mm (`glass.lip`).
-- The player's arm on an upright phone (`FAR_GLASS` in `hand-reach.ts`): from 1.8 m a straight arm to the glass was a thin pole across half the screen. Only there hand and forearm are 1.2 times as large (1.4 before the player leaned, see `lean-to-the-hand`) and the arm has an elbow above the hood, with the upper arm coming in from the lower corner of its own side. The cloth is drawn 1.1 times as large as what it wipes, 2 to 3 pixels past it at each edge; what is wiped stays the same, so the difficulty does too. A closer camera with a wider angle was not used: the hand's size against the glass would stay the same.
+- The player's arm on an upright phone (`FAR_GLASS` in `hand-reach.ts`): from 1.8 m a straight arm to the glass was a thin pole across half the screen. Only there hand and forearm are 1.4 times as large and the arm has an elbow above the hood, with the upper arm coming in from the lower corner of its own side. The cloth is drawn 1.25 times as large as what it wipes, 5 to 7 pixels past it at each edge; what is wiped stays the same, so the difficulty does too. A closer camera with a wider angle was not used: the hand's size against the glass would stay the same.
 - The brisk script keeps rows of squirts at most 180 mm apart, so a taller glass is sprayed as densely as a lower one (LMP2 as before).
 - Where the GT3 is allowed more than the LMP2 the limit says why, in its test: its glass a quarter wider on a hood 23 cm higher, the player's eyes up to 1.8 m from it (distance and height of that view, the jump to it, the reach and squirt of the hands, strokes as hectic as the hardest, the cleaner's head on the hop and behind those eyes), axles closer together (standing by the front tyre), wider body (jog round it).
 - The GT3's crew paths were found by counting every fault over eight lengths and seeds (`play.test.ts`), its cleaner's elbow, trunk and hop are its own (`cleaner-moves.ts`, `cleaner-pose.ts`), and the spraying hand has more room beside the aim (`hand-reach.ts`).

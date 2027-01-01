@@ -290,24 +290,17 @@ export function createScene(
     if (camRig.controller.currentPhase !== 'hood') controls.release();
     const { action, at, moves, squirts, reset } = controls.take();
     const view = screen();
-    // The cloth is aimed without the sway of the head, which would rub it to and fro under a finger that lies still.
-    const held = { ...view, pose: camRig.controller.still };
     const input = {
       reset,
       // A press beside the glass is no squirt, and keeps no other one waiting.
       squirts: squirts.flatMap((point) => screenToGlass(view, point) ?? []),
       wiping: action === 'wipe',
-      aim: at && screenToGlass(held, at),
+      aim: at && screenToGlass(view, at),
       // Both ends of a move are aimed with one pose, so head bob alone never moves the cloth.
-      strokes: moves.flatMap(([from, to]) => glassSegments(held, from, to)),
+      strokes: moves.flatMap(([from, to]) => glassSegments(view, from, to)),
     };
     const { currentPhase } = camRig.controller;
     recorder.step(tools, input, currentPhase === 'hood' ? (controls.bottleHeld ? 'spray' : controls.active) : null, round.phase, dt);
-    // The finger is held on the place where the cloth was put.
-    const under = input.aim;
-    const tan = Math.tan((size.fovY * Math.PI) / 360);
-    const finger = at && { x: ((at.x * 2 - size.width) / size.height) * tan, y: (1 - (at.y / size.height) * 2) * tan };
-    camRig.controller.work({ action: tools.state.action, aim: tools.state.aim, finger, under });
   }
 
   /** What is heard: the stop from where the player is, or the replay from where its camera is. */
