@@ -4,6 +4,7 @@ import { IDENTITY } from './hand-mesh.ts';
 import { handCapsules, poseSkeleton } from './hand-skeleton.ts';
 import type { Capsule, HandPose, Skeleton } from './hand-skeleton.ts';
 import { CAGE_POINTS, REGION, gloveCage, palmGrid, placeCage } from './hand-skin.ts';
+import { HAND_STYLE } from './hand-style.ts';
 import { SleeveBend } from './hand-arm.ts';
 import type { Arm } from './hand-arm.ts';
 import { applySubdivision, subdivide } from './hand-subdivide.ts';
@@ -72,8 +73,11 @@ function armFrame(w: Wrist, s: number): Frame {
   return { ...f, o };
 }
 
-/** Strap, gauntlet and race-suit sleeve: they do not move with the fingers. */
-export function sleeveMesh(w: Wrist): RawMesh {
+/** Marks the vertices of the closed cuff among the distances below the wrist. */
+export const CLOSED = -1000;
+
+/** Strap, gauntlet and race-suit sleeve: they do not move with the fingers. `closed` adds the end of a glove without an arm. */
+export function sleeveMesh(w: Wrist, closed = false): RawMesh {
   const m = rawMesh();
 
   const trim = rgb(TRIM);
@@ -149,6 +153,21 @@ export function sleeveMesh(w: Wrist): RawMesh {
     true,
   ));
 
+  if (closed) {
+    // The strap's colour goes on into a padded rim, and a quilted end closes it, a little domed.
+    const pad = rgb(0x6b7478);
+    const seam = rgb(0x2b3134);
+    const end: [s: number, rx: number, rz: number, c: V3][] = [
+      [16, 36.4, 26.2, yellow], [20, 37.5, 27.4, yellow], [25, 38.4, 28.2, yellow], [30, 38.4, 28.2, yellow], [33, 37, 27, yellow],
+      [34.4, 34.6, 24.8, yellow], [33.4, 32.6, 23, seam], [34.6, 30.5, 21.2, pad], [37, 20, 14, pad], [38, 0.2, 0.2, pad],
+    ];
+    append(m, gridMesh(
+      end.map(([s, rx, rz]) => ringPoints(hem(s), rx, rz, seg, 2.3)),
+      (r, k) => cuffUv(0.05 + r * 0.01, k / seg),
+      (r) => (end[r] as (typeof end)[number])[3],
+      true,
+    ));
+  }
   return m;
 }
 
@@ -161,6 +180,8 @@ export class Glove {
   readonly normal: Float32Array;
   readonly color: Float32Array;
   readonly uv: Float32Array;
+  /** How far below the wrist a vertex of the arm lies (mm), 0 on the hand, and `CLOSED` on the closed cuff. */
+  readonly along: Float32Array;
   readonly index: Uint16Array;
   skeleton: Skeleton;
   private readonly cage = new Float64Array(CAGE_POINTS * 3);
@@ -177,7 +198,7 @@ export class Glove {
    * `mirror` makes a right hand. `blockers` are extra shapes (in left-hand coordinates) that darken the
    * glove where it touches them.
    */
-  constructor(pose: HandPose, wrist: Wrist, mirror = false, blockers: readonly Capsule[] = []) {
+  constructor(pose: HandPose, wrist: Wrist, mirror = false, blockers: readonly Capsule[] = [], closed = false) {
     this.blockers = blockers;
     const { sub } = topology();
     this.mirror = mirror ? -1 : 1;
@@ -195,7 +216,8 @@ export class Glove {
       }
     }
     // Built straight and then bent, so that the arm can turn while the game runs.
-    const sleeve = sleeveMesh({ side: 0, back: 0 });
+    const sleeve = sleeveMesh({ side: 0, back: 0 }, closed);
+    const open = sleeveMesh({ side: 0, back: 0 }).pos.length / 3;
     this.arm = new SleeveBend(sleeve.pos, smoothNormals(sleeve.pos, sleeve.idx));
     const own = this.skinVerts + this.padVerts;
     const total = own + sleeve.pos.length / 3;
@@ -203,11 +225,20 @@ export class Glove {
     this.normal = new Float32Array(total * 3);
     this.color = new Float32Array(total * 3).fill(1);
     this.uv = new Float32Array(total * 2);
+    this.along = new Float32Array(total);
+    for (let i = own; i < total; i++) this.along[i] = i - own < open ? Math.max(0, -sleeve.pos[(i - own) * 3 + 1]!) : CLOSED;
     this.uv.set(sub.uv);
     this.uv.set(sleeve.uv, own * 2);
     const plain = cuffUv(0.5, 0.5);
     for (let i = this.skinVerts; i < own; i++) this.uv.set(plain, i * 2);
     const index = [...sub.index, ...this.padIndex.map((i) => i + this.skinVerts), ...sleeve.idx.map((i) => i + own)];
+    // An arm that blends is drawn from its far end on: what it hides of the glove then stays hidden behind it.
+    if (HAND_STYLE !== 'arm') {
+      const order = Array.from({ length: index.length / 3 }, (_, t) => t);
+      const far = order.map((t) => Math.max(...[0, 1, 2].map((k) => this.along[index[t * 3 + k]!]!)));
+      order.sort((a, b) => far[b]! - far[a]! || a - b);
+      index.splice(0, index.length, ...order.flatMap((t) => index.slice(t * 3, t * 3 + 3)));
+    }
     if (mirror) {
       for (let t = 0; t < index.length; t += 3) {
         const b = index[t + 1] as number;
