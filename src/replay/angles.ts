@@ -15,7 +15,7 @@ import { newSurface, surfaceAt } from '../scene/glass-surface.ts';
 import type { CleanerMoves } from '../scene/cleaner-moves.ts';
 import { KNEEL, STAND } from '../scene/cleaner-track.ts';
 import { BODY_BONES, CHEST, HEAD, PALM, poseBody } from '../scene/crew-body.ts';
-import { gunnerKeys, isRear, GUNNERS } from '../scene/crew-plan.ts';
+import { carrierKeys, gunnerKeys, isRear, GUNNERS } from '../scene/crew-plan.ts';
 import { carPlace, newPlace } from '../scene/drive.ts';
 import { CORNERS } from '../scene/wheels.ts';
 import { GARAGE } from '../sides.ts';
@@ -50,6 +50,8 @@ export interface Camera {
   /** It shows this pair of mechanics only. */
   pair?: 0 | 1;
   preferred?: boolean;
+  /** Two of the crew work beside it: not while one of the front pair stands before it, nor when he comes there. */
+  beside?: boolean;
   /** It sits in the car, and goes up and down with it on the jacks; given for the car raised. */
   inside?: boolean;
 }
@@ -70,15 +72,17 @@ const PLANNED: readonly Camera[] = [
   // From the garages' side, in the sun: it drives past and away.
   { id: 'exit', subject: 'car', kinds: ['departure'], from: [2, 1.6, -9], to: [1.9, 1.65, -9.3], look: 'car', frame: [4.8, 2.8] },
   // The cleaner.
-  { id: 'side', subject: 'cleaner', kinds: ON_CAR, from: [-2.7, 2.45, -0.9], to: [-2.6, 2.5, -0.5], look: 'work', frame: [1.7, 1.6] },
-  { id: 'near', subject: 'cleaner', kinds: ON_CAR, from: [2.7, 2.35, -0.7], to: [2.6, 2.4, -0.3], look: 'cleaner', frame: [1.8, 1.8] },
+  { id: 'side', subject: 'cleaner', kinds: ON_CAR, from: [-2.7, 2.45, -0.9], to: [-2.6, 2.5, -0.5], look: 'work', frame: [1.7, 1.6], beside: true },
+  { id: 'near', subject: 'cleaner', kinds: ON_CAR, from: [2.7, 2.35, -0.7], to: [2.6, 2.4, -0.3], look: 'cleaner', frame: [1.8, 1.8], beside: true },
   { id: 'quarter', subject: 'cleaner', kinds: ALL, from: [-1.9, 2.1, 0.1], to: [-1.6, 2.15, 0.3], look: 'cleaner', frame: [1.8, 1.5] },
   { id: 'gantry', subject: 'cleaner', kinds: ON_CAR, from: [1, 2.8, -0.2], to: [0.3, 2.85, -0.15], look: 'work', frame: [1.7, 1.7] },
   { id: 'side-way', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-2.7, 2.45, -0.9], to: [-2.6, 2.5, -0.6], look: 'cleaner', frame: [2, 2] },
   { id: 'gantry-way', subject: 'cleaner', kinds: ON_WAY, from: [0.6, 2.8, -0.2], to: [0.3, 2.85, -0.1], look: 'cleaner', frame: [2, 2] },
-  { id: 'shoulder', subject: 'cleaner', kinds: ['clean', 'overrun'], from: [1.3, 2.3, -1.7], to: [1.2, 2.35, -1.6], look: 'spot', frame: [1.3, 1.2], needs: 'work' },
+  { id: 'shoulder', subject: 'cleaner', kinds: ['clean'], from: [1.3, 2.3, -1.7], to: [1.2, 2.35, -1.6], look: 'spot', frame: [1.3, 1.2], needs: 'work', early: true },
   { id: 'hands', subject: 'cleaner', kinds: ['clean'], from: [1.15, 2.05, -0.3], to: [1.05, 2.05, -0.4], look: 'spot', frame: [1, 0.9], needs: 'work', early: true },
   { id: 'screen', subject: 'cleaner', kinds: ['clean'], from: [0.17, 0.73, -0.66], to: [0.17, 0.725, -0.685], look: 'work', frame: [0.95, 1.1], needs: 'work', preferred: true, inside: true, early: true },
+  // The crew waits for him: from the front, the fuel man who waves him off on the left and the cleaner on the right.
+  { id: 'waved-off', subject: 'cleaner', kinds: ['overrun'], from: [0.9, 2.2, -4.2], to: [0.8, 2.25, -4], look: [0.38, 1.12, -0.8], frame: [2.2, 2.1], needs: 'hood', preferred: true },
   // His way to the car, the jump and the way back.
   { id: 'walk', subject: 'cleaner', kinds: ['stumble', 'jump', 'wait', 'hopOff'], from: [-0.9, 2.2, -2.3], to: [-0.7, 2.25, -2.2], look: 'cleaner', frame: [2.2, 2.1] },
   // The crew at the wheels.
@@ -206,6 +210,21 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
     return null;
   }
 
+  /** Nearer than this to the camera, across the ground, a man or his raised hand would fill the picture (m). */
+  const ROOM = 1.3;
+  const frontPair = [keys[0], carrierKeys(0, plan)] as const;
+  /** Whether the front pair leaves the view of `camera` free. */
+  function free(camera: Camera, time: number): boolean {
+    const since = time - summary.arrived;
+    return frontPair.every((list) => {
+      let i = 0;
+      while (i < list.length - 2 && list[i + 1]!.t <= since) i++;
+      const [a, b] = [list[i]!, list[i + 1]!];
+      const k = Math.min(1, Math.max(0, (since - a.t) / Math.max(1e-6, b.t - a.t)));
+      return Math.hypot(a.x + (b.x - a.x) * k - camera.from[0], a.z + (b.z - a.z) * k - camera.from[2]) > ROOM;
+    });
+  }
+
   const gunner = { x: 0, z: 0, faceX: 0, faceZ: 1 };
   /** Where a pair's gun mechanic is and which way he faces (the rear one is planned as the front one and turned over, front to back). */
   function gunnerAt(pair: 0 | 1, time: number) {
@@ -239,6 +258,7 @@ export function createAngles(summary: Summary, moves: CleanerMoves) {
     }
     // Once the car is down somebody steps up to its side.
     if (camera.early && time >= summary.done - 1.3) return false;
+    if (camera.beside && !free(camera, time)) return false;
     if (camera.needs === 'work') return time < summary.release && atGlass(time);
     if (camera.needs === 'hood') return time < summary.release && onHood(time);
     // On his way, and not on his knees.
