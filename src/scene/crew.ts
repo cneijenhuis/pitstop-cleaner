@@ -1,4 +1,4 @@
-import { onShape } from '../cars/current.ts';
+import { carShape, onShape } from '../cars/current.ts';
 import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
@@ -7,7 +7,7 @@ import { SLIP_BLOWS, WHEEL_FREE, WHEEL_WIGGLE, blowForce, patHeight, through } f
 import type { Span, StopPlan, WheelPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
+import { CHEST, FOREARM, PELVIS, UPPER_ARM, BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
 import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_IN, PAT_POINT, PAT_WIDE, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
@@ -25,6 +25,8 @@ import type { WheelPlace, Wheels } from './wheels.ts';
 
 const FUEL_MAN = 4;
 const CONTROLLER = 5;
+/** How far a body may be in the way of a hose, around its hips (m). */
+const REACH = 1.3;
 /** The waving hand: where its fingers point and its palm looks, flicked back and reached out. */
 const WAVE_BACK = [0, 0.85, 0.52, 0, 0.52, -0.85];
 const WAVE_OUT = [0, 0.1, 1, 0, 1, -0.1];
@@ -55,7 +57,9 @@ const LEGS = [[THIGH, SHIN, 0.105], [THIGH + 1, SHIN + 1, 0.105], [SHIN, FOOT, 0
  */
 const OVER = GARAGE as number;
 /** The hose hangs from the arm of the fuel rig. */
-const HOSE_FROM = [-2.0, 2.4, 0.3] as const;
+const HOSE_FROM: readonly [number, number, number] = [-2.0, 2.4, 0.3];
+/** How long the fuel hose is: it sags by what it does not need (m). The GT3 has its filler nearer. */
+const hoseLength = (): number => (carShape().id === 'gt3' ? 1.8 : 2.05);
 export const HOSE_TOP: readonly [number, number, number] = [-OVER * HOSE_FROM[0], HOSE_FROM[1], HOSE_FROM[2]];
 
 /** Where the air hoses hang from their booms, at the front or at the rear. */
@@ -902,7 +906,8 @@ export function createCrew(first: Wheels) {
   }
 
   /** A cubic curve through the air into `points`, from ring `from` on, `count` of them; the last one is its end. */
-  const points = new Float64Array(AIR_BONES * 3);
+  // One point more, to try the middle of a piece of the hose.
+  const points = new Float64Array(AIR_BONES * 3 + 3);
   const direct = new Float64Array(AIR_BONES * 3);
   function arc(o: Float64Array, from: number, count: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number): void {
     for (let k = 0; k < count; k++) {
@@ -926,25 +931,156 @@ export function createCrew(first: Wheels) {
     ground.z = a[1] + (b[1] - a[1]) * k;
   }
 
-  /** The hose passes beside the legs of its gun mechanic, by `amount`: not while he runs. */
-  function clearOfLegs(which: 0 | 1, amount: number): void {
-    const own = GUNNERS[which]! * BODY_BONES;
-    if (amount <= 0) return;
-    const mirror = which ? -1 : 1;
-    for (let pass = 0; pass < 2; pass++) for (let k = 4; k < AIR_BONES - 1; k++) {
-      const n = k * 3;
-      for (const [from, to, thick] of LEGS) {
-        const [a, b] = [bones[own + from]!, bones[own + to]!];
-        const [ux, uy, uz] = [b[12]! - a[12]!, b[13]! - a[13]!, mirror * (b[14]! - a[14]!)];
-        const [px, py, pz] = [points[n]! - a[12]!, points[n + 1]! - a[13]!, points[n + 2]! - mirror * a[14]!];
-        const u = clamp((px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz), 0, 1);
-        const [dx, dy, dz] = [px - u * ux, py - u * uy, pz - u * uz];
-        const far = Math.hypot(dx, dy, dz) || 1;
-        const out = (amount * Math.max(0, thick - far)) / far;
-        points[n] = points[n]! + out * dx;
-        points[n + 1] = Math.max(0.014, points[n + 1]! + out * dy);
-        points[n + 2] = points[n + 2]! + out * dz;
+  /** Whether anything was in the way of the hose since this was last cleared. */
+  let moved = false;
+  /** Moves point `n` of the hose out of the capsule from bone `a` to bone `b`, `thick` around. */
+  function outOfLimb(n: number, mirror: number, a: number[], b: number[], thick: number): void {
+    const [ux, uy, uz] = [b[12]! - a[12]!, b[13]! - a[13]!, mirror * (b[14]! - a[14]!)];
+    const [px, py, pz] = [points[n]! - a[12]!, points[n + 1]! - a[13]!, points[n + 2]! - mirror * a[14]!];
+    const u = clamp((px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1);
+    const [dx, dy, dz] = [px - u * ux, py - u * uy, pz - u * uz];
+    const square = dx * dx + dy * dy + dz * dz;
+    if (square >= thick * thick || square < 1e-12) return;
+    const far = Math.sqrt(square);
+    moved = true;
+    const out = (thick - far) / far;
+    points[n] = points[n]! + out * dx;
+    points[n + 1] = Math.max(0.014, points[n + 1]! + out * dy);
+    points[n + 2] = points[n + 2]! + out * dz;
+  }
+
+  /** Moves point `n` of the hose out of a wheel: past its outer face, or out over its tread, whichever is nearer. */
+  function outOfWheel(n: number, mirror: number, w: number, thick: number, over = false): void {
+    const m = wheels.mesh.skeleton.bones[w]!.matrixWorld.elements;
+    const [r, half] = [CORNERS[w % 4]!.axle.r + thick, CORNERS[w % 4]!.axle.w / 2 + thick];
+    const [dx, dy, dz] = [points[n]! - m[12]!, points[n + 1]! - m[13]!, mirror * points[n + 2]! - m[14]!];
+    const along = dx * m[8]! + dy * m[9]! + dz * m[10]!;
+    if (Math.abs(along) >= half || dx * dx + dy * dy + dz * dz >= r * r + half * half) return;
+    const [rx, ry, rz] = [dx - along * m[8]!, dy - along * m[9]!, dz - along * m[10]!];
+    const rad = Math.hypot(rx, ry, rz);
+    if (rad >= r) return;
+    moved = true;
+    // A hose that hangs from above lies over a wheel, which makes it no longer: eased in from either face.
+    if (over) {
+      const up = Math.sqrt(r * r - rx * rx - rz * rz) - ry;
+      points[n + 1] = points[n + 1]! + up * clamp((half - Math.abs(along)) / 0.08, 0, 1);
+      return;
+    }
+    // The face away from the car: the hose never comes from under it.
+    const face = Math.abs(m[8]!) > 0.5 ? Math.sign(m[8]! * m[12]!) || 1 : Math.sign(along) || 1;
+    const aside = half - face * along;
+    let ox: number;
+    let oy: number;
+    let oz: number;
+    if (aside < r - rad || rad < 1e-6) [ox, oy, oz] = [face * aside * m[8]!, face * aside * m[9]!, face * aside * m[10]!];
+    else [ox, oy, oz] = [((r - rad) / rad) * rx, ((r - rad) / rad) * ry, ((r - rad) / rad) * rz];
+    points[n] = points[n]! + ox;
+    points[n + 1] = Math.max(0.014, points[n + 1]! + oy);
+    points[n + 2] = points[n + 2]! + mirror * oz;
+  }
+
+  /** Moves point `n` of the hose out of everybody and every wheel. */
+  function outOfAll(n: number, mirror: number, holder: number, thick = 0, notHolder = false): void {
+    for (let f = 0; f <= CONTROLLER; f++) {
+      if (notHolder && f === holder) continue;
+      const own = f * BODY_BONES;
+      // Nobody reaches further than this from his own hips.
+      const hips = bones[own + PELVIS]!;
+      if (Math.abs(points[n]! - hips[12]!) > REACH || Math.abs(mirror * points[n + 2]! - hips[14]!) > REACH) continue;
+      for (const [from, to, around] of LEGS) outOfLimb(n, mirror, bones[own + from]!, bones[own + to]!, around + thick);
+      outOfLimb(n, mirror, bones[own + PELVIS]!, bones[own + CHEST]!, 0.15 + thick);
+      // His own hands and arms have it; the others' are in its way.
+      if (f !== holder) for (let side = 0; side < 2; side++) {
+        outOfLimb(n, mirror, bones[own + UPPER_ARM + side]!, bones[own + FOREARM + side]!, 0.065 + thick);
+        outOfLimb(n, mirror, bones[own + FOREARM + side]!, bones[own + PALM + side]!, 0.055 + thick);
       }
+    }
+    // The wheels last: they give way least.
+    for (let w = 0; w < 8; w++) outOfWheel(n, mirror, w, 0.045 + thick, notHolder);
+  }
+
+  /** The hose goes around the legs and bellies of the crew and around the wheels, between its two ends. */
+  function clearOfAll(which: 0 | 1): void {
+    const mirror = which ? -1 : 1;
+    const middle = AIR_BONES * 3;
+    for (let pass = 0; pass < 3; pass++) {
+      if (pass) for (let n = 9; n < middle - 9; n++) points[n] = points[n]! * 0.5 + (points[n - 3]! + points[n + 3]!) * 0.25;
+      // The middles of its pieces first, which move both ends, then the points.
+      for (let k = 3; k < AIR_BONES - 3; k++) {
+        const n = k * 3;
+        for (let c = 0; c < 3; c++) points[middle + c] = (points[n + c]! + points[n + 3 + c]!) / 2;
+        // With room to spare: a straight piece cuts the corner of what its middle only just clears.
+        outOfAll(middle, mirror, GUNNERS[which]!, 0.008);
+        for (let c = 0; c < 3; c++) {
+          const by = points[middle + c]! - (points[n + c]! + points[n + 3 + c]!) / 2;
+          points[n + c] = points[n + c]! + by;
+          points[n + 3 + c] = points[n + 3 + c]! + by;
+        }
+      }
+      for (let k = 3; k < AIR_BONES - 2; k++) outOfAll(k * 3, mirror, GUNNERS[which]!);
+    }
+  }
+
+  /** The hose hangs from the rig's arm and ends at the back of the nozzle. */
+  function hose(): void {
+    const s = Math.sin(nozzle.yaw) * Math.cos(nozzle.pitch);
+    const c = Math.cos(nozzle.yaw) * Math.cos(nozzle.pitch);
+    const sp = Math.sin(nozzle.pitch);
+    const [ax, ay, az] = HOSE_FROM;
+    const ex = nozzle.x - s * 0.6;
+    const ey = nozzle.y + sp * 0.6;
+    const ez = nozzle.z - c * 0.6;
+    // A cubic curve: straight down from the top, and into the nozzle from behind, as slack as its length makes it.
+    let [by, dy] = [0, 0];
+    const dx = ex - s * 0.5;
+    const dz = ez - c * 0.5 + 0.2;
+    const length = hoseLength();
+    // As long as it is also where it has to go round a wheel or somebody: the sag is found with that done.
+    let [short, slack] = [-0.6, 2];
+    let round = false;
+    moved = false;
+    for (let pass = 0; pass < 12; pass++) {
+      // Without obstacles at first; what came of it is then tried with them, and only if one is met again with each.
+      const sag = (short + slack) / 2;
+      by = ay - 0.95 - sag;
+      dy = ey + sp * 0.5 - 0.28 - 0.4 * sag;
+      let long = 0;
+      for (let k = 0; k < HOSE_BONES; k++) {
+        const t = k / (HOSE_BONES - 1);
+        const q = 1 - t;
+        const w0 = q * q * q + 3 * q * q * t;
+        const w2 = 3 * q * t * t;
+        const w3 = t * t * t;
+        const n = k * 3;
+        points[n] = -OVER * (w0 * ax + w2 * dx + w3 * ex);
+        points[n + 1] = q * q * q * ay + 3 * q * q * t * by + w2 * dy + w3 * ey;
+        points[n + 2] = w0 * az + w2 * dz + w3 * ez;
+        if ((round || pass === 11) && k > 0 && k < HOSE_BONES - 1) outOfAll(n, 1, FUEL_MAN, 0.025, true);
+        if (k) long += Math.hypot(points[n]! - points[n - 3]!, points[n + 1]! - points[n - 2]!, points[n + 2]! - points[n - 1]!);
+      }
+      if (long > length) slack = sag;
+      else short = sag;
+      if (pass === 11 && !round && moved) [short, slack, round, pass] = [-0.6, 2, true, -1];
+    }
+    for (let k = 0; k < HOSE_BONES; k++) {
+      const [p, q] = [Math.max(0, k - 1) * 3, Math.min(HOSE_BONES - 1, k + 1) * 3];
+      let tx = points[q]! - points[p]!;
+      let ty = points[q + 1]! - points[p + 1]!;
+      let tz = points[q + 2]! - points[p + 2]!;
+      const l = Math.hypot(tx, ty, tz) || 1;
+      tx /= l;
+      ty /= l;
+      tz /= l;
+      // Any two directions across it: the one along the car, straightened.
+      const n = Math.sqrt(Math.max(0.01, 1 - tz * tz));
+      const zx = (-tz * tx) / n;
+      const zy = (-tz * ty) / n;
+      const zz = (1 - tz * tz) / n;
+      setBone(
+        bones[HOSE + k]!,
+        points[k * 3]!, points[k * 3 + 1]!, points[k * 3 + 2]!,
+        ty * zz - tz * zy, tz * zx - tx * zz, tx * zy - ty * zx, tx, ty, tz, zx, zy, zz,
+      );
     }
   }
 
@@ -1004,13 +1140,13 @@ export function createCrew(first: Wheels) {
       const [hx, hz] = [Math.sin(o.yaw), Math.cos(o.yaw)];
       // Not from its first point, which is the last one on the ground.
       arc(points, AIR_DOWN + AIR_ALONG - 1, AIR_UP + 1, px, 0.014, pz, px + dx * 0.5, 0.014, pz + dz * 0.5, ex + trail * hx, Math.max(0.014, ey - 0.45 * (1 - off)), ez + trail * hz, ex, ey, ez);
-      for (let n = 0; n < points.length; n++) points[n] = direct[n]! + (points[n]! - direct[n]!) * lies;
+      for (let n = 0; n < direct.length; n++) points[n] = direct[n]! + (points[n]! - direct[n]!) * lies;
       // Rounds the corners off, between ends that stay.
-      for (let pass = 0; pass < 6; pass++) for (let n = 3 + (pass % 2) * 3; n < points.length - 3; n += 6) for (let c = n; c < n + 3; c++) {
+      for (let pass = 0; pass < 6; pass++) for (let n = 3 + (pass % 2) * 3; n < direct.length - 3; n += 6) for (let c = n; c < n + 3; c++) {
         points[c] = points[c]! * 0.3 + (points[c - 3]! + points[c + 3]!) * 0.35;
       }
     } else points.set(direct);
-    clearOfLegs(which, (1 - smooth(round.from - 0.1, round.from + 0.2, t) * (1 - smooth(round.to - 0.3, round.to, t))) * (1 - off));
+    clearOfAll(which);
     // Rings across it, each turned as little as possible against the one before.
     const mirror = which ? -1 : 1;
     let [rx, ry, rz] = [0, 0, 1];
@@ -1032,46 +1168,6 @@ export function createCrew(first: Wheels) {
       ry /= rl;
       rz /= rl;
       setBone(bones[AIR + which * AIR_BONES + k]!, points[k * 3]!, points[k * 3 + 1]!, mirror * points[k * 3 + 2]!, uy * rz - uz * ry, uz * rx - ux * rz, ux * ry - uy * rx, ux, uy, uz, rx, ry, rz);
-    }
-  }
-
-  /** The hose hangs from the rig's arm and ends at the back of the nozzle. */
-  function hose(): void {
-    const s = Math.sin(nozzle.yaw) * Math.cos(nozzle.pitch);
-    const c = Math.cos(nozzle.yaw) * Math.cos(nozzle.pitch);
-    const sp = Math.sin(nozzle.pitch);
-    const [ax, ay, az] = HOSE_FROM;
-    const ex = nozzle.x - s * 0.6;
-    const ey = nozzle.y + sp * 0.6;
-    const ez = nozzle.z - c * 0.6;
-    // A cubic curve: straight down from the top, and into the nozzle from behind, sagging a little.
-    const by = ay - 0.95;
-    const dx = ex - s * 0.5;
-    const dy = ey + sp * 0.5 - 0.28;
-    const dz = ez - c * 0.5 + 0.2;
-    for (let k = 0; k < HOSE_BONES; k++) {
-      const t = k / (HOSE_BONES - 1);
-      const q = 1 - t;
-      const w0 = q * q * q + 3 * q * q * t;
-      const w2 = 3 * q * t * t;
-      const w3 = t * t * t;
-      let tx = -OVER * (2 * q * t * (dx - ax) + t * t * (ex - dx));
-      let ty = q * q * (by - ay) + 2 * q * t * (dy - by) + t * t * (ey - dy);
-      let tz = 2 * q * t * (dz - az) + t * t * (ez - dz);
-      const l = Math.hypot(tx, ty, tz) || 1;
-      tx /= l;
-      ty /= l;
-      tz /= l;
-      // Any two directions across it: the one along the car, straightened.
-      const n = Math.sqrt(Math.max(0.01, 1 - tz * tz));
-      const zx = (-tz * tx) / n;
-      const zy = (-tz * ty) / n;
-      const zz = (1 - tz * tz) / n;
-      setBone(
-        bones[HOSE + k]!,
-        -OVER * (w0 * ax + w2 * dx + w3 * ex), q * q * q * ay + 3 * q * q * t * by + w2 * dy + w3 * ey, w0 * az + w2 * dz + w3 * ez,
-        ty * zz - tz * zy, tz * zx - tx * zz, tx * zy - ty * zx, tx, ty, tz, zx, zy, zz,
-      );
     }
   }
 
