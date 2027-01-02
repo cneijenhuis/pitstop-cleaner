@@ -16,7 +16,7 @@ import { STEP as DT } from '../engine/loop.ts';
 import { ARRIVE_TIME } from '../round/phase.ts';
 import type { RoundMoment } from '../round/phase.ts';
 import { STUMBLE_TIME } from '../round/round.ts';
-import { carLift, stopPlan } from '../round/stop-plan.ts';
+import { boardFree, carLift, stopPlan } from '../round/stop-plan.ts';
 
 /*
  * The cleaner at any moment of a recorded stop, as a pose for `poseBody`: waiting beside the way of the car, the jump
@@ -79,6 +79,12 @@ interface Plant {
 }
 /** Left and right; the last place, on the hood, is the one of `kneel`. */
 let PLANTS: readonly (readonly Plant[])[];
+/**
+ * The board of the car controller is held before the nose, right where the shortest way onto the hood leads: both feet
+ * swing round its end (m towards the side of the garage, and towards the glass). The body keeps out as well, but only
+ * once the board goes up: before that the hoses are close on the other side.
+ */
+const AROUND = { feet: [[0.1, 0.12], [0.27, 0.24]], body: [0.12, 0.07] } as const;
 /** How far along the way the hip is as high as the hood has it, for the places of `WAY`. */
 const ON_HOOD = [0, 0, 0, 0, 0.5, 1, 1] as const;
 onShape((shape) => {
@@ -178,6 +184,9 @@ export function cleanerMoves(track: CleanerTrack) {
     }
   }
 
+  /** Whether the board goes up, or is up (0 to 1). */
+  const lifted = (): number => (moment.phase === 'stopped' ? smooth(-0.1, 0.15, moment.t - boardFree(plan)) : 1);
+
   /** A foot on its way, in the world: it peels off, swings over and is set down. */
   function foot(p: Float64Array, s: 0 | 1, way: number): void {
     const list = PLANTS[s]!;
@@ -204,6 +213,11 @@ export function cleanerMoves(track: CleanerTrack) {
     p[f] = mix(end(from, 0), end(target, 0), go);
     p[f + 1] = mix(end(from, 1), end(target, 1), rise) + (onto ? swing : 0.09) * Math.sin(Math.PI * u) ** 2;
     p[f + 2] = mix(end(from, 2), end(target, 2), go);
+    if (onto) {
+      const round = Math.sin(Math.PI * u) ** 2;
+      p[f] = p[f]! + AROUND.feet[s][0] * round;
+      p[f + 2] = p[f + 2]! + AROUND.feet[s][1] * round;
+    }
     p[f + 4] = mix(end(from, 3), end(target, 3), go);
     // A flat sole needs a little more room on the bent hood than toes do.
     if (s) p[f + 1] = p[f + 1]! + 0.035 * smooth(0.65, 0.75, way) * (1 - smooth(0.85, 0.98, way));
@@ -290,9 +304,10 @@ export function cleanerMoves(track: CleanerTrack) {
       const turned = now.off * smooth(STAND, 0.36, way) * (1 - smooth(0.7, 0.97, way));
       figure.yaw = line[6]! + 0.95 * turned;
       figure.floor = hood * smooth(0.56, 0.91, way);
-      p[HIP] = line[0]!;
+      const clear = smooth(0.36, 0.56, way) * (1 - smooth(0.66, 1, way)) * lifted();
+      p[HIP] = line[0]! + AROUND.body[0] * clear;
       p[HIP + 1] = line[1]!;
-      p[HIP + 2] = line[2]!;
+      p[HIP + 2] = line[2]! + AROUND.body[1] * clear;
       p[LEAN] = line[3]!;
       p[CURL] = line[4]!;
       p[TWIST] = line[5]!;

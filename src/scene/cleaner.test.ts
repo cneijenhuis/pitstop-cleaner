@@ -1,4 +1,4 @@
-import { Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
+import { Matrix4, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
 import { MeshStandardMaterial } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { standingPose } from '../camera/pose.ts';
@@ -26,7 +26,7 @@ import { calm, hectic, recordStop } from './cleaner-stops.ts';
 import type { Hands } from './cleaner-stops.ts';
 import { KNEEL, STAND, cleanerTrack } from './cleaner-track.ts';
 import { BODY_BONES, CHANNELS, CHEST, FINGERS, FOOT, FOREARM, HEAD, JOINT, PALM, PELVIS, SHIN, THIGH, TIPS, TOES, UPPER_ARM, poseBody } from './crew-body.ts';
-import { FIGURES } from './crew.ts';
+import { BOARD, FIGURES, SIGN } from './crew.ts';
 import { newSurface, surfaceAt } from './glass-surface.ts';
 import { buildPit } from './pit.ts';
 import { lons } from './tracks/lons/index.ts';
@@ -361,18 +361,39 @@ describe('the cleaner on his way', () => {
   });
 });
 
+/** Jumps early and late, and off again long before, while and after the board goes up. */
+const BOARD_STOPS: Record<string, Script> = {
+  quick: { jumps: [4.5], hops: [14, 30] },
+  '20/5': { stop: 20, seed: 5, jumps: [4.5, 14], hops: [10, 23.5] },
+  '20/5 late': { stop: 20, seed: 5, jumps: [5.3], hops: [26] },
+  '30/1': { stop: 30, seed: 1, jumps: [5], hops: [29.3] },
+  '32.5/7': { stop: 32.5, seed: 7, jumps: [4.3, 20], hops: [16, 36.2] },
+  '27/2': { stop: 27, seed: 2, jumps: [6.5], hops: [30.6] },
+  '45/13': { stop: 45, seed: 13, jumps: [4.7, 24, 40], hops: [18, 33] },
+  onAndOff: STOPS.onAndOff!,
+  stumbleEarly: STOPS.stumbleEarly!,
+};
+
 describe('the cleaner beside car and crew', () => {
   let car: Car;
   let pit: PitScene;
   let play: Play;
   let crew: SkinnedMesh;
   let cleaner: Cleaner;
+  /** The same with the box on the left of the car. */
+  let left: { play: Play; crew: SkinnedMesh; cleaner: Cleaner };
   beforeAll(() => {
     car = buildCurrentCar();
     pit = buildPit(lons);
     play = createPlay(car, pit);
     crew = pit.group.getObjectByName('crew') as SkinnedMesh;
     cleaner = createCleaner(crew.material as MeshStandardMaterial);
+    const other = buildPit({ ...lons, mirrored: true });
+    const people = other.group.getObjectByName('crew') as SkinnedMesh | undefined;
+    const play2 = createPlay(buildCurrentCar(), other);
+    const there = people ?? (other.group.getObjectByName('crew') as SkinnedMesh);
+    left = { play: play2, crew: there, cleaner: createCleaner(there.material as MeshStandardMaterial) };
+    left.cleaner.group.scale.x = -1;
   });
 
   /** Vertices that are drawn, as shown now, with the number of their bone. */
@@ -530,5 +551,47 @@ describe('the cleaner beside car and crew', () => {
         }
       }
     }
+  });
+
+  /**
+   * The board is a thin plate without a vertex in its middle, and its pole a long tube: measured as what they are, as
+   * they lie in the frame of its bone. How far the cleaner keeps from them on his way, and where it was least.
+   */
+  function besideBoard(script: Script, mirrored: boolean): { least: number; where: string } {
+    const { recording } = played(script, calm);
+    const box = mirrored ? left : { play, crew, cleaner };
+    const moves = cleanerMoves(cleanerTrack(recording, mirrored));
+    const player = createPlayer(recording);
+    const toBoard = new Matrix4();
+    const p = new Vector3();
+    let [least, where] = [9, ''];
+    while (player.step()) {
+      box.play.step(STEP, player.moment);
+      box.cleaner.pose(moves, player.index);
+      const { way } = box.cleaner.figure.now;
+      if (way > KNEEL - 0.001 || way < STAND + 0.001) continue;
+      box.play.apply(1);
+      box.crew.updateWorldMatrix(true, false);
+      box.cleaner.group.updateWorldMatrix(true, true);
+      toBoard.fromArray(box.crew.skeleton.bones[BOARD]!.matrixWorld.elements).premultiply(box.crew.matrixWorld).invert().multiply(box.cleaner.mesh.matrixWorld);
+      for (const [v, bone] of vertices(box.cleaner.mesh, 2)) {
+        p.copy(v).applyMatrix4(toBoard);
+        const inside = (y0: number, y1: number, half: number) => Math.hypot(Math.max(0, Math.abs(p.x) - 0.007), Math.max(0, y0 - p.y, p.y - y1), Math.max(0, Math.abs(p.z - SIGN) - half));
+        for (const [part, d] of [
+          ['board', inside(-0.255, 0.13, 0.24)], ['arrow', inside(-0.71, -0.255, 0.2)],
+          ['pole', Math.hypot(p.x, p.y, Math.max(0, -0.43 - p.z, p.z - 1.26)) - 0.021],
+        ] as const) if (d < least) [least, where] = [d, `${part} and bone ${bone} at ${player.index}, way ${way.toFixed(2)}`];
+      }
+    }
+    return { least, where };
+  }
+
+  it.each([false, true])('never touches the board of the car controller nor its pole, box on the left: %s', { timeout: 120_000 }, (mirrored) => {
+    const close: string[] = [];
+    for (const [name, script] of Object.entries(BOARD_STOPS)) {
+      const { least, where } = besideBoard(script, mirrored);
+      if (least < 0.03) close.push(`${name}: ${(least * 100).toFixed(1)} cm, ${where}`);
+    }
+    expect(close).toEqual([]);
   });
 });
