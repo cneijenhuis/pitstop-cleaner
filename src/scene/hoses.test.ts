@@ -96,6 +96,7 @@ function sweep(stop: number, seed: number, late: number, worst: Map<string, Faul
           near = Math.min(near, q.copy(before[h]![n - 1]!).addScaledVector(b, s).distanceTo(v));
         }
         note(`${hose.name} speed`, near / (2 * DT), () => `${when()} point ${k}`);
+        if (t < 1.6) note(`${hose.name} speed at the start`, near / (2 * DT), () => `${when()} point ${k}`);
       });
       // Between the bones too; not where it is fixed, at both ends.
       for (let k = 2; k < line.length - 3; k++) for (const u of [0, 0.5]) {
@@ -103,8 +104,8 @@ function sweep(stop: number, seed: number, late: number, worst: Map<string, Faul
         note(`${hose.name} in the ground`, hose.radius * 0.4 - p.y, when);
         for (let f = 0; f < FIGURES; f++) {
           for (const [from, to, thick, kind] of LIMBS) {
-            // Who holds it has it in his hands and arms.
-            if (f === hose.holder && kind === 'arm') continue;
+            // Who holds it has the end of it in his hands and against his arms.
+            if (f === hose.holder && kind === 'arm' && (hose.name === 'fuel' || k >= hose.count - 8)) continue;
             a.setFromMatrixPosition(crew.skeleton.bones[f * BODY + from]!.matrixWorld);
             b.setFromMatrixPosition(crew.skeleton.bones[f * BODY + to]!.matrixWorld);
             if (kind === 'head') b.y += 0.09, a.y += 0.06;
@@ -177,6 +178,8 @@ describe('the hoses over whole stops', () => {
       // (A tyre is round at its shoulders, which the cylinder here is not: a little more for wheels.)
       for (const what of ['in a wheel', 'in a body', 'in its holder', 'in the car', 'in the ground']) expect.soft(of(what), `${name} ${what}`).toBeLessThan(what === 'in a wheel' ? 0.035 : 0.03);
       expect.soft(of('speed'), `${name} speed`).toBeLessThan(8);
+      // As the gun mechanics set off through where their hoses hang, these do not flip from one side of them to the other.
+      expect.soft(of('speed at the start'), `${name} speed at the start`).toBeLessThan(5.5);
     }
     // The fuel hose is as long as it is; the air hoses come off their reels.
     expect(worst.get('fuel stretch')!.depth).toBeLessThan(0.01);

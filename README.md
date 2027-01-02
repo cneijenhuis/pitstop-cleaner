@@ -49,7 +49,8 @@ Open the page with `?debug` to show an FPS, draw call and triangle readout in th
    coming off near the end.
 4. Hop off before the crew is done. You may jump back on while they still work. Staying on holds the car, and
    after 15 seconds of that the crew pulls you off. A jump just before the end is
-   allowed; its landing already counts as overrun. While you hold the car, the fuel man pats it beside the glass.
+   allowed; its landing already counts as overrun. While you hold the car, the fuel man waves you off beside the glass,
+   with a soft swish of his sleeve.
 5. Two pairs change the wheels, one at the front, one at the rear: the gun mechanic takes the old wheel off, the
    carrier puts the new one on, then they jog round to the other side. In every stop one to four small things go
    wrong, as its seed will have it. The first is always a gun that does not catch: it stutters, he takes it back,

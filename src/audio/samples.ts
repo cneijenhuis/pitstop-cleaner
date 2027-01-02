@@ -43,6 +43,18 @@ function blow(rate: number, seconds: number, noiseHz: number, noiseDecay: number
 
 export const knock = (rate: number) => blow(rate, 0.22, 1400, 0.022, [[150, 0.8, 0.045], [430, 0.45, 0.03], [870, 0.25, 0.018]], 11);
 export const thud = (rate: number) => blow(rate, 0.4, 700, 0.05, [[75, 1.2, 0.09], [190, 0.6, 0.07], [610, 0.2, 0.025]], 12);
+/** A sleeve through the air: a short breath of noise that swells and dies, soft and without any tone. */
+export function swish(rate: number): Samples {
+  const random = mulberry32(15);
+  const high = smoother(rate, 500);
+  const low = smoother(rate, 2200);
+  const out = new Float32Array(Math.round(0.2 * rate));
+  for (let i = 0; i < out.length; i++) {
+    const n = random() * 2 - 1;
+    out[i] = low(n - high(n)) * Math.sin((Math.PI * i) / out.length) ** 2;
+  }
+  return finish(out, rate, 0.9, 0.004);
+}
 export const clunk = (rate: number) => blow(rate, 0.3, 2600, 0.018, [[240, 0.6, 0.06], [730, 0.4, 0.045], [1310, 0.25, 0.03]], 13);
 export const clank = (rate: number) => blow(rate, 0.45, 5000, 0.012, [[640, 0.45, 0.09], [1470, 0.35, 0.07], [2230, 0.25, 0.05], [3170, 0.15, 0.04]], 14);
 

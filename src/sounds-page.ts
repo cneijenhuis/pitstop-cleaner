@@ -145,6 +145,9 @@ const SOUNDS: [title: string, sounds: [name: string, sound: Sound][]][] = [
     ['Car let down, electric motor hums up', stopOf(HYPERCAR_ENGINE, ['stopped', 27.5, 32])],
     ['Drives away on the electric motor, engine fires', stopOf(HYPERCAR_ENGINE, ['stopped', 29, 31.4], ['leaving', 0, 3], ['over', 0, 2])],
   ]],
+  ['Waved off', [
+    ['The fuel man waves you off (his sleeve)', stop(['stopped', 30.6, 34.5])],
+  ]],
 ];
 
 let kit: Kit | null = null;

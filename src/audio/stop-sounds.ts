@@ -19,7 +19,7 @@ import { filter, gain, keep, loop, panner, release } from './nodes.ts';
 import type { Kept } from './nodes.ts';
 import { ownEngine } from './own-car.ts';
 import type { OwnEngine } from './own-car.ts';
-import { clunk, fuel, gun, knock, ratchet, starter, thud } from './samples.ts';
+import { clunk, fuel, gun, knock, ratchet, starter, swish, thud } from './samples.ts';
 import { panAt } from './stereo.ts';
 
 /** A short sound later than this after its time is not played at all (s). */
@@ -33,7 +33,7 @@ type Ear = typeof ON_HOOD;
 export const GUN_LEVEL = 1.05;
 export const SLIP_LEVEL = 0.9;
 
-const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5 };
+const SHOT_GAIN: Record<Shot, number> = { clunk: 0.6, thud: 1, knock: 0.6, starter: 0.5, swish: 0.22 };
 /** Gain of the own engine at level 1, and of its tyres. */
 const ENGINE = 0.65;
 const TYRES = 0.2;
@@ -72,7 +72,7 @@ export class StopSounds {
   private shape = carShape();
   private phase: RoundPhase | null = null;
   private t = 0;
-  /** The last pat on the car that was due. */
+  /** The last beat of the wave that was due. */
   private pat: number | null = null;
   /** Audio clock less the moment's time, when they were last in step. */
   private offset = 0;
@@ -99,6 +99,7 @@ export class StopSounds {
       thud: make('thud', thud),
       knock: make('knock', knock),
       starter: make('starter', starter),
+      swish: make('swish', swish),
     };
     this.gunSample = make('gun', gun);
     this.slipSample = make('slip', (r) => ratchet(r, SLIP, SLIP_BLOWS, blowForce));

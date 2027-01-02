@@ -9,7 +9,7 @@ import { motorParts } from './motor-voice.ts';
 import { FIRE_AT, ownEngine } from './own-car.ts';
 import { brightness, doppler, LEAD, loudness, place, TAIL } from './pass.ts';
 import { PitSounds } from './pit.ts';
-import { cheer, clank, clunk, fuel, gun, knock, putDown, ratchet, starter, thud } from './samples.ts';
+import { cheer, clank, clunk, fuel, gun, knock, putDown, ratchet, starter, swish, thud } from './samples.ts';
 import type { ClassId } from '../cars/shape.ts';
 import { useShape } from '../cars/current.ts';
 import { LMP2 } from '../cars/lmp2.ts';
@@ -401,7 +401,7 @@ describe('sounds of the stop', () => {
     const made = s.run('stopped', 0, length + 3, length);
     const plan = stopPlan(length);
     const { shots, lasting } = crewCues(plan);
-    // The player stays on for three seconds more: the fuel man pats the car.
+    // The player stays on for three seconds more: the fuel man waves him off.
     const pats = [0, PAT_SECOND, PAT_EVERY, PAT_EVERY + PAT_SECOND].map((d) => length + PAT_FIRST + d).filter((at) => at <= length + 3);
     expect(pats.length).toBeGreaterThan(2);
     const due = [...shots.map((c) => c.at), ...lasting.map((c) => c.from), ...pats].sort((a, b) => a - b);
@@ -619,6 +619,7 @@ describe('samples', () => {
   it.each([
     ['knock', knock(rate)],
     ['thud', thud(rate)],
+    ['swish', swish(rate)],
     ['clunk', clunk(rate)],
     ['clank', clank(rate)],
     ['put down', putDown(rate)],
@@ -629,6 +630,16 @@ describe('samples', () => {
     expect(Math.abs(data[0]!) + Math.abs(data.at(-1)!)).toBe(0);
     expect(data.every((v) => Math.abs(v) <= 1)).toBe(true);
     expect(data.some((v) => Math.abs(v) > 0.5)).toBe(true);
+  });
+
+  it('waves the player off with a short soft swish, not with a blow on the car', () => {
+    expect(PAT_CUE.sound).toBe('swish');
+    const data = swish(rate);
+    expect(data.length / rate).toBeLessThanOrEqual(0.25);
+    // It swells: no blow at its start.
+    const top = (from: number, to: number) => Math.max(...data.subarray(Math.round(from * data.length), Math.round(to * data.length)).map(Math.abs));
+    expect(top(0, 0.1)).toBeLessThan(0.3);
+    expect(top(0.3, 0.7)).toBeGreaterThan(0.6);
   });
 
   it('loops the fuel without a jump', () => {

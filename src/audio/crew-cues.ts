@@ -9,7 +9,7 @@ import { WHEEL_FREE, WHEEL_WIGGLE, touchdown } from '../round/stop-plan.ts';
 import type { StopPlan } from '../round/stop-plan.ts';
 import { GARAGE } from '../sides.ts';
 
-export type Shot = 'clunk' | 'thud' | 'knock' | 'starter';
+export type Shot = 'clunk' | 'thud' | 'knock' | 'starter' | 'swish';
 /** slip: a gun that rattles on the nut without catching. */
 export type Lasting = 'liftUp' | 'liftDown' | 'gun' | 'slip' | 'fuel';
 
@@ -46,8 +46,8 @@ export const GUN_RATES = [1, 1.09, 0.91, 1.17];
 const MIDDLE: Place = { x: 0, z: 0 };
 const FUEL_AT: Place = { x: 0, z: 0 };
 
-/** The fuel man's hand on the car, dull; when, only the round knows (see `lastPat`). */
-export const PAT_CUE: ShotCue = { at: 0, sound: 'thud', level: 0.55, place: { x: 0, z: 0 }, rate: 1.7 };
+/** The sleeve of the fuel man's arm as it waves the player off, soft; when, only the round knows (see `lastPat`). */
+export const PAT_CUE: ShotCue = { at: 0, sound: 'swish', level: 1, place: { x: 0, z: 0 }, rate: 1 };
 
 onShape((shape) => {
   const { wide } = fitOf(shape);

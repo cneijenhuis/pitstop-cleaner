@@ -27,8 +27,6 @@ const FUEL_MAN = 4;
 const CONTROLLER = 5;
 /** 0 to 1 at one speed, which it takes on in the first sixth and gives up in the last. */
 const steady = (u: number): number => (u < 1 / 6 ? 3.6 * u * u : u > 5 / 6 ? 1 - 3.6 * (1 - u) * (1 - u) : 1.2 * u - 0.1);
-/** How far a body may be in the way of a hose, around its hips (m). */
-const REACH = 1.3;
 /** The waving hand: where its fingers point and its palm looks, flicked back and reached out. */
 const WAVE_BACK = [0, 0.85, 0.52, 0, 0.52, -0.85];
 const WAVE_OUT = [0, 0.1, 1, 0, 1, -0.1];
@@ -237,6 +235,15 @@ export interface CarNow {
 
 const SIDES = [0, 1] as const;
 /** The middle of a palm on the air gun: behind its tip, below its axis, to its left. */
+/** The joints a figure is boxed by, and how far beyond them the widest of it reaches, with a hose. */
+const BOXED = [PELVIS, CHEST, HEAD, ...[0, 1].flatMap((s) => [THIGH + s, SHIN + s, FOOT + s, UPPER_ARM + s, FOREARM + s, PALM + s])];
+const AROUND = 0.2;
+/** How far a point of a hose may be moved from where it was when what is near it was looked for (m). */
+const ROOM = 0.4;
+/** As many points at the end of an air hose are in the hands of who holds it. */
+const HELD = 7;
+/** How far the middle of an air hose hangs towards its end of the car while its gun mechanic sets off (m). */
+const AIR_SWING = 0.5;
 const GUN_RIGHT = [0.3, 0.1, -0.036] as const;
 const GUN_LEFT = [0.13, 0.08, 0.02] as const;
 
@@ -994,14 +1001,75 @@ export function createCrew(first: Wheels) {
 
   /** As a bone, only the place of the top of a head. */
   const crown = new Array<number>(16).fill(0);
-  /** Moves point `n` of the hose out of everybody and every wheel. */
-  function outOfAll(n: number, mirror: number, holder: number, thick = 0, notHolder = false): void {
+  /** A box around each of them, as low and high in x, y and z: most points of a hose are nowhere near most of them. */
+  const boxes = new Float64Array((CONTROLLER + 1) * 6);
+  function box(): void {
     for (let f = 0; f <= CONTROLLER; f++) {
+      const [own, b] = [f * BODY_BONES, f * 6];
+      for (let c = 0; c < 3; c++) {
+        const head = bones[own + HEAD]!;
+        const top = head[12 + c]! + 0.13 * head[4 + c]!;
+        let low = top;
+        let high = top;
+        for (const joint of BOXED) {
+          const v = bones[own + joint]![12 + c]!;
+          if (v < low) low = v;
+          if (v > high) high = v;
+        }
+        boxes[b + c * 2] = low - AROUND;
+        boxes[b + c * 2 + 1] = high + AROUND;
+      }
+    }
+  }
+
+  /** Who and what is near enough to the hose at hand to be in its way at all, and how many of each. */
+  const nearBodies = new Int32Array(CONTROLLER + 1);
+  const nearWheels = new Int32Array(8);
+  let [bodiesNear, wheelsNear] = [0, 0];
+  /** Looks for them around the first `count` points, with room for how far these may yet be moved. */
+  function nearby(count: number, mirror: number): void {
+    let [x0, x1, y0, y1, z0, z1] = [points[0]!, points[0]!, points[1]!, points[1]!, points[2]!, points[2]!];
+    for (let n = 3; n < count * 3; n += 3) {
+      const [x, y, z] = [points[n]!, points[n + 1]!, points[n + 2]!];
+      if (x < x0) x0 = x;
+      else if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      else if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      else if (z > z1) z1 = z;
+    }
+    x0 -= ROOM, x1 += ROOM, y0 -= ROOM, y1 += ROOM, z0 -= ROOM, z1 += ROOM;
+    if (mirror < 0) [z0, z1] = [-z1, -z0];
+    bodiesNear = 0;
+    for (let f = 0; f <= CONTROLLER; f++) {
+      const b = f * 6;
+      if (x1 >= boxes[b]! && x0 <= boxes[b + 1]! && y1 >= boxes[b + 2]! && y0 <= boxes[b + 3]! && z1 >= boxes[b + 4]! && z0 <= boxes[b + 5]!) nearBodies[bodiesNear++] = f;
+    }
+    wheelsNear = 0;
+    for (let w = 0; w < 8; w++) {
+      const m = wheels.mesh.skeleton.bones[w]!.matrixWorld.elements;
+      const far = CORNERS[w % 4]!.axle.r + CORNERS[w % 4]!.axle.w / 2 + 0.07;
+      if (x1 >= m[12]! - far && x0 <= m[12]! + far && y1 >= m[13]! - far && y0 <= m[13]! + far && z1 >= m[14]! - far && z0 <= m[14]! + far) nearWheels[wheelsNear++] = w;
+    }
+  }
+
+  /** Puts these in place of the first points, without making a list of them. */
+  function corners(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number): void {
+    points[0] = ax, points[1] = ay, points[2] = az, points[3] = bx, points[4] = by, points[5] = bz;
+    points[6] = cx, points[7] = cy, points[8] = cz, points[9] = dx, points[10] = dy, points[11] = dz;
+  }
+
+  /**
+   * Moves point `n` of the hose out of everybody and every wheel. `arms`: also out of the holder's own arms, which is
+   * for all of an air hose but its end in his hands.
+   */
+  function outOfAll(n: number, mirror: number, holder: number, thick = 0, notHolder = false, arms = false): void {
+    for (let i = 0; i < bodiesNear; i++) {
+      const f = nearBodies[i]!;
       if (notHolder && f === holder) continue;
       const own = f * BODY_BONES;
-      // Nobody reaches further than this from his own hips.
-      const hips = bones[own + PELVIS]!;
-      if (Math.abs(points[n]! - hips[12]!) > REACH || Math.abs(mirror * points[n + 2]! - hips[14]!) > REACH) continue;
+      const [x, y, z, b] = [points[n]!, points[n + 1]!, mirror * points[n + 2]!, f * 6];
+      if (x < boxes[b]! || x > boxes[b + 1]! || y < boxes[b + 2]! || y > boxes[b + 3]! || z < boxes[b + 4]! || z > boxes[b + 5]!) continue;
       for (const [from, to, around] of LEGS) outOfLimb(n, mirror, bones[own + from]!, bones[own + to]!, around + thick);
       outOfLimb(n, mirror, bones[own + PELVIS]!, bones[own + CHEST]!, 0.15 + thick);
       // Neck and head.
@@ -1009,20 +1077,21 @@ export function createCrew(first: Wheels) {
       for (let c = 12; c < 15; c++) crown[c] = head[c]! + 0.13 * head[c - 8]!;
       outOfLimb(n, mirror, bones[own + CHEST]!, head, 0.125 + thick);
       outOfLimb(n, mirror, head, crown, 0.14 + thick);
-      // His own hands and arms have it; the others' are in its way.
-      if (f !== holder) for (let side = 0; side < 2; side++) {
+      // His own hands have the end of it; all other arms are in its way.
+      if (f !== holder || arms) for (let side = 0; side < 2; side++) {
         outOfLimb(n, mirror, bones[own + UPPER_ARM + side]!, bones[own + FOREARM + side]!, 0.065 + thick);
         outOfLimb(n, mirror, bones[own + FOREARM + side]!, bones[own + PALM + side]!, 0.055 + thick);
       }
     }
     // The wheels last: they give way least.
-    for (let w = 0; w < 8; w++) outOfWheel(n, mirror, w, 0.045 + thick, notHolder);
+    for (let i = 0; i < wheelsNear; i++) outOfWheel(n, mirror, nearWheels[i]!, 0.045 + thick, notHolder);
   }
 
   /** The hose goes around the legs and bellies of the crew and around the wheels, between its two ends. */
   function clearOfAll(which: 0 | 1): void {
     const mirror = which ? -1 : 1;
     const middle = AIR_BONES * 3;
+    nearby(AIR_BONES, mirror);
     for (let pass = 0; pass < 3; pass++) {
       if (pass) for (let n = 9; n < middle - 9; n++) points[n] = points[n]! * 0.5 + (points[n - 3]! + points[n + 3]!) * 0.25;
       // The middles of its pieces first, which move both ends, then the points.
@@ -1030,14 +1099,14 @@ export function createCrew(first: Wheels) {
         const n = k * 3;
         for (let c = 0; c < 3; c++) points[middle + c] = (points[n + c]! + points[n + 3 + c]!) / 2;
         // With room to spare: a straight piece cuts the corner of what its middle only just clears.
-        outOfAll(middle, mirror, GUNNERS[which]!, 0.008);
+        outOfAll(middle, mirror, GUNNERS[which]!, 0.008, false, k < AIR_BONES - HELD);
         for (let c = 0; c < 3; c++) {
           const by = points[middle + c]! - (points[n + c]! + points[n + 3 + c]!) / 2;
           points[n + c] = points[n + c]! + by;
           points[n + 3 + c] = points[n + 3 + c]! + by;
         }
       }
-      for (let k = 3; k < AIR_BONES - 2; k++) outOfAll(k * 3, mirror, GUNNERS[which]!);
+      for (let k = 3; k < AIR_BONES - 2; k++) outOfAll(k * 3, mirror, GUNNERS[which]!, 0, false, k < AIR_BONES - HELD);
     }
   }
 
@@ -1064,6 +1133,11 @@ export function createCrew(first: Wheels) {
       const sag = (short + slack) / 2;
       by = ay - 0.95 - sag;
       dy = ey + sp * 0.5 - 0.28 - 0.4 * sag;
+      if (round || pass === 11) {
+        // A curve stays within the points that shape it: what is near those is near the hose.
+        corners(-OVER * ax, ay, az, -OVER * ax, by, az, -OVER * dx, dy, dz, -OVER * ex, ey, ez);
+        nearby(4, 1);
+      }
       let long = 0;
       for (let k = 0; k < HOSE_BONES; k++) {
         const t = k / (HOSE_BONES - 1);
@@ -1177,6 +1251,9 @@ export function createCrew(first: Wheels) {
         points[c] = points[c]! * 0.3 + (points[c - 3]! + points[c + 3]!) * 0.35;
       }
     } else points.set(direct);
+    // As he sets off through where it hangs, it swings out ahead of him, so that it does not flip over him.
+    const aside = AIR_SWING * (1 - smooth(1.5, 2.5, t));
+    if (aside > 0) for (let k = 1; k < AIR_BONES - 1; k++) points[k * 3 + 2] = points[k * 3 + 2]! - aside * Math.sin((Math.PI * k) / (AIR_BONES - 1));
     clearOfAll(which);
     // Rings across it, each turned as little as possible against the one before.
     const mirror = which ? -1 : 1;
@@ -1273,6 +1350,7 @@ export function createCrew(first: Wheels) {
         lookAt(phase === 'arriving' || phase === 'leaving' ? car.x : 0, phase === 'arriving' || phase === 'leaving' ? car.z : 0, 0.7);
         poseBody(bones, i * BODY_BONES, channels, root.x, root.z, root.yaw, large);
       }
+      box();
       hose();
       airHose(0, own);
       airHose(1, own);
