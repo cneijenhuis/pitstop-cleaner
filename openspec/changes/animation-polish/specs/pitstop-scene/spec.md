@@ -24,7 +24,7 @@ The crew SHALL wait clear of the car's path, step up when it stands, work with m
 
 #### Scenario: Seen from the hood
 - **WHEN** the crew finishes while the player is on the hood
-- **THEN** the mechanics have stepped back within one second, and a hand beckons the player off beside the windscreen, twice and again after a pause, in view in portrait and landscape, never on the glass and touching neither car nor camera
+- **THEN** the mechanics have stepped back within one second, and a hand beckons the player off beside the windscreen, twice and again after a pause, more urgently the longer they stay, reaching for them before they are pulled off at 15 seconds; it is in view in portrait and landscape, never on the glass and touching neither car nor camera
 
 #### Scenario: Making room
 - **WHEN** the player hops off after the crew is done

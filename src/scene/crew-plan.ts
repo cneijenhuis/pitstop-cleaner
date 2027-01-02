@@ -320,6 +320,12 @@ const RAISED: [{ x: number; z: number }, { x: number; z: number }] = [{ x: 0, z:
  * and lie on the ground close to the car where the gun mechanic has gone round it.
  */
 export const AIR_TOP = { x: 0, y: 2.78, z: -0.75 };
+/**
+ * The front one hangs this much further out and back: it came down into the way onto the hood, past the player's
+ * face. (Neither of the two alone: further back only, a camera of the replay is in it.)
+ */
+export const AIR_OUT = 0.3;
+export const AIR_BACK = 0.3;
 /** On the side of the garages, along the car past the hub; and round to the other side, and past the hub there. */
 export const airWays = (z0: number): readonly [Via, Via] => [
   [[out(1.13), END + 0.03], [out(1.07), z0 - 0.35], [out(1.06), z0 + 0.1], [out(1.14), z0 + 0.5]],

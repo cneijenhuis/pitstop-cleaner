@@ -186,7 +186,7 @@ function work(which: 0 | 1, start: number, mishaps: readonly Mishap[], later = 0
       back: { from: b.lifted.to, to: b.laid - 0.45 },
       hand: span(b.tighten.to + 0.05, 1),
       rest: null,
-      reel: span(b.tighten.to + 0.3, 2),
+      reel: span(b.tighten.to + 0.3, 3.2),
     },
   };
 }
@@ -276,20 +276,61 @@ export function patting({ phase, t, stop, off = Infinity }: RoundMoment): number
   return Math.max(0, Math.min(1, (until - stop) / PAT_STEP) - Math.max(0, t - off) / PAT_AWAY);
 }
 
-/** How far the waving hand reaches out over the car, 0 (flicked back, on the beat) to 1, `late` seconds after the crew is done. */
-export function patHeight(late: number): number {
-  const c = (late - PAT_FIRST + PAT_EVERY) % PAT_EVERY;
-  if (c < PAT_SECOND) return 0.7 * Math.sin((Math.PI * c) / PAT_SECOND);
-  return eased(Math.min(1, (c - PAT_SECOND) / 0.3, (PAT_EVERY - c) / 0.3));
+/**
+ * The longer the player stays, the more he is urged: pairs of beckons, from `URGENT` seconds after all is done three
+ * in quicker turns, and from `FRANTIC` without a pause. From `GRAB` he reaches for them: at 15 s they are pulled off.
+ */
+const URGENT = 5;
+const FRANTIC = 10;
+export const GRAB = 14.3;
+const BEATS: readonly number[] = (() => {
+  const beats: number[] = [];
+  let t = PAT_FIRST;
+  for (const [until, every, offsets] of [[URGENT, PAT_EVERY, [0, PAT_SECOND]], [FRANTIC, 1.4, [0, PAT_SECOND, 2 * PAT_SECOND]], [GRAB, 1.1, [0, 0.37, 0.73]]] as const) {
+    for (; t < until; t += every) for (const o of offsets) if (t + o < GRAB) beats.push(t + o);
+  }
+  return beats;
+})();
+
+/** The number of the last beat up to `late`, -1 before the first. */
+function beatAt(late: number): number {
+  let i = -1;
+  while (i + 1 < BEATS.length && BEATS[i + 1]! <= late + 1e-9) i++;
+  return i;
 }
 
-/** When the hand last touched the car up to now (s of 'stopped'), or null if it has not yet. */
+/** How far the waving hand reaches out over the car, 0 (flicked back, on the beat) to 1, `late` seconds after the crew is done. */
+export function patHeight(late: number): number {
+  const i = beatAt(late);
+  const from = i < 0 ? -Infinity : BEATS[i]!;
+  const to = BEATS[i + 1] ?? Infinity;
+  if (to - from < 0.4) return 0.7 * Math.sin((Math.PI * (late - from)) / (to - from));
+  return eased(Math.min(1, (late - from) / 0.3, (to - late) / 0.3));
+}
+
+/** In the pauses the forearm goes from side to side: -1 to 1, and wider the more urgent it is. */
+export function waveSweep(late: number): number {
+  if (late >= FRANTIC) return 1.3 * Math.sin(2 * Math.PI * 1.7 * late) * (1 - Math.min(1, Math.max(0, (late - GRAB) / 0.3)));
+  const i = beatAt(late);
+  const to = BEATS[i + 1];
+  if (i < 0 || to === undefined) return 0;
+  const from = BEATS[i]!;
+  if (to - from < 0.4) return 0;
+  const inside = Math.max(0, Math.min(1, (late - from - 0.2) / 0.15, (to - late - 0.15) / 0.15));
+  return (late < URGENT ? 1 : 1.2) * Math.sin(2 * Math.PI * 1.7 * (late - from - 0.2)) * inside;
+}
+
+/** How far he reaches for the player to pull them off: 0 to 1. */
+export function grabbing(late: number): number {
+  return eased(Math.min(1, Math.max(0, (late - GRAB) / 0.6)));
+}
+
+/** When the hand last beckoned on the beat up to now (s of 'stopped'), or null if it has not yet. */
 export function lastPat({ phase, t, stop, off = Infinity }: RoundMoment): number | null {
-  const late = Math.min(t, off) - stop - PAT_FIRST;
-  if (phase !== 'stopped' || late < 0 || off <= stop) return null;
-  const pair = Math.floor(late / PAT_EVERY);
-  const second = late - pair * PAT_EVERY >= PAT_SECOND;
-  return stop + PAT_FIRST + pair * PAT_EVERY + (second ? PAT_SECOND : 0);
+  const late = Math.min(t, off) - stop;
+  if (phase !== 'stopped' || off <= stop) return null;
+  const i = beatAt(late);
+  return i < 0 ? null : stop + BEATS[i]!;
 }
 
 /** How far `t` is through a stretch: 0 before, 1 after. */

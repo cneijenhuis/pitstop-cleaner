@@ -3,13 +3,13 @@ import { CylinderGeometry, MeshStandardMaterial } from 'three';
 import type { BufferGeometry } from 'three';
 import type { RoundPhase } from '../round/phase.ts';
 import { LEAVE_TIME } from '../round/phase.ts';
-import { SLIP_BLOWS, WHEEL_FREE, WHEEL_WIGGLE, blowForce, patHeight, through } from '../round/stop-plan.ts';
+import { SLIP_BLOWS, WHEEL_FREE, WHEEL_WIGGLE, blowForce, grabbing, patHeight, through, waveSweep } from '../round/stop-plan.ts';
 import type { Span, StopPlan, WheelPlan } from '../round/stop-plan.ts';
 import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
-import { CHEST, FOREARM, PELVIS, UPPER_ARM, BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
+import { CHEST, HEAD, FOREARM, PELVIS, UPPER_ARM, BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
-import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_IN, PAT_POINT, PAT_WIDE, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
+import { AIR_BACK, AIR_OUT, AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_IN, PAT_POINT, PAT_WIDE, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { Shape, addBody } from './crew-shape.ts';
 import { near, walkBody, walkRoot } from './crew-walk.ts';
@@ -25,6 +25,8 @@ import type { WheelPlace, Wheels } from './wheels.ts';
 
 const FUEL_MAN = 4;
 const CONTROLLER = 5;
+/** 0 to 1 at one speed, which it takes on in the first sixth and gives up in the last. */
+const steady = (u: number): number => (u < 1 / 6 ? 3.6 * u * u : u > 5 / 6 ? 1 - 3.6 * (1 - u) * (1 - u) : 1.2 * u - 0.1);
 /** How far a body may be in the way of a hose, around its hips (m). */
 const REACH = 1.3;
 /** The waving hand: where its fingers point and its palm looks, flicked back and reached out. */
@@ -42,7 +44,7 @@ export const HOSE = EXTINGUISHER + 1;
 export const HOSE_BONES = 14;
 export const AIR = HOSE + HOSE_BONES;
 /** Bones of an air hose: from the boom to the ground, along it, and up to the gun. */
-const [AIR_DOWN, AIR_ALONG, AIR_UP] = [10, 14, 8] as const;
+const [AIR_DOWN, AIR_ALONG, AIR_UP] = [12, 14, 8] as const;
 export const AIR_BONES = AIR_DOWN + AIR_ALONG + AIR_UP;
 /** How far a gun is taken back from the nut that did not catch (m). */
 const BACK = 0.36;
@@ -63,7 +65,7 @@ const hoseLength = (): number => (carShape().id === 'gt3' ? 1.8 : 2.05);
 export const HOSE_TOP: readonly [number, number, number] = [-OVER * HOSE_FROM[0], HOSE_FROM[1], HOSE_FROM[2]];
 
 /** Where the air hoses hang from their booms, at the front or at the rear. */
-export const airTop = (rear: boolean): readonly [number, number, number] => [AIR_TOP.x, AIR_TOP.y, (rear ? -1 : 1) * (axleZ(rear ? 2 : 0) + AIR_TOP.z)];
+export const airTop = (rear: boolean): readonly [number, number, number] => [AIR_TOP.x + (rear ? 0 : Math.sign(AIR_TOP.x) * AIR_OUT), AIR_TOP.y, (rear ? -1 : 1) * (axleZ(rear ? 2 : 0) + AIR_TOP.z + (rear ? 0 : AIR_BACK))];
 
 const DARK = 0x20262b;
 const STEEL = 0x858e93;
@@ -879,12 +881,23 @@ export function createCrew(first: Wheels) {
       const c = Math.cos(root.yaw);
       // A beckoning wave: out over the roof towards the player, and flicked back towards himself.
       const out = patHeight(late);
+      const sweep = waveSweep(late);
+      const grab = grabbing(late);
       const at = upright ? PAT_POINT : PAT_WIDE;
-      const px = at.x + PAT_IN.x * out;
-      const pz = at.z + PAT_IN.z * out;
-      const y = at.y + PAT_IN.y * out;
-      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (WAVE_BACK[k]! + (WAVE_OUT[k]! - WAVE_BACK[k]!) * out - channels[GRASP + k]!) * close;
-      channels[CLOSED] = channels[CLOSED]! + (patting[CLOSED]! - channels[CLOSED]!) * close;
+      // Towards the middle of the car.
+      const inward = -Math.sign(at.x);
+      // At last half a step towards the nose, and the arm out to the player.
+      root.z -= 0.22 * grab * close;
+      const px = at.x + PAT_IN.x * out + 0.04 * sweep * inward + 0.06 * grab * inward;
+      const pz = at.z + PAT_IN.z * out - 0.22 * grab;
+      const y = at.y + PAT_IN.y * out + 0.04 * grab;
+      // Trunk and head go along.
+      const urge = smooth(9.7, 10.5, late);
+      channels[LEAN] = channels[LEAN]! + (0.08 * out - 0.04 * urge * (1 - grab) + 0.08 * grab) * close;
+      channels[TWIST] = channels[TWIST]! + (0.1 + 0.05 * urge) * sweep * close;
+      channels[LOOK + 1] = channels[LOOK + 1]! + (0.12 * (1 - out) - 0.1 * out) * close;
+      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (WAVE_BACK[k]! + (WAVE_OUT[k]! - WAVE_BACK[k]!) * out + (k === 0 ? 0.7 * sweep : 0) - channels[GRASP + k]!) * close;
+      channels[CLOSED] = channels[CLOSED]! + (patting[CLOSED]! + (0.8 - patting[CLOSED]!) * grab - channels[CLOSED]!) * close;
       channels[HAND] = channels[HAND]! + ((px - root.x) * c - (pz - root.z) * s - channels[HAND]!) * close;
       channels[HAND + 1] = channels[HAND + 1]! + (y - channels[HAND + 1]!) * close;
       channels[HAND + 2] = channels[HAND + 2]! + ((px - root.x) * s + (pz - root.z) * c - channels[HAND + 2]!) * close;
@@ -979,6 +992,8 @@ export function createCrew(first: Wheels) {
     points[n + 2] = points[n + 2]! + mirror * oz;
   }
 
+  /** As a bone, only the place of the top of a head. */
+  const crown = new Array<number>(16).fill(0);
   /** Moves point `n` of the hose out of everybody and every wheel. */
   function outOfAll(n: number, mirror: number, holder: number, thick = 0, notHolder = false): void {
     for (let f = 0; f <= CONTROLLER; f++) {
@@ -989,6 +1004,11 @@ export function createCrew(first: Wheels) {
       if (Math.abs(points[n]! - hips[12]!) > REACH || Math.abs(mirror * points[n + 2]! - hips[14]!) > REACH) continue;
       for (const [from, to, around] of LEGS) outOfLimb(n, mirror, bones[own + from]!, bones[own + to]!, around + thick);
       outOfLimb(n, mirror, bones[own + PELVIS]!, bones[own + CHEST]!, 0.15 + thick);
+      // Neck and head.
+      const head = bones[own + HEAD]!;
+      for (let c = 12; c < 15; c++) crown[c] = head[c]! + 0.13 * head[c - 8]!;
+      outOfLimb(n, mirror, bones[own + CHEST]!, head, 0.125 + thick);
+      outOfLimb(n, mirror, head, crown, 0.14 + thick);
       // His own hands and arms have it; the others' are in its way.
       if (f !== holder) for (let side = 0; side < 2; side++) {
         outOfLimb(n, mirror, bones[own + UPPER_ARM + side]!, bones[own + FOREARM + side]!, 0.065 + thick);
@@ -1091,8 +1111,11 @@ export function createCrew(first: Wheels) {
   function airHose(which: 0 | 1, t: number): void {
     const { round, reel, first, second } = plan.pairs[which];
     const o = guns[which]!;
-    const [tx, ty, tz] = [AIR_TOP.x, AIR_TOP.y, axleZ(second) + AIR_TOP.z];
-    const back = smooth(reel.from, reel.to, t);
+    const [tx, ty, tz] = [AIR_TOP.x + (which ? 0 : Math.sign(AIR_TOP.x) * AIR_OUT), AIR_TOP.y, axleZ(second) + AIR_TOP.z + (which ? 0 : AIR_BACK)];
+    // Reeled in at one speed, but for its start and its end, and at last it swings out twice.
+    const back = steady(clamp((t - reel.from) / (reel.to - reel.from), 0, 1));
+    const after = clamp((t - reel.to + 0.2) / 1.4, 0, 1);
+    const swing = 0.1 * Math.sin(4 * Math.PI * after) * (1 - after);
     const on = smooth(round.from + 0.1, round.from + 0.88 * (round.to - round.from), t);
     // Past the hub, so that it is not in the way of the carrier, while he has the old wheel in hand.
     const beside = ({ off: o, aside, on, tighten }: StopPlan['wheels'][number]) => smooth(o.from + 0.3, aside, t) * (1 - smooth(on.from + 0.75, tighten.from, t));
@@ -1103,7 +1126,8 @@ export function createCrew(first: Wheels) {
     const s = reached * (1 - back);
     // It is down before he gets up, so that he does not run through it.
     const { to: tight } = plan.wheels[first]!.tighten;
-    const lies = Math.max(smooth(0, 0.35, near1), smooth(tight - 0.25, tight + 0.3, t)) * (1 - smooth(0.7, 1, back));
+    const { off: pull } = plan.wheels[first]!;
+    const lies = Math.max(smooth(pull.from + 0.1, pull.from + 1, t), smooth(tight - 0.25, tight + 0.3, t)) * (1 - smooth(0.7, 1, back));
     // The end of it: below the grip of the gun, or on the ground, and at last hanging down.
     const [cp, sp] = [Math.cos(o.pitch), Math.sin(o.pitch)];
     const [gs, gc] = [Math.sin(o.yaw), Math.cos(o.yaw)];
@@ -1115,6 +1139,7 @@ export function createCrew(first: Wheels) {
     ex += (ground.x + (tx - ground.x) * (1 - lies) - ex) * off;
     ey += (0.02 + 1.4 * (1 - lies) - ey) * off;
     ez += (ground.z + (tz - ground.z) * (1 - lies) - ez) * off;
+    ez += swing;
     /** Which way it comes from, to loop below the gun. */
     let dx = tx - ex;
     let dz = tz - ez;
@@ -1123,7 +1148,13 @@ export function createCrew(first: Wheels) {
     if (lies > 0) {
       const [sx, sz] = way.points[0]!;
       // Towards the car on its way down, clear of the head of who runs by.
-      arc(points, 0, AIR_DOWN, tx, ty, tz, sx - 0.42, 1.8, tz, sx - 0.04, 0.014, sz, sx, 0.014, sz);
+      // It meets the ground flat, in the direction in which it goes on there.
+      const turn = smooth(0, 0.4, on);
+      const [[ax, az], [bx, bz]] = [AIR_WAYS[which]![0]!.points[1]!, AIR_WAYS[which]![1]!.points[2]!];
+      const [la, lb] = [Math.hypot(ax - sx, az - sz) || 1, Math.hypot(bx - sx, bz - sz) || 1];
+      const fx = ((ax - sx) / la) * (1 - turn) + ((bx - sx) / lb) * turn;
+      const fz = ((az - sz) / la) * (1 - turn) + ((bz - sz) / lb) * turn;
+      arc(points, 0, AIR_DOWN, tx, ty, tz, sx - 0.42, 1.8, tz, sx - fx * 0.55, 0.014, sz - fz * 0.55, sx, 0.014, sz);
       for (let k = 0; k < AIR_ALONG; k++) {
         lay(way, (s * (k + 1)) / AIR_ALONG);
         const n = (AIR_DOWN + k) * 3;

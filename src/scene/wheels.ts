@@ -160,7 +160,7 @@ export function buildWheels(rim?: BufferGeometry): Wheels {
     },
     hide: (wheel) => hideBone(bones[wheel]!),
     jacks({ x, y, z, yaw }, out) {
-      if (out === null) return hideBone(bones[8]!);
+      if (!out) return hideBone(bones[8]!);
       const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
       setBone(bones[8]!, x, y + JACK_IN * (1 - out), z, c, 0, -s, 0, 1, 0, s, 0, c);
     },

@@ -660,6 +660,23 @@ describe('the crew', () => {
     }
   }, 30000);
 
+  it('keeps the hoses out of the player\'s face on the way onto the car and off it', () => {
+    const poses = [390 / 844, 844 / 390].map((aspect) => [standingPose(aspect), hoodPoseFor({ outline: glassOutline(), center: glassCenter() }, aspect)] as const);
+    const at = new Vector3();
+    const stop = STOPS.at(-2)!;
+    for (let start = 3; start <= 15; start += 1) for (const to of ['hood', 'standing'] as const) for (let t = 0.1; t < JUMP_TIME[to]; t += 0.06) {
+      show('stopped', start + t, stop);
+      for (const [ground, hood] of poses) {
+        const p = jumpProgress(to, t, JUMP_TIME[to]);
+        const eye = (to === 'hood' ? jumpPose(ground, hood, p) : jumpPose(hood, ground, p)).position;
+        for (let k = HOSE; k < AIR + 2 * AIR_BONES; k++) {
+          at.setFromMatrixPosition(crew.skeleton.bones[k]!.matrixWorld);
+          expect(at.distanceTo(new Vector3(eye.x, eye.y, eye.z)), `bone ${k} ${to} at ${start} + ${t.toFixed(2)}`).toBeGreaterThan(0.25);
+        }
+      }
+    }
+  }, 60000);
+
   it('takes the player through nobody and no wheel on the way onto the car and off it, at any moment of any stop', () => {
     const at = new Vector3();
     let nearest = 9;
@@ -1306,7 +1323,8 @@ describe('what it costs', () => {
     expect(car.group.visible).toBe(false);
     for (const i of [0, 1, 2, 3]) expect([size(i) > 0.25, size(i + 4) > 0.25]).toEqual([false, true]);
     expect(size(8)).toBeLessThan(0.01); // the jacks belong to the car
-    show('stopped', 30);
+    // While they carry the car: before and after they are drawn in.
+    show('stopped', 15);
     expect(size(8)).toBeGreaterThan(0.3);
     show('leaving', LEAVE_TIME);
     // The new ones drive on with the car while it is seen, and are gone with it.

@@ -5,6 +5,7 @@
 import { Matrix4, Mesh, Raycaster, SkinnedMesh, Texture, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { carShape } from '../cars/current.ts';
+import { stopPlan } from '../round/stop-plan.ts';
 import { buildCurrentCar } from './current-car.ts';
 import { buildPit } from './pit.ts';
 import { lons } from './tracks/lons/index.ts';
@@ -131,9 +132,40 @@ function sweep(stop: number, seed: number, late: number, worst: Map<string, Faul
   HOSES.forEach((hose, h) => note(`${hose.name} stretch`, lengths[h]![1]! - lengths[h]![0]!, () => `stop ${stop} seed ${seed}: ${lengths[h]![0]!.toFixed(2)} to ${lengths[h]![1]!.toFixed(2)} m`));
 }
 
+/** While the gun mechanic is at work the hose he has laid stays on the ground, and bends there in a curve. */
+function laid(stop: number): { up: number; corner: number } {
+  const car = buildCurrentCar();
+  const pit = buildPit(lons);
+  const play = createPlay(car, pit);
+  const crew = pit.group.getObjectByName('crew') as SkinnedMesh;
+  const plan = stopPlan(stop);
+  let [up, corner] = [0, 0];
+  plan.pairs.forEach(({ first }, which) => {
+    const { off, tighten } = plan.wheels[first]!;
+    for (let t = off.from + 1.2; t < tighten.to - 0.3; t += 0.05) {
+      play.step(DT, { phase: 'stopped', t, stop });
+      play.apply(1);
+      const line = Array.from({ length: AIR_BONES }, (_, k) => new Vector3().setFromMatrixPosition(crew.skeleton.bones[AIR + which * AIR_BONES + k]!.matrixWorld));
+      up = Math.max(up, Math.min(...line.map((v) => v.y)));
+      // From the boom down to where it runs along the ground.
+      const down = line.findIndex((v) => v.y < 0.03);
+      for (let k = Math.max(1, down - 2); k < down + 2 && k + 1 < AIR_BONES; k++) {
+        corner = Math.max(corner, line[k]!.clone().sub(line[k - 1]!).angleTo(line[k + 1]!.clone().sub(line[k]!)));
+      }
+    }
+  });
+  return { up, corner };
+}
+
 const MANY = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.SWEEP ?? 0);
 
 describe('the hoses over whole stops', () => {
+  it('keeps a laid air hose on the ground, without a sharp corner where it gets there', () => {
+    const { up, corner } = laid(carShape().stop ?? 30);
+    expect(up).toBeLessThan(0.05);
+    expect(corner).toBeLessThan(1.2);
+  });
+
   it('keeps them out of people, wheels, car and ground, and moves them without leaps', () => {
     const worst = new Map<string, Fault>();
     const stop = carShape().stop ?? 30;

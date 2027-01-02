@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JUMP_HURRY, JUMP_TIME } from '../camera/jump.ts';
-import { BOARD_LIFT, LIFT, MISHAP, PAT_AWAY, PAT_EVERY, PAT_FIRST, PAT_SECOND, boardFree, carLift, lastPat, patHeight, patting, releasing, stopPlan, WHEEL_FREE, WHEEL_WIGGLE } from './stop-plan.ts';
+import { BOARD_LIFT, LIFT, MISHAP, PAT_AWAY, PAT_EVERY, PAT_FIRST, PAT_SECOND, boardFree, carLift, lastPat, patHeight, patting, grabbing, waveSweep, releasing, stopPlan, WHEEL_FREE, WHEEL_WIGGLE } from './stop-plan.ts';
 
 const STOPS = [20, 21.5, 30, 120];
 
@@ -231,6 +231,31 @@ describe('hands at the end', () => {
       }
       // One look at a time.
       if (nods.length > 1) expect(Math.abs(nods[0]! - nods[1]!)).toBeGreaterThan(1.2);
+    }
+  });
+});
+
+describe('waving the player off', () => {
+  /** How often the hand beckons between two moments after all is done. */
+  const beats = (from: number, to: number) => {
+    const seen = new Set<number>();
+    for (let late = from; late < to; late += 1 / 60) {
+      const at = lastPat({ phase: 'stopped', t: 30 + late, stop: 30 });
+      if (at !== null && at - 30 >= from) seen.add(at);
+    }
+    return seen.size;
+  };
+
+  it('gets more urgent, and ends in a reach for them', () => {
+    expect(beats(6, 10)).toBeGreaterThan(beats(1, 5));
+    expect(beats(10, 14)).toBeGreaterThan(beats(6, 10));
+    expect(waveSweep(0.5)).toBe(0);
+    for (const late of [2, 7, 12]) expect(Math.max(...Array.from({ length: 120 }, (_, k) => Math.abs(waveSweep(late + k / 60))))).toBeGreaterThan(0.9);
+    expect(grabbing(14)).toBe(0);
+    expect(grabbing(15)).toBe(1);
+    // Nothing of it jumps.
+    for (let late = 0; late < 15; late += 1 / 120) {
+      for (const f of [patHeight, waveSweep, grabbing]) expect(Math.abs(f(late + 1 / 120) - f(late)), `${f.name} at ${late.toFixed(2)}`).toBeLessThan(0.2);
     }
   });
 });

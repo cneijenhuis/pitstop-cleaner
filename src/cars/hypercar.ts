@@ -61,7 +61,7 @@ export const HYPERCAR: CarShape = {
   halfWidth: 1.0,
   halfLength: 2.55,
   height: 1.18,
-  pat: { x: 0.29, y: 0.92, z: -0.83 },
+  pat: { x: 0.29, y: 0.935, z: -0.83 },
   patWide: { x: 0.6, y: 0.7, z: -0.6 },
   /* Under the sills, ahead of and behind the doors. */
   jacks: [[-0.87, -0.78], [0.87, -0.78], [-0.87, 1.0], [0.87, 1.0]],
