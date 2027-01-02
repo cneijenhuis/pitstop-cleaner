@@ -514,6 +514,18 @@ describe('the crew', () => {
     }
   });
 
+  it.each([['upright', true], ['wide', false]] as const)('keeps the waving arm out of the car until the player is pulled off (%s)', (_, upright) => {
+    play.upright = upright;
+    car.group.updateMatrixWorld(true);
+    for (let t = 30 + PAT_FIRST; t < 45; t += 0.06) {
+      show('stopped', t);
+      const hand = palm(4, PAT_HAND);
+      const wrist = new Vector3().setFromMatrixPosition(crew.skeleton.bones[4 * BODY + PALM + PAT_HAND]!.matrixWorld);
+      const elbow = new Vector3().setFromMatrixPosition(crew.skeleton.bones[4 * BODY + FOREARM + PAT_HAND]!.matrixWorld);
+      for (const p of [hand, wrist, wrist.clone().lerp(elbow, 0.5), elbow]) expect(p.y - carTop(p.x, p.z), `clear of the car at ${(t - 30).toFixed(2)}`).toBeGreaterThan(0.04);
+    }
+  });
+
   it('leans over the car to wave without standing in it', () => {
     show('stopped', 30 + PAT_FIRST);
     const p = (car.group.getObjectByName('car-body') as Mesh).geometry.getAttribute('position');

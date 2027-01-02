@@ -490,6 +490,8 @@ export const PAT_POINT = { x: 0, y: 0, z: 0 };
 /** The same on a screen that is wider than high, which sees less above the car and more beside it. */
 export const PAT_WIDE = { x: 0, y: 0, z: 0 };
 export const PAT_IN = { x: 0, y: 0, z: 0 };
+/** How much higher the hand beckons once he is frantic, where its fast turns would else take it into the car (m). */
+export const PAT_HIGH = { y: 0, wide: 0 };
 
 export function fuelKeys(plan: StopPlan): Key[] {
   const { fuel, done } = plan;
@@ -568,6 +570,7 @@ onShape((shape) => {
   Object.assign(PAT_POINT, { x: -shape.pat.x, y: shape.pat.y, z: shape.pat.z });
   Object.assign(PAT_WIDE, { x: -shape.patWide.x, y: shape.patWide.y, z: shape.patWide.z });
   Object.assign(PAT_IN, { x: shape.id === 'gt3' ? 0.14 : 0.12, y: 0.07, z: 0 });
+  Object.assign(PAT_HIGH, shape.id === 'gt3' ? { y: 0.07, wide: 0.042 } : { y: 0, wide: 0 });
   Object.assign(FUEL_PAT, { x: -1.215 - (shape.cleanerPose === 'kneel' ? 1.3 : 0.6) * fit.wide, z: -0.36 + (shape.pat.z - LMP2.pat.z) + (shape.id === 'gt3' ? 0.14 : 0) });
   CONTROL_WAIT.z = -3.68 - long;
   // Before the nose, which is narrow on any car: they go forward with it, not out, where an upright picture ends.

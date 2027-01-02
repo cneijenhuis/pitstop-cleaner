@@ -9,7 +9,7 @@ import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
 import { CHEST, HEAD, FOREARM, PELVIS, UPPER_ARM, BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
-import { AIR_BACK, AIR_OUT, AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_IN, PAT_POINT, PAT_WIDE, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
+import { AIR_BACK, AIR_OUT, AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_HIGH, PAT_IN, PAT_POINT, PAT_WIDE, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { Shape, addBody } from './crew-shape.ts';
 import { near, walkBody, walkRoot } from './crew-walk.ts';
@@ -897,9 +897,9 @@ export function createCrew(first: Wheels) {
       root.z -= 0.22 * grab * close;
       const px = at.x + PAT_IN.x * out + 0.04 * sweep * inward + 0.06 * grab * inward;
       const pz = at.z + PAT_IN.z * out - 0.22 * grab;
-      const y = at.y + PAT_IN.y * out + 0.04 * grab;
-      // Trunk and head go along.
       const urge = smooth(9.7, 10.5, late);
+      const y = at.y + PAT_IN.y * out + 0.04 * grab + (upright ? PAT_HIGH.y : PAT_HIGH.wide) * urge;
+      // Trunk and head go along.
       channels[LEAN] = channels[LEAN]! + (0.08 * out - 0.04 * urge * (1 - grab) + 0.08 * grab) * close;
       channels[TWIST] = channels[TWIST]! + (0.1 + 0.05 * urge) * sweep * close;
       channels[LOOK + 1] = channels[LOOK + 1]! + (0.12 * (1 - out) - 0.1 * out) * close;
