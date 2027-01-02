@@ -345,6 +345,13 @@ describe('what counts for a race', () => {
     }
   });
 
+  it('is a best with other hands from the address', () => {
+    const s = setup({ search: '?hands=a&debug', stored: race(true) });
+    s.press(s.find(s.menu, 'Continue race'));
+    s.finish();
+    expect(s.read().best.race).toBeDefined();
+  });
+
   it('keeps with it that the address has changed a stop', () => {
     const s = setup({ search: '?stop=20', stored: { ...seen, race: { seed: 3, points: [], counts: true } } });
     s.press(s.find(s.menu, 'Continue race'));

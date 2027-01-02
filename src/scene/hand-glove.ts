@@ -73,18 +73,34 @@ function armFrame(w: Wrist, s: number): Frame {
   return { ...f, o };
 }
 
+/** Sides of the rings round the arm. */
+const RIM = 20;
 /** Marks the vertices of the closed cuff among the distances below the wrist. */
 export const CLOSED = -1000;
 
-/** Strap, gauntlet and race-suit sleeve: they do not move with the fingers. `closed` adds the end of a glove without an arm. */
-export function sleeveMesh(w: Wrist, closed = false): RawMesh {
+/** The end of a glove without an arm: a padded rim, or only the strap with an end, for the hand whose cuff points at the eye. */
+export type Cuff = 'padded' | 'slim';
+type CuffRing = [s: number, rx: number, rz: number, c: 'strap' | 'seam' | 'pad'];
+const CUFFS: Record<Cuff, CuffRing[]> = {
+  padded: [
+    [16, 36.4, 26.2, 'strap'], [20, 37.5, 27.4, 'strap'], [25, 38.4, 28.2, 'strap'], [30, 38.4, 28.2, 'strap'], [33, 37, 27, 'strap'],
+    [34.4, 34.6, 24.8, 'strap'], [33.4, 32.6, 23, 'seam'], [34.6, 30.5, 21.2, 'pad'], [37, 20, 14, 'pad'], [38, 0.2, 0.2, 'pad'],
+  ],
+  slim: [
+    [15, 36.6, 26.2, 'strap'], [18.5, 36.9, 26.8, 'strap'], [21.5, 36.2, 26.2, 'strap'], [23, 34.4, 24.6, 'strap'],
+    [22.4, 32.8, 23.2, 'seam'], [23.6, 30.8, 21.4, 'pad'], [26.5, 20, 14, 'pad'], [27.5, 0.2, 0.2, 'pad'],
+  ],
+};
+
+/** Strap, gauntlet and race-suit sleeve: they do not move with the fingers. `cuff` adds the end of a glove without an arm. */
+export function sleeveMesh(w: Wrist, cuff?: Cuff): RawMesh {
   const m = rawMesh();
 
   const trim = rgb(TRIM);
   const teal = rgb(TEAL);
   const yellow = rgb(YELLOW);
   const suit = rgb(SUIT);
-  const seg = 20;
+  const seg = RIM;
 
   // Gauntlet: flares over the sleeve, rolled hem in the accent colour.
   const hem = (s: number) => armFrame(w, s);
@@ -153,18 +169,14 @@ export function sleeveMesh(w: Wrist, closed = false): RawMesh {
     true,
   ));
 
-  if (closed) {
-    // The strap's colour goes on into a padded rim, and a quilted end closes it, a little domed.
-    const pad = rgb(0x6b7478);
-    const seam = rgb(0x2b3134);
-    const end: [s: number, rx: number, rz: number, c: V3][] = [
-      [16, 36.4, 26.2, yellow], [20, 37.5, 27.4, yellow], [25, 38.4, 28.2, yellow], [30, 38.4, 28.2, yellow], [33, 37, 27, yellow],
-      [34.4, 34.6, 24.8, yellow], [33.4, 32.6, 23, seam], [34.6, 30.5, 21.2, pad], [37, 20, 14, pad], [38, 0.2, 0.2, pad],
-    ];
+  if (cuff) {
+    // The strap's colour goes on over the rim, and a quilted end closes it, a little domed.
+    const colors = { strap: yellow, seam: rgb(0x2b3134), pad: rgb(0x6b7478) };
+    const rings = CUFFS[cuff];
     append(m, gridMesh(
-      end.map(([s, rx, rz]) => ringPoints(hem(s), rx, rz, seg, 2.3)),
+      rings.map(([s, rx, rz]) => ringPoints(hem(s), rx, rz, seg, 2.3)),
       (r, k) => cuffUv(0.05 + r * 0.01, k / seg),
-      (r) => (end[r] as (typeof end)[number])[3],
+      (r) => colors[(rings[r] as CuffRing)[3]],
       true,
     ));
   }
@@ -180,8 +192,8 @@ export class Glove {
   readonly normal: Float32Array;
   readonly color: Float32Array;
   readonly uv: Float32Array;
-  /** How far below the wrist a vertex of the arm lies (mm), 0 on the hand, and `CLOSED` on the closed cuff. */
-  readonly along: Float32Array;
+  /** How far below the wrist a vertex of the arm lies (mm), 0 on the hand, and `CLOSED` on the closed cuff; only where the arm fades. */
+  readonly along?: Float32Array;
   readonly index: Uint16Array;
   skeleton: Skeleton;
   private readonly cage = new Float64Array(CAGE_POINTS * 3);
@@ -198,7 +210,7 @@ export class Glove {
    * `mirror` makes a right hand. `blockers` are extra shapes (in left-hand coordinates) that darken the
    * glove where it touches them.
    */
-  constructor(pose: HandPose, wrist: Wrist, mirror = false, blockers: readonly Capsule[] = [], closed = false) {
+  constructor(pose: HandPose, wrist: Wrist, mirror = false, blockers: readonly Capsule[] = [], cuff?: Cuff) {
     this.blockers = blockers;
     const { sub } = topology();
     this.mirror = mirror ? -1 : 1;
@@ -216,8 +228,7 @@ export class Glove {
       }
     }
     // Built straight and then bent, so that the arm can turn while the game runs.
-    const sleeve = sleeveMesh({ side: 0, back: 0 }, closed);
-    const open = sleeveMesh({ side: 0, back: 0 }).pos.length / 3;
+    const sleeve = sleeveMesh({ side: 0, back: 0 }, cuff);
     this.arm = new SleeveBend(sleeve.pos, smoothNormals(sleeve.pos, sleeve.idx));
     const own = this.skinVerts + this.padVerts;
     const total = own + sleeve.pos.length / 3;
@@ -225,8 +236,6 @@ export class Glove {
     this.normal = new Float32Array(total * 3);
     this.color = new Float32Array(total * 3).fill(1);
     this.uv = new Float32Array(total * 2);
-    this.along = new Float32Array(total);
-    for (let i = own; i < total; i++) this.along[i] = i - own < open ? Math.max(0, -sleeve.pos[(i - own) * 3 + 1]!) : CLOSED;
     this.uv.set(sub.uv);
     this.uv.set(sleeve.uv, own * 2);
     const plain = cuffUv(0.5, 0.5);
@@ -234,8 +243,12 @@ export class Glove {
     const index = [...sub.index, ...this.padIndex.map((i) => i + this.skinVerts), ...sleeve.idx.map((i) => i + own)];
     // An arm that blends is drawn from its far end on: what it hides of the glove then stays hidden behind it.
     if (HAND_STYLE !== 'arm') {
+      const along = new Float32Array(total);
+      const closed = total - (cuff ? CUFFS[cuff].length * (RIM + 1) : 0);
+      for (let i = own; i < total; i++) along[i] = i < closed ? Math.max(0, -sleeve.pos[(i - own) * 3 + 1]!) : CLOSED;
+      this.along = along;
       const order = Array.from({ length: index.length / 3 }, (_, t) => t);
-      const far = order.map((t) => Math.max(...[0, 1, 2].map((k) => this.along[index[t * 3 + k]!]!)));
+      const far = order.map((t) => Math.max(...[0, 1, 2].map((k) => along[index[t * 3 + k]!]!)));
       order.sort((a, b) => far[b]! - far[a]! || a - b);
       index.splice(0, index.length, ...order.flatMap((t) => index.slice(t * 3, t * 3 + 3)));
     }

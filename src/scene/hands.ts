@@ -39,7 +39,7 @@ import type { HandPose as HandPlace } from './hand-reach.ts';
 import { ClothSheet } from './hand-sheet.ts';
 import type { Laid } from './hand-sheet.ts';
 import { MIST_BURST, MIST_FLIGHT, createMist } from './mist.ts';
-import { ARM_FADE, CUFF_CUT, HAND_STYLE, SLEEVE_FADE } from './hand-style.ts';
+import { ARM_FADE, FADE, HAND_STYLE } from './hand-style.ts';
 import { Glove, GloveTrack, openness } from './hand-glove.ts';
 import { at, smoothNormals } from './hand-mesh.ts';
 import type { Arm } from './hand-arm.ts';
@@ -114,7 +114,7 @@ function gloveMesh(glove: Glove, material: MeshStandardMaterial) {
   g.setAttribute('normal', normal);
   g.setAttribute('color', color);
   g.setAttribute('uv', new BufferAttribute(glove.uv, 2));
-  g.setAttribute('along', new BufferAttribute(glove.along, 1));
+  if (glove.along) g.setAttribute('along', new BufferAttribute(glove.along, 1));
   g.setIndex(new BufferAttribute(glove.index, 1));
   const mesh = new Mesh(g, material);
   // The hands are always on screen, so skip bounds that would go stale with the pose.
@@ -206,19 +206,22 @@ export function createHands(environment: Texture | null): Hands {
   });
 
   /** A glove material whose arm can go, by blending: no draw call more, and no grain. `gone` is 0 with the arm, 1 without. */
-  const fading = (gone: { value: number }): MeshStandardMaterial => {
+  const fading = (gone: { value: number }, span: readonly [number, number]): MeshStandardMaterial => {
     if (HAND_STYLE === 'arm') return gloveMat;
     const m = gloveMat.clone();
     m.transparent = true;
     m.onBeforeCompile = (shader) => {
       shader.uniforms.gone = gone;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float along;\nvarying float vAlong;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlong = along;');
-      // The arm goes from its far end on, so that it never ends in an edge: these are where it begins to fade and is gone.
-      const [from, to] = HAND_STYLE === 'a' ? [CUFF_CUT, CUFF_CUT + 0.5] : SLEEVE_FADE;
-      const closed = HAND_STYLE === 'a' ? 'gone' : '0.0';
-      const left = `vAlong < -500.0 ? ${closed} : 1.0 - smoothstep(mix(312.0, ${from.toFixed(1)}, gone), mix(450.0, ${to.toFixed(1)}, gone), vAlong)`;
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float gone;\nvarying float vAlong;')
-        .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.a *= ${left};\nif (diffuseColor.a < 0.01) discard;`);
+      shader.uniforms.span = { value: new Vector2(...span) };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float along;\nvarying float vAlong;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlong = along;');
+      // The arm goes from its far end on, so that it never ends in an edge; the closed cuff comes instead.
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float gone;\nuniform vec2 span;\nvarying float vAlong;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.a *= vAlong < -500.0 ? gone : 1.0 - smoothstep(mix(312.0, span.x, gone), mix(450.0, span.y, gone), vAlong);
+          if (diffuseColor.a < 0.01) discard;`);
     };
     return m;
   };
@@ -232,9 +235,9 @@ export function createHands(environment: Texture | null): Hands {
   bottle.name = 'spray-bottle';
   bottle.scale.setScalar(MM);
   bottle.position.y = -GRIP_HEIGHT * MM;
-  const gripGlove = new Glove(gripPose(0), GRIP_WRIST, false, bottleBlockers(), HAND_STYLE === 'a');
+  const gripGlove = new Glove(gripPose(0), GRIP_WRIST, false, bottleBlockers(), HAND_STYLE === 'a' ? 'slim' : undefined);
   const squeeze = new GloveTrack(gripGlove, gripPose);
-  const leftGlove = gloveMesh(gripGlove, fading(leftGone));
+  const leftGlove = gloveMesh(gripGlove, fading(leftGone, FADE.left));
   const b = BOTTLE_IN_HAND;
   leftGlove.mesh.applyMatrix4(
     new Matrix4().set(b.x[0], b.y[0], b.z[0], b.o[0], b.x[1], b.y[1], b.z[1], b.o[1], b.x[2], b.y[2], b.z[2], b.o[2], 0, 0, 0, 1).invert(),
@@ -258,8 +261,8 @@ export function createHands(environment: Texture | null): Hands {
     geometryOf(shell, shellNormals),
     new MeshStandardMaterial({ vertexColors: true, color: 0xd9eef2, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }),
   );
-  // After the glove, which blends too.
-  shellMesh.renderOrder = 1;
+  // Gloves that blend come before the clear bottle and the mist.
+  if (HAND_STYLE !== 'arm') leftGlove.mesh.renderOrder = -1;
   const nozzle = new Object3D();
   nozzle.name = 'nozzle';
   nozzle.position.set(...NOZZLE_TIP);
@@ -271,10 +274,11 @@ export function createHands(environment: Texture | null): Hands {
   right.name = 'hand-right';
   const wipe = new Group();
   wipe.scale.setScalar(MM);
-  const holdGlove = new Glove(HOLD_POSE, HOLD_WRIST, true, [], HAND_STYLE === 'a');
+  const holdGlove = new Glove(HOLD_POSE, HOLD_WRIST, true, [], HAND_STYLE === 'a' ? 'padded' : undefined);
   const opening = new GloveTrack(holdGlove, openPose, 12, true);
-  const rightGlove = gloveMesh(holdGlove, fading(rightGone));
+  const rightGlove = gloveMesh(holdGlove, fading(rightGone, FADE.right));
   rightGlove.mesh.position.y = -WIPE_CENTRE;
+  if (HAND_STYLE !== 'arm') rightGlove.mesh.renderOrder = -1;
   const holdTurn = new Quaternion().setFromEuler(new Euler(...HOLD_TURN, 'ZXY'));
   const cloth = new Group();
   cloth.name = 'cloth';
