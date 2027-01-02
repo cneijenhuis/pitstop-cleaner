@@ -6,6 +6,7 @@ import { aimArm } from './hand-arm.ts';
 import type { Arm, Elbow } from './hand-arm.ts';
 import { NOZZLE_TIP } from './hand-bottle.ts';
 import { CLOTH } from './hand-cloth.ts';
+import { HAND_STYLE } from './hand-style.ts';
 import { BOTTLE_IN_HAND, GRIP_HEIGHT, WIPE_CENTRE } from './hand-poses.ts';
 
 /*
@@ -68,10 +69,12 @@ const FAR_GLASS = {
   held: { aside: 0.2, x: 0.68, y: 0.7 },
   girth: [1.12, 1.2] as [number, number],
 };
+/** Without an arm: the GT3's hand and cloth nearer to real size, the turn of the hand, and what its wrist does (degrees). */
+const ALONE = { hand: 1.3, cloth: 1.18, turn: 0.2, lean: 0.45, most: 0.55, back: -14, sleeve: -30, wristShare: 14 };
 const farGlass = (aspect: number) => (aspect < 1 && carShape().cleanerPose === 'kneel' ? FAR_GLASS : null);
 
 /** How much larger than on the glass itself the cloth at work is drawn. */
-export const clothScale = (aspect: number): number => farGlass(aspect)?.cloth ?? 1;
+export const clothScale = (aspect: number): number => (farGlass(aspect) && HAND_STYLE !== 'arm' ? ALONE.cloth : farGlass(aspect)?.cloth) ?? 1;
 
 /** Where the elbow and the shoulder of a far arm are, from the place of its hand (metres). `hand` is -1 for the left. */
 function farArm(from: Vector3, share: { x: number; y: number; z: number }, hand: -1 | 1, { tan, aspect }: Picture): void {
@@ -127,7 +130,9 @@ export function wipingHand(view: Matrix4, x: number, y: number, clothTurn: numbe
   if (far) farArm(frame.p, far.wipe, 1, picture);
   v.copy(elbow).sub(frame.p);
   const arm = Math.atan2(v.dot(frame.right), Math.max(0.05, -v.dot(frame.up)));
-  const free = clamp(arm * ARM_SHARE, -0.15, MAX_TURN);
+  const alone = HAND_STYLE !== 'arm';
+  // Nothing shows where the arm would come from: a relaxed hand, which turns a little with the side it is on.
+  const free = alone ? clamp(ALONE.turn - (ALONE.lean * frame.p.x) / -frame.p.z, 0, ALONE.most) : clamp(arm * ARM_SHARE, -0.15, MAX_TURN);
   // Equal for a cloth turned by half a turn, so the hand never has to flip.
   const turn = free + CLOTH_SHARE * Math.sin(2 * (clothTurn - free));
 
@@ -136,14 +141,15 @@ export function wipingHand(view: Matrix4, x: number, y: number, clothTurn: numbe
   Y.multiplyScalar(Math.cos(TILT)).addScaledVector(frame.normal, Math.sin(TILT));
   X.crossVectors(Y, Z);
   out.turn.setFromRotationMatrix(basis.makeBasis(X, Y, Z));
-  out.scale = far?.hand ?? 1;
+  out.scale = far ? (alone ? ALONE.hand : far.hand) : 1;
   // At the sides the back of the hand would look as if it hung outside the cloth: put it a little further in.
-  out.position.copy(frame.p).addScaledVector(Z, (-PALM / 1000) * out.scale).addScaledVector(frame.right, -frame.normal.x * INWARD);
+  out.position.copy(frame.p).addScaledVector(Z, (-PALM / 1000) * out.scale).addScaledVector(frame.right, -frame.normal.x * (alone ? 1.5 : 1) * INWARD);
 
   q.copy(out.turn).invert();
   aimArm(fromWrist(v.copy(elbow), out), WIPE_LIMITS, out);
-  out.fold = far ? 1 : 0;
-  if (far) foldTo(v.length(), fromWrist(shoulder, out), far.girth, out);
+  if (alone) still(HAND_STYLE === 'a' ? 0 : clamp(out.side, -ALONE.wristShare, ALONE.wristShare), HAND_STYLE === 'a' ? ALONE.back : ALONE.sleeve, out);
+  out.fold = far && !alone ? 1 : 0;
+  if (far && !alone) foldTo(v.length(), fromWrist(shoulder, out), far.girth, out);
   return turn;
 }
 
@@ -163,6 +169,13 @@ function fromGrip(p: Vector3, hand: HandPose): Vector3 {
     b.o[1] + b.x[1] * v.x + b.y[1] * v.y + b.z[1] * v.z,
     b.o[2] + b.x[2] * v.x + b.y[2] * v.y + b.z[2] * v.z,
   );
+}
+
+/** A short arm as modelled. */
+function still(side: number, back: number, out: HandPose): void {
+  out.side = side;
+  out.back = back;
+  out.stretch = 0;
 }
 
 function foldTo(forearm: number, end: Vector3, girth: readonly [number, number], out: HandPose): void {
@@ -221,15 +234,17 @@ export function sprayingHand(view: Matrix4, x: number, y: number, nearX: number,
   Z.crossVectors(X, Y);
   out.turn.setFromRotationMatrix(basis.makeBasis(X, Y, Z));
   // Held nearer to the eye than in the corner it would look larger: keep its size on screen.
-  out.scale = scale * Math.min(1, near / 0.5) * (far?.hand ?? 1);
+  const alone = HAND_STYLE !== 'arm';
+  out.scale = scale * Math.min(1, near / 0.5) * (far ? (alone ? ALONE.hand : far.hand) : 1);
   v.set(NOZZLE_TIP[0], NOZZLE_TIP[1] - GRIP_HEIGHT, NOZZLE_TIP[2]).multiplyScalar(out.scale / 1000).applyQuaternion(out.turn);
   out.position.copy(nozzle).sub(v);
 
   q.copy(out.turn).invert();
   if (far) farArm(out.position, far.spray, -1, picture);
   aimArm(fromGrip(far ? elbow : LEFT_ELBOW, out), GRIP_LIMITS, out);
-  out.fold = far ? 1 : 0;
-  if (far) {
+  if (alone) still(clamp(out.side, -25, 10), HAND_STYLE === 'a' ? 0 : clamp(out.back, -30, 30), out);
+  out.fold = far && !alone ? 1 : 0;
+  if (far && !alone) {
     const forearm = side.length();
     foldTo(forearm, fromGrip(shoulder, out), far.girth, out);
   }

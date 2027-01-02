@@ -34,6 +34,7 @@ import type { CanvasSize } from './engine/sizing.ts';
 import { CLASSES, classOf, disposeCar } from './scene/classes.ts';
 import type { CarClass } from './scene/classes.ts';
 import type { ClassId } from './cars/shape.ts';
+import { HAND_STYLE } from './scene/hand-style.ts';
 import { createHands } from './scene/hands.ts';
 import { applyLighting, createEnvironment, createLightRig } from './scene/lighting.ts';
 import { buildPit } from './scene/pit.ts';
@@ -130,6 +131,8 @@ export function createScene(
     hour = hours;
   }
   light(DUSK);
+  // The gloves whose arms go have a program of their own: now, not when a hand first shows.
+  if (HAND_STYLE !== 'arm') renderer.compile(hands.scene, hands.camera);
 
   const grid = generate(dirt.seed, dirt.dirtiness);
   /** The windscreen as it came in, for the results. */

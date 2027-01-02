@@ -283,6 +283,8 @@ engine fires on the way down the lane. All of it steps back a little while a too
 - `?mirror`: in the development server only, the box of the chosen track on the left of the car (scenery roughly mirrored).
 - `?hard`: for tests only, the harder dirt that is not offered at present.
 - `sounds.html`: every sound of the game on its own, numbered, to listen and compare (`src/sounds-page.ts`).
+- `?hands=a`, `?hands=b`: to try out, by itself it changes no best: the working hand without its arm, or with a short sleeve
+  that fades out (`src/scene/hand-style.ts`).
 - `?debug`: frame rate, draw calls, triangles and the state of the sound (`running` when it plays).
 
 ## Deployment
