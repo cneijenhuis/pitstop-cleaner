@@ -259,8 +259,8 @@ export function stopPlan(stop: number, seed = 0, secondLater = carShape().second
 }
 
 /**
- * While the player keeps the car waiting, the fuel man pats it beside the windscreen: two pats, a pause, and
- * again. The first one comes this long after the crew is done, the second one follows, then the next pair (s).
+ * While the player keeps the car waiting, the fuel man waves them off beside the windscreen: two beckons (the
+ * "pats"), a pause, and again. The first one comes this long after the crew is done, the second one follows, then the next pair (s).
  */
 export const PAT_FIRST = 0.95;
 export const PAT_SECOND = 0.36;
@@ -276,7 +276,7 @@ export function patting({ phase, t, stop, off = Infinity }: RoundMoment): number
   return Math.max(0, Math.min(1, (until - stop) / PAT_STEP) - Math.max(0, t - off) / PAT_AWAY);
 }
 
-/** How far the patting hand is from the car, 0 (it touches) to 1, `late` seconds after the crew is done. */
+/** How far the waving hand reaches out over the car, 0 (flicked back, on the beat) to 1, `late` seconds after the crew is done. */
 export function patHeight(late: number): number {
   const c = (late - PAT_FIRST + PAT_EVERY) % PAT_EVERY;
   if (c < PAT_SECOND) return 0.7 * Math.sin((Math.PI * c) / PAT_SECOND);

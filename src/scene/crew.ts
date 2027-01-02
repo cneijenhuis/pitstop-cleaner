@@ -9,7 +9,7 @@ import { boneMesh, setBone } from './bones.ts';
 import type { BoneMesh } from './bones.ts';
 import { BODY_BONES, BODY_ORIGINS, CHANNELS, CLOSED, FLARE, FOOT, GRASP, HAND, HIP, JOINT, LEAN, LOOK, PALM, SHIN, SIDE, STEP, STEP_SIZE, THIGH, TWIST, mirrorPose, poseBody } from './crew-body.ts';
 import { AREA, createCrewSheet } from './crew-kit.ts';
-import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_POINT, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
+import { AIR_TOP, CONTROL_OUT, CONTROL_STOP, FUEL_PAT, FUEL_WAIT, GUNNERS, PAT_IN, PAT_POINT, PAT_WIDE, PEOPLE, POSES, WATCHERS, axleZ, carrierKeys, controlKeys, airWays, fuelKeys, gunnerKeys, isRear, places } from './crew-plan.ts';
 import type { BoardAt, Grip, GunAt, Key, NozzleAt, WheelAt } from './crew-plan.ts';
 import { Shape, addBody } from './crew-shape.ts';
 import { near, walkBody, walkRoot } from './crew-walk.ts';
@@ -25,6 +25,9 @@ import type { WheelPlace, Wheels } from './wheels.ts';
 
 const FUEL_MAN = 4;
 const CONTROLLER = 5;
+/** The waving hand: where its fingers point and its palm looks, flicked back and reached out. */
+const WAVE_BACK = [0, 0.85, 0.52, 0, 0.52, -0.85];
+const WAVE_OUT = [0, 0.1, 1, 0, 1, -0.1];
 /** The first of those who keep their place. */
 const WATCHER = 6;
 export const FIGURES = PEOPLE.length;
@@ -870,12 +873,17 @@ export function createCrew(first: Wheels) {
     if (pat > 0) {
       const s = Math.sin(root.yaw);
       const c = Math.cos(root.yaw);
-      const y = PAT_POINT.y + 0.1 * patHeight(late);
-      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (patting[GRASP + k]! - channels[GRASP + k]!) * close;
+      // A beckoning wave: out over the roof towards the player, and flicked back towards himself.
+      const out = patHeight(late);
+      const at = upright ? PAT_POINT : PAT_WIDE;
+      const px = at.x + PAT_IN.x * out;
+      const pz = at.z + PAT_IN.z * out;
+      const y = at.y + PAT_IN.y * out;
+      for (let k = 0; k < 6; k++) channels[GRASP + k] = channels[GRASP + k]! + (WAVE_BACK[k]! + (WAVE_OUT[k]! - WAVE_BACK[k]!) * out - channels[GRASP + k]!) * close;
       channels[CLOSED] = channels[CLOSED]! + (patting[CLOSED]! - channels[CLOSED]!) * close;
-      channels[HAND] = channels[HAND]! + ((PAT_POINT.x - root.x) * c - (PAT_POINT.z - root.z) * s - channels[HAND]!) * close;
+      channels[HAND] = channels[HAND]! + ((px - root.x) * c - (pz - root.z) * s - channels[HAND]!) * close;
       channels[HAND + 1] = channels[HAND + 1]! + (y - channels[HAND + 1]!) * close;
-      channels[HAND + 2] = channels[HAND + 2]! + ((PAT_POINT.x - root.x) * s + (PAT_POINT.z - root.z) * c - channels[HAND + 2]!) * close;
+      channels[HAND + 2] = channels[HAND + 2]! + ((px - root.x) * s + (pz - root.z) * c - channels[HAND + 2]!) * close;
     }
     if (watch > 0) lookAt(car.x, car.z - 0.6, watch);
     if (eyes.amount > 0) lookAt(eyes.x, eyes.z, eyes.amount);
@@ -1068,8 +1076,13 @@ export function createCrew(first: Wheels) {
   }
 
   let inMirror = false;
+  let upright = true;
   return {
     mesh,
+    /** Whether the player's screen is higher than wide: the wave comes to where they look. */
+    upright(on: boolean): void {
+      upright = on;
+    },
     /** Whether the crew is seen in a mirror: what is written on them and on the board stays readable. */
     mirror(mirrored: boolean): void {
       if (mirrored === inMirror) return;

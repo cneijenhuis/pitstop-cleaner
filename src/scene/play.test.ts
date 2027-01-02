@@ -1,4 +1,4 @@
-import { Matrix4, Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
+import { Matrix4, Mesh, Raycaster, SkinnedMesh, Texture, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARRIVE_TIME, LEAVE_TIME, RUN_ON } from '../round/phase.ts';
 import type { RoundMoment, RoundPhase } from '../round/phase.ts';
@@ -25,7 +25,7 @@ import { createPlay } from './play.ts';
 import type { Play } from './play.ts';
 import { BODY_BONES as BODY, CHEST, CLOSED, ELBOW_MID, FINGERS, FLARE, FOOT, FOREARM, HAND, HEAD, KNEE_MID, LOOK, PALM, PELVIS, SHIN, THIGH, TIPS, TOES, UPPER_ARM, poseBody } from './crew-body.ts';
 import { AIR, AIR_BONES, BOARD, EXTINGUISHER, FIGURES, GUN, HOSE, NOZZLE, SIGN, TIP } from './crew.ts';
-import { FUEL_PAT, GUNNERS, PAT_POINT as PAT_PLAN, PEOPLE, POSES, isRear } from './crew-plan.ts';
+import { FUEL_PAT, GUNNERS, PEOPLE, POSES, isRear } from './crew-plan.ts';
 import { createHands } from './hands.ts';
 import { GARAGE } from '../sides.ts';
 import { CORNERS } from './wheels.ts';
@@ -47,7 +47,6 @@ vi.mock('./tracks/nightona/ground.ts', async (original) => ({ ...(await original
 vi.mock('./tracks/loosail/ground.ts', async (original) => ({ ...(await original<typeof import('./tracks/loosail/ground.ts')>()), createLaneTexture: () => new Texture() }));
 
 /** The fuel man works on the side of the garages: the plan is written for the car's left, with its left hand on the car. */
-const PAT_POINT = { ...PAT_PLAN, x: -GARAGE * PAT_PLAN.x };
 const PAT_HAND = GARAGE > 0 ? 1 : 0;
 /** With the GT3 also its own length, in which the carriers wait beside the box and come later with their second wheels. */
 const LATE = carShape().secondWheelsLater !== undefined;
@@ -460,59 +459,64 @@ describe('the crew', () => {
     }
   });
 
-  it('pats the car while the player overstays, where they see it, and never on the glass', () => {
+  /** Height of the car above (x, z); 0 beside it. */
+  const carTop = (() => {
+    const ray = new Raycaster();
+    const down = new Vector3(0, -1, 0);
+    return (x: number, z: number) => {
+      ray.set(new Vector3(x, 5, z), down);
+      return ray.intersectObject(car.group, true)[0]?.point.y ?? 0;
+    };
+  })();
+
+  it.each([['upright', 390, 844], ['wide', 844, 390]] as const)('waves the player off while they overstay: a hand beside the glass, in view on an %s screen, touching nothing', (_, width, height) => {
+    const aspect = width / height;
+    play.upright = aspect < 1;
+    car.group.updateMatrixWorld(true);
     const outline = glassOutline();
+    const view = { ...hoodPoseFor({ outline, center: glassCenter() }, aspect), fovY: fovFor(aspect), aspect };
+    const pixel = (v: { x: number; y: number; z: number }) => {
+      const q = project(view, v)!;
+      return [((q.x + 1) / 2) * width, ((1 - q.y) / 2) * height] as const;
+    };
+    const ring = outline.map(pixel);
+    const onGlass = (x: number, y: number) => {
+      let inside = false;
+      ring.forEach(([ax, ay], k) => {
+        const [bx, by] = ring[(k + 1) % ring.length]!;
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+      });
+      return inside;
+    };
     for (const stop of STOPS) {
-      const first = stop + PAT_FIRST;
-      for (const t of [first, first + PAT_SECOND, first + 1.8 * 3]) {
-        expect(lastPat({ phase: 'stopped', t: t + 1e-6, stop })).toBeCloseTo(t, 5);
+      const heights: number[] = [];
+      for (let t = stop + PAT_FIRST; t < stop + PAT_FIRST + 2 * 1.8; t += 0.06) {
         show('stopped', t, stop);
         const hand = palm(4, PAT_HAND);
-        expect(hand.distanceTo(new Vector3(PAT_POINT.x, PAT_POINT.y, PAT_POINT.z))).toBeLessThan(0.02);
-        for (const [width, height] of [[390, 844], [844, 390]] as const) {
-          const aspect = width / height;
-          const view = { ...hoodPoseFor({ outline, center: glassCenter() }, aspect), fovY: fovFor(aspect), aspect };
-          const pixel = (v: { x: number; y: number; z: number }) => {
-            const q = project(view, v)!;
-            return [((q.x + 1) / 2) * width, ((1 - q.y) / 2) * height] as const;
-          };
-          const [x, y] = pixel(hand);
-          expect(Math.min(x, y, width - x, height - y)).toBeGreaterThan(20);
-          // Clear of the hop-off button, and outside the glass.
-          expect(x < width - 92 - 20 || y > 100).toBe(true);
-          let inside = false;
-          const ring = outline.map(pixel);
-          ring.forEach(([ax, ay], k) => {
-            const [bx, by] = ring[(k + 1) % ring.length]!;
-            if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
-          });
-          expect(inside).toBe(false);
-        }
+        const wrist = new Vector3().setFromMatrixPosition(crew.skeleton.bones[4 * BODY + PALM + PAT_HAND]!.matrixWorld);
+        const elbow = new Vector3().setFromMatrixPosition(crew.skeleton.bones[4 * BODY + FOREARM + PAT_HAND]!.matrixWorld);
+        heights.push(hand.y);
+        const [x, y] = pixel(hand);
+        expect(Math.min(x, y, width - x, height - y), `hand at ${t}`).toBeGreaterThan(20);
+        expect(x < width - 92 - 20 || y > 100).toBe(true);
+        expect(onGlass(x, y), `hand on the glass at ${t}`).toBe(false);
+        // On a wide screen the forearm is in the picture too.
+        if (aspect > 1) expect(pixel(wrist.clone().lerp(elbow, 0.5))[0]).toBeGreaterThan(0);
+        expect(hand.distanceTo(new Vector3(view.position.x, view.position.y, view.position.z))).toBeGreaterThan(0.5);
+        for (const p of [hand, wrist, wrist.clone().lerp(elbow, 0.5), elbow]) expect(p.y - carTop(p.x, p.z), `clear of the car at ${t}`).toBeGreaterThan(0.04);
       }
-      // The hand lifts in between, and he is back before the car can go.
-      show('stopped', first + PAT_SECOND / 2, stop);
-      expect(palm(4, PAT_HAND).y).toBeGreaterThan(PAT_POINT.y + 0.05);
-      show('stopped', first + JUMP_TIME.standing, stop, first);
+      // It moves, on the beat of what is heard.
+      expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.03);
+      for (const t of [stop + PAT_FIRST, stop + PAT_FIRST + PAT_SECOND]) expect(lastPat({ phase: 'stopped', t: t + 1e-6, stop })).toBeCloseTo(t, 5);
+      // He is back before the car can go.
+      show('stopped', stop + PAT_FIRST + JUMP_TIME.standing, stop, stop + PAT_FIRST);
       expect(palm(4, PAT_HAND).x * GARAGE).toBeGreaterThan(1.1);
     }
   });
 
-  it('pats bodywork, not air, and leans over the car without standing in it', () => {
+  it('leans over the car to wave without standing in it', () => {
     show('stopped', 30 + PAT_FIRST);
-    /** Height of the body above (x, z), and its half width at z up to the height of a leg. */
-    const hull = (car.group.getObjectByName('car-body') as Mesh).geometry;
-    const [p, index] = [hull.getAttribute('position'), hull.index];
-    let top = 0;
-    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
-    for (let i = 0; i < (index ?? p).count; i += 3) {
-      [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, index ? index.getX(i + k) : i + k));
-      const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-      const u = ((b.z - c.z) * (PAT_POINT.x - c.x) + (c.x - b.x) * (PAT_POINT.z - c.z)) / d;
-      const v = ((c.z - a.z) * (PAT_POINT.x - c.x) + (a.x - c.x) * (PAT_POINT.z - c.z)) / d;
-      if (u >= 0 && v >= 0 && u + v <= 1) top = Math.max(top, u * a.y + v * b.y + (1 - u - v) * c.y);
-    }
-    expect(palm(4, PAT_HAND).y - top).toBeGreaterThan(0.01);
-    expect(palm(4, PAT_HAND).y - top).toBeLessThan(0.05);
+    const p = (car.group.getObjectByName('car-body') as Mesh).geometry.getAttribute('position');
     let side = 0;
     for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - FUEL_PAT.z) < 0.35 && p.getY(i) < 0.6) side = Math.max(side, Math.abs(p.getX(i)));
     let near = 9;

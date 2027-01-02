@@ -126,7 +126,7 @@ const FUEL_LEGS: Legs = { hip: [0.0, 0.8, -0.1], feet: [[0.15, 0.24, 0, 0.12], [
 const FUEL = {
   /** A long lunge with both hands on the nozzle, one elbow out. */
   fuel: pose({ legs: FUEL_LEGS, lean: 0.57, curl: 0.42, twist: -0.18, look: [0.05, 0.4], left: [0.1, 1.05, 0.4], right: [-0.1, 1.0, 0.3], flare: [0.15, 0.85] }),
-  /** Bent over the car, the left hand flat on it: hurry up. */
+  /** Bent over the car, the left hand out over it: off you get. */
   pat: pose({
     legs: { hip: [0, 0.89, 0.03], feet: [[0.15, -0.03, 0, 0.1], [-0.14, -0.44, 0.5, 0.25]], spread: [0.1, 0.1] },
     lean: 0.9, curl: 0.5, twist: -0.3, look: [0.25, 0.4], left: [0.2, 0.95, 0.6], right: [-0.2, 0.95, 0.2], flare: [0.15, 1], closed: [0.04, 0.8], grasp: [[[-0.1, -0.12, 1], [0, -1, -0.1]], null],
@@ -474,9 +474,16 @@ export function carrierKeys(which: 0 | 1, plan: StopPlan): Key[] {
  */
 export const FUEL_WAIT = { x: 0, z: 0, yaw: Math.PI / 2 };
 const FUEL_WORK = { x: 0, z: 0, yaw: Math.PI / 2 + 0.05 };
-/** Where he pats the car: he stands beside the windscreen, and his palm meets the edge of the roof. */
+/**
+ * How he waves the player off: he stands beside the windscreen and reaches over the edge of the roof, in the air, so
+ * that hand and forearm come into the picture from the side. `PAT_POINT` is where the hand is flicked back to,
+ * towards himself, and `PAT_IN` how far from there it reaches out over the car.
+ */
 export const FUEL_PAT = { x: 0, z: 0, yaw: Math.PI / 2 };
 export const PAT_POINT = { x: 0, y: 0, z: 0 };
+/** The same on a screen that is wider than high, which sees less above the car and more beside it. */
+export const PAT_WIDE = { x: 0, y: 0, z: 0 };
+export const PAT_IN = { x: 0, y: 0, z: 0 };
 
 export function fuelKeys(plan: StopPlan): Key[] {
   const { fuel, done } = plan;
@@ -553,7 +560,9 @@ onShape((shape) => {
   // As far from the filler, and from where he pats, as his arms were found to reach.
   Object.assign(FUEL_WORK, { x: -1.445 - (shape.port.at.x - LMP2.port.at.x) + own.fuel.x, z: 0.06 + port + own.fuel.z, yaw: Math.PI / 2 + 0.05 + own.fuel.yaw });
   Object.assign(PAT_POINT, { x: -shape.pat.x, y: shape.pat.y, z: shape.pat.z });
-  Object.assign(FUEL_PAT, { x: -1.215 - (shape.cleanerPose === 'kneel' ? 1.3 : 0.6) * fit.wide, z: -0.36 + (shape.pat.z - LMP2.pat.z) + (shape.id === 'gt3' ? 0.21 : 0) });
+  Object.assign(PAT_WIDE, { x: -shape.patWide.x, y: shape.patWide.y, z: shape.patWide.z });
+  Object.assign(PAT_IN, { x: shape.id === 'gt3' ? 0.14 : 0.12, y: 0.07, z: 0 });
+  Object.assign(FUEL_PAT, { x: -1.215 - (shape.cleanerPose === 'kneel' ? 1.3 : 0.6) * fit.wide, z: -0.36 + (shape.pat.z - LMP2.pat.z) + (shape.id === 'gt3' ? 0.14 : 0) });
   CONTROL_WAIT.z = -3.68 - long;
   // Before the nose, which is narrow on any car: they go forward with it, not out, where an upright picture ends.
   Object.assign(CONTROL_STOP, { x: TRACK * (1.17 - fit.wide - fit.long / 4), z: -3.41 - long });

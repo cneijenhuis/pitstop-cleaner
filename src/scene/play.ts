@@ -23,6 +23,8 @@ export interface Play {
   apply(alpha: number): void;
   /** Whether the shadow map has to be rendered again for the picture just placed. */
   readonly shadowsChanged: boolean;
+  /** Whether the player's screen is higher than wide. */
+  upright: boolean;
   /** Another car in place of the one there, in the same box with the same crew. */
   setCar(car: Car): void;
   /** How bright the headlights are at this hour: 1 at dusk. */
@@ -131,6 +133,10 @@ export function createPlay(first: Car, pit: PitScene): Play {
   crew.setPlan(plan);
   draw();
   return {
+    set upright(on: boolean) {
+      crew.upright(on);
+      draw();
+    },
     setCar(next) {
       pit.group.remove(car.wheels.mesh);
       car = next;

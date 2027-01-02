@@ -112,8 +112,12 @@ export interface CarShape {
   halfWidth: number;
   halfLength: number;
   height: number;
-  /** Where the fuel man pats the roof edge beside the driver: how far out, how high, and where along. */
+  /**
+   * Where the fuel man's hand is when it waves the player off, in the air beside the glass: how far out, how high, and
+   * where along. `pat` for an upright screen, `patWide` for one wider than high.
+   */
   pat: Vec3;
+  patWide: Vec3;
   /** Feet of the air jacks. */
   jacks: readonly (readonly [x: number, z: number])[];
   /** Middle of each headlight and rear light, for their glare: `x` is half the distance between the two. */

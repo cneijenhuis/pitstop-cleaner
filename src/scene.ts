@@ -512,6 +512,7 @@ export function createScene(
       // Screen points held by the controls mean other places on a canvas of another size.
       if (next.width !== size.width || next.height !== size.height) controls.release();
       camRig.setAspect(next.aspect);
+      play.upright = next.aspect < 1;
       size = { width: next.width, height: next.height, fovY: fovFor(next.aspect) };
       hands.resize(next.aspect, size.fovY);
     },
